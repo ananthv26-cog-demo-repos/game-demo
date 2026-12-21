@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_check(not block.is_empty(), "Columbus lots")
 	if not block.is_empty():
 		_check_faces(north.frontages, true)
+		_check_shop_layer(north.frontages)
 		_check_tile(north, block)
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
@@ -66,6 +67,19 @@ func _bake(lots: Array, north: bool) -> Array:
 	for lot in lots:
 		faces.add_lot(data, lot, north)
 	return faces.bake()
+
+
+func _check_shop_layer(lots: Array) -> void:
+	var modeled := lots.filter(func(lot): return is_finite(lot.shell_upper))
+	var arrays := _bake(modeled, true)
+	_check(not arrays.is_empty(), "modeled upper stories retain shopfronts")
+	if arrays.is_empty():
+		return
+	var kinds := {}
+	for c in arrays[Mesh.ARRAY_COLOR]:
+		kinds[roundi(c.a * 255)] = true
+	_check(kinds.has(Faces.GLASS_DOOR), "shop doors below modeled upper stories")
+	_check(not kinds.has(Faces.BAY) and not kinds.has(Faces.FLAT), "no overlapping upper facades")
 
 
 func _check_faces(lots: Array, north: bool) -> void:

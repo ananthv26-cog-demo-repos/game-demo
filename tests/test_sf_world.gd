@@ -4,6 +4,7 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const Terrain := preload("res://scenes/world/terrain.gd")
 const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 
 var world: World
@@ -16,8 +17,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var environment := WorldEnvironment.new()
+	environment.name = "Environment"
+	environment.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	root.add_child(environment)
+	root.add_child(sun)
 	world = SF.instantiate()
 	root.add_child(world)
+	_test_lighting(environment, sun)
+	environment.free()
+	sun.free()
 	_test_data()
 	_test_clock()
 	_test_map()
@@ -25,7 +36,9 @@ func _run() -> void:
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+	var data := world.data
 	world.free()
+	await _test_terrain(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -159,6 +172,32 @@ func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
 				matched = (int(style) == crossing and profile.g > 5.5 and profile.g < 6.4
 						and absf(absf(direction.cross(point - start)) - absf(offset)) < 0.05)
 			_check(matched, "two-way lane, parking and crossing profile at %s" % point)
+
+
+func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void:
+	var env := lighting.environment
+	var sky := env.sky.sky_material as ShaderMaterial
+	if not sky:
+		_check(false, "clock controls the shared city sky")
+		return
+	var exposure := env.tonemap_exposure
+	var dusk := sun.light_energy
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
+	world.clock.set_time(4, 19 * 60)
+	var halfway := sun.light_energy
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 0.5), "halfway to night")
+	world.clock.set_time(4, 22 * 60)
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 1.0), "night sky at 22:00")
+	_check(dusk > halfway and halfway > sun.light_energy, "gradual moonlight")
+	_check(lighting.environment == env and env.tonemap_exposure == exposure, "fixed exposure, no resource churn")
+	world.clock.set_time(4, 1440)
+	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")
+	world.clock.set_time(5, 7 * 60)
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "morning restores sky")
+	World.Presets.apply(lighting, &"sf_golden_optimism", sun)
+	world.clock.set_time(5, 22 * 60)
+	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk,
+		"explicit preset takes priority over clock")
 
 
 func _test_clock() -> void:
@@ -345,12 +384,52 @@ func _test_streaming() -> void:
 	var bound := false
 	for tile in terrain.get_children():
 		if tile.position == Vector3(-9, 0, 12) * CityData.CELL:
-			var ground: ShaderMaterial = tile.get_child(0).material_override
-			bound = ground.get_shader_parameter("streets") is Texture2D
+			for surface in tile.get_children():
+				if surface is MeshInstance3D:
+					var ground: ShaderMaterial = surface.material_override
+					bound = ground.get_shader_parameter("streets") is Texture2D
 	_check(bound != world.data.osm, "Mission tile uses street lookup only with DataSF")
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+
+
+func _test_terrain(data: CityData) -> void:
+	var terrain := Terrain.new()
+	root.add_child(terrain)
+	terrain.stream(data, Vector2.ZERO)
+	var outer: Vector2i = terrain._pending.back()
+	var tile := terrain._tiles[outer]
+	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	var corner := Vector2(outer * CityData.CELL)
+	terrain.stream(data, corner)
+	_check(tile.complete(), "teleport finishes a partial tile synchronously")
+	for z in range(-1, 2):
+		for x in range(-1, 2):
+			var cell := outer + Vector2i(x, z)
+			_check(terrain._tiles.has(cell) and terrain._tiles[cell].complete(), "safe ring at %s" % cell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for x in [-0.1, 0.1]:
+		for z in [-0.1, 0.1]:
+			_check_ground(space, data, corner + Vector2(x, z))
+
+	# Recenter while distant work is pending. Probe both halves of a nonplanar
+	# quad on Russian Hill and every collision strip boundary on that tile.
+	terrain.stream(data, Vector2(-2020, -800))
+	await physics_frame
+	for p in [Vector2(-2019, -799), Vector2(-2017, -797)]:
+		_check_ground(space, data, p)
+	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
+		for offset in [-0.01, 0.0, 0.01]:
+			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	terrain.free()
+
+
+func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
+	var p := Vector3(at.x, data.height_at(at), at.y)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP, p - Vector3.UP, 1))
+	_check(not hit.is_empty() and absf(hit.position.y - p.y) < 0.001, "survey contact at %s" % at)
 
 
 func _test_birds() -> void:

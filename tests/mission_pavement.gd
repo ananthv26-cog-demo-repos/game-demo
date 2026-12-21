@@ -24,13 +24,18 @@ func _run() -> void:
 	camera.fov = 64
 	for node in [sky, sun, camera, terrain]:
 		root.add_child(node)
+	terrain.stream(world.data, CORNER)
 	var failed := false
-	for preset in [&"sf_golden_optimism", &"sf_dusk_rain", &"sf_midnight_neon"]:
+	for preset in [&"sf_golden_optimism", &"sf_dusk_rain", &"sf_midnight_neon", &"sf_coastal_fog"]:
 		Presets.apply(sky, preset, sun)
-		terrain.stream(world.data, CORNER)
+		# Finish one distant mesh and leave the next partially built at the preset switch.
+		for strip in ceili(float(terrain.SIDE - 1) / terrain.STRIP_ROWS):
+			terrain.stream(world.data, CORNER)
 		var wetness := 1.0 if preset == &"sf_dusk_rain" else 0.0
 		for tile in terrain.get_children():
-			if tile.get_child(0).get_instance_shader_parameter(&"wetness") != wetness:
+			if not tile.complete():
+				continue
+			if tile.surface.get_instance_shader_parameter(&"wetness") != wetness:
 				push_error("Streamed tile missed preset: %s" % preset)
 				failed = true
 		for start in [22.0, -5.0]:

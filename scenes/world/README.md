@@ -86,6 +86,13 @@ Initialize stalls from `market_open()` and connect `market_changed(open)` to
 update them; the atlas POI follows the same Saturday [08:00,12:00) rule.
 `risk_at(xz)` returns a fictional neighborhood weighting, not individual behavior.
 
+For clock-driven lighting, give SFWorld siblings named `Environment` (a
+`WorldEnvironment` using `sf_cyberpunk_environment.tres`) and `Sun` (a
+`DirectionalLight3D`). The sky, reflections and fog fade from rainy dusk to
+night at 18:00–20:00 and back at 05:00–07:00 without changing exposure.
+Applying an explicit environment preset overrides the clock for that sky;
+district fixtures still follow city time.
+
 ## Offline bake
 
 No network or Python needed to play. From the repo root:
