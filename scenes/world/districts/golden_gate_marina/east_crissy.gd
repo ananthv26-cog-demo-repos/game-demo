@@ -8,7 +8,7 @@ const GROVES := [
 	Vector2(-5280, -973), Vector2(-5237, -1003), Vector2(-5162, -1023),
 	Vector2(-5106, -1024), Vector2(-5070, -1037), Vector2(-5045, -1062),
 	Vector2(-4990, -1172), Vector2(-4872, -1147), Vector2(-4810, -1182),
-	Vector2(-5008, -1062), Vector2(-4910, -1074), Vector2(-4866, -1083),
+	Vector2(-4910, -1074), Vector2(-4866, -1083),
 	Vector2(-5350, -1199), Vector2(-5276, -1210), Vector2(-5159, -1201),
 ]
 @export var soil: ShaderMaterial
@@ -70,7 +70,7 @@ func _pier() -> void:
 	_song.max_distance = 34
 	_song.finished.connect(station.set_shader_parameter.bind("playback", -1.0))
 	add_child(_song)
-	for point in [Vector2(-5076, -1088), Vector2(-5102, -1116), Vector2(-5142, -1122.4)]:
+	for point in [Vector2(-5076, -1088), Vector2(-5102, -1116), Vector2(-5136, -1117.6)]:
 		furnishing(LAMP, site(point.x, point.y), GRID, Vector3(0.26, 5, 0.26))
 
 
@@ -165,7 +165,7 @@ func _bank(left: int) -> void:
 		if p.y < -2.19 or clump < -0.58:
 			continue
 		var yaw := rng.randf() * TAU
-		var size := rng.randf_range(0.58, 1.03) + clump * 0.17
+		var size := rng.randf_range(0.38, 1.02) + clump * 0.16
 		if p.y < -1.28:
 			place("Rush", p, yaw, size, 92)
 		elif i % 10 == 0:

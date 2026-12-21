@@ -49,6 +49,8 @@ void fragment() {
 	} else if (finish == 5.) {
 		if (!FRONT_FACING) NORMAL = -NORMAL;
 		ALBEDO *= vec3(.48,.81,.60) * (.48+smoothstep(0.,.89,local.y));
-		BACKLIGHT = ALBEDO*.5;
+		SPECULAR = .14;
+		ROUGHNESS = max(ROUGHNESS, .81);
+		BACKLIGHT = ALBEDO*.37;
 	}
 }
