@@ -485,6 +485,10 @@ func _test_stop_offsets(stream: Traffic) -> void:
 	# This bend east of Polk cuts inside the nominal setback by 5 mm.
 	var lane := PackedVector2Array([Vector2(-2379.98, -147.56), Vector2(-2367.03, -146.1),
 		Vector2(-2310.76, -155.16), Vector2(-2242.9, -160.66), Vector2(-2234.05, -165.01)])
+	var west := PackedVector2Array([lane[-1], Vector2(-2243.51, -168.18), Vector2(-2311.67, -162.65),
+		Vector2(-2368.3, -153.53), lane[0]])
+	_check(lane in stream.exits[lane[0]] and west in stream.exits[west[0]],
+		"Broadway traffic takes opposite sides of the divider")
 	stream._route(car, lane, 0)
 	var stop := car.path.sample_baked(car.yield_at)
 	var incoming := lane[-2].direction_to(lane[-1])
