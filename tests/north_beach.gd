@@ -38,6 +38,7 @@ func _run() -> void:
 	if district:
 		_check(district.has_node("CoitTower"), "landmark retained across cells")
 		_test_foundation()
+		_test_elevations(district)
 		await _test_street(district)
 		await _test_square(district)
 		world.focus = Vector2(0, 1400)
@@ -140,3 +141,26 @@ func _walk(walker: CharacterBody3D, direction: Vector3) -> void:
 		await physics_frame
 		walker.velocity = direction * 3.0 + Vector3.UP * (walker.velocity.y - 9.81 / 60)
 		walker.move_and_slide()
+
+
+func _test_elevations(district: Node3D) -> void:
+	var shapes := {}
+	for house in district.get_node("_lombard").get_children():
+		if not house.scene_file_path.ends_with("painted_bays.glb"):
+			continue
+		var facade := house.get_child(0) as MeshInstance3D
+		var slots := {}
+		for surface in facade.mesh.get_surface_count():
+			var slot := facade.mesh.surface_get_material(surface).resource_name
+			slots[slot] = facade.get_active_material(surface)
+		_check(slots.get("Room") is ShaderMaterial and not slots.has("Shop"), "residential glass above a stoop")
+		shapes[facade.mesh.get_faces().size()] = true
+	_check(shapes.size() >= 6, "Lombard varies upper-floor geometry, not just paint")
+	var blocks := Blocks.new(Streets.new(world.data))
+	var records := world.data.footprints_in_cell(Vector2i((Streets.TOP / 256).floor()))
+	var tile := blocks.build(records)
+	var styles := {}
+	for uv in tile[Mesh.ARRAY_TEX_UV2]:
+		styles[int(uv.x)] = true
+	_check(styles.has(Blocks.Style.BAY) and styles.size() >= 4, "Hyde projects bays among flat fronts")
+	_check(tile[Mesh.ARRAY_VERTEX] == blocks.build(records)[Mesh.ARRAY_VERTEX], "tile reload preserves projections")
