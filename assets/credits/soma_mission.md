@@ -5,3 +5,4 @@
 - Building outlines, terrain and streets from the shared SF survey. Volumes, venues, hazards and heights are fictional.
 - Tidal bivouac, cart, receiver, Paloma’s monitors and Cal’s transmitter: original Blender meshes with embedded maps adapted from the project's CC0 Poly Haven Fabric Leather 02 and Metal Plate 02 (resized, tinted, weave added and roughness/metallic packed).
 - Sutro Radio and Luz Óptica: original Blender shopfronts using the same maps plus the project's CC0 Poly Haven Factory Brick and Wood Table 001 (resized and tinted).
+- Paloma and Cal are local variants of [Vera and Kit](residents.md) with recolored clothing and independent hand-curl morphs. The original Meshy models, rig and clips stay together under the same terms.

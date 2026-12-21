@@ -141,6 +141,16 @@ func test_neighbors(campus: Node3D) -> void:
 		visitor.position = resident.global_position - campus.global_basis.x * 1.2
 		check(not resident.interact(visitor).is_empty(),"Meet "+str(resident.name))
 	check(not neighbors.is_processing(),"No music until Paloma gets the frequency")
+	await frames(25)
+	for speaker: Node3D in [neighbors.paloma,neighbors.cal]:
+		var rig := speaker.find_child("Skeleton3D",true,false) as Skeleton3D
+		var mesh := rig.get_node("Mesh_0") as MeshInstance3D
+		var side := "Left" if speaker == neighbors.paloma else "Right"
+		var wrist := rig.get_bone_global_pose(rig.find_bone("mixamorig_"+side+"Hand"))
+		var elbow := rig.get_bone_global_pose(rig.find_bone("mixamorig_"+side+"ForeArm"))
+		check(wrist.origin.z > elbow.origin.z + 0.15,"Gesture forward: "+str(speaker.name))
+		var curl := mesh.find_blend_shape_by_name(side+"Curl")
+		check(curl >= 0 and mesh.get_blend_shape_value(curl) > 0.4,"Curved fingers: "+str(speaker.name))
 	visitor.position = neighbors.paloma.global_position - campus.global_basis.x * 1.2
 	check("88.3" in neighbors.paloma.interact(visitor) and neighbors.is_processing(),"Pass Cal's frequency to Paloma")
 	world.clock.set_time(4,720)

@@ -14,9 +14,40 @@ var radio := AudioStreamPlayer3D.new()
 var dial: OmniLight3D
 
 
+class RadioPose extends Resident.Pose:
+	var lead_hand: String
+	var body: MeshInstance3D
+
+	func dress(scene: PackedScene) -> void:
+		super.dress(scene)
+		body = _rig.get_node("Mesh_0")
+
+	func _stance() -> void:
+		super._stance()
+		if _guard > 0 or _strike > 0:
+			return
+		var beat := sin(_phase * 2.1)
+		for side in ["Left","Right"]:
+			var lead: bool = side == lead_hand
+			var sign_x := 1.0 if side == "Left" else -1.0
+			var emphasis := _talk * (0.84 + 0.16 * beat if lead else 0.32 - 0.21 * beat)
+			var swing := 0.16 + 0.08 * sin(_phase) * sign_x - 0.42 * emphasis
+			var bend := (0.96 if lead else 0.55) + 0.09 * cos(_phase) + 0.66 * emphasis
+			_turn(side+"Arm", Vector3(swing,0,-sign_x*(1.15-0.18*emphasis)))
+			_turn(side+"ForeArm", Vector3(-sign_x*0.48*emphasis,-sign_x*bend,-sign_x*0.21))
+			# The rig ends at the wrists. Each hand has its own knuckle curl.
+			body.set_blend_shape_value(body.find_blend_shape_by_name(side+"Curl"),0.85-0.34*emphasis)
+
+
 class Neighbor extends Resident:
 	var friend: Neighbor
 	var meeting := false
+
+	func _init(lead_hand := "") -> void:
+		if not lead_hand.is_empty():
+			_visual.free()
+			_visual = RadioPose.new()
+			_visual.lead_hand = lead_hand
 
 	func _ready() -> void:
 		super._ready()
@@ -44,20 +75,20 @@ class Neighbor extends Resident:
 func _ready() -> void:
 	name = "Shortwave"
 	_set_up_camp()
-	paloma = site.person(["Paloma","unhoused","steady",2,
+	paloma = site.person(["Paloma","unhoused","steady",preload("res://assets/models/characters/tidal_paloma.glb"),
 		"Lost my brother's station. Ask Cal, one block past my tent?",
 		"Look for his cart outside Luz Óptica. Same sidewalk."],
-		site.ground(-20.55,-25),Vector3.ZERO,site,0.98,Neighbor.new())
+		site.ground(-20.55,-25),Vector3.ZERO,site,0.98,Neighbor.new("Left"))
 	bee = site.person(["Bee","unhoused","restless",4,
 		"I stash my bedroll with Paloma while I'm out on deliveries.",
 		"Look for her blue tent just past the bus stop."],
 		site.ground(-19.35,-7),Vector3.ZERO,site,PI/2,Neighbor.new())
 	paloma.friend = bee
 	bee.friend = paloma
-	cal = site.person(["Cal","unhoused","wary",1,
+	cal = site.person(["Cal","unhoused","wary",preload("res://assets/models/characters/tidal_cal.glb"),
 		"I sleep near this bench. My sister's down by the bus stop.",
 		"Paloma used to spin records. I sneak her sets onto the air."],
-		site.ground(-20.3,-109),Vector3.ZERO,site,1.91,Neighbor.new())
+		site.ground(-20.3,-109),Vector3.ZERO,site,1.91,Neighbor.new("Right"))
 	paloma.wear(preload("res://assets/models/props/paloma_monitors.glb"),"mixamorig_Head")
 	cal.wear(preload("res://assets/models/props/cal_transmitter.glb"),"mixamorig_Spine2")
 	for neighbor in [paloma,bee,cal]:
