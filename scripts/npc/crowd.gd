@@ -121,6 +121,9 @@ func _player() -> Node3D:
 func _nearest(player: Node3D) -> Node3D:
 	if not player:
 		return null
+	for prompt in get_tree().get_nodes_in_group(&"exclusive_interact_prompt"):
+		if prompt.is_visible_in_tree():
+			return null
 	var best: Node3D
 	var distance := 2.6
 	for counter in get_tree().get_nodes_in_group(&"shop_counter"):
