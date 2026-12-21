@@ -3,7 +3,7 @@ extends RefCounted
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
-const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378"]
+const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
 
 var frontages: Array[Faces.Lot] = []
@@ -114,34 +114,3 @@ func surface(mat: Material) -> MeshInstance3D:
 	view.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	view.material_override = mat
 	return view
-
-
-func paint_lanes(data: CityData, cell: Vector2i, parent: Node3D) -> void:
-	var area := Rect2(Vector2(cell * CityData.CELL),Vector2.ONE * CityData.CELL)
-	var paint := preload("res://scenes/interiors/fitout.gd").new(parent)
-	for line in data.roads_in(area):
-		var a := line[0]
-		var b := line[-1]
-		var length := a.distance_to(b)
-		if length < 45 or length > 225 or not area.has_point((a+b)*0.5):
-			continue
-		if data.district_at(a).get("id") != "soma_mission":
-			continue
-		for j in range(1,line.size()):
-			a = line[j-1]
-			b = line[j]
-			var axis := a.direction_to(b)
-			length = a.distance_to(b)
-			for i in range(16,int(length)-14,7):
-				_stripe(paint,data,a+axis*i,axis,2.9,0.14,"ffd264")
-			if length > 38:
-				for end in [a + axis*10, b - axis*10]:
-					for i in range(-3,4):
-						_stripe(paint,data,end+axis.orthogonal()*i,axis,2.65,0.5,"f8f2de")
-	paint.finish()
-
-
-func _stripe(paint, data: CityData, p: Vector2, axis: Vector2, length: float, width: float, tint: String) -> void:
-	var slope := data.height_at(p+axis) - data.height_at(p-axis)
-	paint.part("concrete",Vector3(p.x,data.height_at(p)+0.028,p.y),Vector3(width,0.016,length),
-		tint,"box",Vector3(-atan(slope*0.5),atan2(axis.x,axis.y),0))
