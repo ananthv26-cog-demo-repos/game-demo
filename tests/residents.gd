@@ -72,8 +72,18 @@ func _run() -> void:
 	vera.punch()
 	vera.end_fight()
 	_check(vera.state == Local.State.RECOVER, "combat recovery")
+	vera.begin_fight(player)
+	vera.punch()
+	for i in 10:
+		await physics_frame
+	var rig := vera.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var arm := rig.find_bone("mixamorig_RightArm")
+	var jab := rig.get_bone_pose_rotation(arm)
 	vera.on_defeated()
 	_check(not vera.is_in_group(&"npc") and not vera.can_talk(player), "defeat deregisters")
+	for i in 36:
+		await physics_frame
+	_check(jab.angle_to(rig.get_bone_pose_rotation(arm)) > 1.0, "defeat releases mid-punch arm")
 
 	var room := _bar(world)
 	await process_frame
