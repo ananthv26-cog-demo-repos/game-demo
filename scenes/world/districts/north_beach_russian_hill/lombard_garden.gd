@@ -10,6 +10,7 @@ const SAGE := Vector2.ONE
 const GOLDEN_ANGLE := 2.399963
 var _surface := SurfaceTool.new()
 var _vertex_count := 0
+var _distant := PackedInt32Array()
 var _rng := RandomNumberGenerator.new()
 
 
@@ -45,9 +46,9 @@ static func install(parent: Node3D, data: Dictionary) -> Mesh:
 	material.set_shader_parameter("relief", preload("res://assets/textures/lombard/relief.jpg"))
 	material.set_shader_parameter("dielectric", preload("res://assets/textures/interiors/dielectric.png"))
 	var meshes: Array[ArrayMesh] = []
-	for arrays in data.plants:
+	for plant in data.plants:
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plant.arrays, [], plant.lods)
 		mesh.surface_set_material(0, material)
 		meshes.append(mesh)
 	for key: Vector2i in data.patches:
@@ -69,9 +70,19 @@ static func install(parent: Node3D, data: Dictionary) -> Mesh:
 	return meshes[1]
 
 
-func _hydrangea() -> Array:
+func _begin() -> void:
 	_vertex_count = 0
+	_distant = PackedInt32Array()
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+
+func _finish() -> Dictionary:
+	_surface.generate_tangents()
+	return {"arrays": _surface.commit_to_arrays(), "lods": {0.035: _distant}}
+
+
+func _hydrangea() -> Dictionary:
+	_begin()
 	for i in 8:
 		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * GOLDEN_ANGLE)
 		var reach := sqrt(i / 8.0)
@@ -89,8 +100,7 @@ func _hydrangea() -> Array:
 				_strip(LEAF, joint, end, dir.cross(Vector3.UP) * 0.20, 0.064, _rng.randf_range(0.48, 1.0))
 		if i % 2 == 0:
 			_corymb(tip)
-	_surface.generate_tangents()
-	return _surface.commit_to_arrays()
+	return _finish()
 
 
 func _corymb(tip: Vector3) -> void:
@@ -104,9 +114,8 @@ func _corymb(tip: Vector3) -> void:
 		_strip(BLOOM, centre - span, centre + span, across * 0.16, 0.0, _rng.randf_range(0.68, 1.0))
 
 
-func _border() -> Array:
-	_vertex_count = 0
-	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+func _border() -> Dictionary:
+	_begin()
 	for i in 20:
 		var dir := Vector3.RIGHT.rotated(Vector3.UP, GOLDEN_ANGLE * i)
 		var root := dir * _rng.randf_range(0.025, 0.15)
@@ -117,14 +126,17 @@ func _border() -> Array:
 		else:
 			var tip := root + dir * _rng.randf_range(0.14, 0.52) + Vector3.UP * _rng.randf_range(0.14, 0.42)
 			_strip(BLADE, root, tip, side * 0.37, 0.13, _rng.randf_range(0.55, 1.0))
-	_surface.generate_tangents()
-	return _surface.commit_to_arrays()
+	return _finish()
 
 
 func _strip(tile: Vector2, start: Vector3, end: Vector3, width: Vector3, arch: float, light: float, stem := false) -> void:
 	var steps := 2 if arch > 0 else 1
 	var first := _vertex_count
 	_vertex_count += 2 * (steps + 1)
+	# At distance skip subpixel stems and flatten each curved leaf, retaining the cutout.
+	if not stem:
+		var last := _vertex_count - 2
+		_distant.append_array([first, first + 1, last, last, first + 1, last + 1])
 	for row in steps + 1:
 		var t := float(row) / steps
 		var centre := start.lerp(end, t) + Vector3.UP * 4 * arch * t * (1 - t)
