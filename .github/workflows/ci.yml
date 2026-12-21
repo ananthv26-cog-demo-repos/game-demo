@@ -1,0 +1,92 @@
+name: Godot CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.4.1-stable
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip
+          key: godot-linux-${{ runner.arch }}-${{ env.GODOT_VERSION }}
+      - name: Install Godot
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          filename="Godot_v${GODOT_VERSION}_linux.x86_64"
+          archive="$RUNNER_TEMP/godot/$filename.zip"
+          if [[ ! -f "$archive" ]]; then
+            curl --fail --location --silent --show-error --retry 3 \
+              --output "$archive" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$filename.zip"
+          fi
+          unzip -oq "$archive" -d "$RUNNER_TEMP/godot"
+          sudo install -m 0755 "$RUNNER_TEMP/godot/$filename" /usr/local/bin/godot
+          godot --version
+      - name: Import and test
+        run: bash tools/run_tests.sh
+
+  export-builds:
+    runs-on: ubuntu-latest
+    needs: headless-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip
+          key: godot-linux-${{ runner.arch }}-${{ env.GODOT_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz
+          key: godot-export-templates-${{ env.GODOT_VERSION }}
+      - name: Install Godot
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          filename="Godot_v${GODOT_VERSION}_linux.x86_64"
+          archive="$RUNNER_TEMP/godot/$filename.zip"
+          if [[ ! -f "$archive" ]]; then
+            curl --fail --location --silent --show-error --retry 3 \
+              --output "$archive" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$filename.zip"
+          fi
+          unzip -oq "$archive" -d "$RUNNER_TEMP/godot"
+          sudo install -m 0755 "$RUNNER_TEMP/godot/$filename" /usr/local/bin/godot
+          godot --version
+      - name: Install macOS and Windows export templates
+        run: |
+          filename="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          archive="$RUNNER_TEMP/godot/$filename"
+          if [[ ! -f "$archive" ]]; then
+            curl --fail --location --silent --show-error --retry 3 \
+              --output "$archive" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$filename"
+          fi
+          template_dir="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p "$template_dir"
+          unzip -ojq "$archive" templates/version.txt templates/macos.zip \
+            templates/windows_release_x86_64.exe -d "$template_dir"
+      - name: Import project
+        run: godot --headless --import --path .
+      - name: Export macOS and Windows
+        run: |
+          mkdir -p build/macos build/windows
+          godot --headless --path . --export-release "macOS" build/macos/SF2084-macos.zip
+          godot --headless --path . --export-release "Windows Desktop" build/windows/SF2084.exe
+          (cd build/windows && zip -qr ../SF2084-windows.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SF2084-macos
+          path: build/macos/SF2084-macos.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SF2084-windows
+          path: build/SF2084-windows.zip
+          if-no-files-found: error

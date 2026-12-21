@@ -1,0 +1,44 @@
+[gd_resource type="Environment" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/hdri/sf_night_sky.hdr" id="1_panorama"]
+
+[sub_resource type="PanoramaSkyMaterial" id="Panorama_night"]
+panorama = ExtResource("1_panorama")
+energy_multiplier = 0.34
+
+[sub_resource type="Sky" id="Sky_night"]
+sky_material = SubResource("Panorama_night")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky_night")
+sky_rotation = Vector3(0, -0.12, 0)
+ambient_light_source = 2
+ambient_light_color = Color(0.37, 0.48, 0.7, 1)
+ambient_light_energy = 0.66
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.1
+tonemap_white = 5.0
+ssr_enabled = true
+ssr_max_steps = 48
+ssr_fade_in = 0.1
+ssr_fade_out = 2.0
+ssr_depth_tolerance = 0.28
+ssao_enabled = true
+ssao_radius = 1.55
+ssao_intensity = 1.9
+ssao_power = 1.25
+glow_enabled = true
+glow_intensity = 0.73
+glow_strength = 0.82
+glow_bloom = 0.07
+glow_hdr_threshold = 0.95
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.021
+volumetric_fog_albedo = Color(0.4, 0.51, 0.72, 1)
+volumetric_fog_emission = Color(0.12, 0.2, 0.39, 1)
+volumetric_fog_emission_energy = 0.055
+volumetric_fog_anisotropy = 0.43
+volumetric_fog_length = 150.0
+volumetric_fog_ambient_inject = 0.36
