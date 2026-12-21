@@ -61,7 +61,8 @@ func _run() -> void:
 	person.free()
 	witness.free()
 	await _reverse(data, driver, wanted, origin, forward, across)
-	await _barrier(data, driver, origin, forward, across)
+	await _barrier(data, driver, origin, forward, across, false)
+	await _barrier(data, driver, origin, forward, across, true)
 	# Let the last vehicle audio mix finish, as in vehicle_test.gd.
 	OS.delay_msec(120)
 	await process_frame
@@ -100,7 +101,7 @@ func _reverse(data: City, driver: CharacterBody3D, wanted: Wanted,
 
 
 func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
-		forward: Vector3, across: Vector3) -> void:
+		forward: Vector3, across: Vector3, turning: bool) -> void:
 	var car := EV.instantiate()
 	car.position = origin
 	car.basis = Basis.looking_at(forward)
@@ -111,6 +112,10 @@ func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(5, 4, 0.1)
+	if turning:
+		# With yaw the right corner clears the post, unlike a straight sweep.
+		wall.position += across * 1.09
+		box.size.x = 0.1
 	shape.shape = box
 	wall.add_child(shape)
 	root.add_child(wall)
@@ -120,13 +125,21 @@ func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
 	car.driver = driver
 	car.freeze = false
 	car.linear_velocity = forward * 24
+	if turning:
+		car.angular_velocity = Vector3.UP * 2
 	for tick in 5:
 		await physics_frame
-	_check(car.linear_velocity.dot(forward) < 1, "solid barrier stops EV")
-	_check(person.state == Walker.State.ROUTINE and person.memory.is_empty(),
-			"no shove or assault through a solid barrier")
+	if turning:
+		_check(car.linear_velocity.dot(forward) > 15 and person.state == Walker.State.FLEE,
+				"turning clear of a post still resolves pedestrian contact")
+	else:
+		_check(car.linear_velocity.dot(forward) < 1, "solid barrier stops EV")
+		_check(person.state == Walker.State.ROUTINE and person.memory.is_empty(),
+				"no shove or assault through a solid barrier")
 	car.driver = null
 	car.free()
+	person.free()
+	wall.free()
 
 
 func _walker(data: City, pos: Vector3, across: Vector3) -> Walker:

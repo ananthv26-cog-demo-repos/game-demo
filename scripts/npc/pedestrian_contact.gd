@@ -24,11 +24,14 @@ func _physics_process(delta: float) -> void:
 	var push := motion.slide(Vector3.UP).limit_length(12.0)
 	if car.freeze or push.length() < 0.05:
 		return
-	var pose := car.global_transform.translated(motion * delta)
+	# Jolt rotates about the center of mass before sweeping the chassis.
+	var pose := car.global_transform
 	var turn := car.angular_velocity
 	if not turn.is_zero_approx():
 		pose.basis = pose.basis.rotated(turn.normalized(), turn.length() * delta)
-	_query.transform = pose * body.transform
+		pose.origin = car.to_global(car.center_of_mass) - pose.basis * car.center_of_mass
+	var start := pose * body.transform
+	_query.transform = start.translated(motion * delta)
 	var space := car.get_world_3d().direct_space_state
 	var hits := space.intersect_shape(_query)
 	if hits.is_empty():
@@ -36,13 +39,13 @@ func _physics_process(delta: float) -> void:
 	# A barrier can stop the chassis before it reaches the predicted contact.
 	var sweep := PhysicsShapeQueryParameters3D.new()
 	sweep.shape = body.shape
-	sweep.transform = body.global_transform
+	sweep.transform = start
 	sweep.motion = motion * delta
 	sweep.collision_mask = car.collision_mask & ~8
 	sweep.exclude = [car.get_rid()]
 	var travel := space.cast_motion(sweep)[0]
 	if travel < 1.0:
-		_query.transform = car.global_transform.interpolate_with(pose, travel) * body.transform
+		_query.transform = start.translated(sweep.motion * travel)
 		hits = space.intersect_shape(_query)
 	for hit in hits:
 		var person := hit.collider as Resident
