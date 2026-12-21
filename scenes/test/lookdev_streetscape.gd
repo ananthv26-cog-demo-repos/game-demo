@@ -197,25 +197,29 @@ func _curtain(tint: Color, light_tint: Color, phase: float) -> ShaderMaterial:
 	return material
 
 
-func _masonry() -> StandardMaterial3D:
-	var brick := StandardMaterial3D.new()
-	brick.albedo_texture = preload("res://assets/textures/factory_brick/diff.jpg")
-	brick.normal_enabled = true
-	brick.normal_texture = preload("res://assets/textures/factory_brick/nor_gl.jpg")
-	brick.roughness_texture = preload("res://assets/textures/factory_brick/arm.jpg")
-	brick.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	brick.metallic_texture = brick.roughness_texture
-	brick.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-	brick.uv1_triplanar = true
-	brick.uv1_scale = Vector3.ONE * 0.43
-	return brick
+func _masonry(paint: Color, brick := false, enamel := false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/lookdev_masonry.gdshader")
+	material.set_shader_parameter("paint", paint)
+	material.set_shader_parameter("brick", brick)
+	material.set_shader_parameter("enamel", enamel)
+	material.set_shader_parameter("grade", GRADE)
+	material.set_shader_parameter("grain", CONCRETE_DIFF)
+	var diffuse := preload("res://assets/textures/factory_brick/diff.jpg") if brick else CONCRETE_DIFF
+	var normal := preload("res://assets/textures/factory_brick/nor_gl.jpg") if brick else CONCRETE_NORMAL
+	var arm := preload("res://assets/textures/factory_brick/arm.jpg") if brick else CONCRETE_ARM
+	material.set_shader_parameter("base_map", diffuse)
+	material.set_shader_parameter("normal_map", normal)
+	material.set_shader_parameter("arm_map", arm)
+	return material
 
 
 func _frontages(parent: Node3D) -> void:
 	var west := [BAYS, CAFE, LOFT, BAYS, BAYS, LOFT, CAFE, LOFT, BAYS]
 	var east := [BAYS, LOFT, CAFE, BAYS, LOFT, LOFT, BAYS, CAFE, BAYS]
-	var brick := _masonry()
-	var trim := _pbr(false, Color("#fff2df"), 0.67, 0.0)
+	var brick := _masonry(Color.WHITE, true)
+	var trim := _masonry(Color("#fff2df"))
+	var patina := _pbr(true, Color("#78a493"), 0.72, 0.54)
 	var warm := _emissive(Color("#ffb674"), 2.4)
 	var paints := [Color("#69afae"), Color("#dd916b"), Color("#87aabb"),
 		Color("#e4c09a"), Color("#ab6d68"), Color("#b8cead")]
@@ -229,7 +233,8 @@ func _frontages(parent: Node3D) -> void:
 			var house := _model(parent, building, at, -side * PI / 2)
 			var paint: Color = paints[index % paints.size()]
 			var finishes := {
-				"Trim": trim, "Body": _pbr(false, paint, 0.85, 0) if building == BAYS else brick,
+				"Trim": trim, "Body": _masonry(paint) if building == BAYS else brick,
+				"Enamel": _masonry(paint.darkened(0.31), false, true), "Pane": glass, "Patina": patina,
 				"Stone": concrete, "Steel": dark_metal, "Roof": concrete,
 				"Brass": gold, "Awning": _pbr(false, paint.darkened(0.39), 0.82, 0),
 				"Shop": _window(index, true), "Room": _window(index, false), "Light": warm,
@@ -247,6 +252,20 @@ func _frontages(parent: Node3D) -> void:
 				_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 2.15, 5.8, 0.17)
 
 
+func _mounting_channel(parent: Node3D, label: String, face: Vector3, height: float) -> void:
+	var channel := _group(parent, label, face)
+	var side := signf(face.x)
+	var depth := 11.28 - absf(face.x)
+	_box(channel, Vector3(side * 0.05, 0, 0), Vector3(0.1, height, 0.28), dark_metal)
+	for end in [-1.0, 1.0]:
+		var y: float = end * (height * 0.5 - 0.14)
+		_box(channel, Vector3(side * depth * 0.5, y, 0), Vector3(depth, 0.17, 0.22), dark_metal)
+		_box(channel, Vector3(side * 0.03, y, 0), Vector3(0.074, 0.24, 0.32), silver)
+		for z in [-0.095, 0.095]:
+			var bolt := _cylinder(channel, Vector3(-side * 0.018, y, z), 0.03, 0.034, gold, 6)
+			bolt.rotation.z = PI * 0.5
+
+
 func _window(index: int, shop: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = WINDOW_SHADER
@@ -262,6 +281,11 @@ func _window(index: int, shop: bool) -> ShaderMaterial:
 func _build_architecture() -> void:
 	var skyline := _group(self, "FinancialDistrict")
 	_frontages(_group(self, "RussianHillShops"))
+	var mounts := _group(self, "FacadeMounts")
+	_mounting_channel(mounts, "Hotel", Vector3(10.6, 6.86, -6.6), 4.02)
+	_mounting_channel(mounts, "Transit", Vector3(-10.6, 5.97, -7.4), 1.88)
+	_mounting_channel(mounts, "Diner", Vector3(-10, 4.45, -27), 2.52)
+	_mounting_channel(mounts, "Pier", Vector3(10.6, 6.8, -48), 2.66)
 	for side in [-1, 1]:
 		var ground := _box(skyline, Vector3(side * 60, -6.55, -51), Vector3(98, 1, 164), concrete)
 		ground.rotation.x = -atan(GRADE)
