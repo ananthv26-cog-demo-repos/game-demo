@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sys
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def run():
@@ -36,7 +36,8 @@ def run():
         request.data = json.dumps(payload).encode("utf-8")
         request.add_header("Content-Type", "application/json")
     try:
-        with urlopen(request, timeout=180 if args.command == "capture" else 5) as response:
+        opener = build_opener(ProxyHandler({}))
+        with opener.open(request, timeout=180 if args.command == "capture" else 5) as response:
             print(json.dumps(json.load(response), indent=2, sort_keys=True))
     except HTTPError as error:
         try:
