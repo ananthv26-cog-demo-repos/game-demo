@@ -22,7 +22,7 @@ func _ready() -> void:
 
 func _fascia(p: Vector3, width: float, row: int, paint: String) -> void:
 	trim.part(STEEL,p,Vector3(width,0.94,0.16),paint)
-	poster("rotulos",p+Vector3.BACK*0.085,width-0.1,0.83,0.46,Vector3.ZERO,Rect2(0,row*256,2048,256))
+	poster("rotulos",p+Vector3.BACK*0.085,width-0.1,0.83,0.46,Vector3.ZERO,self,Rect2(0,row*256,2048,256))
 	for y in [-0.46,0.46]:
 		trim.part(STEEL,p+Vector3(0,y,0.08),Vector3(width+0.08,0.045,0.09),CREAM)
 
@@ -30,7 +30,7 @@ func _fascia(p: Vector3, width: float, row: int, paint: String) -> void:
 func _bakery(p: Vector3) -> void:
 	# A painted pier wraps the two western loft bays, clear of the parapet.
 	trim.part(STONE,p+Vector3(-1.28,7.13,0.09),Vector3(5.18,6.78,0.22),JADE)
-	poster("rotulos",p+Vector3(-1.28,7.13,0.207),5.12,6.71,0.08,Vector3.ZERO,MURAL)
+	poster("rotulos",p+Vector3(-1.28,7.13,0.207),5.12,6.71,0.08,Vector3.ZERO,self,MURAL)
 	for x in [-3.92,1.36,3.9]:
 		trim.part(STONE,p+Vector3(x,7.13,0.18),Vector3(0.16,6.82,0.22),CREAM)
 	for y in [3.82,10.53,10.81]:
@@ -39,7 +39,7 @@ func _bakery(p: Vector3) -> void:
 		trim.part(STEEL,p+Vector3(-3.48,y,0.94),Vector3(0.09,0.13,1.85),INK)
 	trim.part(STEEL,p+Vector3(-3.48,5.93,1.44),Vector3(0.26,4.0,1.06),CHILE)
 	for side in [-1,1]:
-		poster("rotulos",p+Vector3(-3.48+side*0.134,5.93,1.44),1,3.94,1.7,Vector3(0,side*PI/2,0),BLADE)
+		poster("rotulos",p+Vector3(-3.48+side*0.134,5.93,1.44),1,3.94,1.7,Vector3(0,side*PI/2,0),self,BLADE)
 	_fascia(p+Vector3(0,3.28,0.29),7.66,0,CHILE)
 	# A glass pastry case in front of the old roll-down grille.
 	var bay := p+Vector3(0.54,0,0.19)
@@ -78,7 +78,7 @@ func _bakery(p: Vector3) -> void:
 		var tilt := Vector3(-0.28*side,0,0)
 		trim.part(OAK,face,Vector3(0.72,1.17,0.06),CREAM,"box",tilt)
 		if side == 1:
-			poster("rotulos",face+Vector3.BACK*0.04,0.64,1.02,0.18,tilt,MENU)
+			poster("rotulos",face+Vector3.BACK*0.04,0.64,1.02,0.18,tilt,self,MENU)
 	trim.block(board,Vector3(0.72,1.1,0.53))
 	person(["Nela","baker","steady",6,"Last tray of conchas before we close.","I saved two for the band."],
 		ground(10.47,1.36),Vector3.ZERO,self,-2.7)
@@ -112,10 +112,10 @@ func _records(p: Vector3) -> void:
 		for i in 8:
 			trim.part("fabric_leather_02",crate+Vector3(0,0.1+i*0.009,0.21-i*0.06),
 				Vector3(0.36,0.35,0.045),[INK,CREAM,CHILE,JADE][(i+j)%4])
-		poster("rotulos",crate+Vector3(0,0.1,0.237),0.35,0.35,0.22,Vector3.ZERO,
+		poster("rotulos",crate+Vector3(0,0.1,0.237),0.35,0.35,0.22,Vector3.ZERO,self,
 			Rect2(1088+480*(j%2),1488,480,560))
 	trim.part(OAK,bin+Vector3(0,0.91,0.31),Vector3(2.48,0.16,0.04),"ce8743")
-	poster("rotulos",p+Vector3(1.5,1.72,0.17),0.86,1.29,0.17,Vector3.ZERO,GIG)
+	poster("rotulos",p+Vector3(1.5,1.72,0.17),0.86,1.29,0.17,Vector3.ZERO,self,GIG)
 	person(["Isa","collector","steady",7,"Looking for Luna's first pressing.","They still play it upstairs."],
 		ground(20.5,2.12),Vector3.ZERO,self,0.26)
 

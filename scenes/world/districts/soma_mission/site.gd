@@ -30,8 +30,10 @@ func building(x: float, front: float, width: float, depth: float, low: float, hi
 	trim.part(STEEL,Vector3(x,high-0.17,front-depth/2),Vector3(width+0.22,0.3,depth+0.22),INK)
 
 
-func venue(kind: String, x: float) -> void:
+func venue(kind: String, x: float, title := "") -> void:
 	var door: Node3D = load("res://scenes/interiors/"+kind+".tscn").instantiate()
+	if not title.is_empty():
+		door.venue_name = title
 	door.position.x = x
 	add_child(door)
 	trim.solid(STONE,Vector3(x,-0.59,-4.5),Vector3(10,0.8,9),INK)
@@ -50,7 +52,7 @@ func sidewalk(left: int, right: int, depth := 4.0) -> void:
 
 
 func poster(id: String, p: Vector3, width: float, height: float, glow: float,
-		angles := Vector3.ZERO, region := Rect2()) -> void:
+		angles := Vector3.ZERO, parent: Node3D = self, region := Rect2()) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load(TEXTURES+id+".jpg")
 	if region.has_area():
@@ -73,7 +75,7 @@ func poster(id: String, p: Vector3, width: float, height: float, glow: float,
 	sheet.material_override = mat
 	sheet.position = p
 	sheet.rotation = angles
-	add_child(sheet)
+	parent.add_child(sheet)
 
 
 func lamp(p: Vector3, color: Color, radius: float, energy: float) -> OmniLight3D:
