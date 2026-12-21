@@ -341,6 +341,14 @@ func _curb_theft() -> void:
 	block.add_child(wanted)
 	var player := Pilot.new()
 	player.collision_layer = 2
+	player.collision_mask = 13
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.82
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position.y = capsule.height / 2
+	player.add_child(collider)
 	player.add_to_group("player")
 	player.add_child(Camera3D.new())
 	block.add_child(player)
@@ -406,6 +414,12 @@ func _curb_theft() -> void:
 	Input.action_release("vehicle_brake")
 	await _press_f()
 	var parked := car.position
+	_check(car.linear_velocity.length() < 0.75, "Exiting does not launch the sedan")
+	player.velocity = Vector3.DOWN * 0.3
+	player.move_and_slide()
+	_check(player.is_on_floor(), "First on-foot step stays grounded")
+	await physics_frame
+	_check(not player in car.get_collision_exceptions(), "Restore driver collision after exit")
 	print("Polk sedan displacement: ", parked - spot.pose.origin, " exit: ", player.controls_enabled)
 	_check(parked.distance_to(spot.pose.origin) > 2 and player.controls_enabled, "Pull away and exit")
 	var feet := player.position

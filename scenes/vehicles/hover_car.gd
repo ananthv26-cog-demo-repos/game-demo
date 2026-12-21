@@ -33,7 +33,7 @@ func _physics_process(_delta: float) -> void:
 			for side in [-1.0, 1.0]:
 				var landing := _landing(side, driver)
 				if landing.is_finite():
-					_release(landing)
+					_release(landing, true)
 					break
 	else:
 		var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
@@ -132,10 +132,20 @@ func _alarm() -> void:
 	horn.play()
 
 
-func _release(feet: Vector3) -> void:
+func _end_exit(player: CharacterBody3D) -> void:
+	if is_instance_valid(player):
+		remove_collision_exception_with(player)
+
+
+func _release(feet: Vector3, at_door := false) -> void:
 	driver.global_position = feet
 	driver.collision_layer = _layers.x
 	driver.collision_mask = _layers.y
+	if at_door:
+		# Jolt sweeps the capsule from the seat to the door for one tick.
+		add_collision_exception_with(driver)
+		get_tree().physics_frame.connect(_end_exit.bind(driver), CONNECT_ONE_SHOT)
+		driver.move_and_collide(Vector3.DOWN * 0.08)
 	driver.remove_meta("active_vehicle")
 	driver.show()
 	driver.set_controls_enabled(true)
