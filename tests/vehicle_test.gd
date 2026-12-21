@@ -325,6 +325,8 @@ func _doors() -> void:
 	var car = CAR.instantiate()
 	car.position.z = 12
 	root.add_child(car)
+	_check(not car.get_node("Rig").visuals.wheels[0].get_parent().has_node("Autopilot"),
+		"Player coupe has no autonomous marker")
 	await physics_frame
 	await physics_frame
 	_check(not car.prompt.visible, "No prompt by bumper")
@@ -341,8 +343,6 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
-	_check(not car.get_node("Rig").visuals.wheels[0].get_parent().has_node("Autopilot"),
-		"Player coupe has no autonomous marker")
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
