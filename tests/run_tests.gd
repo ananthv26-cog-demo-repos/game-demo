@@ -134,6 +134,7 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
 	_test_streetscape(scene)
+	_test_street_trees(scene)
 	_test_rain(scene)
 	return scene
 
@@ -178,6 +179,25 @@ func _test_frontage_materials(building: Node) -> void:
 	for surface in facade.mesh.get_surface_count():
 		_check(facade.get_surface_override_material(surface) != null,
 			"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
+
+
+func _test_street_trees(scene: Node) -> void:
+	var variants := {}
+	var trees := scene.get_node("StreetFixtures").find_children("StreetTree*", "MeshInstance3D", false, false)
+	_check(trees.size() == 12, "each curb planting has a tree")
+	for tree: MeshInstance3D in trees:
+		_check(tree.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "tree casts shadows")
+		var mesh := tree.mesh as ArrayMesh
+		if not _check(mesh != null and mesh.get_surface_count() == 2, "bark and foliage surfaces"):
+			continue
+		var leaves := tree.get_active_material(1) as ShaderMaterial
+		if not _check(leaves != null, "leaf shader assigned"):
+			continue
+		for texture in [&"leaf_map", &"normal_map", &"arm_map"]:
+			_check(leaves.get_shader_parameter(texture) is Texture2D, "leaf PBR texture: " + texture)
+		_check(mesh.surface_get_array_index_len(1) >= 30000, "at least 10,000 close foliage triangles")
+		variants[mesh] = true
+	_check(variants.size() >= 4, "different crown silhouettes share the street")
 
 
 func _test_tire_contact(car: Node3D, street: Node3D) -> void:
