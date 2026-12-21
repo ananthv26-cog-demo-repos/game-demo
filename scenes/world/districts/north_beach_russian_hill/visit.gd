@@ -45,8 +45,11 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var map := $SFWorld/DistrictMap as CanvasLayer
-	map.process_mode = Node.PROCESS_MODE_ALWAYS
-	map.visibility_changed.connect(func(): get_tree().paused = map.visible)
+	# Only the open atlas may process while paused, never over a shop or wardrobe.
+	map.visibility_changed.connect(func():
+		map.process_mode = Node.PROCESS_MODE_ALWAYS if map.visible else Node.PROCESS_MODE_INHERIT
+		get_tree().paused = map.visible
+	)
 
 
 func _unhandled_input(event: InputEvent) -> void:
