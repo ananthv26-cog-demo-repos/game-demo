@@ -36,6 +36,7 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	_check(player.is_physics_interpolated() and not camera.is_physics_interpolated(), "Only the player is smoothed between ticks")
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
 		Engine.physics_ticks_per_second = rate

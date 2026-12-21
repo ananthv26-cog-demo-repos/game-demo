@@ -23,6 +23,7 @@ func _run() -> void:
 	await _press_f()
 	_check(bay.active == boat and not player.controls_enabled and not player.visible, "Boarded")
 	_check(player.collision_layer == 0 and bay.get_node("Chase").current, "Possession")
+	_check(not bay.get_node("Chase").is_physics_interpolated(), "Boat camera is not smoothed twice")
 	Input.action_press("vehicle_accelerate")
 	for i in 180:
 		await physics_frame
