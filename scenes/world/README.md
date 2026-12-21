@@ -1,0 +1,81 @@
+# Shared city layer
+
+Instance `sf_world.tscn` **once, at identity** alongside the player, environment and
+camera. No autoload or main scene switch. The world follows `target`, else group
+`player` (including its `active_vehicle` Node3D metadata), else `focus` in XZ metres.
+The atlas preview provides its own camera and light for inspection.
+
+## Coordinates
+
+Project lon/lat to EPSG:26910 in double precision (see `tools/bake_city.py:local`).
+At Market & Steuart: X = easting − 553287.75292, Y = NAVD88 − 3.146,
+Z = 4183185.00560 − northing. Grid north is −Z. Bounds: X [−8192,1024),
+Z [−4096,5120). This covers the four target areas, not the entire peninsula.
+Take placed prop Y from `world.ground_height(Vector2(x,z))`. The 4 m grid and
+layer-1 Jolt triangles are shared across district seams. Ground outside the coast
+is a synthetic −7 m bed, not measured bathymetry. The swimmable volume starts
+at −2 m on layer 7; hide the fallback `Bay` mesh when adding custom water.
+
+Market crests at 3rd (+10.74 m), falls past 1st (+1.72 m) and ends at Steuart.
+Keep the 147 m sightline to `CityData.CLOCK_TOWER` clear across the plaza.
+`FERRY_HALL` is a separate centroid ~19 m farther away. The F alignment turns
+onto Steuart and Don Chee Way; neither the sightline nor transit is a car route.
+
+## District owners
+
+Edit `districts/<id>/<id>.tscn` only in your own folder. The root is at identity.
+`districts.json` defines the four ownership polygons, in XZ. On a shared edge the
+first matching polygon wins. These are gameplay regions, not official boundaries.
+Roots preload within 640 m and release beyond 900 m. Keep roots light; put
+expensive detail in distance-managed children. Save persistent state outside
+the district; subscribe to `district_loaded(id, node)` and `district_unloading(id, node)`.
+Avoid duplicating shared terrain. Detailed curbs, façades, roads, bridge decks,
+interiors and stalls belong to district scenes, not the base mask.
+
+```gdscript
+var world = get_tree().get_first_node_in_group(&"sf_world")
+var xz := Vector2(115.31, -118.99)
+var cell := Vector2i((xz / 256.0).floor())
+for footprint in world.data.footprints_in_cell(cell):
+    # ID is a string. Outer ring first; subsequent rings are holes.
+    print(footprint.id, footprint.rings[0])
+```
+
+The index assigns each polygon by centroid, not coverage. A source ID can have
+multiple pieces. The 2010-derived shapes need review against newer construction;
+don't infer building heights or door positions. `roads_in(Rect2)` returns entire
+street polylines whose bounds touch the window, not lane or traffic permissions.
+Road widths and greening on the ground are visual approximations. Minimap:
+`points_of_interest()` returns name and XZ position; `district_name_at(xz)`,
+`is_map_open()`, and `waypoint` (Vector2.INF if unset) are shared. The atlas owns
+M on layer 80. Gate gameplay input while open.
+
+`world.clock` (group `city_clock`) starts Friday 18:00, 60 game seconds per real
+second. Monday = 0. To preview Saturday morning call `set_time(5, 9 * 60)`.
+Initialize stalls from `market_open()` and connect `market_changed(open)` to
+update them; the atlas POI follows the same Saturday [08:00,12:00) rule.
+`risk_at(xz)` returns a fictional neighborhood weighting, not individual behavior.
+
+## Offline bake
+
+No network or Python needed to play. From the repo root:
+
+```sh
+uv run tools/bake_city.py /path/to/external/cache
+godot --headless --import --path .
+bash tools/run_tests.sh
+```
+
+Regenerate after boundary edits. Cache the four original GeoTIFFs and four
+GeoJSONs outside the repo; live sources change. See [credits](../../assets/CREDITS.md).
+The little-endian data file starts with compressed signed centimetres, then a
+JSON road/transit network, then sparse signed X/Z cell keys and their footprint
+JSON. Each payload is prefixed by raw and compressed u32 lengths, then zlib bytes.
+Only requested footprint cells are decompressed. Coverage texture RGB stores
+roads, approximate urban density and footprints respectively.
+
+For local OSM testing in a disposable checkout, append
+`--osm /path/to/SanFrancisco.osm.pbf` to replace the road and building layers.
+This was tested with the [BBBike extract](https://download.bbbike.org/osm/bbbike/SanFrancisco/).
+The resulting files are **not** for commit or distribution under project policy.
+Use `--output /path/outside/repo` to inspect a bake without replacing the project files.

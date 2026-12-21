@@ -14,3 +14,10 @@ F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
 to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
+
+### City framework
+
+Run `godot --path . scenes/world/atlas_preview.tscn` for the separate district atlas
+and base terrain. Click a district to zoom, drag to pan, scroll to zoom, click to
+pin, and right-click to clear. **M** toggles the map. This is the shared layer,
+not the populated free-roam scene. See the [district integration guide](scenes/world/README.md).
