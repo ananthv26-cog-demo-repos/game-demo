@@ -72,7 +72,7 @@ bash tools/run_tests.sh
 ```
 
 Regenerate after boundary edits. Cache the four original GeoTIFFs and four
-GeoJSONs outside the repo; live sources change. See [credits](../../assets/CREDITS.md).
+GeoJSONs outside the repo; live sources change. See [credits](../../assets/credits/sf_world.md).
 The little-endian data file starts with compressed signed centimetres, then a
 JSON road/transit network, then sparse signed X/Z cell keys and their footprint
 JSON. Each payload is prefixed by raw and compressed u32 lengths, then zlib bytes.

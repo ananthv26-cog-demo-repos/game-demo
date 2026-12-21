@@ -21,3 +21,19 @@ Run `godot --path . scenes/world/atlas_preview.tscn` for the separate district a
 and base terrain. Click a district to zoom, drag to pan, scroll to zoom, click to
 pin, and right-click to clear. **M** toggles the map. This is the shared layer,
 not the populated free-roam scene. See the [district integration guide](scenes/world/README.md).
+
+### Fog Line — standalone street patrol
+
+Run `godot --path . res://scripts/core/missions/patrol_demo.tscn`. Press **E**
+to take the alarmed drive. Use the mouse to look, **WASD** to move and **Shift**
+to sprint downhill. Lose the patrol, cross through traffic and press **E** at
+the cyan relay before time runs out. **Esc** resets the demo; **H** hides its HUD.
+
+In free roam, instance `scripts/core/traffic/street_director.gd` on one Node3D
+with the `sf_world` and `player` groups present. The director sets up the
+Embarcadero loop and Ferry Building run. Additional lanes use
+`add_route(points, car_count, drone_count)` with ordered world-space points.
+Report each incident once via
+`get_tree().call_group(&"wanted", &"report_crime", kind, position, witnessed)`.
+Kinds: `assault`, `killing`, `theft`, `vehicle_theft`. If not already witnessed,
+the director checks drone sight and calls `can_witness(position)` on NPCs.
