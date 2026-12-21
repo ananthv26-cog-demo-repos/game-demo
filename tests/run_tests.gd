@@ -1,0 +1,183 @@
+extends SceneTree
+
+const Presets := preload("res://scripts/core/environment_presets.gd")
+const CameraScript := preload("res://scripts/core/lookdev_camera.gd")
+const ENVIRONMENT := "res://scenes/world/sf_cyberpunk_environment.tres"
+const THEME := "res://themes/sf_cyberpunk_theme.tres"
+const SCENE := "res://scenes/test/lookdev_sf_dusk.tscn"
+const EXPECTED_LAYERS := ["world", "player", "vehicle", "npc_traffic", "police_drone", "interactable", "mission_trigger"]
+const EXPECTED_ACTIONS := {
+	"move_forward": [KEY_W],
+	"move_back": [KEY_S],
+	"move_left": [KEY_A],
+	"move_right": [KEY_D],
+	"sprint": [KEY_SHIFT],
+	"jump": [KEY_SPACE],
+	"crouch": [KEY_CTRL, KEY_C],
+	"interact": [KEY_E],
+	"enter_exit_vehicle": [KEY_F],
+	"vehicle_accelerate": [KEY_W, KEY_UP],
+	"vehicle_brake": [KEY_S, KEY_DOWN],
+	"vehicle_steer_left": [KEY_A, KEY_LEFT],
+	"vehicle_steer_right": [KEY_D, KEY_RIGHT],
+	"vehicle_handbrake": [KEY_SPACE],
+	"vehicle_boost": [KEY_SHIFT],
+	"camera_toggle_mode": [KEY_V],
+	"camera_look_back": [KEY_B],
+	"toggle_hud": [KEY_H],
+	"toggle_minimap": [KEY_M],
+	"toggle_tuning_lab": [KEY_F9],
+	"pause": [KEY_ESCAPE],
+}
+const TEXTURE_FILES := {
+	"asphalt": ["diff.jpg", "nor_gl.png", "rough.jpg", "arm.jpg"],
+	"concrete": ["diff.jpg", "nor_gl.png", "rough.jpg", "arm.jpg"],
+	"metal": ["diff.jpg", "nor_gl.png", "rough.jpg", "metal.jpg"],
+}
+
+var _checks := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_test_project()
+	_test_environment()
+	_test_theme()
+	var scene := _test_scene()
+	_test_tuning(scene)
+	_test_assets()
+	if is_instance_valid(scene):
+		current_scene = null
+		scene.free()
+	print("Foundation suite: %d checks, %d failures." % [_checks, _failures])
+	quit(int(_failures != 0))
+
+
+func _test_project() -> void:
+	print("Test: project settings, 7 physics layers and 21 input actions")
+	_check(ProjectSettings.get_setting("rendering/renderer/rendering_method") == "forward_plus", "Forward+ configured")
+	_check(ProjectSettings.get_setting("physics/3d/physics_engine") == "Jolt Physics", "Jolt Physics configured")
+	for index in EXPECTED_LAYERS.size():
+		var layer := "layer_names/3d_physics/layer_%d" % (index + 1)
+		_check(ProjectSettings.get_setting(layer) == EXPECTED_LAYERS[index], "physics " + layer)
+	for action in EXPECTED_ACTIONS:
+		var keys: Array[int] = []
+		if InputMap.has_action(action):
+			for event in InputMap.action_get_events(action):
+				if event is InputEventKey:
+					keys.append(event.physical_keycode)
+		_check(keys == EXPECTED_ACTIONS[action], "physical bindings for " + action)
+
+
+func _test_environment() -> void:
+	print("Test: shared environment and four lighting presets")
+	var source := load(ENVIRONMENT) as Environment
+	if not _check(source != null, "environment resource loads"):
+		return
+	_check(source.tonemap_mode == Environment.TONE_MAPPER_ACES, "ACES")
+	_check(source.ssr_enabled and source.ssao_enabled, "SSR and SSAO")
+	_check(source.glow_enabled and source.volumetric_fog_enabled, "bloom and volumetric fog")
+	_check(source.sky != null and source.sky.sky_material is PanoramaSkyMaterial, "HDRI panorama")
+	var world := WorldEnvironment.new()
+	var light := DirectionalLight3D.new()
+	_check(not Presets.apply(world, &"sf_dusk_rain"), "rejects missing resource")
+	world.environment = source
+	_check(not Presets.apply(world, &"unknown"), "rejects unknown preset")
+	_check(world.environment == source, "invalid preset does not mutate")
+	for name in [&"sf_dusk_rain", &"sf_midnight_neon", &"sf_coastal_fog", &"sf_golden_optimism"]:
+		if _check(Presets.apply(world, name, light), "apply " + name):
+			_check(world.environment != source, "preset has independent environment")
+			_check(is_equal_approx(world.environment.tonemap_exposure, Presets.PRESETS[name].tonemap_exposure), "preset exposure")
+	_check(world.environment.sky != null and world.environment.sky.sky_material is ProceduralSkyMaterial, "golden hour sky")
+	_check(light.light_color.r > light.light_color.b, "golden hour sunlight")
+	_check(Presets.apply(world, &"sf_dusk_rain", light), "switch back to dusk")
+	_check(world.environment.sky == source.sky and light.light_color.r < light.light_color.b, "restores original sky and moonlight")
+	light.free()
+	world.free()
+
+
+func _test_theme() -> void:
+	print("Test: shared holographic user interface theme")
+	var theme := load(THEME) as Theme
+	if not _check(theme != null, "theme resource loads"):
+		return
+	_check(theme.has_stylebox("panel", "PanelContainer"), "panel style")
+	_check(theme.has_stylebox("normal", "Button"), "button style")
+	_check(theme.has_color("font_color", "Label"), "label style")
+	_check(theme.has_stylebox("background", "ProgressBar") and theme.has_stylebox("fill", "ProgressBar"), "progress bar styles")
+
+
+func _test_scene() -> Node:
+	print("Test: lookdev scene instantiation")
+	var packed := load(SCENE) as PackedScene
+	if not _check(packed != null, "lookdev scene loads"):
+		return null
+	var scene := packed.instantiate()
+	if not _check(scene != null, "lookdev scene instantiates"):
+		return null
+	root.add_child(scene)
+	current_scene = scene
+	_check(scene.get_node_or_null("WorldEnvironment") is WorldEnvironment, "WorldEnvironment node")
+	_check(scene.get_node_or_null("LookdevCamera") is Camera3D, "Camera3D node")
+	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
+	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
+	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	return scene
+
+
+func _test_tuning(scene: Node) -> void:
+	print("Test: deterministic tuning state and live lookdev controls")
+	var lab := root.get_node_or_null("TuningLab")
+	if not _check(lab != null and lab.has_method("apply_tuning"), "TuningLab autoload"):
+		return
+	if scene == null:
+		return
+	var camera := scene.get_node_or_null("LookdevCamera") as CameraScript
+	var world := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if not _check(camera != null and world != null, "live tuning adapters"):
+		return
+	var before: Dictionary = lab.get_state()
+	_check(lab.apply_tuning({}) and lab.get_state() == before, "empty tune is a no-op")
+	var changes := {
+		"camera": {"preset": "wet_reflection", "fov": 65.0, "shake": 0.42, "motion_blur": 0.35},
+		"environment": {"preset": "sf_golden_optimism", "exposure": 1.55, "fog_density": 0.038, "bloom": 0.17},
+		"vehicle": {"suspension_stiffness": 62.0, "drift_grip": 0.7, "boost_force": 3000.0},
+		"character": {"pose": "walk", "speed": 7.0},
+	}
+	_check(lab.apply_tuning(changes), "apply all four groups")
+	var state: Dictionary = lab.get_state()
+	_check(camera.active_shot == &"wet_reflection" and is_equal_approx(camera.fov, 65.0), "camera preset and FOV applied")
+	_check(is_equal_approx(camera.trauma, 0.42) and is_equal_approx(camera.motion_blur, 0.35), "camera shake and blur applied")
+	_check(camera.active_environment == &"sf_golden_optimism", "environment preset applied")
+	_check(is_equal_approx(world.environment.tonemap_exposure, 1.55), "live exposure applied")
+	_check(is_equal_approx(world.environment.volumetric_fog_density, 0.038), "live fog density applied")
+	_check(is_equal_approx(world.environment.glow_bloom, 0.17), "live bloom applied")
+	_check(state.vehicle == changes.vehicle and state.character == changes.character, "vehicle and character tuning saved")
+	_check(lab.apply_tuning(changes) and lab.get_state() == state, "repeating tuning is deterministic")
+	_check(not lab.apply_tuning({"camera": {"fov": 72}, "environment": {"preset": "unknown"}}), "rejects invalid preset")
+	_check(not lab.apply_tuning({"camera": {"shake": true}}), "rejects non-numeric shake")
+	_check(not lab.apply_tuning({"character": {"pose": ""}}), "rejects empty pose")
+	_check(lab.get_state() == state, "invalid settings do not partially apply")
+	_check(lab.apply_tuning({"camera": {"preset": "hero_street"}}) and is_equal_approx(camera.fov, 52.0), "preset resets custom FOV")
+
+
+func _test_assets() -> void:
+	print("Test: texture, panorama and CC0 credit files")
+	_check(FileAccess.file_exists("res://assets/CREDITS.md"), "CC0 credits exist")
+	_check(ResourceLoader.exists("res://assets/hdri/sf_night_sky.hdr"), "night panorama imports")
+	for material in TEXTURE_FILES:
+		for filename in TEXTURE_FILES[material]:
+			var path := "res://assets/textures/%s/%s" % [material, filename]
+			_check(ResourceLoader.exists(path), "imported map " + path)
+
+
+func _check(condition: bool, label: String) -> bool:
+	_checks += 1
+	if not condition:
+		_failures += 1
+		push_error("FAIL: " + label)
+	return condition
