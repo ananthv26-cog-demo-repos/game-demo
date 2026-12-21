@@ -305,7 +305,7 @@ func _sign_mount(sign: Node3D, size: Vector2, wall_x: float) -> void:
 	for i in range(1, 9):
 		var t := i / 8.0
 		var point := socket.lerp(anchor, t) + lower + Vector3.DOWN * sin(PI * t) * 0.29
-		_link(sign, last, point, 0.016, rubber)
+		_link(sign, last, point, 0.016, dark_metal)
 		last = point
 	var underside := Vector3.DOWN * (size.y * 0.5 + 0.067)
 	_box(sign, underside, Vector3(size.x * 0.75, 0.03, 0.23), silver)
