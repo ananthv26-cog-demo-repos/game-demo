@@ -330,7 +330,8 @@ func _curb_theft() -> void:
 	await physics_frame
 	_check(parking.closest(Vector3(point.x, parked.y, point.y)) == null, "Original bay stays empty")
 	car = cars._drivable.get(spot)
-	_check(car and car.position.is_equal_approx(parked) and car.prompt.text == "F   Enter sedan",
+	# The live suspension settles by a few millimetres on the first tick.
+	_check(car and car.position.distance_to(parked) < 0.02 and car.prompt.text == "F   Enter sedan",
 		"Recover same car at new position")
 	_check(car and not car.freeze and car.brake, "Restored car brakes but can move on impact")
 	await _press_f()
