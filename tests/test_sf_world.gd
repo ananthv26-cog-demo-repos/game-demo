@@ -200,9 +200,12 @@ func _test_air_patrol() -> void:
 	unit._process(1.0 / unit.speed)
 	_check(unit.position.distance_to(origin) < 0.6 and unit.basis.is_finite(), "continuous lap wrap")
 	var coupe := Hull.Rig.COUPE.instantiate()
-	var source: MeshInstance3D = coupe.find_children("*", "MeshInstance3D", true, false)[0]
-	_check(source.mesh.get_surface_count() - Hull.body().get_surface_count()
-		== Hull.Rig.WHEEL_PARTS.size(), "only police hull loses wheel surfaces")
+	var source: MeshInstance3D = coupe.get_node("Coachwork")
+	_check(source.mesh != Hull.body() and source.mesh.get_surface_count() == Hull.body().get_surface_count(),
+		"police hull uses a separate copy of the complete shell")
+	for i in Hull.body().get_surface_count():
+		_check(Hull.body().surface_get_material(i).resource_name not in
+			["Rim1", "Rim2", "Disc", "Brake", "Tireside", "Tiretread"], "police hull excludes wheels")
 	coupe.free()
 	for id: String in Patrol.CIRCUITS:
 		var path := Patrol.circuit(Patrol.CIRCUITS[id])

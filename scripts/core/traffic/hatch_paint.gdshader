@@ -13,6 +13,8 @@ void fragment() {
 	ALBEDO = mix(base, paint * base.r, panel);
 	NORMAL_MAP = texture(normals, UV).rgb;
 	vec3 packed_map = texture(orm, UV).rgb;
-	ROUGHNESS = packed_map.g;
-	METALLIC = packed_map.b;
+	ROUGHNESS = mix(packed_map.g, clamp(packed_map.g * 0.78, 0.19, 0.39), panel);
+	METALLIC = mix(packed_map.b, 0.51, panel);
+	CLEARCOAT = panel;
+	CLEARCOAT_ROUGHNESS = 0.13;
 }

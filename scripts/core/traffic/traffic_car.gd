@@ -1,12 +1,16 @@
 extends CharacterBody3D
 
+const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
+
 var route: Curve3D
 var distance := 0.0
 var speed := 0.0
 var brake: OmniLight3D
+var visuals: Visuals
 
 
 func start(path: Curve3D, offset: float) -> void:
+	visuals = Visuals.new(find_child("Coachwork", true, false).get_parent())
 	route = path
 	distance = offset
 	global_position = path.sample_baked(offset)
@@ -22,6 +26,7 @@ func _physics_process(delta: float) -> void:
 	var bend := global_position.direction_to(_ahead(6)).dot(-global_basis.z)
 	var cruise := 5.0 if bend < 0.96 else 10.0
 	var blocked := test_move(global_transform, -global_basis.z * (1.2 + speed * speed / 14.0))
+	visuals.brake(blocked)
 	brake.light_energy = 6.0 if blocked else 1.6
 	speed = move_toward(speed, 0.0 if blocked else cruise, (8.0 if blocked else 3.2) * delta)
 	$Motor.pitch_scale = 0.65 + speed * 0.055
@@ -32,6 +37,8 @@ func _physics_process(delta: float) -> void:
 	if test_move(global_transform, motion):
 		speed = 0.0
 		return
+	var previous := transform
 	global_position += motion
 	distance = fposmod(distance + step, route.get_baked_length())
 	look_at(_ahead(0.7))
+	visuals.travel(previous, transform)

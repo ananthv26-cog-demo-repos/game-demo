@@ -33,6 +33,7 @@ func _run() -> void:
 		trace.store_line("rounded,wet,tick,x,z,speed,steer,yaw_rate,camera_yaw,front_N,rear_N,front_travel,slip,gap,FL,FR,RL,RR")
 	_road(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 80)))
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
+	_visuals()
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
@@ -48,6 +49,34 @@ func _run() -> void:
 		OS.delay_msec(120)
 		await process_frame
 	quit(int(failed))
+
+
+func _visuals() -> void:
+	const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+	for kind in [0, 1]:
+		var first := Driver.new()
+		var second := Driver.new()
+		first.setup(kind, Color.RED)
+		second.setup(kind, Color.BLUE)
+		var parts := first.visuals
+		var hill := Transform3D(HILL, Vector3.FORWARD)
+		parts.travel(Transform3D.IDENTITY, hill)
+		for wheel in parts.wheels:
+			_check(wheel.basis.x.is_equal_approx(Vector3.RIGHT) and not wheel.basis.is_equal_approx(Basis.IDENTITY),
+				"Straight rolling wheels on a grade")
+		var bend := Transform3D(HILL * Basis(Vector3.UP, 0.08), Vector3.FORWARD * 2)
+		parts.travel(hill, bend)
+		_check(parts.wheels[0].basis.x.z < -0.1 and parts.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
+			"Only the front pair steers")
+		if kind == 1:
+			_check(parts.calipers[0].basis.y.is_equal_approx(Vector3.UP)
+				and parts.calipers[0].basis.x.is_equal_approx(parts.wheels[0].basis.x),
+				"Caliper steers without spinning")
+		parts.brake(true)
+		_check(parts.brake_light.emission_energy_multiplier > second.visuals.brake_light.emission_energy_multiplier,
+			"Brake light is independent of paint and other cars")
+		first.free()
+		second.free()
 
 
 func _launch(wet: bool, crest: bool, x := 0.0):
