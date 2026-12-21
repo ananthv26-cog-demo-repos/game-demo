@@ -228,6 +228,10 @@ func _check_approach(plaza: Node3D) -> void:
 	turn.y = 0.65
 	var walk := [Vector3(3, 0.65, -6), Vector3(-29, 0.65, -6), turn, Vector3(turn.x, 0.65, -45)]
 	var space := plaza.get_world_3d().direct_space_state
+	var lane := PhysicsRayQueryParameters3D.create(
+		Vector3(-10.6, 1, 15).rotated(Vector3.UP, -PI / 4),
+		Vector3(-10.6, 1, 7).rotated(Vector3.UP, -PI / 4), 1)
+	_check(space.intersect_ray(lane).is_empty(), "Steuart mast stays outside the curb lane")
 	for i in range(1, walk.size()):
 		for side in [-0.65, 0.0, 0.65]:
 			var offset := Vector3(0, 0, side) if i < 3 else Vector3(side, 0, 0)

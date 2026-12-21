@@ -124,16 +124,16 @@ func _festoons(start: Vector3, end: Vector3) -> void:
 func _steuart(world: World) -> void:
 	var yaw := -PI / 4 - parent.global_rotation.y
 	var axis := Basis(Vector3.UP, yaw)
-	# Curbside mast, 11.2 m before Steuart and 10.6 m left of the tracks.
-	var base := Vector3(-10.6, 0, 11.2).rotated(Vector3.UP, -PI / 4)
+	# Keep the mast on the sidewalk while the guide projects over the approach.
+	var base := Vector3(-12.6, 0, 11.2).rotated(Vector3.UP, -PI / 4)
 	base.y = world.ground_height(Vector2(base.x, base.z))
 	var foot := parent.to_local(base)
 	var top := foot + Vector3.UP * 6.25
 	block(foot + Vector3.UP * 1.2, Vector3(0.3, 2.4, 0.3))
 	beam(foot, top, 0.19, "22403f")
-	beam(top, top + axis.x * 5.45, 0.13, "22403f")
-	beam(top - Vector3.UP * 1.6, top + axis.x * 1.75, 0.085, BRASS)
-	var center := top + axis.x * 2.9 - Vector3.UP * 0.71
+	beam(top, top + axis.x * 7.45, 0.13, "22403f")
+	beam(top - Vector3.UP * 1.6, top + axis.x * 2.4, 0.085, BRASS)
+	var center := top + axis.x * 4.9 - Vector3.UP * 0.71
 	part(METAL, center, Vector3(4.95, 1.28, 0.09), INK, "box", Vector3(0, yaw, 0))
 	_banner(center + axis.z * 0.05, yaw, STEUART)
 
