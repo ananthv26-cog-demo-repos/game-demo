@@ -116,11 +116,14 @@ func _check_businesses(north: North, cell: Vector2i) -> void:
 	var barber := false
 	var pole := false
 	var pair := {}
+	var jamb := false
 	for i in range(0, vertices.size(), 4):
 		var kind := roundi(colors[i].a * 255)
 		var slot := rooms[4 * i + 3] - 1
 		var center := (vertices[i] + vertices[i + 2]) * 0.5
 		var p := Vector2(center.x, center.z)
+		if kind == Faces.PLASTER and p.distance_to(Vector2(-1092.67, -387.58)) < 0.04:
+			jamb = true
 		if kind in [Faces.WOOD, Faces.GLASS_DOOR, Faces.DISPLAY]:
 			_check(slot >= 0 and slot < 16, "commercial room behind ground-floor glass")
 			if kind == Faces.DISPLAY and p.distance_to(Vector2(-2404.53, -343.43)) < 0.5:
@@ -145,6 +148,7 @@ func _check_businesses(north: North, cell: Vector2i) -> void:
 		_check(barber and pole, "Polk and Green barber station and pole")
 	else:
 		_check(pair.size() == 2, "two distinct names on Columbus and Broadway")
+		_check(jamb, "no squeezed shell window between the Columbus shops")
 
 
 func _check_faces(lots: Array, north: bool) -> void:

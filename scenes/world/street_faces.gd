@@ -76,7 +76,7 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 		var a := ring[i]
 		var b := ring[i - 1]
 		var length := a.distance_to(b)
-		if length < 1.0:
+		if length < (0.05 if north else 1.0):
 			continue
 		var axis := a.direction_to(b)
 		var normal := Vector2(-axis.y, axis.x)
@@ -93,10 +93,18 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			if lot.top - base < 4.9 or slope > 0.9:
 				continue
 			_origin = Vector3(start.x, base, start.y)
-			if width < 3.6:
-				_facet(width, slope, lot.key, i, north)
+			# Surveyed jambs are too narrow for glass. Cover the fallback shell
+			# window instead of squeezing a whole interior between adjacent shops.
+			var shell_upper := lot.shell_upper - base
+			if width < 1.0:
+				var foot := -0.32 - slope
+				var head := shell_upper if is_finite(shell_upper) else 3.48
+				_box(0, foot, width, head - foot, 0.075, PLASTER, lot.tint)
 				continue
-			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, lot.shell_upper - base)
+			if width < 3.6:
+				_facet(width, slope, lot.key, i, north, shell_upper)
+				continue
+			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, shell_upper)
 
 
 func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2Array]) -> bool:
@@ -156,13 +164,14 @@ func _panel(x: float, y: float, w: float, h: float, z: float, kind: int, tint: C
 
 
 # Some surveys already trace individual bay windows. Keep their upper silhouette.
-func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
+func _facet(w: float, slope: float, key: int, edge: int, north: bool, shell_upper: float) -> void:
 	var accent: Color = (_trim[key % 6] if north else _tile[key % 6]).srgb_to_linear()
 	var foot := -0.32 - slope
 	var sill := 0.53 + slope
 	var has_sign := w > 1.95 and key % 3 != 0
 	var slot := _business(w, key % 16, has_sign) if north else -1
-	_front(0, foot, w, 3.42 - foot, 0.03, PLASTER, accent)
+	var backing := maxf(3.42, shell_upper) if north and is_finite(shell_upper) else 3.42
+	_front(0, foot, w, backing - foot, 0.03, PLASTER, accent)
 	if w >= 1.15 and (key + edge) % 5 == 0:
 		var x := (w - 1.06) * 0.5
 		_panel(x, foot, 1.06, 2.67 - foot, 0.05, WOOD, accent, slot, 0, w)
