@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_clock()
 	_test_map()
 	await _test_streaming()
+	await _test_parking()
 	world.free()
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
@@ -186,3 +187,55 @@ func _test_streaming() -> void:
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
+
+
+func _test_parking() -> void:
+	if world.data.osm:
+		return
+	var parking := world.get_node("CurbParking")
+	for start: Vector2 in [Vector2(-2379.98, -147.56), Vector2(-2177.25, -716.55)]:
+		var north := Vector2(-0.164, -0.986).normalized()
+		world.focus = start + north * 50
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var space := world.get_world_3d().direct_space_state
+		var models := {}
+		var paints := {}
+		var sides := Vector2i.ZERO
+		var sample := Vector3.ZERO
+		var shapes := 0
+		var cars := 0
+		for tile: StaticBody3D in parking.get_children():
+			shapes += tile.get_shape_owners().size()
+			for row: MultiMeshInstance3D in tile.get_children():
+				var batch := row.multimesh
+				cars += batch.instance_count
+				for i in batch.instance_count:
+					var pose := batch.get_instance_transform(i)
+					var pos := pose.origin
+					var delta := Vector2(pos.x, pos.z) - start
+					var along := delta.dot(north)
+					var lateral := north.cross(delta)
+					if along < 0 or along > 104 or absf(lateral) > 7:
+						continue
+					_check(along > 12 and along < 93 and absf(lateral) > 4.2, "clear lanes and junctions")
+					# Local -X is the nose in all four raw meshes, before GLB orientation.
+					var nose := -pose.basis.x.normalized()
+					_check(Vector2(nose.x, nose.z).dot(north) * signf(lateral) > 0.94, "right-hand parking")
+					var floor_y := world.ground_height(Vector2(pos.x, pos.z))
+					_check(absf(pos.y - floor_y - (pose * batch.mesh.get_aabb()).size.y / 2) < 0.65, "car on grade")
+					sides[int(lateral > 0)] += 1
+					models[batch.mesh] = true
+					paints[batch.get_instance_custom_data(i)] = true
+					sample = pos
+		_check(sides.x >= 4 and sides.y >= 4 and models.size() >= 3 and paints.size() >= 5, "varied occupied curbs")
+		_check(parking.get_child_count() <= 49 and cars == shapes, "bounded, one collider per car")
+		var ray := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 2, sample, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and parking.is_ancestor_of(hit.collider), "parked car blocks movement")
+		world.focus = Vector2(400, -3000)
+		await process_frame
+		await physics_frame
+		await physics_frame
+		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")

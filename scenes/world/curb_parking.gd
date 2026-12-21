@@ -1,0 +1,144 @@
+extends Node3D
+
+const CityData := preload("res://scenes/world/city_data.gd")
+const MODELS := [
+	preload("res://assets/models/vehicles/civilian_electric_hatchback.glb"),
+	preload("res://assets/models/vehicles/curb_sedan.glb"),
+	preload("res://assets/models/vehicles/curb_suv.glb"),
+	preload("res://assets/models/vehicles/curb_van.glb"),
+]
+const FINISHES := [
+	"f2f1ed", "dcdedc", "c8c7c2", "bcbec1", "9a9ca0", "72757c", "383839", "252531",
+	"17222d", "235078", "303c52", "245c57", "983037", "c73824", "cc8432", "8d755a"
+]
+const CELL := 64
+const RADIUS := 3
+const STRIDE := 8
+
+var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
+var _index: Dictionary[Vector2i, int] = {}
+var _active: Dictionary[Vector2i, StaticBody3D] = {}
+var _pending: Array[Vector2i] = []
+var _center := Vector2i.MAX
+var _meshes: Array[Mesh] = []
+var _materials: Array[ShaderMaterial] = []
+var _offsets: Array[Transform3D] = []
+var _shapes: Array[BoxShape3D] = []
+@onready var _data: CityData = get_parent().data
+
+
+func _ready() -> void:
+	if _data.osm:
+		set_process(false)
+		return
+	var cursor := 0
+	while cursor < _bytes.size():
+		var cell := Vector2i(_bytes.decode_s16(cursor), _bytes.decode_s16(cursor + 2))
+		_index[cell] = cursor + 4
+		cursor += 6 + _bytes.decode_u16(cursor + 4) * STRIDE
+	for scene: PackedScene in MODELS:
+		var car := scene.instantiate() as Node3D
+		var part := car.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var offset := part.get_parent().transform * part.transform as Transform3D
+		var finish := part.get_active_material(0) as StandardMaterial3D
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("curb_paint.gdshader")
+		paint.set_shader_parameter("finish", finish.albedo_texture)
+		paint.set_shader_parameter("bump", finish.normal_texture)
+		paint.set_shader_parameter("metal_rough", finish.roughness_texture)
+		paint.set_shader_parameter("vermilion", scene == MODELS[0])
+		var box := BoxShape3D.new()
+		box.size = (offset * part.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
+		_shapes.append(box)
+		_meshes.append(part.mesh)
+		_offsets.append(offset)
+		_materials.append(paint)
+		car.free()
+
+
+func _process(_delta: float) -> void:
+	var focus: Vector2 = get_parent().focus
+	var center := Vector2i((focus / CELL).floor())
+	if center != _center:
+		_center = center
+		_pending.clear()
+		for key in _active.keys():
+			if _distance(key) > RADIUS:
+				_active[key].queue_free()
+				_active.erase(key)
+		for x in range(-RADIUS, RADIUS + 1):
+			for z in range(-RADIUS, RADIUS + 1):
+				var key := center + Vector2i(x, z)
+				if _index.has(key) and not _active.has(key):
+					_pending.append(key)
+		_pending.sort_custom(func(a, b): return _distance(a) > _distance(b))
+	# Immediate collision on arrival, amortize the distant rows while driving.
+	while not _pending.is_empty():
+		_install(_pending.pop_back())
+		if _pending.is_empty() or _distance(_pending.back()) > 1:
+			break
+
+
+func _distance(key: Vector2i) -> int:
+	var d := (key - _center).abs()
+	return maxi(d.x, d.y)
+
+
+func _install(key: Vector2i) -> void:
+	var tile := StaticBody3D.new()
+	tile.collision_mask = 0
+	_active[key] = tile
+	var cursor := _index[key]
+	var count := _bytes.decode_u16(cursor)
+	cursor += 2
+	var groups := [[], [], [], []]
+	for i in count:
+		var p := Vector2(key * CELL) + Vector2(_bytes.decode_u16(cursor), _bytes.decode_u16(cursor + 2)) * 0.001
+		var yaw := _bytes.decode_s16(cursor + 4) * 0.0001
+		var model := _bytes[cursor + 6]
+		var color := Color(FINISHES[_bytes[cursor + 7]]).srgb_to_linear()
+		cursor += STRIDE
+		var pose := _on_grade(p, yaw)
+		if pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
+			continue
+		groups[model].append([pose * _offsets[model], color])
+		var owner_id := tile.create_shape_owner(tile)
+		var shape := _shapes[model]
+		tile.shape_owner_add_shape(owner_id, shape)
+		tile.shape_owner_set_transform(owner_id, pose.translated_local(Vector3.UP * (0.13 + shape.size.y / 2)))
+	for model in groups.size():
+		var cars: Array = groups[model]
+		if cars.is_empty():
+			continue
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_custom_data = true
+		batch.mesh = _meshes[model]
+		batch.instance_count = cars.size()
+		for i in cars.size():
+			batch.set_instance_transform(i, cars[i][0])
+			batch.set_instance_custom_data(i, cars[i][1])
+		var row := MultiMeshInstance3D.new()
+		row.multimesh = batch
+		row.material_override = _materials[model]
+		row.lod_bias = 0.25
+		row.visibility_range_end = 175
+		row.visibility_range_end_margin = 8
+		tile.add_child(row)
+	add_child(tile)
+
+
+# Fit both axles to the same diagonal interpolation as the Jolt road.
+func _on_grade(p: Vector2, yaw: float) -> Transform3D:
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var back := Vector2(-right.y, right.x)
+	var front_l := _data.height_at(p - 1.4 * back - 0.8 * right)
+	var front_r := _data.height_at(p - 1.4 * back + 0.8 * right)
+	var rear_l := _data.height_at(p + 1.4 * back - 0.8 * right)
+	var rear_r := _data.height_at(p + 1.4 * back + 0.8 * right)
+	var roll := (rear_r + front_r - rear_l - front_l) / 3.2
+	var pitch := (rear_l + rear_r - front_l - front_r) / 5.6
+	var x := Vector3(right.x, roll, right.y)
+	var z := Vector3(back.x, pitch, back.y)
+	var height := (front_l + front_r + rear_l + rear_r) / 4
+	return Transform3D(Basis(x, z.cross(x), z).orthonormalized(), Vector3(p.x, height, p.y))

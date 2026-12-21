@@ -15,6 +15,11 @@
   [lidar reference](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json)
   for the Ferry clock.
 
+`city/parking.sfdata` and the parking lanes in `city/cover.png` use the above
+street centerlines and SFMTA's [On-Street Parking Census](https://data.sf.gov/d/9ivs-nf5y)
+([ODC PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)). Counts from
+2008–2014 inform game density; positions and occupancy are synthetic.
+
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
 [ODbL](https://www.openstreetmap.org/copyright); do not commit that bake.
