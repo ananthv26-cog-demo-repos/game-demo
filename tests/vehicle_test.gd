@@ -57,6 +57,7 @@ func _survey_contact() -> void:
 	var terrain := preload("res://scenes/world/terrain.gd").new()
 	root.add_child(terrain)
 	var north := Vector2(-0.164, -0.986).normalized()
+	var east := north.orthogonal() * -1.0
 	var market := Vector2(-1, 1).normalized()
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
 	# peak travel (m), peak slip (m/s) and exit speed (m/s).
@@ -64,6 +65,11 @@ func _survey_contact() -> void:
 		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
 		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
 		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+		# Cross both zebra bands at Broadway/Polk and Chestnut/Fillmore.
+		[Vector2(-2399.41, -142.45), east, 0, 0.011, 0.466, 16.47],
+		[Vector2(-2374.87, -128.13), north, 0, 0.022, 0.454, 17.38],
+		[Vector2(-3679.77, -674.83), east, 0, 0.013, 0.456, 16.68],
+		[Vector2(-3652.6, -661.38), north, 0, 0.011, 0.453, 17.04],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]

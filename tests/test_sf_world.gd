@@ -105,6 +105,7 @@ func _test_data() -> void:
 		_test_approach(Vector2(-2173.89, 3278.97), Vector2(-2088.45, 3271.94), 2)
 		# Mission crosses Z=3072 on the next block north.
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
+		_test_skewed_blocks()
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
 		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
 		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
@@ -129,14 +130,39 @@ func _profiles(point: Vector2) -> Array:
 		if id < 0:
 			break
 		var address := Vector2i(2 * (id % 32), 64 + id / 32)
-		profiles.append([image.get_pixelv(address), image.get_pixelv(address + Vector2i.RIGHT)])
+		var line := image.get_pixelv(address)
+		var profile := image.get_pixelv(address + Vector2i.RIGHT)
+		if profile.a >= 4:
+			var direction := Vector2(line.b, line.a)
+			var along := direction.dot(point - Vector2(line.r, line.g))
+			var knot := int(profile.a) / 4
+			profile.a = int(profile.a) % 4
+			var previous := Vector3(6.5, 0, 0)
+			for j in int(image.get_pixel(knot % 64, knot / 64).a):
+				var sample := image.get_pixel((knot + j) % 64, (knot + j) / 64)
+				var current := Vector3(sample.r, sample.g, sample.b)
+				if along <= current.x:
+					var weight := clampf(inverse_lerp(previous.x, current.x, along), 0, 1)
+					var section := previous.lerp(current, weight)
+					line.r -= direction.y * section.y
+					line.g += direction.x * section.y
+					profile.g += section.z
+					break
+				previous = current
+		profiles.append([line, profile])
 	return profiles
 
 
 func _keeps_mask(point: Vector2) -> bool:
+	return _street_at(point).is_empty()
+
+
+func _street_at(point: Vector2) -> Dictionary:
 	var mask_dist := INF
 	var nearest := INF
 	var width := 0.0
+	var winner := {}
+	var interiors := 0
 	for entry in _profiles(point):
 		var line: Color = entry[0]
 		var profile: Color = entry[1]
@@ -146,10 +172,56 @@ func _keeps_mask(point: Vector2) -> bool:
 		var edge := dist - absf(profile.g)
 		if profile.b < 0 and edge < 0:
 			mask_dist = minf(mask_dist, dist)
+		if profile.b >= 0 and edge < 0:
+			interiors += 1
 		if profile.b >= 0 and edge < nearest:
 			nearest = edge
 			width = absf(profile.g)
-	return nearest >= 3 or (is_finite(mask_dist) and (mask_dist < nearest + width or nearest >= -0.4))
+			var t := Vector2(line.b, line.a).dot(point - start)
+			winner = {"edge": edge, "distance": minf(t, profile.r - t),
+					"style": profile.b if t < profile.r / 2 else profile.a}
+	if nearest >= 3 or (is_finite(mask_dist) and (mask_dist < nearest + width or nearest >= -0.4)):
+		return {}
+	winner.interiors = interiors
+	return winner
+
+
+func _test_skewed_blocks() -> void:
+	const POLK := Vector2(-2379.98, -147.56)
+	const CHESTNUT := Vector2(-3660.34, -679.94)
+	# Expected left/right curb offsets from the chord, 40 m from each node.
+	_test_leg(POLK, Vector2(-2363.02, -45.8), -5.85, 5.85)
+	_test_leg(POLK, Vector2(-2397.6, -253.34), -5.85, 5.85)
+	_test_leg(POLK, Vector2(-2524.65, -123.56), -6.05, 6.05)
+	_test_leg(POLK, Vector2(-2234.05, -165.01), -11.72, 7.92)
+	_test_leg(CHESTNUT, Vector2(-3513.32, -704.41), -5.85, 5.85)
+	_test_leg(CHESTNUT, Vector2(-3750.55, -664.93), -5.85, 5.85)
+	_test_leg(CHESTNUT, Vector2(-3639.64, -572.31), -7.68, 4.42)
+	_test_leg(CHESTNUT, Vector2(-3698.48, -881.02), -13.80, 14.18)
+	# Both joins of the streamed lookup must preserve the centre and width.
+	for seam in [Vector2(-2304, -160.21), Vector2(-3676.86, -768)]:
+		var axis := Vector2.RIGHT if seam.x == -2304 else Vector2.DOWN
+		var before := _street_at(seam - axis * 0.01)
+		var after := _street_at(seam + axis * 0.01)
+		_check(not before.is_empty() and not after.is_empty() and absf(before.edge - after.edge) < 0.03
+				and absf(before.distance - after.distance) < 0.03, "continuous paint across %s" % seam)
+	_check(_keeps_mask(Vector2(-2223.24, -180.87)), "do not extend Broadway through Larkin")
+	_check(_keeps_mask(Vector2(-3722.69, -977.52)), "unreviewed Fillmore split stays masked")
+
+
+func _test_leg(node: Vector2, other: Vector2, left: float, right: float) -> void:
+	var axis := node.direction_to(other)
+	var normal := -axis.orthogonal()
+	for offset in [-4, 0, 4]:
+		var point := node + axis * 8.5 + normal * float(offset)
+		var road := _street_at(point)
+		_check(not road.is_empty() and road.interiors == 1 and road.style == 2
+				and absf(road.distance - 8.5) < 0.01, "single zebra crossing at %s" % point)
+	for side in [-1, 1]:
+		var curb := node + axis * 40 + normal * (left if side < 0 else right)
+		for delta in [-0.5, 0.0, 0.5]:
+			var road := _street_at(curb + normal * float(side * delta))
+			_check(not road.is_empty() and absf(road.edge - delta) < 0.05, "curb at %s" % curb)
 
 
 func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:

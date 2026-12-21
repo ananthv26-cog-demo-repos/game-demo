@@ -21,6 +21,7 @@ void vertex() {
 struct Street {
 	float edge;
 	float across;
+	float cross_axis;
 	float along;
 	float end_dist;
 	float width;
@@ -29,8 +30,25 @@ struct Street {
 	bool approaching;
 };
 
+// A single longitudinal coordinate keeps the paint phase continuous through
+// bends and across tiles. The two carriageways share one curb envelope.
+vec2 section_at(int offset, float t) {
+	vec3 previous = vec3(6.5, 0.0, 0.0);
+	int count = 1;
+	for (int i = 0; i < count; i++) {
+		int pos = offset + i;
+		vec4 knot = texelFetch(streets, ivec2(pos % 64, pos / 64), 0);
+		if (i == 0) { count = int(knot.w); }
+		if (t <= knot.x) {
+			return mix(previous.yz, knot.yz, max(0.0, (t - previous.x) / (knot.x - previous.x)));
+		}
+		previous = knot.xyz;
+	}
+	return vec2(0.0);
+}
+
 Street street_at(vec2 p) {
-	Street s = Street(100.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false);
+	Street s = Street(100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false);
 	if (textureSize(streets, 0).y <= 64) {
 		return s;
 	}
@@ -50,10 +68,18 @@ Street street_at(vec2 p) {
 		vec4 profile = texelFetch(streets, address + ivec2(1, 0), 0);
 		vec2 d = p - line.xy;
 		float t = dot(d, line.zw);
-		float x = dot(d, vec2(-line.w, line.z));
+		float axis = dot(d, vec2(-line.w, line.z));
+		float x = axis;
+		float width = abs(profile.y);
+		if (profile.w >= 4.0) {
+			vec2 section = section_at(int(profile.w) / 4, t);
+			x -= section.x;
+			width += section.y;
+			profile.w = mod(profile.w, 4.0);
+		}
 		float end_dist = min(t, profile.x - t);
 		float distance_to_line = length(vec2(x, min(end_dist, 0.0)));
-		float edge = distance_to_line - abs(profile.y);
+		float edge = distance_to_line - width;
 		if (profile.z < 0.0) {
 			if (edge < 0.0) {
 				mask_dist = min(mask_dist, distance_to_line);
@@ -62,7 +88,7 @@ Street street_at(vec2 p) {
 		}
 		if (edge < s.edge) {
 			bool start = t < profile.x * 0.5;
-			s = Street(edge, abs(x), t, end_dist, abs(profile.y), start ? profile.z : profile.w,
+			s = Street(edge, abs(x), abs(axis), t, end_dist, width, start ? profile.z : profile.w,
 					profile.y < 0.0, profile.y < 0.0 ? !start : (start ? x < 0.0 : x > 0.0));
 		}
 	}
@@ -102,9 +128,14 @@ void fragment() {
 	if (detail > 0.0) {
 		float x = s.across;
 		float d = s.end_dist;
-		float approach = smoothstep(10.9, 11.1, d);
+		float spread = max(0.0, s.width - 6.05);
+		float median = spread > 4.0 ? (spread - 3.75) * smoothstep(11.2, 21.0, d) : 0.0;
+		float approach = spread > 0.0 ? smoothstep(11.3, 11.5, d) : smoothstep(10.9, 11.1, d);
 		float parking = step(5.5, s.width);
-		float rub = stripe(abs(x - 1.75) - 0.84, 0.24, aa + 0.19);
+		float rub = stripe(abs(x - median - 1.75) - 0.84, 0.24, aa + 0.19);
+		if (spread > 3.0) {
+			rub = max(rub, stripe(abs(x - spread - 1.75) - 0.84, 0.24, aa + 0.19));
+		}
 		albedo *= 1.0 - 0.20 * rub * road * smoothstep(3.0, 10.0, d);
 		rough *= 1.0 - 0.14 * rub * road;
 
@@ -120,16 +151,25 @@ void fragment() {
 		albedo *= 1.0 - 0.82 * stripe(s.edge + 0.034, 0.048, aa + 0.015) * (1.0 - ramp);
 
 		// Opposing traffic gets double yellow; one-way blocks get broken white.
-		float yellow = s.one_way ? 0.0 : stripe(x - 0.113, 0.052, aa) * approach;
+		// Divided blocks add a through lane per side and, where space
+		// permits, a striped median. Keep parking along the outside curb.
+		float yellow = s.one_way ? 0.0 : stripe(abs(x - median) - 0.113, 0.052, aa) * approach;
+		if (median > 0.0) {
+			float hatch = stripe(mod(s.along - x, 3.0) - 1.5, 0.095, aa);
+			yellow = max(yellow, hatch * step(x + 0.25, median));
+		}
 		float white = s.one_way ? stripe(x, 0.066, aa) * stripe(mod(s.along, 9.0) - 4.5, 1.5, aa) * approach : 0.0;
-		float ticks = stripe(mod(s.along, 6.25) - 3.125, 0.056, aa) * stripe(x - 3.64, 0.34, aa);
-		float boundary = stripe(x - 3.36, 0.054, aa);
+		if (spread > 3.0) {
+			white = stripe(x - spread, 0.066, aa) * stripe(mod(s.along, 9.0) - 4.5, 1.5, aa) * approach;
+		}
+		float ticks = stripe(mod(s.along, 6.25) - 3.125, 0.056, aa) * stripe(x - spread - 3.64, 0.34, aa);
+		float boundary = stripe(x - spread - 3.36, 0.054, aa);
 		white = max(white, max(ticks, boundary) * parking * smoothstep(13.0, 13.2, d));
 		if (s.crossing > 0.5) {
 			float crosswalk = s.crossing > 1.5
-					? stripe(mod(x + 0.5, 1.0) - 0.5, 0.27, aa) * stripe(d - 8.5, 1.52, aa)
+					? stripe(mod(s.cross_axis + 0.5, 1.0) - 0.5, 0.27, aa) * stripe(d - 8.5, 1.52, aa)
 					: stripe(abs(d - 8.5) - 1.42, 0.115, aa);
-			float stop = s.approaching ? stripe(d - 10.98, 0.20, aa) * step(x, parking > 0.0 ? 3.4 : 3.7) : 0.0;
+			float stop = s.approaching ? stripe(d - 10.98, 0.20, aa) * step(x, parking > 0.0 ? 3.4 + spread : 3.7) : 0.0;
 			white = max(white, max(crosswalk, stop));
 		}
 		float wear = smoothstep(0.25, 0.91, arm.r) * (0.76 + 0.24 * arm.g);
