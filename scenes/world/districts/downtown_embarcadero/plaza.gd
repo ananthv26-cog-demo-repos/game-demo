@@ -54,8 +54,8 @@ func build(world: World, hall: Node3D) -> void:
 				prop("coastal_pocket_planter", pos + Vector3(-1.9, 0, 0))
 				block(pos + Vector3(-1.9, 0.38, 0), Vector3(1.3, 0.76, 0.59))
 	for x in [-21, -26]:
-		var p := parent.to_global(Vector3(x, 0, -6))
-		var spot := Vector3(x, world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y, -6)
+		var p := parent.to_global(Vector3(x, 0, -10.8))
+		var spot := Vector3(x, world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y, -10.8)
 		_tree(spot, x, 2.32)
 		prop("coastal_pocket_planter", spot)
 		block(spot + Vector3.UP * 0.4, Vector3(1.2, 0.8, 1.2))

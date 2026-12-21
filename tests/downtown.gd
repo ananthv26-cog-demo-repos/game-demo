@@ -179,11 +179,11 @@ func _check_approach(plaza: Node3D) -> void:
 	_check(arrows[0].position.distance_to(arrows[1].position) < 0.1, "Turn arrows share the crossing")
 	var turn: Vector3 = arrows[0].position
 	turn.y = 0.65
-	var walk := [Vector3(3, 0.65, -6), turn, Vector3(turn.x, 0.65, -45)]
+	var walk := [Vector3(3, 0.65, -6), Vector3(-29, 0.65, -6), turn, Vector3(turn.x, 0.65, -45)]
 	var space := plaza.get_world_3d().direct_space_state
 	for i in range(1, walk.size()):
 		for side in [-0.65, 0.0, 0.65]:
-			var offset := Vector3(0, 0, side) if i == 1 else Vector3(side, 0, 0)
+			var offset := Vector3(0, 0, side) if i < 3 else Vector3(side, 0, 0)
 			var ray := PhysicsRayQueryParameters3D.create(
 				plaza.to_global(walk[i - 1] + offset), plaza.to_global(walk[i] + offset), 1)
 			_check(space.intersect_ray(ray).is_empty(), "Walk from the old aisle through the market signs")
