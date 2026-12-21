@@ -140,27 +140,27 @@ func _lombard(parent: Node3D) -> void:
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
-			frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side)
+			frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true)
 			var tree := p - NORTH * side * 3.2
 			if i % 3 == 1:
 				_model(parent, TREE, tree, i, 1.65)
 			elif i % 4 == 0:
 				_model(parent, LAMP, tree, YAW)
 				_light(parent, streets.at(tree, 3.7), "ffce8f")
-		for i in 355:
+		for i in 840:
 			var p := TOP + EAST * rng.randf_range(10, 136) + NORTH * side * rng.randf_range(0, 11.8)
-			if path.get_closest_point(p).distance_to(p) < 4.28:
+			if path.get_closest_point(p).distance_to(p) < 3.72:
 				continue
 			var bush := streets.at(p, rng.randf_range(0.13, 0.38))
-			for leaf in 56:
+			for leaf in 42:
 				var angle := rng.randf() * TAU
 				var tilt := Vector3(rng.randf_range(-1.2, 1.2), angle, rng.randf_range(-1.3, 1.3))
 				var offset := Vector3(0, rng.randf_range(-0.05, 0.5), rng.randf_range(0.09, 0.65)).rotated(Vector3.UP, angle)
 				var tint: String = ["b1ebbb", "cddd81", "fcfcba", "6baf76"][leaf % 4]
 				garden.part("concrete", bush + offset, Vector3(0.5, 0.27, 1), tint, "quad", tilt)
-				if i % 3 == 0 or leaf % 9 != 0:
+				if i % 4 != 0 or leaf % 6 != 0:
 					continue
-				var color: String = ["ac9aff", "ff94c2", "7db1ff", "faf2ed"][i % 4]
+				var color: String = ["ac9aff", "ff94c2", "7db1ff", "faf2ed"][(i / 4) % 4]
 				for petal in 5:
 					var petal_pos := Vector3(0.115, 0.42, 0).rotated(Vector3.UP, petal * 2.4)
 					flowers.part("concrete", bush + offset + petal_pos, Vector3(0.17, 0.11, 0.16), color, "oval", tilt)

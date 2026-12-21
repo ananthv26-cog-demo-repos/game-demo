@@ -131,8 +131,8 @@ func flower_beds(parent: Node3D, curve: Curve2D) -> void:
 			var p := TOP + (9 + i * 0.5) * EAST + (j * 0.5 - 12) * HYDE
 			var d := curve.get_closest_point(p).distance_to(p)
 			var edge := smoothstep(2.8, 3.7, d)
-			soil.set_uv(p / 2.5)
-			soil.set_color(Color("796241").lerp(Color("578736"), edge))
+			soil.set_uv(p / 3.0)
+			soil.set_color(Color("987f66").lerp(Color("d3d7a5"), edge))
 			soil.add_vertex(at(p, lerpf(-0.32, 0.12, edge)))
 			if i > 0 and j > 0:
 				var k := i * 49 + j
@@ -142,11 +142,14 @@ func flower_beds(parent: Node3D, curve: Curve2D) -> void:
 	soil.generate_tangents()
 	var bed := MeshInstance3D.new()
 	bed.mesh = soil.commit()
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("avenue.gdshader")
-	mat.set_shader_parameter("diffuse", preload("res://assets/textures/concrete/diff.jpg"))
-	mat.set_shader_parameter("bump", preload("res://assets/textures/concrete/nor_gl.png"))
-	mat.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
-	mat.set_shader_parameter("garden", true)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = preload("res://assets/textures/forest_ground_04/diff.jpg")
+	mat.normal_enabled = true
+	mat.normal_texture = preload("res://assets/textures/forest_ground_04/nor_gl.jpg")
+	mat.roughness_texture = preload("res://assets/textures/forest_ground_04/arm.jpg")
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	mat.metallic_texture = preload("res://assets/textures/interiors/dielectric.png")
+	mat.metallic = 1.0
+	mat.vertex_color_use_as_albedo = true
 	bed.material_override = mat
 	parent.add_child(bed)

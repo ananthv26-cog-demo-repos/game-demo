@@ -5,7 +5,7 @@ uniform sampler2D bump : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm;
 uniform sampler2D steel;
 uniform bool brick;
-uniform bool garden;
+varying float height;
 uniform bool cable;
 
 float stripe(float distance, float width) {
@@ -13,10 +13,18 @@ float stripe(float distance, float width) {
 	return 1.0 - smoothstep(width - edge, width + edge, abs(distance));
 }
 
+void vertex() {
+	height = VERTEX.y;
+}
+
 void fragment() {
 	// UV is signed lateral offset and chainage in metres.
 	float x = abs(UV.x);
 	vec2 p = UV / (brick ? 2.5 : 4.0);
+	// Vertical returns beyond the deck use level courses, not the lane UVs.
+	if (brick && x > 3.0) {
+		p = vec2(UV.y, -height) / 1.9;
+	}
 	vec3 base = texture(diffuse, p).rgb;
 	vec3 properties = texture(arm, p).rgb;
 	float edge = brick ? 2.64 : 4.75;
@@ -34,9 +42,6 @@ void fragment() {
 	base *= 1.0 - rub * 0.16;
 	base = mix(base, mix(vec3(0.76), vec3(0.93, 0.54, 0.045), median), paint * 0.75);
 	ALBEDO = mix(base * (1.0 - 0.94 * slot), vec3(0.38), rail);
-	if (garden) {
-		ALBEDO = texture(diffuse, p * 6.0).rgb * COLOR.rgb;
-	}
 	NORMAL_MAP = texture(bump, p).rgb;
 	NORMAL_MAP_DEPTH = (brick ? 0.92 : 0.55) * (1.0 - rail);
 	AO = properties.r;

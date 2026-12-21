@@ -27,3 +27,7 @@ artwork with rasterized DejaVu lettering. The door slide in
 | `textures/wood_floor/` | `wood_floor` | [Wood Floor](https://polyhaven.com/a/wood_floor) |
 | `textures/wood_table_001/` | `wood_table_001` | [Wood Table 001](https://polyhaven.com/a/wood_table_001) |
 | `textures/fabric_leather_02/` | `fabric_leather_02` | [Fabric Leather 02](https://polyhaven.com/a/fabric_leather_02) |
+
+The Lombard planting beds use [Forest Ground 04](https://polyhaven.com/a/forest_ground_04)
+by Poly Haven, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Original 2K JPEG diffuse, ARM and OpenGL normal maps in `textures/forest_ground_04/`.

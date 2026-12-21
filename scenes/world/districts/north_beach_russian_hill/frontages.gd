@@ -5,6 +5,7 @@ const Blocks := preload("blocks.gd")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
+var shells := {}
 
 
 func _window(index: int, shop: bool) -> ShaderMaterial:
@@ -42,7 +43,7 @@ func _materials(parent: Node3D, index: int) -> Dictionary:
 	}
 
 
-func house(parent: Node3D, pos: Vector3, yaw: float, index: int) -> void:
+func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) -> void:
 	var style := posmod(index, Blocks.PAINTS.size())
 	if not finishes.has(style):
 		finishes[style] = _materials(parent, style)
@@ -50,10 +51,15 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int) -> void:
 	model.position = pos
 	model.rotation.y = yaw
 	var facade := model.get_child(0) as MeshInstance3D
+	if home:
+		facade.mesh = _residential_shell(facade.mesh)
+		model.scale.y = 0.9 + 0.035 * style
 	for i in facade.mesh.get_surface_count():
 		var slot := facade.mesh.surface_get_material(i).resource_name
 		facade.set_surface_override_material(i, finishes[style][slot])
 	var cellar := Fitout.new(model)
+	if home:
+		_stoop(cellar, style)
 	cellar.part("concrete", Vector3(0, -2.25, -6), Vector3(8.97, 3.1, 11.98), "97847a")
 	cellar.block(Vector3(0, 5, -6), Vector3(8.99, 15 if index % 4 == 0 else 19, 12))
 	cellar.finish()
@@ -116,3 +122,62 @@ func signpost(parent: Node3D, pos: Vector3, yaw: float) -> void:
 			text.position = center + text.basis.z * 0.039
 			post.add_child(text)
 	kit.finish()
+
+
+# Retain the upper bays, cornices and roofs, but not the ground-floor retail kit.
+func _residential_shell(source: Mesh) -> ArrayMesh:
+	if shells.has(source):
+		return shells[source]
+	var shell := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var mat := source.surface_get_material(surface)
+		var arrays := source.surface_get_arrays(surface)
+		var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			var a := positions[indices[i]]
+			var b := positions[indices[i + 1]]
+			var c := positions[indices[i + 2]]
+			if maxf(a.y, maxf(b.y, c.y)) > 3.92 or maxf(a.z, maxf(b.z, c.z)) < -0.6:
+				keep.append_array(indices.slice(i, i + 3))
+		if not keep.is_empty():
+			arrays[Mesh.ARRAY_INDEX] = keep
+			shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			shell.surface_set_material(shell.get_surface_count() - 1, mat)
+	shells[source] = shell
+	return shell
+
+
+func _stoop(kit: Fitout, style: int) -> void:
+	var paint: String = Blocks.PAINTS[style]
+	var side := 1 if style % 2 else -1
+	var entrance := Vector3(side * 2.83, 0, 0.44)
+	var garage := Vector3(-side * 1.12, 0, 0.4)
+	var door: String = ["743537", "32576c", "2a5345", "894025"][style / 2]
+	kit.part("concrete", Vector3(0, 1.1, 0.13), Vector3(8.99, 5.7, 0.48), paint)
+	kit.part("concrete", Vector3(0, 3.78, 0.41), Vector3(8.99, 0.22, 0.36), "fff1d8")
+	kit.block(Vector3(0, 1, 0.2), Vector3(8.98, 5.6, 0.4))
+	kit.part("concrete", entrance + Vector3.UP * 1.52, Vector3(1.73, 3.16, 0.3), "fff2d6")
+	kit.part("wood_table_001", entrance + Vector3(0, 1.49, 0.19), Vector3(1.42, 2.92, 0.11), door)
+	kit.part("metal", entrance + Vector3(0.49, 1.26, 0.32), Vector3(0.09, 0.29, 0.15), "ffd792")
+	kit.part("diffuser", entrance + Vector3(0, 2.73, 0.25), Vector3(1.22, 0.32, 0.04), "ffe5b9")
+	for i in 5:
+		kit.part("concrete", entrance + Vector3(0, -0.1 - i * 0.19, 0.31 + i * 0.27), Vector3(1.92, 0.22, 0.31), "cab8a0")
+	for edge in [-1, 1]:
+		kit.part("metal", entrance + Vector3(edge * 0.93, 0.52, 0.8), Vector3(0.06, 0.06, 1.64), "383744", "box", Vector3(0.61, 0, 0))
+		for j in 7:
+			kit.part("metal", entrance + Vector3(edge * 0.93, 0.42 - j * 0.135, 0.21 + j * 0.19), Vector3(0.03, 1.08, 0.03), "393744")
+	if style in [0, 3, 5, 6]:
+		kit.part("concrete", garage + Vector3.UP * 0.9, Vector3(4.9, 4.14, 0.22), "fff1d8")
+		for j in 14:
+			kit.part("wood_floor", garage + Vector3(0, 2.71 - j * 0.286, 0.15), Vector3(4.48, 0.274, 0.12), "ad815d")
+		for pane in 5:
+			kit.part("metal", garage + Vector3((pane - 2) * 0.88, 2.44, 0.225), Vector3(0.71, 0.21, 0.06), "587482")
+	else:
+		for column in 3:
+			var p := garage + Vector3((column - 1) * 1.55, 1.94, 0.1)
+			kit.part("concrete", p, Vector3(1.42, 2.04, 0.22), "fff5de")
+			kit.part("metal", p + Vector3.BACK * 0.13, Vector3(1.16, 1.82, 0.07), "648098")
+			kit.part("concrete", p + Vector3.BACK * 0.2, Vector3(1.24, 0.065, 0.055))
+			kit.part("concrete", p + Vector3(0, -1.03, 0.24), Vector3(1.54, 0.16, 0.52))
