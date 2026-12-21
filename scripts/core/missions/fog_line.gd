@@ -37,7 +37,7 @@ func _nearby() -> bool:
 func objective_text() -> String:
 	match stage:
 		Stage.DELIVERED:
-			return "Fog Line complete    +$%d" % PAYOUT
+			return "Fog Line complete"
 		Stage.RUNNING:
 			var task := "Lose the drones" if wanted.level else "Deliver the drive"
 			if _nearby() and not wanted.level:

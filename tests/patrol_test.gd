@@ -76,6 +76,7 @@ func run(check: Callable) -> bool:
 	heat.lock = 3.99
 	await get_tree().physics_frame
 	check.call(heat.level == 0 and cash == -75 and mission.stage == mission.Stage.FAILED, "fine and confiscation")
+	check.call(heat.status_text() == "Busted", "leave amount paid to the wallet")
 	check.call(mission.interact(), "retry after arrest")
 	mission.remaining = 0.01
 	await get_tree().physics_frame
@@ -92,6 +93,7 @@ func run(check: Callable) -> bool:
 	await get_tree().physics_frame
 	check.call(mission.interact() and not mission.interact(), "deliver once")
 	check.call(cash == 275 and not mission.target_position().is_finite(), "paid once and marker hidden")
+	check.call(mission.objective_text() == "Fog Line complete", "no simulated wallet in demo")
 	demo.free()
 	add_to_group(&"sf_world")
 	var world := Director.new()

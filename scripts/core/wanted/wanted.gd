@@ -62,7 +62,7 @@ func _set_level(value: int) -> void:
 
 func status_text() -> String:
 	if level == 0:
-		return "Busted   −$%d" % fine if notice > 0 else ""
+		return "Busted" if notice > 0 else ""
 	if not tracked:
 		return "Searching   %ds" % ceili(search)
 	if lock > 0:
