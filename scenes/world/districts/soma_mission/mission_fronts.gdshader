@@ -10,17 +10,27 @@ uniform sampler2D steel;
 uniform sampler2D rooms : source_color, repeat_disable;
 uniform sampler2D shops : source_color, repeat_disable;
 uniform sampler2D enamel : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D pasteups : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D wear : repeat_enable;
 uniform float night;
 varying flat int kind;
-varying float height;
+varying vec3 local;
 
 void vertex() {
 	kind = int(round(COLOR.a * 255.0));
-	height = VERTEX.y;
+	local = VERTEX;
+}
+
+// Project onto the original wall so the tags follow its siding and grout.
+vec3 paste(vec3 base, vec2 at, vec4 rect) {
+	vec4 ink = texture(pasteups, rect.xy + clamp(at, 0.005, 0.995)*rect.zw);
+	vec2 edge = min(at, 1.0-at);
+	return mix(base, ink.rgb, ink.a*0.92*smoothstep(0.0,0.014,min(edge.x,edge.y)));
 }
 
 void fragment() {
 	// Blender: architectural UVs in metres, normalized UVs on glazing and enamel.
+	float height = local.y;
 	bool masonry = kind == 1;
 	vec2 tile = UV * (masonry ? 0.32 : 0.47);
 	vec3 maps = masonry ? texture(brick_arm, tile).rgb : texture(arm, tile).rgb;
@@ -32,7 +42,13 @@ void fragment() {
 	ROUGHNESS = maps.g;
 	METALLIC = maps.b;
 	AO = maps.r;
-	if (kind >= 32) {
+	if (kind >= 48) {
+		vec2 label = vec2(float(kind-48)*0.25, 0.625) + clamp(UV,0.005,0.995)*vec2(0.25,0.375);
+		color = texture(pasteups,label).rgb * (0.75+paint);
+		EMISSION = color * (0.16+night*0.41);
+		ROUGHNESS = 0.85;
+		NORMAL_MAP_DEPTH = 0.16;
+	} else if (kind >= 32) {
 		float i = float(kind-32);
 		vec2 uv = clamp(UV, 0.006, 0.994);
 		vec2 label = i < 8.0 ? vec2(uv.x, (i+uv.y)/16.0) : vec2((i-8.0+uv.x)/8.0, 0.5+uv.y*0.5);
@@ -72,12 +88,47 @@ void fragment() {
 	} else if (kind == 2) {
 		METALLIC = metal;
 		ROUGHNESS = maps.g*0.54;
-	} else if (kind == 4 || kind == 5) {
-		vec2 grid = UV * (kind == 4 ? vec2(6.0) : vec2(0.0, 5.25));
+	} else if (kind >= 4) {
+		bool ceramic = kind == 4 || kind == 7;
+		if (kind == 6 && local.x > 7.99) {
+			vec2 wall = vec2(-local.z, 3.37-height);
+			if (wall.x < 10.0) {
+				color = paste(color, (wall-vec2(0.52,0.0))/vec2(9.2,3.45), vec4(0,0,1,0.375));
+			} else if (wall.x > 12.0 && wall.x < 17.0) {
+				color = paste(color, (wall-vec2(12.5,1.16))/vec2(3.7,2.0), vec4(0.717,0.375,0.283,0.25));
+			}
+		} else if (kind == 7) {
+			vec2 wall = vec2(local.z, 3.0-height);
+			if (wall.x > -3.0) {
+				color = paste(color, (wall-vec2(-1.84,0.92))/vec2(1.18,0.91), vec4(0.411,0.375,0.306,0.25));
+			} else if (wall.x > -7.0) {
+				color = paste(color, (wall-vec2(-5.78,0.77))/vec2(2.26,1.37), vec4(0,0.375,0.411,0.25));
+			} else if (wall.x > -11.0) {
+				color = paste(color, (wall-vec2(-9.28,0.95))/vec2(0.81,1.2), vec4(0.75,0.625,0.25,0.375));
+			}
+		}
+		vec2 grid = UV * (ceramic ? vec2(6.0) : vec2(0.0, 5.25));
 		vec2 seam = abs(fract(grid)-0.5);
-		float joint = kind == 4 ? max(seam.x, seam.y) : seam.y;
+		float joint = ceramic ? max(seam.x, seam.y) : seam.y;
 		color *= 1.0-0.53*smoothstep(0.44,0.5,joint)*(1.0-smoothstep(0.15,0.5,fwidth(grid.y)));
-		if (kind == 4) { ROUGHNESS = 0.25; }
+		if (ceramic) { ROUGHNESS = 0.25; }
+	}
+	if ((kind < 8 && kind != 3) || (kind >= 32 && kind < 48)) {
+		// Runoff, damp patches, chips. Keep the glass and neon clean.
+		vec3 age = texture(wear, vec2(local.x+local.z, height)*vec2(0.215,0.173)).rgb;
+		float foot = 1.0-smoothstep(0.0,1.25,height);
+		float sill = mod(4.89-height,3.33);
+		float drip = age.r*(1.0-smoothstep(0.0,1.37,sill))*smoothstep(0.0,0.12,sill)*step(3.6,height);
+		if (kind == 6 && local.x > 7.99) {
+			float sash = abs(mod(-local.z-0.03,4.14)-2.07);
+			drip *= 1.0-smoothstep(0.8,1.2,sash);
+		}
+		float grime = age.g*(0.29+0.52*foot) + drip*0.55;
+		float chips = age.b*(0.14+0.46*foot+0.24*age.g);
+		color = mix(color, kind == 2 ? vec3(0.21,0.055,0.013) : paint, chips);
+		color *= 1.0-grime*vec3(0.79,0.89,0.96);
+		ROUGHNESS = mix(ROUGHNESS,0.92,clamp(grime+chips,0.0,1.0));
+		if (kind >= 32) { EMISSION *= (1.0-chips)*(1.0-grime); }
 	}
 	ALBEDO = color * mix(0.46+paint.r*0.32, 1.0, smoothstep(0.0,0.68,height));
 }

@@ -13,8 +13,8 @@ import bpy
 ROOT = Path(__file__).resolve().parents[1]
 CREAM, INK, BRASS = "ffe6b9", "293436", "e2a454"
 JADE, CHILE, AMBER = "226359", "9c3430", "ffad48"
-PAINT, BRICK, METAL, NEON, TILE, LAP = range(6)
-ROOM, SHOP, DOOR, SIGN = 8, 16, 24, 32
+PAINT, BRICK, METAL, NEON, TILE, LAP, ALLEY, CINEMA_TILE = range(8)
+ROOM, SHOP, DOOR, SIGN, PAPER = 8, 16, 24, 32, 48
 
 
 class Batch:
@@ -160,9 +160,10 @@ def cinema():
     form(-8.14, 7.17, -12.2, 20.21, 7.36, .09, CREAM, SIGN+12, pi/2)
     for i in range(6):
         z = -2.65-i*4.01
-        form(-8.19, 1.23, z, 3.93, 4.28, .21, JADE, TILE, pi/2)
+        form(-8.19, 1.23, z, 3.93, 4.28, .21, JADE, CINEMA_TILE, pi/2)
         form(-8.25, 1.63, z, 1.74, 2.5, .12, BRASS, METAL, pi/2)
-        form(-8.28, 1.63, z, 1.59, 2.35, .04, CREAM, SIGN+13+i%2, pi/2)
+        poster = [PAPER, PAPER+1, SIGN+13, PAPER+2, PAPER+3, SIGN+14][i]
+        form(-8.28, 1.63, z, 1.59, 2.35, .04, CREAM, poster, pi/2)
         detail(-8.36, 3.06, z, 1.86, .08, .22, AMBER, NEON, pi/2)
     for i in range(5):
         form(0, 9, .3+i*.26, 7.1-i*1.16, 6.7+i*.94, .46, "ffd79e" if i%2 else CHILE)
@@ -180,27 +181,52 @@ def cinema():
     for y in (3.88, 4.75, 5.62):
         form(0, y, 3.31, 10.74, .113, 3.38, BRASS, METAL)
         for i in range(59):
-            detail((i-29)*.18, y, 3.36, .072, .072, .066, AMBER, NEON)
+            dead = (i + int(y*22)) % 73 in (8, 9, 37)
+            detail((i-29)*.18, y, 3.36, .072, .072, .066, INK if dead else AMBER, PAINT if dead else NEON)
     for i in range(6):
         detail(0, 3.803, 3.1-i*.49, 10, .046, .048, AMBER, NEON)
     f.bake(-38.6, -.6)
+
+
+def planter(batch, x, y, tint):
+    batch.box(x, y, 1.31, 1.46, .25, .39, tint)
+    batch.box(x, y+.11, 1.34, 1.52, .06, .45, "e4ad70")
+    for i in range(13):
+        dx = x+(i-6)*.105
+        h = .28+.14*sin(i*7.32+x)
+        lean = .19*cos(i*4.42)
+        leaf = [(-.06,.12),(.06,.12),(lean+.07,h*.84),(lean,h+.15),(lean-.07,h*.86)]
+        batch.prism(leaf, dx, y, 1.21+sin(i)*.08, .06, ["36592e","719140","527535"][i%3], PAINT, lean*4)
+        if i % 3 == 1:
+            bud = [(.078*cos(a*pi/4),.068*sin(a*pi/4)) for a in range(8)]
+            batch.prism(bud, dx+lean, y+h+.1, 1.29, .08, "ff6342" if i%2 else AMBER, PAINT)
 
 
 def flats(market):
     width, floors = (16,3) if market else (7.48,2)
     top = 4.14 + 3.33*floors
     wall, trim = ("eba665",JADE) if market else ("9689af","453e62")
-    f = Front("Este" if market else "Burbuja", width, top, 26.32 if market else 18.24, wall, LAP)
+    f = Front("Este" if market else "Burbuja", width, top, 26.32 if market else 18.24,
+              wall, ALLEY if market else LAP)
     form, detail = f.form.box, f.detail.box
     f.shop(width, trim, 1 if market else 2, [4,5,2,6] if market else [3,7])
     f.blade(width*.43, 5.64, .91, 3.63, 11 if market else 10, AMBER if market else "4adfff")
     if market:
+        for z in (-.47, -10.21, -11.52, -23.47):
+            detail(8.15, top/2, z, .102, top, .15, "776f5a", METAL, -pi/2)
+            for y in (.45, 2.83, 6.91, 10.24):
+                detail(8.18, y, z, .24, .047, .19, INK, METAL, -pi/2)
+        for z in (-10.48, -11.19):
+            detail(8.23, 1.44, z, .71, 1.06, .26, "737877", METAL, -pi/2)
+            detail(8.25, 1.45, z, .63, .94, .04, "949893", METAL, -pi/2)
+            for k in range(5):
+                detail(8.27, 1.13+k*.054, z, .43, .026, .04, INK, METAL, -pi/2)
         for i in range(6):
             for j in range(3):
                 f.pane(8, 5.88+3.33*j, -2.1-i*4.14, 1.62, 2.04, CREAM, ROOM+(i+j)%8, -pi/2)
         for i in range(44):
             x = (i-21.5)*.36
-            color = JADE if i%2 else "ffe3a6"
+            color = ("5b8271" if i%2 else "ccb483") if 10 <= i <= 14 else (JADE if i%2 else "ffe3a6")
             f.form.prism([(-1.48,2.52),(-1.4,2.52),(-.31,2.88),(-.31,2.95),(-1.48,2.6)],
                          x+.18, 0, 0, .36, color, PAINT, -pi/2)
             valance = [(.18*cos(k*pi/10), .13*sin(k*pi/10)) for k in range(10,21)]
@@ -224,6 +250,8 @@ def flats(market):
             # Canted sashes, skirting and a projecting copper cap.
             form(cx, y, .85, 1.89, 3.33, .9, wall)
             f.pane(cx, y, .85, 1.53, 2.12, CREAM, ROOM+(j+side+4)%8)
+            if (market, side, j) in [(True,1,0), (True,-1,1), (False,-1,0), (False,1,1)]:
+                planter(f.detail, cx, y-1.07, "ae563d" if market else "286e79")
             for s in (-1,1):
                 angle = -s*pi/4
                 form(cx+s*1.37, y, .425, 1.205, 3.33, .86, wall, PAINT, angle)
@@ -236,6 +264,14 @@ def flats(market):
                 f.pane(side*2.43, y, .01, 1.65, 2.05, CREAM, ROOM+j+1)
         detail(side*(width/2-.12), top/2, .21, .102, top, .16, trim, METAL)
     if market:
+        for x, y, w, h, tint in [(-1.12,5.65,.72,.91,"ec7b4a"),(-.37,5.65,.58,.76,"eef7d9"),
+                                  (-.28,8.98,1.25,1.18,"307c96")]:
+            detail(x, y, 1.32, w, .08, .24, tint)
+            detail(x, y-h/2, 1.32, w, h, .066, tint)
+            for dy in (.11,.19):
+                detail(x, y-h+dy, 1.33, w, .04, .03, "eec266" if tint!="eef7d9" else CHILE)
+            for i in range(4):
+                detail(x+w*(i-1.5)*.24, y-h*.48, 1.35, .038, h*.96, .055, tint)
         for j in range(floors):
             y = 4.62+j*3.33
             f.pane(0, y+1.28, .02, 1.17, 2.37, trim, ROOM+j+3)
@@ -276,6 +312,10 @@ def hotel():
                 px, pz = (9.5,-9.55-x) if side else (x,0)
                 f.pane(px,y,pz,1.85,2.02,INK,ROOM+(i*3+j+side)%8,angle,2)
                 wall(x,y-1.17,.28,2.21,.16,.31,CREAM)
+                if (i*7+j*3+side) % 11 < 2:
+                    wall(x-.41,y-.82,.55,.84,.43,.52,"aca696",batch=f.detail)
+                    for k in range(6):
+                        wall(x-.41,y-.95+k*.052,.57,.7,.029,.04,INK,batch=f.detail,kind=METAL)
                 if j == 3:
                     arc = [(cos(k*pi/16)*1.08,sin(k*pi/16)*.62) for k in range(17)]
                     f.form.prism(arc,px+.18*side,y+.98,pz+.18*(not side),.2,CREAM,PAINT,angle)
