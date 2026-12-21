@@ -1,0 +1,169 @@
+extends SceneTree
+## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk]
+const SITES := preload("res://scenes/world/districts/soma_mission/soma_mission.gd").SITES
+var failures := 0
+var walker := Walker.new()
+var world := preload("res://scenes/world/sf_world.tscn").instantiate()
+
+
+class Walker extends CharacterBody3D:
+	var controls_enabled := true
+	var eye := Camera3D.new()
+
+	func _ready() -> void:
+		collision_layer = 2
+		collision_mask = 1 | 8
+		var shape := CollisionShape3D.new()
+		shape.shape = CapsuleShape3D.new()
+		shape.shape.radius = 0.32
+		shape.shape.height = 1.8
+		shape.position.y = 0.9
+		add_child(shape)
+		eye.position.y = 1.64
+		add_child(eye)
+		add_to_group("player")
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			rotate_y(-event.relative.x*0.002)
+			eye.rotation.x = clampf(eye.rotation.x-event.relative.y*0.002,-1.4,1.4)
+		if event.is_action_pressed("pause"):
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if event is InputEventMouseButton:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	func _physics_process(delta: float) -> void:
+		var input := Input.get_vector("move_left","move_right","move_forward","move_back")
+		var motion := basis*Vector3(input.x,0,input.y)*(7.5 if Input.is_action_pressed("sprint") else 3.8)
+		var planar := Vector3(velocity.x,0,velocity.z).move_toward(motion,delta*11)
+		velocity = planar + Vector3.UP*(velocity.y-delta*18)
+		move_and_slide()
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(condition: bool, label: String) -> void:
+	if not condition:
+		failures += 1
+		push_error(label)
+
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func interact() -> void:
+	var press := InputEventAction.new()
+	press.action = &"interact"
+	press.pressed = true
+	Input.parse_input_event(press)
+	await frames(2)
+	press.pressed = false
+	Input.parse_input_event(press)
+	await frames(2)
+
+
+func run() -> void:
+	world.focus = SITES.Sixteenth[0]
+	root.add_child(world)
+	world.clock.seconds_per_second = 0
+	world.clock.set_time(4,1330)
+	var path := "Districts/soma_mission/Sixteenth"
+	for i in 900:
+		if world.has_node(path):
+			break
+		await process_frame
+	if not world.has_node(path):
+		push_error("Mission failed to stream")
+		quit(1)
+		return
+	var site := world.get_node(path) as Node3D
+	walker.position = site.to_global(Vector3(0,0.3,3))
+	walker.rotation.y = site.rotation.y
+	root.add_child(walker)
+	if "walk" in OS.get_cmdline_user_args():
+		var env := WorldEnvironment.new()
+		env.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+		var sun := DirectionalLight3D.new()
+		root.add_child(env)
+		root.add_child(sun)
+		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_midnight_neon",sun)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return
+	await frames(30)
+	var space := walker.get_world_3d().direct_space_state
+	var dock: Vector3 = site.ground(-25,4.6)
+	var side := site.to_global(dock+Vector3(0.58,0.63,0))
+	var query := PhysicsRayQueryParameters3D.create(side,side+Vector3.UP,1)
+	check(space.intersect_ray(query).is_empty(),"Bike dock collision ends at the scaled mesh")
+	query.from = site.to_global(dock+Vector3.UP*3)
+	query.to = site.to_global(dock+Vector3.UP*0.2)
+	var dock_hit := space.intersect_ray(query)
+	check(not dock_hit.is_empty() and absf(site.to_local(dock_hit.position).y-dock.y-1.05)<0.06,"Bike dock collides at seat height")
+	var bag := preload("res://scripts/economy/inventory.gd").new()
+	bag.use_item("casual",walker)
+	await interact()
+	check(site.to_local(walker.position).y < 1,"Host requires introduction")
+	await interact()
+	check(site.to_local(walker.position).y >= 7.95,"Host admits on foot")
+	await interact()
+	check(site.to_local(walker.position).y < 1,"Lift returns to street")
+	var curb := walker.position
+	var vehicle := RigidBody3D.new()
+	vehicle.freeze = true
+	vehicle.collision_layer = 4
+	vehicle.position = curb
+	root.add_child(vehicle)
+	walker.set_meta("active_vehicle",vehicle)
+	site._ride(walker,site.LIFT)
+	site._ride(vehicle,site.LIFT)
+	check(vehicle.position == curb and walker.position == curb,"No vehicle assist")
+	walker.remove_meta("active_vehicle")
+	vehicle.free()
+	for venue in ["Bar","Shop"]:
+		var door := site.get_node(venue) as Node3D
+		walker.position = door.to_global(Vector3(0,0.2,1.6))
+		await frames(28)
+		Input.action_press("move_forward")
+		await frames(70)
+		Input.action_release("move_forward")
+		check(door.to_local(walker.position).z < -1,"Walk through "+venue)
+		check(door.has_node("Room/Counter") and door.has_node("Room/"+("Sal" if venue == "Bar" else "Inez")),"Staffed "+venue)
+	walker.position = site.to_global(site.ASCENT)
+	walker.velocity = Vector3.ZERO
+	await frames(10)
+	await interact()
+	await frames(15)
+	check(site.to_local(walker.position).y < 1,"No streetwear climb")
+	check(bag.acquire("climbing-suit","gear",false) and bag.use_item("climbing-suit",walker),"Buy and equip suit")
+	await interact()
+	await frames(220)
+	var roof := site.to_local(walker.position)
+	check(roof.y > 7.98 and roof.z < -1 and walker.is_on_floor(),"Climb through gap onto roof: "+str(roof))
+	var pad := site.get_node("HoverLanding") as Node3D
+	var ray := PhysicsRayQueryParameters3D.create(pad.global_position+Vector3.UP*20,pad.global_position-Vector3.UP,1)
+	var hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty() and hit.position.distance_to(pad.global_position)<0.1,"Unobstructed landing surface")
+	walker.free()
+	world.focus = SITES.Tidal[0]
+	await frames(20)
+	var campus := world.get_node("Districts/soma_mission/Tidal")
+	check(campus.is_physics_processing(),"Night flybys")
+	var post: Vector3 = campus.ground(-16,1.8)+Vector3(0.65,1.4,0)
+	query.from = campus.to_global(post+Vector3.BACK)
+	query.to = campus.to_global(post+Vector3.FORWARD)
+	check(not space.intersect_ray(query).is_empty(),"Lamp collides at its offset shaft")
+	var shelter: Vector3 = campus.ground(-22,-16)+Vector3.RIGHT*0.9
+	query.from = campus.to_global(shelter+Vector3(2,1.65,0))
+	query.to = campus.to_global(shelter+Vector3(0,1.65,0))
+	check(space.intersect_ray(query).is_empty(),"Clear standing space under transit canopy")
+	query.from = campus.to_global(shelter+Vector3(0,6,0))
+	check(not space.intersect_ray(query).is_empty(),"Transit canopy blocks overhead")
+	world.clock.set_time(4,720)
+	check(not campus.is_physics_processing(),"Daytime crossing safe")
+	world.free()
+	print("SoMa and Mission: %d failures" % failures)
+	quit(int(failures>0))
