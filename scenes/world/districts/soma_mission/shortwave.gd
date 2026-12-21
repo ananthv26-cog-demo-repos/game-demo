@@ -9,7 +9,7 @@ const SONG := preload("res://scenes/interiors/jukebox.gd").FOG
 @onready var site: Site = get_parent()
 var paloma: Neighbor
 var bee: Neighbor
-var cal: Resident
+var cal: Neighbor
 var radio := AudioStreamPlayer3D.new()
 var dial: OmniLight3D
 
@@ -24,6 +24,16 @@ class Neighbor extends Resident:
 		_caption.fixed_size = true
 		_caption.pixel_size = 0.001
 
+	func wear(item: PackedScene, joint: String) -> void:
+		var rig := _visual.find_child("Skeleton3D",true,false) as Skeleton3D
+		var strap := BoneAttachment3D.new()
+		rig.add_child(strap)
+		strap.bone_name = joint
+		# Both pieces were fitted in Blender in the character's bind pose.
+		var gear: Node3D = item.instantiate()
+		gear.transform = rig.get_bone_global_rest(strap.bone_idx).affine_inverse()
+		strap.add_child(gear)
+
 	func _routine(delta: float) -> Vector3:
 		var motion := super._routine(delta)
 		if meeting and motion.is_zero_approx() and global_position.distance_to(friend.global_position) < 2.5:
@@ -37,7 +47,7 @@ func _ready() -> void:
 	paloma = site.person(["Paloma","unhoused","steady",2,
 		"Lost my brother's station. Ask Cal, one block past my tent?",
 		"Look for his cart outside Luz Óptica. Same sidewalk."],
-		site.ground(-20.55,-25),Vector3.ZERO,site,PI/2,Neighbor.new())
+		site.ground(-20.55,-25),Vector3.ZERO,site,0.98,Neighbor.new())
 	bee = site.person(["Bee","unhoused","restless",4,
 		"I stash my bedroll with Paloma while I'm out on deliveries.",
 		"Look for her blue tent just past the bus stop."],
@@ -47,7 +57,9 @@ func _ready() -> void:
 	cal = site.person(["Cal","unhoused","wary",1,
 		"I sleep near this bench. My sister's down by the bus stop.",
 		"Paloma used to spin records. I sneak her sets onto the air."],
-		site.ground(-20.3,-109),Vector3.ZERO,site,PI/2,Neighbor.new())
+		site.ground(-20.3,-109),Vector3.ZERO,site,1.91,Neighbor.new())
+	paloma.wear(preload("res://assets/models/props/paloma_monitors.glb"),"mixamorig_Head")
+	cal.wear(preload("res://assets/models/props/cal_transmitter.glb"),"mixamorig_Spine2")
 	for neighbor in [paloma,bee,cal]:
 		neighbor.conversation = _talk
 	site.city.clock.minute_changed.connect(_schedule)
@@ -59,7 +71,9 @@ func _set_up_camp() -> void:
 	var tent := site.ground(-19.08,-27)
 	site.prop("tidal_bivouac",tent,1,-PI/2)
 	_local_light(tent+Vector3(-0.45,0.85,0.28),"ffaf64",4.6,2.3)
-	site.lamp(tent+Vector3(-2.9,2.35,2.8),"ffcf9e",5.5,1.25)
+	_local_light(Vector3(-19.28,2.56,-22.43),"ffcd94",6,3.2)
+	site.lamp(Vector3(-21.1,2.8,-24.38),"59dfff",3.6,0.78)
+	site.lamp(Vector3(-22.8,2.26,-26.55),"ffbc92",5.4,1.3)
 	var crate := site.ground(-19.25,-25.35)
 	site.trim.solid(Site.STEEL,crate+Vector3.UP*0.19,Vector3(0.43,0.38,0.68),"334544")
 	for y in [0.04,0.35]:
@@ -75,7 +89,9 @@ func _set_up_camp() -> void:
 	dial.light_specular = 0
 	var cart := site.ground(-19.45,-110.5)
 	site.prop("tidal_cart",cart,1,-1.15)
-	_local_light(cart+Vector3(-0.6,2.6,0.6),"ffc58d",6,2.6)
+	_local_light(Vector3(-19,3.32,-111.5),"ffc58d",6,4.2)
+	site.lamp(Vector3(-19.4,3.4,-108.6),"70c5ff",5,1.45)
+	site.lamp(Vector3(-22.85,2.49,-110.85),"ffcf9a",6,1.75)
 	site.lamp(site.ground(-21,-9.5)+Vector3.UP*2.6,"bce8ff",6,1.4)
 
 

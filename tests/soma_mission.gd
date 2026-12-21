@@ -122,6 +122,18 @@ func test_repair_counter(site: Node3D) -> void:
 
 func test_neighbors(campus: Node3D) -> void:
 	var neighbors := campus.get_node("Shortwave")
+	var space := campus.get_world_3d().direct_space_state
+	for z in [-23.5,-113.0]:
+		var query := PhysicsRayQueryParameters3D.create(campus.to_global(Vector3(-22,1,z)),
+			campus.to_global(Vector3(-16,1,z)),1)
+		var hit := space.intersect_ray(query)
+		check(not hit.is_empty(),"Solid display at "+str(z))
+		if hit:
+			var front := -18.1 if z > -30 else -18.73
+			check(absf(campus.to_local(hit.position).x-front)<0.1,"Glass stops the player, not the canopy")
+	for local: Node3D in [neighbors.paloma,neighbors.cal]:
+		var gear := local.find_children("*","BoneAttachment3D",true,false)
+		check(gear.size()==1 and gear[0].bone_idx>=0,"Radio gear follows "+str(local.name))
 	var visitor := Node3D.new()
 	root.add_child(visitor)
 	for resident in [neighbors.paloma,neighbors.bee,neighbors.cal]:
