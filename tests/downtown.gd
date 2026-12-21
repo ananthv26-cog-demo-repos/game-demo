@@ -19,6 +19,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var world := SF.instantiate()
+	world.data.districts = world.data.districts.filter(func(d): return d.id == "downtown_embarcadero")
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(Clock.Day.SATURDAY, 719)
@@ -32,6 +33,7 @@ func _run() -> void:
 		return
 	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	await _check_conversation(plaza.get_node("SaturdayStalls").find_child("Ana", true, false))
 	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
 	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
@@ -53,6 +55,7 @@ func _run() -> void:
 	var market := plaza.get_node("SaturdayStalls")
 	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
 	var sections := {"front": 0, "driveway": 0, "bay": 0}
+	var crossings := {"promenade": 0, "street": 0}
 	for booth: Node3D in market.get_children():
 		var pos := booth.position
 		if pos.x > 105:
@@ -61,7 +64,21 @@ func _run() -> void:
 			sections.bay += 1
 		else:
 			sections.front += 1
-			_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+			if booth.name.begins_with("Crossing"):
+				var walk: Vector3 = plaza.to_local(booth.global_position)
+				if absf(walk.z) < 4:
+					crossings.promenade += 1
+					_check(absf(walk.x + 13.5) > 4, "Leave room to turn into the market")
+				else:
+					crossings.street += 1
+					var at := booth.global_position
+					var along := (at.x - at.z) / sqrt(2)
+					var across := absf(at.x + at.z) / sqrt(2)
+					_check(along > 18 and along < 25 and across > 5 and across < 11,
+						"Keep street stalls between shelters and off the clock axis")
+			else:
+				_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+	_check(crossings == {"promenade": 8, "street": 4}, "Stands flank both approaches")
 	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
 	_check_approach(district.get_node("FerryPlaza"))
 	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
@@ -85,6 +102,25 @@ func _run() -> void:
 	await process_frame
 	print("Downtown: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _check_conversation(vendor: Node3D) -> void:
+	var player := Node3D.new()
+	player.add_to_group(&"player")
+	player.position = vendor.global_position + vendor.get_parent().global_basis.z * 0.75
+	root.add_child(player)
+	for i in 10:
+		await physics_frame
+	var caption := vendor.find_children("*", "Label3D", false, false)[0] as Label3D
+	_check(caption.visible and "Talk to Ana" in caption.text, "Downtown alone shows the market prompt")
+	var action := InputEventAction.new()
+	action.action = &"interact"
+	action.pressed = true
+	root.push_input(action)
+	_check(caption.visible and "Golden pears" in caption.text, "Interact reaches the vendor once")
+	action.pressed = false
+	root.push_input(action)
+	player.free()
 
 
 func _advance_minute(clock: Clock) -> void:
@@ -121,10 +157,18 @@ func _check_packing(plaza: Node3D) -> void:
 
 
 func _check_approach(plaza: Node3D) -> void:
-	var walk := [Vector3(3, 0.65, -6), Vector3(-14.2, 0.65, -6), Vector3(-14.2, 0.65, -45)]
+	var arrows := plaza.find_children("MarketGuide*", "MeshInstance3D", false, false).filter(
+		func(sign): return is_equal_approx(absf(sign.basis.z.x), 1.0))
+	_check(arrows.size() == 2, "One double-sided banner at the turn")
+	if arrows.size() != 2:
+		return
+	_check(arrows[0].position.distance_to(arrows[1].position) < 0.1, "Turn arrows share the crossing")
+	var turn: Vector3 = arrows[0].position
+	turn.y = 0.65
+	var walk := [Vector3(3, 0.65, -6), turn, Vector3(turn.x, 0.65, -45)]
 	var space := plaza.get_world_3d().direct_space_state
 	for i in range(1, walk.size()):
-		for side in [-0.65, 0.65]:
+		for side in [-0.65, 0.0, 0.65]:
 			var offset := Vector3(0, 0, side) if i == 1 else Vector3(side, 0, 0)
 			var ray := PhysicsRayQueryParameters3D.create(
 				plaza.to_global(walk[i - 1] + offset), plaza.to_global(walk[i] + offset), 1)
@@ -132,6 +176,14 @@ func _check_approach(plaza: Node3D) -> void:
 
 
 func _check_streaming(world: Node3D, market: Node3D) -> void:
+	world.focus = Vector2(-35, 35)
+	for i in 12:
+		await process_frame
+	var street := market.get_children().filter(func(n):
+		return n.name.begins_with("Crossing") and n.global_position.length() < 30)
+	_check(street.size() == 4 and street.all(func(n):
+		return get_nodes_in_group("npc").filter(n.is_ancestor_of).any(func(person): return person.role == "farmer")),
+		"Visible Market Street booths are staffed from the start of the walk")
 	var previous: Node3D
 	for zone in ["North", "Driveway", "Pier"]:
 		var booth := market.find_child(zone + "*", false, false) as Node3D

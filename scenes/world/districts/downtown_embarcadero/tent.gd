@@ -22,12 +22,14 @@ func _label(index: int) -> int:
 	return (index * 31 + 7) % (GOODS.size() * 6)
 
 
-func set_up(index: int, roof: ArrayMesh) -> void:
+func set_up(index: int, roof: ArrayMesh, crossing: bool) -> void:
 	rng.seed = 5738 + index
 	var label := _label(index)
 	var kind := label / 6
 	var color: String = SAILS[rng.randi_range(0, SAILS.size() - 1)]
-	_shelter(color, roof)
+	if crossing:
+		color = SAILS[6 + index % 6] if index % 2 else SAILS[0]
+	_shelter(color, roof, crossing)
 	var shade := Decal.new()
 	shade.texture_albedo = preload("res://assets/textures/downtown/shade.png")
 	shade.size = Vector3(5.2, 0.36, 5.3)
@@ -46,7 +48,7 @@ func set_up(index: int, roof: ArrayMesh) -> void:
 		batch.visibility_range_end_margin = 4
 
 
-func _shelter(color: String, roof: ArrayMesh) -> void:
+func _shelter(color: String, roof: ArrayMesh, crossing: bool) -> void:
 	var canvas := MeshInstance3D.new()
 	canvas.mesh = roof
 	var fabric := _finish_material(HIDE)
@@ -61,7 +63,10 @@ func _shelter(color: String, roof: ArrayMesh) -> void:
 	parent.add_child(canvas)
 	part(METAL, Vector3(0, 2.6, 1.7), Vector3(1.35, 0.065, 0.31), INK)
 	part(LIGHT, Vector3(0, 2.56, 1.8), Vector3(1.29, 0.018, 0.055), "ffe7c5")
-	lamp(Vector3(0, 1.98, 1.81), 3.65, "ffe8d7", 30)
+	lamp(Vector3(0, 1.98, 1.81), 3.65, "ffe8d7", 95 if crossing else 30)
+	if crossing:
+		part(LIGHT, Vector3(0, 2.39, -1.43), Vector3(1.05, 0.035, 0.055), "ffe7c5")
+		lamp(Vector3(0, 2.12, -1.22), 3.4, "ffe8d7", 25)
 	for side in [-1, 1]:
 		for end in [-1, 1]:
 			var foot := Vector3(1.44 * side, 0, 1.43 * end)
@@ -119,7 +124,7 @@ func _sign(label: int, pos: Vector3, card: bool) -> void:
 	quad.material = mat
 	sign.mesh = quad
 	sign.position = pos
-	sign.visibility_range_end = 26 if card else 65
+	sign.visibility_range_end = 26 if card else 105
 	parent.add_child(sign)
 	if card:
 		part(OAK, pos - Vector3(0, 0.17, 0.021), Vector3(0.023, 0.4, 0.024), CRATE)

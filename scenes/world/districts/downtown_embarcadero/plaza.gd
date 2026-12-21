@@ -9,12 +9,12 @@ func build(world: World, hall: Node3D) -> void:
 	var offset := parent.to_local(hall.global_position)
 	var clock := Vector2(offset.x, offset.z)
 	# Mark the turn from the tree walk, the crossing, and the two aisle mouths.
-	var east := _gateway(world, Vector2(-8.5, -6), true)
-	var west := _gateway(world, Vector2(-24.5, -6), true)
-	for z in [-2.7, 2.7]:
-		var offset_z := Vector3(0, 0, z)
-		_festoons(east + offset_z, west + offset_z)
-	_gateway(world, Vector2(-14.2, -21), false)
+	var turn := Vector2(-13.5, -6)
+	var start := _gateway(world, turn, true)
+	var end := _gateway(world, turn + Vector2(0, -15), false)
+	for side in [-2.7, 2.7]:
+		var edge := Vector3(side, 0, 0)
+		_festoons(start + edge + Vector3.FORWARD * 2.7, end + edge)
 	for x in [-16.7, 16.7]:
 		_gateway(world, clock + Vector2(x, 26.4), false, true)
 	_paving(world, clock + Vector2(0, 20.9), Vector2(104, 4.9))
@@ -47,8 +47,9 @@ func build(world: World, hall: Node3D) -> void:
 				part(HIDE, leaf, Vector3(0.09, 0.006, 0.044), "b79248" if j % 3 else "826d35",
 					"oval", Vector3(0.08, rng.randf() * TAU, 0.04))
 			if i % 2 == 0:
-				prop("bay_transit_bench", pos + Vector3(-2.3, 0, 0), PI if side > 0 else 0.0)
-				block(pos + Vector3(-2.3, 0.39, 0), Vector3(1.87, 0.78, 0.63))
+				var bench := pos + Vector3.LEFT * 1.65
+				prop("bay_transit_bench", bench, PI if side > 0 else 0.0)
+				block(bench + Vector3.UP * 0.39, Vector3(1.87, 0.78, 0.63))
 			else:
 				prop("coastal_pocket_planter", pos + Vector3(-1.9, 0, 0))
 				block(pos + Vector3(-1.9, 0.38, 0), Vector3(1.3, 0.76, 0.59))
@@ -67,13 +68,23 @@ func _gateway(world: World, at: Vector2, across: bool, entrance := false) -> Vec
 	center.y = world.ground_height(Vector2(pos.x, pos.z)) - parent.global_position.y
 	var yaw := PI / 2 if across else 0.0
 	var basis := Basis(Vector3.UP, yaw)
-	var top := center + Vector3.UP * 4.0
-	for side in [-1, 1]:
-		var foot: Vector3 = center + basis.x * (side * 2.7)
-		var post := foot + Vector3.UP * 4.1
+	var height := 3.65 if across else 4.0
+	var top := center + Vector3.UP * height
+	var feet := [center - basis.x * 2.7, center + basis.x * 2.7]
+	if across:
+		# Straddle the turn rather than planting a post in the crossing.
+		var front := center + Vector3.FORWARD * 2.7
+		feet = [front + Vector3.LEFT * 2.7, front + Vector3.RIGHT * 2.7, center + Vector3.BACK * 2.7]
+		var crossbar := front + Vector3.UP * height
+		beam(crossbar + Vector3.LEFT * 2.7, crossbar + Vector3.RIGHT * 2.7, 0.09, "22403f")
+		beam(crossbar, crossbar - Vector3.UP * 1.29, 0.05)
+	for foot: Vector3 in feet:
+		var post := foot + Vector3.UP * (height + 0.1)
 		block(foot + Vector3.UP * 1.2, Vector3(0.23, 2.4, 0.23))
 		beam(foot - Vector3.UP * 0.15, post, 0.11, "22403f")
-		beam(post - Vector3.UP * 0.64, top + basis.x * (side * 2.13), 0.054, BRASS)
+		var brace := foot + Vector3.UP * height
+		var axis := Vector3.RIGHT if across and foot.z < center.z else basis.x
+		beam(post - Vector3.UP * 0.64, brace + axis * signf((center - foot).dot(axis)) * 0.57, 0.054, BRASS)
 		part(METAL, foot + Vector3.UP * 0.17, Vector3(0.29, 0.46, 0.29), INK, "round")
 		part(LIGHT, post, Vector3.ONE * 0.19, IVORY, "oval")
 	beam(top - basis.x * 2.75, top + basis.x * 2.75, 0.09, "22403f")
@@ -121,7 +132,7 @@ func _banner(center: Vector3, yaw: float, row: int) -> void:
 	sign.mesh = quad
 	sign.position = center + Basis(Vector3.UP, yaw).z * 0.012
 	sign.rotation.y = yaw
-	parent.add_child(sign)
+	parent.add_child(sign, true)
 
 
 func _tree(pos: Vector3, yaw: float, height: float) -> void:
