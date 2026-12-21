@@ -20,6 +20,7 @@ const TREE := preload("res://assets/models/props/street_tree.glb")
 const FIRE_ESCAPE := preload("res://assets/models/props/fire_escape.glb")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
+const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 const SHOPS := preload("res://assets/textures/interiors/shops.jpg")
 const ROOMS := preload("res://assets/textures/interiors/rooms.jpg")
 const WINDOW_SHADER := preload("res://shaders/lookdev_storefront.gdshader")
@@ -196,21 +197,39 @@ func _curtain(tint: Color, light_tint: Color, phase: float) -> ShaderMaterial:
 	return material
 
 
+func _masonry() -> StandardMaterial3D:
+	var brick := StandardMaterial3D.new()
+	brick.albedo_texture = preload("res://assets/textures/factory_brick/diff.jpg")
+	brick.normal_enabled = true
+	brick.normal_texture = preload("res://assets/textures/factory_brick/nor_gl.jpg")
+	brick.roughness_texture = preload("res://assets/textures/factory_brick/arm.jpg")
+	brick.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	brick.metallic_texture = brick.roughness_texture
+	brick.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	brick.uv1_triplanar = true
+	brick.uv1_scale = Vector3.ONE * 0.43
+	return brick
+
+
 func _frontages(parent: Node3D) -> void:
+	var west := [BAYS, CAFE, LOFT, BAYS, BAYS, LOFT, CAFE, LOFT, BAYS]
+	var east := [BAYS, LOFT, CAFE, BAYS, LOFT, LOFT, BAYS, CAFE, BAYS]
+	var brick := _masonry()
 	var trim := _pbr(false, Color("#fff2df"), 0.67, 0.0)
 	var warm := _emissive(Color("#ffb674"), 2.4)
 	var paints := [Color("#69afae"), Color("#dd916b"), Color("#87aabb"),
 		Color("#e4c09a"), Color("#ab6d68"), Color("#b8cead")]
 	for side in [-1, 1]:
-		for row in 9:
+		var buildings := west if side < 0 else east
+		for row in buildings.size():
 			var z := 7.0 - row * 9.0
 			var index: int = row + (3 if side > 0 else 0)
-			var loft := index % 3 == 2
+			var building: PackedScene = buildings[row]
 			var at := Vector3(side * 11.12, z * GRADE + 0.15, z)
-			var house := _model(parent, LOFT if loft else BAYS, at, -side * PI / 2)
+			var house := _model(parent, building, at, -side * PI / 2)
 			var paint: Color = paints[index % paints.size()]
 			var finishes := {
-				"Trim": trim, "Body": _pbr(false, paint, 0.85, 0),
+				"Trim": trim, "Body": _pbr(false, paint, 0.85, 0) if building == BAYS else brick,
 				"Stone": concrete, "Steel": dark_metal, "Roof": concrete,
 				"Brass": gold, "Awning": _pbr(false, paint.darkened(0.39), 0.82, 0),
 				"Shop": _window(index, true), "Room": _window(index, false), "Light": warm,
@@ -219,7 +238,7 @@ func _frontages(parent: Node3D) -> void:
 			for surface in facade.mesh.get_surface_count():
 				var slot := facade.mesh.surface_get_material(surface).resource_name
 				facade.set_surface_override_material(surface, finishes[slot])
-			if loft:
+			if building == LOFT:
 				for floor_index in 3:
 					var platform := Vector3(0, 4.3 + 3.4 * floor_index, 0.34)
 					var escape := _model(house, FIRE_ESCAPE, platform)
@@ -335,7 +354,7 @@ func _build_salesforce(parent: Node3D) -> void:
 
 func _build_spire(parent: Node3D) -> void:
 	var spire := _group(parent, "TransamericaSpire", Vector3(-3.0, -15.8, -104))
-	var landmark := "res://assets/models/landmarks/transamerica-spire.glb"
+	var landmark := "res://assets/models/landmarks/transamerica_spire.glb"
 	if ResourceLoader.exists(landmark):
 		_model(spire, load(landmark), Vector3.ZERO).scale = Vector3.ONE * 0.207
 		for level in [2.0, 23.0, 39.0]:
@@ -434,30 +453,55 @@ func _build_street_furniture() -> void:
 		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
 			var z: float = row + (0.0 if warm else -0.9)
 			var tree := _model(fixtures, TREE, Vector3(side * 8.74, z * GRADE + 0.14, z),
-				PI if warm else 0.0)
+				(PI if warm else 0.0) + 0.55 * sin(z))
 			tree.scale = Vector3.ONE * (1.11 + 0.18 * sin(row))
-			_cylinder(tree, Vector3(0, 0.025, 0), 0.58, 0.08, dark_metal).rotation.x = (
-				atan(GRADE) if warm else -atan(GRADE)
-			)
+			var grate := _cylinder(fixtures, tree.position + Vector3.UP * 0.025,
+				0.58 * tree.scale.x, 0.08, dark_metal)
+			grate.rotation.x = -atan(GRADE)
 		for row in [2.4, -20.5, -46.0]:
 			var z: float = row - (9.0 if warm else 0.0)
 			_model(fixtures, HYDRANT, Vector3(side * 8.03, z * GRADE + 0.16, z), -side * PI / 2)
 	_build_shelter(fixtures)
-	var heritage := "res://assets/models/vehicles/heritage-cable-car.glb"
+	_build_curbside_props(fixtures)
+	var heritage := "res://assets/models/vehicles/heritage_cable_car.glb"
 	if ResourceLoader.exists(heritage):
 		var tram := _group(fixtures, "CableCar", Vector3(-2.0, -25.0 * GRADE, -25.0))
 		tram.rotation.x = -atan(GRADE)
-		_model(tram, load(heritage), Vector3.ZERO, PI / 2)
+		_model(tram, load(heritage), Vector3.ZERO, PI)
 		_omni(tram, Vector3(0, 1.55, 4.35), Color("#ffca8c"), 3.7, 6.0, 0.65)
+
+
+func _build_curbside_props(parent: Node3D) -> void:
+	var locations := {
+		"neighborhood_newsrack": [Vector2(-8.25, -1.1), Vector2(8.25, -25.5)],
+		"bay_transit_bench": [Vector2(-8.35, -12.9), Vector2(8.35, -29)],
+		"curbside_ev_charger": [Vector2(8.03, -6.1), Vector2(-8.03, -32)],
+		"curbside_bike_dock": [Vector2(-8.1, -4.0), Vector2(-8.1, -5.1)],
+		"coastal_pocket_planter": [Vector2(10.35, 2.4), Vector2(-10.35, -6.5),
+			Vector2(10.35, -15.6), Vector2(-10.35, -24.5), Vector2(10.35, -33.6)],
+	}
+	for prop in locations:
+		var path := "res://assets/models/props/%s.glb" % prop
+		if not ResourceLoader.exists(path):
+			continue
+		var asset := load(path) as PackedScene
+		for location: Vector2 in locations[prop]:
+			var at := Vector3(location.x, location.y * GRADE + 0.18, location.y)
+			var item := _model(parent, asset, at)
+			item.basis = Basis(Vector3.RIGHT, -atan(GRADE)) * Basis(Vector3.UP, signf(at.x) * PI / 2)
+	var parked := "res://assets/models/vehicles/civilian_electric_hatchback.glb"
+	if ResourceLoader.exists(parked):
+		var hatchback := _model(parent, load(parked), Vector3(6.13, -14 * GRADE, -14))
+		hatchback.rotation.x = -atan(GRADE)
 
 
 func _build_shelter(parent: Node3D) -> void:
 	var z := -19.4
 	var shelter := _group(parent, "TransitShelter", Vector3(-9.25, z * GRADE + 0.18, z))
-	var transit := "res://assets/models/props/coastal-transit-shelter.glb"
+	var transit := "res://assets/models/props/coastal_transit_shelter.glb"
 	if ResourceLoader.exists(transit):
 		shelter.rotation.x = -atan(GRADE)
-		_model(shelter, load(transit), Vector3.ZERO, PI / 2)
+		_model(shelter, load(transit), Vector3.ZERO, -PI / 2)
 		_omni(shelter, Vector3(0, 2.2, 0), ICE, 1.45, 4.2, 0.24)
 		return
 	for post in [-2.1, 0.0, 2.1]:
@@ -498,11 +542,9 @@ func _build_vehicle() -> void:
 func _build_drone() -> void:
 	var drone := _group(self, "SFPDPatrolDrone", Vector3(-2.25, 7.25, -15.0))
 	drone.rotation = Vector3(0.10, -0.20, -0.12)
-	var patrol := "res://assets/models/vehicles/police-searchlight-drone.glb"
+	var patrol := "res://assets/models/drones/police_searchlight_drone.glb"
 	if ResourceLoader.exists(patrol):
-		_model(drone, load(patrol), Vector3.ZERO, PI / 2).scale = Vector3.ONE * 1.45
-		_spot(drone, Vector3(0, -0.57, 1.15), Vector3(1.2, -9.5, 3.0),
-			Color("#8fcaff"), 3.1, 20.0, 14.5, 1.35)
+		_model(drone, load(patrol), Vector3.ZERO, PI).scale = Vector3.ONE * 1.45
 		return
 	_sphere(drone, Vector3.ZERO, Vector3(1.96, 0.59, 1.50), silver)
 	_sphere(drone, Vector3(0, 0.04, 0.41), Vector3(1.67, 0.35, 1.00), glass)

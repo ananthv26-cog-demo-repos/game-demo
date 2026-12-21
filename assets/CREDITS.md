@@ -27,6 +27,7 @@ are perspective crops of 2K panoramas under the same license.
 
 | Local path | Sources |
 | --- | --- |
+| `textures/factory_brick/` | [Factory Brick](https://polyhaven.com/a/factory_brick), 2K diffuse, OpenGL normal and packed ARM, JPEG recompression |
 | `models/props/lantern.glb` | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) |
 | `models/props/hydrant.glb` | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) |
 | `models/props/fire_escape.glb` | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) |
