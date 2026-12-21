@@ -73,7 +73,7 @@ func upper(parent: Node3D, pos: Vector3, index: int) -> void:
 	if not finishes.has(index):
 		finishes[index] = _materials(parent, index)
 	var facade := MeshInstance3D.new()
-	facade.mesh = elevations.above_shop(finishes[index], index)
+	elevations.above_shop(facade, finishes[index], index)
 	facade.position = pos
 	parent.add_child(facade)
 

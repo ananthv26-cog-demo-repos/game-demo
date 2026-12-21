@@ -3,6 +3,10 @@ extends RefCounted
 ## Keep the shops, garages, party walls, roof decks and their material slots.
 
 enum Style { ORIGINAL, ITALIANATE, ORIEL, EDWARDIAN, MISSION, DECO, SOLAR }
+const ORIEL_X := -1.76
+const ORIEL_WIDTH := 4.54
+const ORIEL_DEPTH := 1.24
+const ORIEL_CHAMFER := 1.04
 const HILL := [Style.ORIEL, Style.ITALIANATE, Style.ORIGINAL, Style.EDWARDIAN,
 	Style.MISSION, Style.ORIGINAL, Style.SOLAR, Style.ORIEL, Style.DECO, Style.EDWARDIAN, Style.ITALIANATE]
 const MARINA := [Style.DECO, Style.MISSION, Style.ORIGINAL, Style.ORIEL, Style.SOLAR,
@@ -30,7 +34,7 @@ func marina(source: Mesh, parcel: int) -> Mesh:
 	return _build(source, MARINA[parcel], true)
 
 
-func above_shop(finishes: Dictionary, index: int) -> Mesh:
+func above_shop(facade: MeshInstance3D, finishes: Dictionary, index: int) -> void:
 	var style: Style = [Style.ORIEL, Style.ITALIANATE, Style.DECO][index]
 	_width = 9.98
 	_pitch = 3.4
@@ -45,7 +49,21 @@ func above_shop(finishes: Dictionary, index: int) -> Mesh:
 		part.begin(Mesh.PRIMITIVE_TRIANGLES)
 		part.set_material(finishes[slot])
 		_parts[slot] = part
-	return _assemble(style, 2)
+	facade.mesh = _assemble(style, 2)
+	if style == Style.ORIEL:
+		var points := PackedVector3Array()
+		for y in [_spring, _roof]:
+			for side: int in [-1, 1]:
+				var edge := ORIEL_X + side * ORIEL_WIDTH / 2
+				points.append(Vector3(edge, y, 0))
+				points.append(Vector3(edge - side * ORIEL_CHAMFER, y, ORIEL_DEPTH))
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = points
+		var collider := CollisionShape3D.new()
+		collider.shape = hull
+		var body := StaticBody3D.new()
+		body.add_child(collider)
+		facade.add_child(body)
 
 
 func _build(source: Mesh, style: Style, coastal: bool) -> Mesh:
@@ -150,7 +168,7 @@ func _floor(style: Style, y: float) -> void:
 					_box(_trim, center + Vector3(side * 0.31, 1.47, 0.1), Vector3(0.72, 0.1, 0.29), 0, -side * 0.31)
 			_box(_trim, Vector3(0, y - 1.56, 0.06), Vector3(_width, 0.11, 0.23))
 		Style.ORIEL:
-			_bay(-1.76, y, 4.54, 1.24, 1.04)
+			_bay(ORIEL_X, y, ORIEL_WIDTH, ORIEL_DEPTH, ORIEL_CHAMFER)
 			_window(Vector3(2.35, y, 0.08), 2.33, 2.02, 2)
 			for i in 14:
 				_box(_body, Vector3(2.33, y + (i - 6.5) * 0.24, -0.034), Vector3(4.18, 0.227, 0.112))

@@ -112,6 +112,12 @@ func _test_square(district: Node3D) -> void:
 		walker.global_position = door.to_global(Vector3(0, 0.1, 6.17))
 		await _walk(walker, -door.global_basis.z)
 		_check(door.get_node_or_null("Room") != null, "furnished " + id)
+		if id == "shop":
+			var probe := PhysicsRayQueryParameters3D.create(door.to_global(Vector3(-1.76, 6, 2)),
+				door.to_global(Vector3(-1.76, 6, -0.5)), 1)
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(probe)
+			_check(not hit.is_empty() and absf(door.to_local(hit.position).z - 1.24) < 0.02,
+				"Union Street shop collision follows the bay, not the rear wall")
 		if id == "bar":
 			var staff := door.get_node("Room/Sal")
 			staff.memory[walker.get_instance_id()] = "met"
