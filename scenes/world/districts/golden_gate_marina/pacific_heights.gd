@@ -168,7 +168,7 @@ func _plant_ridge() -> void:
 	for x in range(15, 134, 7):
 		_tree(_ground(x, rng.randf_range(14, 19)), "Cypress", rng.randf_range(0.63, 1.04))
 		_tree(_ground(x, rng.randf_range(27, 43)), "Pine", rng.randf_range(0.83, 1.3))
-		if abs(x - 90) > 18:
+		if abs(x - 90) > 28:
 			_tree(_ground(x, -49), "Cypress", rng.randf_range(0.63, 0.99))
 		for i in range(7):
 			var p := _ground(x + i, rng.randf_range(10.6, 13.8))
@@ -178,10 +178,7 @@ func _plant_ridge() -> void:
 		_tree(_ground(x, rng.randf_range(-89, -72)), "Cypress", rng.randf_range(0.68, 1.04))
 		var slope := _ground(x, rng.randf_range(-68, -57))
 		# Hold the crowns just below eye level on the terrace.
-		_tree(slope, "Pine", clampf((rng.randf_range(92.4, 95.0) - slope.y) / 22.0, 0.35, 1.3))
-		if x >= 69 and x <= 111:
-			var foreground := _ground(x + 3, rng.randf_range(-55, -49))
-			_tree(foreground, "Cypress", clampf((94.2 - foreground.y) / 16.0, 0.35, 1.15))
+		_tree(slope, "Pine", clampf((rng.randf_range(87.4, 90.0) - slope.y) / 22.0, 0.27, 1.3))
 		for i in 4:
 			var p := _ground(x + i, rng.randf_range(-45, -42))
 			place("Bracken", p, rng.randf() * TAU, 1.55, 125)
