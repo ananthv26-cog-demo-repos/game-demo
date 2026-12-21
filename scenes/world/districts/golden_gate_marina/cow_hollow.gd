@@ -61,6 +61,8 @@ func _bake(records: Array[Dictionary]) -> void:
 		var center := bounds.get_center()
 		if not AREA.has_point(center) or bounds.get_area() < 24 or _reserved(bounds):
 			continue
+		if _blocks_road(bounds, ring):
+			continue
 		var base := builder.street.data.height_at(center)
 		if base < -1.0:
 			continue
@@ -78,6 +80,25 @@ func _bake(records: Array[Dictionary]) -> void:
 		builder._extrude(surface, ring, grades.y + 0.12, grades.x - 1.0, floors * 3.4, style)
 		empty = false
 	baked = [] if empty else surface.commit_to_arrays()
+
+
+func _blocks_road(bounds: Rect2, ring: PackedVector2Array) -> bool:
+	# Some survey outlines span motorway ramps. The widest baked road is 13 m.
+	const HALF_WIDTH := 6.5
+	var area := bounds.grow(HALF_WIDTH)
+	for road in builder.street.data.roads_in(area):
+		for i in range(1, road.size()):
+			var a := road[i - 1]
+			var b := road[i]
+			if not area.intersects(Rect2(a, Vector2.ZERO).expand(b), true):
+				continue
+			if Geometry2D.is_point_in_polygon(a, ring):
+				return true
+			for j in ring.size():
+				var pair := Geometry2D.get_closest_points_between_segments(a, b, ring[j - 1], ring[j])
+				if pair[0].distance_to(pair[1]) < HALF_WIDTH:
+					return true
+	return false
 
 
 func _reserved(bounds: Rect2) -> bool:

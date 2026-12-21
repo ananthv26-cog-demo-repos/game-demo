@@ -48,6 +48,8 @@ func _run() -> void:
 	_check(coast.has_node("Marina") and coast.has_node("Span"), "Waterfront and bridge at the rail")
 	var slope := coast.get_node_or_null("CowHollow")
 	_check(slope != null and slope.get_child_count() > 0, "Downhill homes are visible")
+	if slope:
+		await _check_marina_ramp(world, slope)
 	var heli := world.get_node("Helicopter")
 	heli._process(10.0)
 	_check(not heli.visible, "No ambient flight over the gardens")
@@ -88,6 +90,20 @@ func _run() -> void:
 	world.free()
 	print("Pacific Heights: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _check_marina_ramp(world: Node, slope: Node3D) -> void:
+	while slope.is_processing():
+		await process_frame
+	await physics_frame
+	var space := slope.get_world_3d().direct_space_state
+	# The footprint west of the marina crosses this surveyed ramp twice.
+	for i in 24:
+		var point := Vector2(-5041.16, -947.78).lerp(Vector2(-5016.53, -944.71), i / 24.0)
+		var origin := Vector3(point.x, world.ground_height(point) + 30.0, point.y)
+		var ray := PhysicsRayQueryParameters3D.create(origin, origin - Vector3.UP * 29.0, 1)
+		var hit := space.intersect_ray(ray)
+		_check(hit.is_empty() or not slope.is_ancestor_of(hit.collider), "Keep Marina ramp open")
 
 
 func _walk(player: CharacterBody3D, lot: Node3D, goal: Vector3) -> void:
