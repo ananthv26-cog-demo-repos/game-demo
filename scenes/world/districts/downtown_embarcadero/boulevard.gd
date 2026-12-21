@@ -1,0 +1,151 @@
+extends "kit.gd"
+
+const PATINA := "285854"
+const AXIS := Vector2(-1101.438, 1107.674)
+const STOPS := [0, 108, 193, 218, 327, 436, 546, 584, 665, 822, 907, 1008, 1077, 1220, 1375, 1562]
+
+var world: Node3D
+var crown: Mesh
+
+
+func build(city: Node3D) -> void:
+	world = city
+	crown = _leaves()
+	var direction := AXIS.normalized()
+	var across := direction.orthogonal()
+	# Double rails stop at Steuart. Follow the F line's turn, not the clock axis.
+	_tracks(Vector2.ZERO, AXIS, true)
+	_tracks(Vector2.ZERO, Vector2(84.53, 87.52))
+	_tracks(Vector2(84.53, 87.52), Vector2(149.8, 23.74))
+	for distance in range(14, 1562, 15):
+		var near_crossing := false
+		for crossing in STOPS:
+			if abs(distance - crossing) < 14:
+				near_crossing = true
+		if near_crossing:
+			continue
+		for side in [-1, 1]:
+			var p: Vector2 = direction * distance + across * side * 11.6
+			if distance % 2 and distance < 340:
+				prop("street_tree", ground(p + direction * 6.8), distance * 0.2, 190).scale *= 1.26
+			if distance < 450 or distance % 2 == 0:
+				palm(p + direction * 3.5 if distance == 164 else p, 8.3 + sin(distance * 0.74 + side) * 2.4)
+			if distance % 2 == 0:
+				var pos := ground(p + direction * 3)
+				part(METAL, pos + Vector3.UP * 4, Vector3(0.19, 8, 0.19), "284d4c", "round")
+				beam(pos + Vector3.UP * 7.9, ground(direction * (distance + 3)) + Vector3.UP * 6.7, 0.045)
+				part(LIGHT, pos + Vector3.UP * 8.1, Vector3(0.84, 0.52, 0.84), IVORY, "oval")
+				if distance < 340:
+					lamp(pos + Vector3.UP * 7.4, 12)
+					prop("bay_transit_bench", ground(p + direction * 5), -0.785 - side * PI / 2)
+					prop("coastal_pocket_planter", ground(p - direction * 1.6))
+					prop("curbside_bike_dock" if distance % 4 else "three_stream_recycling_station",
+						ground(p - direction * 4), -0.785 - side * PI / 2)
+	for distance in [0, 193, 327, 546, 907, 1077]:
+		for side in [-1, 1]:
+			var at := ground(direction * (distance + 8) + across * side * 9.4)
+			prop("san_francisco_street_signal", at, -0.785, 155)
+			prop("coastal_pocket_planter", at + Vector3(-2, 0, 2), 0.78)
+			if distance == 0:
+				part(METAL, at + Vector3.UP * 3.65, Vector3(2.7, 0.5, 0.14), IVORY, "box", Vector3(0, -0.78, 0))
+				var plaque := lettering("MARKET  ST" if side > 0 else "STEUART  ST", at + Vector3(-0.07, 3.65, 0.07), 2.37, INK, -0.78)
+				plaque.material_override.emission_enabled = false
+	# Rows in the Embarcadero median frame the clear route from the street end.
+	for i in range(-12, 13):
+		if i == 0:
+			continue
+		var p := Vector2(38, -39) + Vector2(0.59, 0.81) * (i * 12.0)
+		palm(p, 11 + cos(i * 1.75) * 2.1)
+		if abs(i) < 5:
+			var at := ground(p + Vector2(2.4, 3.25))
+			prop("coastal_wayfinder_lamp", at, -0.93)
+			lamp(at + Vector3.UP * 3.7, 11, IVORY, 140)
+	for i in range(-5, 6):
+		if abs(i) < 2:
+			continue
+		var p := Vector2(81, -84) + Vector2(0.59, 0.81) * (i * 12.0)
+		palm(p, 9 + cos(i * 4.6))
+		prop("bay_transit_bench", ground(p + Vector2(-2, -3)), -0.93)
+		prop("coastal_pocket_planter", ground(p + Vector2(2, 3)), -0.93)
+	for side in [-1, 1]:
+		for distance in [6, 27, 48, 73, 102, 122]:
+			var pole := ground(-direction * distance + across * side * 7.8)
+			part(METAL, pole + Vector3.UP * 2.6, Vector3(0.18, 5.2, 0.18), PATINA, "round")
+			block(pole + Vector3.UP * 2.6, Vector3(0.2, 5.2, 0.2))
+			part(METAL, pole + Vector3.UP * 0.17, Vector3(0.5, 0.42, 0.5), PATINA, "round")
+			for y in [4.76, 5.32]:
+				part(METAL, pole + Vector3.UP * y, Vector3(0.54, 0.14, 0.54), PATINA, "round")
+			part(LIGHT, pole + Vector3.UP * 5.04, Vector3(0.47, 0.54, 0.47), IVORY, "round")
+			lamp(pole + Vector3.UP * 4.89, 15, IVORY, 180)
+		var p: Vector2 = Vector2(14, -14) + Vector2(9, 9) * side
+		prop("waterfront_ferry_wayfinding", ground(p), -0.8)
+		var base := ground(p) + Vector3.UP * 2.72
+		hologram(base, -0.8, 1.34, false)
+		var high := ground(direction * 63 + across * 15 * side)
+		beam(high, high + Vector3.UP * 8, 0.32, INK)
+		hologram(high + Vector3.UP * 8, -0.785, 4.6, side < 0)
+		prop("coastal_transit_shelter", ground(p + Vector2(4, 4) * side), 2.34)
+		prop("neighborhood_newsrack", ground(p + Vector2(6, 6) * side), -0.8)
+	finish()
+
+
+func ground(p: Vector2) -> Vector3:
+	return Vector3(p.x, world.ground_height(p), p.y)
+
+
+func _tracks(a: Vector2, b: Vector2, lined := false) -> void:
+	var side := a.direction_to(b).orthogonal()
+	var count := ceili(a.distance_to(b) / 3)
+	for i in count:
+		var p := a.lerp(b, float(i) / count)
+		var q := a.lerp(b, float(i + 1) / count)
+		for offset in [-2.61, -1.17, 1.17, 2.61]:
+			beam(ground(p + side * offset), ground(q + side * offset), 0.094, "bec9c5")
+		if lined:
+			for offset in [-8.2, 8.2]:
+				beam(ground(p + side * offset), ground(q + side * offset), 0.11, "ffce42", STONE)
+				if i % 4 == 0:
+					beam(ground(p + side * offset * 0.6), ground(q + side * offset * 0.6), 0.12, IVORY, STONE)
+
+
+func palm(p: Vector2, h: float) -> void:
+	var pos := ground(p)
+	part(STONE, pos + Vector3.UP * h / 2, Vector3(0.48, h, 0.48), "765f4b", "round")
+	for i in 15:
+		part(STONE, pos + Vector3.UP * h * (i + 0.5) / 15, Vector3(0.52, 0.12, 0.52), "594433", "round")
+	part(OAK, pos + Vector3.UP * (h - 0.52), Vector3(0.96, 1.73, 0.96), "8e8b41", "oval")
+	block(pos + Vector3.UP * h / 2, Vector3(0.5, h, 0.5))
+	var fronds := MeshInstance3D.new()
+	fronds.mesh = crown
+	fronds.position = pos + Vector3.UP * h
+	fronds.rotation.y = h
+	fronds.scale *= 0.8 + 0.03 * h
+	fronds.visibility_range_end = 580
+	parent.add_child(fronds)
+
+
+func _leaves() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var material := _finish_material(OAK)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(material)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 428
+	for i in 36:
+		var axis := Vector3.FORWARD.rotated(Vector3.UP, i * 2.4)
+		var rise := 0.5 + 0.09 * i
+		var length := rng.randf_range(2.65, 4.1) - 0.043 * i
+		for j in range(1, 31):
+			var t := j / 31.0
+			var root := axis * length * t + Vector3.UP * (rise * t - 2.2 * t * t)
+			var tip := root + axis * 0.11 + Vector3.UP * (rise - 4.4 * t) * 0.04
+			for side in [-1, 1]:
+				var blade: Vector3 = axis.cross(Vector3.UP) * side * (0.15 + 0.5 * sin(PI * t))
+				var color := Color("427437").lerp(Color("bfce54"), rng.randf_range(0.0, 0.68))
+				st.set_color(color)
+				st.add_vertex(root)
+				st.add_vertex(tip)
+				st.add_vertex(root + blade + axis * 0.27 - Vector3.UP * rng.randf_range(0.22, 0.55))
+	st.generate_normals()
+	return st.commit()

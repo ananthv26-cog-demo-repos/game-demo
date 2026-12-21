@@ -1,0 +1,82 @@
+extends SceneTree
+
+const SF := preload("res://scenes/world/sf_world.tscn")
+const Clock := preload("res://scenes/world/city_clock.gd")
+const DISTRICT := "Districts/downtown_embarcadero"
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		push_error(message)
+		failures += 1
+
+
+func _run() -> void:
+	var world := SF.instantiate()
+	root.add_child(world)
+	world.clock.seconds_per_second = 0
+	world.clock.set_time(Clock.Day.SATURDAY, 719)
+	var deadline := Time.get_ticks_msec() + 30000
+	while not world.has_node(DISTRICT + "/Embarcadero") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var plaza := world.get_node_or_null(DISTRICT + "/MarketHours")
+	if not plaza:
+		push_error("Downtown failed to stream")
+		quit(1)
+		return
+	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	world.clock.set_time(Clock.Day.SATURDAY, 720)
+	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
+	var signs := 0
+	for node in plaza.get_children():
+		if node is MeshInstance3D and node.mesh is TextMesh and "8 AM – NOON" in node.mesh.text:
+			signs += 1
+	_check(signs == 2, "Hours remain on both faces at noon")
+	world.clock.set_time(Clock.Day.SUNDAY, 540)
+	_check(not plaza.has_node("SaturdayStalls"), "No Sunday market")
+	world.clock.set_time(Clock.Day.SATURDAY, 479)
+	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
+	world.clock.set_time(Clock.Day.SATURDAY, 480)
+	_check(plaza.has_node("SaturdayStalls") and plaza.get_node("SaturdayStalls").get_child_count() == 6,
+		"All six carts open at 08:00")
+	var venues := get_nodes_in_group("enterable_interior").filter(world.get_node(DISTRICT).is_ancestor_of)
+	_check(venues.size() == 4, "Four walk-in venues")
+	for venue in venues:
+		await _walk_through(venue)
+	world.free()
+	await process_frame
+	await process_frame
+	print("Downtown: %d failures." % failures)
+	quit(int(failures > 0))
+
+
+func _walk_through(venue: Node3D) -> void:
+	var body := CharacterBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 1
+	var collider := CollisionShape3D.new()
+	collider.shape = CapsuleShape3D.new()
+	collider.shape.radius = 0.3
+	collider.shape.height = 1.8
+	body.add_child(collider)
+	root.add_child(body)
+	var start: Vector3 = venue.get_node("Return").global_position + Vector3.UP * 0.94
+	body.position = start
+	for i in 28:
+		await physics_frame
+	_check(venue.room and venue.room.visible, "Approach opens " + venue.name)
+	var travel: Vector3 = venue.get_node("Arrival").global_position + Vector3.UP * 0.94 - start
+	for direction in [1, -1]:
+		var hit := body.move_and_collide(travel * direction)
+		if hit:
+			push_error("%s doorway obstructed at %s by %s" % [venue.name, hit.get_position(), hit.get_collider().get_path()])
+			failures += 1
+			break
+		await physics_frame
+	body.free()
