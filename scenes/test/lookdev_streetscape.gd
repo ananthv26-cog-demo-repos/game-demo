@@ -16,7 +16,7 @@ const ROAD_SHADER := preload("res://shaders/lookdev_wet_asphalt.gdshader")
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const LANTERN := preload("res://assets/models/props/lantern.glb")
 const HYDRANT := preload("res://assets/models/props/hydrant.glb")
-const TREE := preload("res://assets/models/props/street_tree.glb")
+const StreetTrees := preload("res://scenes/props/street_tree.gd")
 const FIRE_ESCAPE := preload("res://assets/models/props/fire_escape.glb")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
@@ -48,6 +48,14 @@ var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
 var loft_shop: PackedScene
+var _unit_box := BoxMesh.new()
+var _cylinders: Dictionary[int, CylinderMesh] = {}
+var _sphere_mesh := SphereMesh.new()
+
+
+func _init() -> void:
+	_sphere_mesh.radial_segments = 24
+	_sphere_mesh.rings = 12
 
 
 func _ready() -> void:
@@ -56,9 +64,15 @@ func _ready() -> void:
 	_setup_materials()
 	_build_road()
 	_build_architecture()
+	_light_street_signs()
 	_build_street_furniture()
 	_build_vehicle()
 	_build_drone()
+	$SFPDPatrolDrone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
+	var sound := preload("res://scenes/audio/street_sound.tscn").instantiate()
+	sound.rain = $CoastalRain
+	sound.shelter = $StreetFixtures/TransitShelter
+	add_child(sound)
 
 
 func _setup_materials() -> void:
@@ -119,6 +133,12 @@ func _part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshI
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	# Forward+ can instance shared meshes in the street, mirror and shadow passes.
+	# Triplanar concrete and custom shaders need the original local coordinates.
+	if material is StandardMaterial3D and not material.uv1_triplanar:
+		var instance := _part(parent, _unit_box, at, material)
+		instance.scale = size
+		return instance
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return _part(parent, mesh, at, material)
@@ -127,20 +147,21 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> Mes
 func _cylinder(
 	parent: Node3D, at: Vector3, radius: float, height: float, material: Material, sides := 18
 ) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = sides
-	mesh.rings = 0
-	return _part(parent, mesh, at, material)
+	if not _cylinders.has(sides):
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 1.0
+		mesh.bottom_radius = 1.0
+		mesh.height = 1.0
+		mesh.radial_segments = sides
+		mesh.rings = 0
+		_cylinders[sides] = mesh
+	var instance := _part(parent, _cylinders[sides], at, material)
+	instance.scale = Vector3(radius, height, radius)
+	return instance
 
 
 func _sphere(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 24
-	mesh.rings = 12
-	var instance := _part(parent, mesh, at, material)
+	var instance := _part(parent, _sphere_mesh, at, material)
 	instance.scale = size
 	return instance
 
@@ -263,7 +284,45 @@ func _frontages(parent: Node3D) -> void:
 					var escape := _model(house, FIRE_ESCAPE, platform)
 					escape.scale.y = 0.85
 			if row < 7:
-				_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 2.15, 5.8, 0.17)
+				_shop_lights(house, index)
+
+
+func _light_street_signs() -> void:
+	for sign in get_tree().get_nodes_in_group(&"street_signs"):
+		if not is_ancestor_of(sign):
+			continue
+		# Cast out from the face, separate from the sign's wall wash.
+		var tint: Color = sign.get_meta(&"spill_color")
+		var spill := _spot(sign, Vector3(0, -0.5, 0.45), Vector3(0, -6.2, 5.8),
+			tint, 27.0, 18.0, 63.0, 0.055)
+		spill.name = "StreetSpill"
+		spill.spot_attenuation = 1.5
+		spill.light_specular = 0.55
+		_near_shadows(spill)
+
+
+func _near_shadows(light: SpotLight3D) -> void:
+	light.shadow_enabled = true
+	light.shadow_blur = 2.0
+	light.distance_fade_enabled = true
+	light.distance_fade_shadow = 19.0
+	light.distance_fade_begin = 55.0
+	light.distance_fade_length = 9.0
+
+
+func _shop_lights(house: Node3D, index: int) -> void:
+	# Match the two panes to the room indices in the shop atlas.
+	const TINTS := [Color("#ffac58"), Color("#ffb867"), Color("#dceaff"), Color("#fff0d7"),
+		Color("#ffcb83"), Color("#aedbff"), Color("#ffb45a"), Color("#ffa45a")]
+	for pane in 2:
+		var shade: Color = TINTS[(index * 3 + pane) % TINTS.size()]
+		var x := -2.05 if pane == 0 else 2.05
+		var spill := _spot(house, Vector3(x, 2.24, 0.34), Vector3(x, 0.0, 4.4),
+			shade, 6.5, 12.5, 62, 0.09)
+		spill.spot_attenuation = 1.2
+		spill.light_specular = 0.32
+		_near_shadows(spill)
+	_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 1.6, 5.8, 0.17)
 
 
 func _finish_facade(model: Node3D, finishes: Dictionary) -> void:
@@ -580,8 +639,19 @@ func _build_overhead_lines(parent: Node3D) -> void:
 		_link(parent, start, start + Vector3(0, -54.0 * GRADE, -54.0), 0.024, dark_metal)
 
 
+func _light_lantern(lamp: Node3D, side: float) -> void:
+	_omni(lamp, Vector3(0, 3.34, 0), Color("#ffb468"), 2.2, 6.0, 0.45)
+	var beam := _spot(lamp, Vector3(-side * 0.24, 3.14, 0), Vector3(-side * 3.7, 0, 0.3),
+		Color("#ffbc73"), 12.0, 12, 59, 0.24)
+	_near_shadows(beam)
+
+
 func _build_street_furniture() -> void:
 	var fixtures := _group(self, "StreetFixtures")
+	var trees := StreetTrees.new()
+	const ROWS := [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]
+	const WEST := [&"TransitSpreading", &"TransitVase", &"DinerCompact", &"Spreading", &"Windswept", &"Vase"]
+	const EAST := [&"HotelWindswept", &"Compact", &"Vase", &"Windswept", &"Compact", &"Spreading"]
 	_build_overhead_lines(fixtures)
 	for side in [-1.0, 1.0]:
 		var warm: bool = side < 0
@@ -589,15 +659,18 @@ func _build_street_furniture() -> void:
 			var z: float = row + (0.0 if warm else 3.2)
 			var foot := Vector3(side * 7.9, z * GRADE + 0.15, z)
 			var lamp := _model(fixtures, LANTERN, foot)
-			_omni(lamp, Vector3(0, 3.34, 0), Color("#ffb468"), 2.2, 6.0, 0.45)
-			_spot(lamp, Vector3(0, 3.14, 0), Vector3(-side * 2.4, 0, 0.3),
-				Color("#ffc287") if warm else Color("#68dfff"), 3.5, 10, 58, 0.62)
-		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
+			_light_lantern(lamp, side)
+		for index in ROWS.size():
+			var row: float = ROWS[index]
 			var z: float = row + (0.0 if warm else -0.9)
 			if not warm and row == -2.5:
 				z = SHOP_Z - 2.8
-			var tree := _model(fixtures, TREE, Vector3(side * 8.74, z * GRADE + 0.14, z),
-				(PI if warm else 0.0) + 0.55 * sin(z))
+			var tree := trees.create(WEST[index] if warm else EAST[index])
+			tree.name = "StreetTree%s%d" % ["West" if warm else "East", index]
+			fixtures.add_child(tree)
+			tree.position = Vector3(side * 8.74, z * GRADE + 0.14, z)
+			# Face the long limbs toward the street, away from the awnings.
+			tree.rotation.y = (PI if warm else 0.0) + 0.16 * sin(z)
 			tree.scale = Vector3.ONE * (1.11 + 0.18 * sin(row))
 			var grate := _cylinder(fixtures, tree.position + Vector3.UP * 0.025,
 				0.58 * tree.scale.x, 0.08, dark_metal)
@@ -678,9 +751,8 @@ func _build_vehicle() -> void:
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1.0, 1.0]:
 		_spot(car, Vector3(side * 0.62, 0.68, -2.52), Vector3(side * 1.7, -0.95, -19),
-			ICE, 4.8, 27.0, 22.0, 1.45)
-	_omni(car, Vector3(0, 0.72, 2.31), RED, 2.6, 5.4, 0.72)
-	_omni(car, Vector3(1.9, 3.5, 1.8), Color("#ffe5ce"), 2.2, 6.2, 0.0)
+			ICE, 18.0, 27.0, 22.0, 0.52)
+	_omni(car, Vector3(0, 0.72, 2.31), RED, 1.8, 4.8, 0.52)
 
 
 func _build_drone() -> void:
@@ -709,7 +781,7 @@ func _build_drone() -> void:
 func _spot(
 	parent: Node3D, at: Vector3, target: Vector3, tint: Color, energy: float,
 	reach: float, angle: float, fog: float
-) -> void:
+) -> SpotLight3D:
 	var light := SpotLight3D.new()
 	light.light_color = tint
 	light.light_energy = energy
@@ -720,6 +792,7 @@ func _spot(
 	parent.add_child(light)
 	light.position = at
 	light.look_at(parent.to_global(target))
+	return light
 
 
 func _omni(

@@ -1,5 +1,10 @@
 ## City data
 
+`city/walks.sfdata` uses the same DataSF streets and building footprints
+below. Rebuild with `uv run tools/bake_walks.py /path/to/external/cache`
+after the city bake. Sidewalk setbacks and crossing placements are inferred,
+not surveyed pedestrian rights of way or signal timings.
+
 `city/{chart.png,cover.png,city.sfdata}` are derived locally with
 `tools/bake_city.py` (2026-12-21 snapshot):
 
@@ -14,6 +19,10 @@
   1 m elevation tiles 10_x54y418, x54y419, x55y418, x55y419 and
   [lidar reference](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json)
   for the Ferry clock.
+
+`city/sidewalks.sfdata` is a local placement layer derived from the same
+DataSF streets and footprints, not a survey of individual objects.
+Regenerate with `uv run tools/bake_sidewalks.py` after updating the city bake.
 
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 The local traffic graph (`assets/city/traffic.sfdata`) uses the same Public Works

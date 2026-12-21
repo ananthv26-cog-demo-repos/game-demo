@@ -1,0 +1,24 @@
+[gd_resource type="CylinderMesh" load_steps=7 format=3]
+
+[ext_resource type="Shader" path="res://scripts/npc/leash.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_leather_02/diffuse.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_leather_02/nor_gl.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/fabric_leather_02/rough.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/interiors/dielectric.png" id="5"]
+
+[sub_resource type="ShaderMaterial" id="Leather"]
+shader = ExtResource("1")
+shader_parameter/leather = ExtResource("2")
+shader_parameter/grain = ExtResource("3")
+shader_parameter/rough = ExtResource("4")
+shader_parameter/metal = ExtResource("5")
+
+[resource]
+material = SubResource("Leather")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 1.0
+radial_segments = 8
+rings = 12
+cap_top = false
+cap_bottom = false
