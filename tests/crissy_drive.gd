@@ -43,7 +43,9 @@ func _follow(car: RigidBody3D) -> void:
 	var seen := 0
 	var plaza := 0
 	var distance := 0.0
-	for tick in 3300:
+	var marina := OS.get_cmdline_user_args().has("--marina")
+	var goal := path.get_baked_length() - 10 if marina else 265.0
+	for tick in range(26500 if marina else 3300):
 		var pos := Vector2(car.position.x, car.position.z)
 		distance = path.get_closest_offset(pos)
 		var speed := car.linear_velocity.length()
@@ -75,12 +77,12 @@ func _follow(car: RigidBody3D) -> void:
 					plaza += 1
 		if tick % 300 == 0:
 			print("Drive ", tick, " ", pos, " ", distance, "m ", speed, "m/s, ", traffic.cars.size(), " cars, ", walkers.get_child_count(), " walkers; seen ", seen)
-		if distance > 265:
+		if distance > goal:
 			break
 		await physics_frame
 	for action in ["vehicle_accelerate", "vehicle_brake", "vehicle_steer_left", "vehicle_steer_right"]:
 		Input.action_release(action)
-	_check(distance > 265, "followed the park road beyond the plaza")
+	_check(distance > goal, "reached Marina Boulevard" if marina else "followed the park road beyond the plaza")
 	_check(plaza >= 4 and seen - plaza >= 4, "moving cars and walkers in view at the plaza and on the park road")
 
 
