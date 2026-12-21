@@ -1,8 +1,10 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Script" path="res://scenes/world/supertalls.gd" id="16_towers"]
+[ext_resource type="Shader" path="res://scenes/world/market_mist.gdshader" id="17_mist"]
 [ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
 [ext_resource type="Shader" path="res://scenes/world/bay.gdshader" id="5_water"]
 [ext_resource type="Texture2D" path="res://assets/city/cover.png" id="6_cover"]
@@ -14,6 +16,9 @@
 [ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="12_concrete"]
 [ext_resource type="Script" path="res://scenes/world/district_map.gd" id="13_map"]
 [ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="14_theme"]
+[ext_resource type="Script" path="res://scenes/props/billboards.gd" id="15_boards"]
+[ext_resource type="Script" path="res://scripts/core/wanted/air_patrol.gd" id="17_air"]
+[ext_resource type="Script" path="res://scenes/world/birds/city_birds.gd" id="16_birds"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -38,6 +43,9 @@ material = SubResource("Water")
 [sub_resource type="BoxShape3D" id="Swim"]
 size = Vector3(12000, 32, 12000)
 
+[sub_resource type="ShaderMaterial" id="MarketMist"]
+shader = ExtResource("17_mist")
+
 [node name="SFWorld" type="Node3D" groups=["sf_world"]]
 script = ExtResource("1_world")
 
@@ -61,7 +69,25 @@ collision_mask = 2
 position = Vector3(0, -16, 0)
 shape = SubResource("Swim")
 
+[node name="Supertalls" type="Node3D" parent="."]
+script = ExtResource("16_towers")
+
+[node name="MarketMist" type="FogVolume" parent="."]
+position = Vector3(-165, 388, 300)
+rotation = Vector3(0, 0.785398, 0)
+size = Vector3(3000, 760, 1550)
+material = SubResource("MarketMist")
+
 [node name="Districts" type="Node3D" parent="."]
+
+[node name="AirPatrol" type="Node" parent="."]
+script = ExtResource("17_air")
+
+[node name="Birds" type="Node3D" parent="."]
+script = ExtResource("16_birds")
+
+[node name="Billboards" type="Node" parent="."]
+script = ExtResource("15_boards")
 
 [node name="DistrictMap" type="CanvasLayer" parent="."]
 layer = 80
@@ -76,3 +102,5 @@ grow_vertical = 2
 theme = ExtResource("14_theme")
 texture_filter = 5
 script = ExtResource("13_map")
+
+[connection signal="district_loaded" from="." to="Billboards" method="install"]

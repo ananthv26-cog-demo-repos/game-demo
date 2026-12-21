@@ -2,6 +2,7 @@ extends SceneTree
 
 const Crowd := preload("res://scripts/npc/crowd.gd")
 const Local := preload("res://scripts/npc/resident.gd")
+const Director := preload("res://scripts/core/traffic/street_director.gd")
 var failed := 0
 
 
@@ -14,6 +15,8 @@ func _run() -> void:
 	root.add_child(world)
 	_check_cast(world)
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+	await _check_waterfront_yield(world)
+	await _check_dog_walk(world)
 	var crowd := Crowd.new()
 	world.add_child(crowd)
 	var player := Node3D.new()
@@ -26,6 +29,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check(get_nodes_in_group(&"npc").size() == 5, "street roster")
+	_check(not june.has_node("Dog"), "unmarked residents walk alone")
 	_check(june.temperament != kit.temperament and vera.temperament != kit.temperament, "individual traits")
 	_check(june.can_witness(player.position), "clear sight")
 	_check(not june.can_witness(june.position + Vector3.BACK), "behind")
@@ -116,6 +120,73 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _check_waterfront_yield(world: Node3D) -> void:
+	var director := Director.new()
+	world.add_child(director)
+	var route := Curve3D.new()
+	route.add_point(Vector3.ZERO)
+	route.add_point(Vector3.FORWARD * 30)
+	var car := Director.Car.new()
+	director.add_child(car)
+	director.fleet.fit(car, false)
+	car.start(route, 0)
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[0])
+	# Replay the last step into a stopped bumper: 2.5 m half-length + 0.28 m capsule.
+	walker.position = Vector3(-1, 0, -2.78)
+	director.add_child(walker)
+	walker.home = Vector3(-4, 0, -4)
+	walker.destination = Vector3(0, 0, -2.5)
+	walker._pause = 0
+	var contact := false
+	var held := true
+	for tick in 240:
+		await physics_frame
+		contact = contact or walker.is_on_wall()
+		if walker.position.x > -(1.2 + 0.28):
+			held = held and car.distance < 0.01
+	_check(contact and held, "traffic yields while the commuter is in front of the bumper")
+	_check(walker.position.distance_to(walker.home) < 0.5, "commuter backs out of the lane")
+	_check(car.distance > 5, "traffic resumes once the commuter clears")
+	director.free()
+
+
+func _check_dog_walk(world: Node3D) -> void:
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[3])
+	walker.add_to_group(&"dog_walker")
+	walker.position.y = 0.05
+	world.add_child(walker)
+	walker.destination = Vector3(0, 0, -6)
+	walker._pause = 0
+	var dog := walker.get_node("Dog") as Local.Dog
+	_check(not dog.is_in_group(&"npc"), "dog isn't a conversation or melee target")
+	for i in 90:
+		await physics_frame
+	var at_heel := walker.to_local(dog.global_position)
+	_check(at_heel.x < -0.5 and at_heel.length() < 1.0, "keeps pace alongside walker")
+	_check(absf(dog.global_position.y) < 0.01, "paws follow ground")
+	_check(dog._player.current_animation == "Walking", "walking gait")
+	var hand := dog._leash.to_global(Vector3.UP * 0.5)
+	_check(absf(hand.distance_to(walker._visual.left_grip().origin) - 0.056) < 0.001,
+		"lead follows animated hand loop")
+	var player := Node3D.new()
+	player.position = walker.position + Vector3.FORWARD
+	world.add_child(player)
+	walker.interact(player)
+	for i in 60:
+		await physics_frame
+	_check(dog._player.current_animation == "Idle", "waits during conversation")
+	walker.notice(&"near_miss", player.position, player)
+	for i in 65:
+		await physics_frame
+	_check(dog._player.current_animation == "Running", "runs when walker flees")
+	_check(dog.global_position.distance_to(walker.global_position) < 1.2, "stays close after reversal")
+	player.free()
+	walker.free()
+	_check(not is_instance_valid(dog), "dog released with walker")
 
 
 func _check_cast(world: Node3D) -> void:

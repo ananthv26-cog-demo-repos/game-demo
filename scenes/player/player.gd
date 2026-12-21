@@ -12,6 +12,7 @@ var _crouched := false
 var _jump_window := 0.0
 var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
+var cargo := preload("res://scenes/player/cargo_hitch.gd").new()
 
 
 func _ready() -> void:
@@ -24,6 +25,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	velocity = Vector3.ZERO
 	_jump_window = 0.0
 	_grip.release()
+	cargo.release()
 	if enabled:
 		camera.make_current()
 	else:
@@ -82,6 +84,10 @@ func _physics_process(delta: float) -> void:
 		_set_height(1.25 if crouch else 1.82)
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if cargo.step(self, delta, not (_swimming or _crouched or is_climbing())):
+		_jump_window = 0.0
+		_coyote = 0.0
+		return
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
 	if not _swimming and not _crouched and rig.grip_suit and get_meta(&"can_climb", false) \
 			and Input.is_action_pressed("jump") and _grip.step(self, input, direction):
@@ -96,10 +102,14 @@ func _physics_process(delta: float) -> void:
 	if is_climbing():
 		_grip.release()
 		velocity = Vector3.ZERO
-	if input.length_squared() > 0.01:
-		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 	var fast := Input.is_action_pressed("sprint")
-	var speed := 1.8 if _crouched else 3.8
+	if input.length_squared() > 0.01:
+		var heading := lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
+		# Limit the heel's sideways sweep without delaying the movement input.
+		if is_on_floor() and not (fast or _crouched or _swimming):
+			heading = rotate_toward(rotation.y, heading, 4.2 * delta)
+		rotation.y = heading
+	var speed := 1.05 if _crouched else 1.65
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
 	elif fast and not _crouched:
@@ -129,5 +139,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and fall > 4.0:
 		camera.impact(fall)
-	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	var travel := get_position_delta()
+	var pace := Vector2(travel.x, travel.z).length() / delta
+	rig.animate(delta, pace, _swimming, _crouched, is_on_floor())
 	camera.track(delta, planar.length(), _swimming, _crouched)

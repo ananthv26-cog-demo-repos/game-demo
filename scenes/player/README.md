@@ -32,3 +32,10 @@ Walk into a vertical wall holding W + Space. Keep Space down to hang, use W/S
 to climb or descend and A/D to move sideways. Continue up to pull onto a clear
 roof. Release Space or change back to everyday clothes to drop. Only static
 layer-1 walls with room for both hands provide grip; no route markers required.
+
+## Gull Express
+
+Outside Breakwater at Crissy Field or on Marina Boulevard at Divisadero, listen for
+the orange freighter and press **G** under its glowing rail. **Space** lets go at
+any time. Watch for **Drop onto roof**, or stay on for the next building.
+You can catch another pass from the roof. No special outfit is needed.

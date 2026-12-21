@@ -114,6 +114,17 @@ func _test_environment() -> void:
 	_check(world.environment.ssil_enabled and not world.environment.sdfgi_enabled,
 		"dusk restores screen-space bounce")
 	_check(is_zero_approx(light.light_angular_distance), "dusk restores moon shadow settings")
+	_check(Presets.apply(world, &"sf_midnight_neon", light), "switch to night")
+	var night := world.environment.sky.sky_material as ShaderMaterial
+	if _check(night != null, "night uses its own sky"):
+		_check(night.get_shader_parameter("panorama") == source.sky.sky_material.panorama, "same cloud field")
+		_check(is_equal_approx(night.get_shader_parameter("night"), 1.0), "night preset does not require a clock")
+		_check(world.environment.reflected_light_source == Environment.REFLECTION_SOURCE_SKY, "night sky drives reflections")
+	Presets.apply(world, &"sf_golden_optimism", light)
+	Presets.apply(world, &"sf_midnight_neon", light)
+	Presets.apply(world, &"sf_dusk_rain", light)
+	_check(world.environment.sky == source.sky and source.sky.sky_material is PanoramaSkyMaterial,
+		"night and golden hour do not mutate rainy dusk")
 	light.free()
 	world.free()
 
@@ -148,6 +159,7 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
 	_test_wayfinding(scene)
 	_test_streetscape(scene)
+	_test_street_trees(scene)
 	_test_rain(scene)
 	return scene
 
@@ -272,6 +284,26 @@ func _test_frontage_materials(building: Node) -> void:
 	for surface in facade.mesh.get_surface_count():
 		_check(facade.get_surface_override_material(surface) != null,
 			"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
+
+
+func _test_street_trees(scene: Node) -> void:
+	var variants := {}
+	var trees := scene.get_node("StreetFixtures").find_children("StreetTree*", "MeshInstance3D", false, false)
+	_check(trees.size() == 12, "each curb planting has a tree")
+	for tree: MeshInstance3D in trees:
+		_check(tree.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "tree casts shadows")
+		var mesh := tree.mesh as ArrayMesh
+		if not _check(mesh != null and mesh.get_surface_count() == 2, "bark and foliage surfaces"):
+			continue
+		var leaves := tree.get_active_material(1) as ShaderMaterial
+		if not _check(leaves != null, "leaf shader assigned"):
+			continue
+		for texture in [&"leaf_map", &"normal_map", &"arm_map"]:
+			_check(leaves.get_shader_parameter(texture) is Texture2D, "leaf PBR texture: " + texture)
+		_check(leaves.get_shader_parameter("metallic_factor") == 0.0, "leaves are nonmetallic")
+		_check(mesh.surface_get_array_index_len(1) >= 30000, "at least 10,000 close foliage triangles")
+		variants[mesh] = true
+	_check(variants.size() >= 8, "four crown profiles plus four sign-clearance variants")
 
 
 func _test_tire_contact(car: Node3D, street: Node3D) -> void:

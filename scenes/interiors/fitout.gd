@@ -63,7 +63,9 @@ func _finish_material(key: String) -> StandardMaterial3D:
 			return mat
 		mat.emission_enabled = true
 		mat.emission_texture = mat.albedo_texture
-		mat.emission_energy_multiplier = 0.42 if key in ["art/strait", "art/contours", "art/menu", "art/vinyl"] else 1.8
+		mat.emission_energy_multiplier = 0.42 if key in [
+			"art/strait", "art/contours", "art/menu", "art/vinyl", "art/luna_menu", "art/luna_xan", "art/dolores"
+		] else 1.8
 	elif diffuser:
 		mat.emission_enabled = true
 		mat.emission = Color(key.get_file())
@@ -80,11 +82,12 @@ func part(key: String, pos: Vector3, size: Vector3, tint := "ffffff", shape := "
 	batches[batch].append([Transform3D(Basis.from_euler(angles) * Basis.from_scale(size), pos), Color(tint)])
 
 
-func block(pos: Vector3, size: Vector3) -> void:
+func block(pos: Vector3, size: Vector3, angles := Vector3.ZERO) -> void:
 	var collider := CollisionShape3D.new()
 	collider.shape = BoxShape3D.new()
 	collider.shape.size = size
 	collider.position = pos
+	collider.rotation = angles
 	solids.add_child(collider)
 
 
@@ -135,13 +138,20 @@ func finish() -> void:
 		parent.add_child(instance)
 
 
-func enclosure(kind: String, loft := false) -> void:
+func gallery(kind: String, luna: bool) -> String:
+	if luna:
+		return "art/dolores"
+	return "art/contours" if kind == "shop" else "art/strait"
+
+
+func enclosure(kind: String, loft := false, venue := "") -> void:
 	# Prewarm room textures before a body can reach the approach volume.
-	var finishes := [HIDE, "art/contours" if kind == "shop" else "art/strait"]
+	var luna := venue == "Luna"
+	var finishes := [HIDE, gallery(kind, luna)]
 	if kind in ["bar", "apartment", "lobby"]:
 		finishes.append("art/kilim")
 	if kind == "bar":
-		finishes.append_array(["art/vinyl", "art/menu"])
+		finishes.append_array(["art/luna_xan", "art/luna_menu"] if luna else ["art/vinyl", "art/menu"])
 	for key in finishes:
 		if not materials.has(key):
 			materials[key] = _finish_material(key)
@@ -162,7 +172,7 @@ func enclosure(kind: String, loft := false) -> void:
 		part(LIGHT, Vector3(side * 1.29, 1.4, 0.07), Vector3(0.022, 2.8, 0.02), IVORY)
 	solid(METAL, Vector3(0, 3.2, -0.08), Vector3(2.4, 0.8, 0.16), INK)
 	part(METAL, Vector3(0, 3.22, 0.08), Vector3(4.62, 0.84, 0.16), BRASS)
-	part("art/" + kind, Vector3(0, 3.22, 0.17), Vector3(4.5, 0.75, 1), "ffffff", "quad")
+	part("art/luna" if luna else "art/" + kind, Vector3(0, 3.22, 0.17), Vector3(4.5, 0.75, 1), "ffffff", "quad")
 
 
 func _window(side: int) -> void:
