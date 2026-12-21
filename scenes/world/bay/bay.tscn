@@ -1,0 +1,51 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/bay/bay.gd" id="1"]
+[ext_resource type="Shader" path="res://scenes/world/bay/bay.gdshader" id="2"]
+[ext_resource type="Shader" path="res://scenes/world/bay/tidal_stone.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/bay/ripples.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/bay/albedo.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/bay/arm.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/boulder_01/diff.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/boulder_01/nor_gl.jpg" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/boulder_01/arm.jpg" id="9"]
+[ext_resource type="Texture2D" path="res://assets/textures/low_tide_rocks/diff.jpg" id="10"]
+[ext_resource type="Texture2D" path="res://assets/textures/low_tide_rocks/nor_gl.jpg" id="11"]
+[ext_resource type="Texture2D" path="res://assets/textures/low_tide_rocks/arm.jpg" id="12"]
+
+[sub_resource type="ShaderMaterial" id="Boulder"]
+shader = ExtResource("3")
+shader_parameter/albedo = ExtResource("7")
+shader_parameter/normal_map = ExtResource("8")
+shader_parameter/arm = ExtResource("9")
+shader_parameter/ripples = ExtResource("4")
+
+[sub_resource type="ShaderMaterial" id="Gravel"]
+shader = ExtResource("3")
+shader_parameter/albedo = ExtResource("10")
+shader_parameter/normal_map = ExtResource("11")
+shader_parameter/arm = ExtResource("12")
+shader_parameter/ripples = ExtResource("4")
+
+[sub_resource type="ShaderMaterial" id="Water"]
+shader = ExtResource("2")
+shader_parameter/ripples = ExtResource("4")
+shader_parameter/albedo = ExtResource("5")
+shader_parameter/arm = ExtResource("6")
+
+[sub_resource type="PlaneMesh" id="Surface"]
+size = Vector2(12000, 12000)
+subdivide_width = 255
+subdivide_depth = 255
+material = SubResource("Water")
+
+[node name="BayShallows" type="Node3D"]
+script = ExtResource("1")
+boulder_material = SubResource("Boulder")
+bank_material = SubResource("Gravel")
+
+[node name="Surface" type="MeshInstance3D" parent="."]
+position = Vector3(-3584, -2, 512)
+cast_shadow = 0
+extra_cull_margin = 0.1
+mesh = SubResource("Surface")
