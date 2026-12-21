@@ -47,12 +47,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if dwell > 0:
 		dwell = maxf(0, dwell - delta)
-		if dwell == 0 and DisplayServer.get_name() != "headless":
-			bell.play(1.0)
 		return
 	var remaining := (next_stop - NORTH - distance) * direction
 	if remaining > 0.02:
+		var stopped := speed == 0
 		advance(world, delta, minf(CRUISE, sqrt(2.4 * remaining)))
+		if stopped and speed > 0 and not bell.playing and DisplayServer.get_name() != "headless":
+			bell.play(1.0)
 		return
 	dwell = DWELL
 	speed = 0
