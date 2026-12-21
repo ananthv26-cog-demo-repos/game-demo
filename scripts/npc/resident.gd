@@ -487,10 +487,6 @@ func _physics_process(delta: float) -> void:
 		_limp = maxf(0, _limp - delta)
 		var weight := (0.5 - 0.5 * sin(_limp * 8.0)) * smoothstep(0, 0.5, _limp)
 		_visual.limp(_injured_side * weight * minf(1, velocity.length()))
-	_step_motion(delta, 1.0)
-
-
-func _step_motion(delta: float, time_scale: float) -> void:
 	motion_step_delta = delta
 	if state == State.FIGHT:
 		_visual.animate(delta, velocity.length(), false, true)
@@ -539,10 +535,7 @@ func _step_motion(delta: float, time_scale: float) -> void:
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
-	# move_and_slide integrates against a single engine physics tick.
-	velocity *= time_scale
 	move_and_slide()
-	velocity /= time_scale
 	# Resting contact with a stopped bumper must not restart the turn-around pause.
 	if state == State.ROUTINE and is_on_wall() and motion.dot(get_wall_normal()) < 0.0:
 		_blocked()
@@ -553,7 +546,7 @@ func _step_motion(delta: float, time_scale: float) -> void:
 		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
 	_visual.floor_normal = up
 	_visual.passing_glance = _passing.glance if state == State.ROUTINE else 0.0
-	_animate(delta, Vector2(travel.x, travel.z).length() / time_scale)
+	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
 func _blocked() -> void:
