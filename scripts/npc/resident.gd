@@ -30,9 +30,9 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
-	_lines = profile.slice(6)
+	_lines = profile.slice(4)
 	_visual.name = "Visual"
-	_visual.dress(Color(profile[3]), profile[4], profile[5])
+	_visual.dress(profile[3])
 	add_child(_visual)
 
 
@@ -49,11 +49,11 @@ func _ready() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.28
-	capsule.height = 1.7
+	capsule.height = _visual.height
 	shape.shape = capsule
-	shape.position.y = 0.85
+	shape.position.y = capsule.height * 0.5
 	add_child(shape)
-	_caption.position.y = 2.07
+	_caption.position.y = capsule.height + 0.3
 	_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_caption.font_size = 40
 	_caption.outline_size = 10
@@ -231,7 +231,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_wall() and state == State.ROUTINE:
 		_returning = not _returning
 		_pause = 0.8
-	_visual.animate(delta, get_real_velocity().limit_length(4).length(), state == State.TALK, state == State.WARN)
+	var travel := get_real_velocity()
+	_visual.animate(delta, Vector2(travel.x, travel.z).length(), state == State.TALK, state == State.WARN)
 
 
 func _routine(delta: float) -> Vector3:
