@@ -192,6 +192,8 @@ func _capture(peer: StreamPeerTCP, path: Variant) -> void:
 		Http.respond(peer, 409, {"error": "A capture is already in progress."})
 		return
 	_capture_in_progress = true
+	# Godot counts the current draw only after frame_post_draw returns.
+	var capture_frame := Engine.get_frames_drawn() + 1
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	_capture_in_progress = false
@@ -203,5 +205,5 @@ func _capture(peer: StreamPeerTCP, path: Variant) -> void:
 		Http.respond(peer, 500, {"error": "Could not read saved PNG size."})
 		return
 	Http.respond(peer, 200, {
-		"ok": true, "path": path, "bytes": file.get_length(), "frame": Engine.get_frames_drawn(),
+		"ok": true, "path": path, "bytes": file.get_length(), "frame": capture_frame,
 	})

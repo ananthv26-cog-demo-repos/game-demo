@@ -12,5 +12,5 @@ and **Esc** to reset the view. These controls are specific to the test scene.
 For remote tuning, launch a debug build with `godot --path . -- --tuning-lab`.
 F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
-to record settings and a PNG. Capture reports the rendered frame number.
+to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
