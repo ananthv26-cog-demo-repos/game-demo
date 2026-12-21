@@ -22,7 +22,16 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## City birds
+
+`models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
+meshes with vertex-colored markings. The feather, normal and ARM maps under
+`textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
+are original synthesized wingbeats and calls.
+
 ## Street audio
+
+The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
   tracks 1 and 4 respectively from [Rain (loopable)](https://opengameart.org/content/rain-loopable)
