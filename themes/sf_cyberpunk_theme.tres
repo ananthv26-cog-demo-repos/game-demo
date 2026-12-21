@@ -1,4 +1,40 @@
-[gd_resource type="Theme" load_steps=7 format=3]
+[gd_resource type="Theme" load_steps=13 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/roboto/Roboto-Medium.ttf" id="1_medium"]
+[ext_resource type="FontFile" path="res://assets/fonts/roboto/Roboto-Black.ttf" id="2_black"]
+
+[sub_resource type="FontVariation" id="Caption"]
+base_font = ExtResource("1_medium")
+spacing_glyph = 3
+
+[sub_resource type="StyleBoxFlat" id="Keycap"]
+content_margin_left = 8.0
+content_margin_top = 3.0
+content_margin_right = 8.0
+content_margin_bottom = 3.0
+bg_color = Color(0.055, 0.078, 0.12, 0.87)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.85, 0.95, 1, 0.52)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="PhotoStrip"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.009, 0.018, 0.036, 0.78)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxEmpty" id="Location"]
 
 [sub_resource type="StyleBoxFlat" id="Panel_glass"]
 content_margin_left = 22.0
@@ -55,7 +91,30 @@ corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 
 [resource]
+default_font = ExtResource("1_medium")
 default_font_size = 19
+PhotoStrip/base_type = &"PanelContainer"
+PhotoStrip/styles/panel = SubResource("PhotoStrip")
+PhotoKey/base_type = &"Label"
+PhotoKey/styles/normal = SubResource("Keycap")
+PhotoKey/fonts/font = ExtResource("2_black")
+PhotoKey/font_sizes/font_size = 17
+PhotoKey/colors/font_color = Color(1, 0.94, 0.79, 1)
+Location/base_type = &"PanelContainer"
+Location/styles/panel = SubResource("Location")
+LocationCaption/base_type = &"Label"
+LocationCaption/fonts/font = SubResource("Caption")
+LocationCaption/font_sizes/font_size = 15
+LocationCaption/colors/font_color = Color(1, 0.85, 0.6, 1)
+LocationCaption/colors/font_shadow_color = Color(0, 0, 0, 0.96)
+LocationCaption/constants/shadow_outline_size = 4
+LocationTitle/base_type = &"Label"
+LocationTitle/fonts/font = ExtResource("2_black")
+LocationTitle/font_sizes/font_size = 38
+LocationTitle/colors/font_color = Color(0.97, 0.99, 1, 1)
+LocationTitle/colors/font_shadow_color = Color(0, 0, 0, 0.88)
+LocationTitle/constants/shadow_outline_size = 5
+LocationTitle/constants/shadow_offset_y = 2
 Panel/styles/panel = SubResource("Panel_glass")
 PanelContainer/styles/panel = SubResource("Panel_glass")
 Label/colors/font_color = Color(0.81, 0.91, 0.98, 1)
