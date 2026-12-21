@@ -81,9 +81,10 @@ def bake(cache):
                 for i in blocks.query(path, predicate="dwithin", distance=0.85):
                     path = path.difference(blocks.geometries[i].buffer(0.85))
                 runs = [r for r in geo.get_parts(path.intersection(walkable)) if r.length > 10]
-                if sum(r.length for r in runs) > sum(r.length for r in best) * 1.25:
+                usable = sum(r.length for r in runs)
+                if usable > sum(r.length for r in best) * 1.25:
                     best = runs
-                if path.length >= length - 23:
+                if usable and usable >= length - 23:
                     break
             for run in best:
                 wide = run.length >= 24 and not blocks.query(run, predicate="dwithin", distance=1.4).size
