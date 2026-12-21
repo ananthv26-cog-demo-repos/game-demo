@@ -78,11 +78,16 @@ def rail(path):
 
 def deck(rows, east=False, end_crossfall=0):
     # Sections are station, finished elevation, left and right edges.
+    if end_crossfall:
+        # Keep the inlaid guide strips on the twisting surface.
+        start, end = rows[-2:]
+        rows = rows[:-1] + [tuple(a+(b-a)*i/32 for a, b in zip(start, end)) for i in range(1, 33)]
+
     def xyz(t, y, x):
-        if end_crossfall and t >= rows[-2][0]:
+        if end_crossfall and t >= start[0]:
             # Bank the last span into Chestnut's eastward slope.
-            end, _, left, right = rows[-1]
-            y -= (x-(left+right)/2)*end_crossfall*(t-rows[-2][0])/(end-rows[-2][0])
+            t_end, _, left, right = end
+            y -= (x-(left+right)/2)*end_crossfall*(t-start[0])/(t_end-start[0])
         return (t, y, x) if east else (x, y, t)
     for mat, drop, inset, thickness in [('Stone', 0, 0, .22), ('Ink', .22, .06, .57),
                                         ('Amber', .38, 0, .075), ('Oak', .79, .32, .1)]:
