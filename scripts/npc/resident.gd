@@ -213,6 +213,7 @@ func end_fight() -> void:
 
 func on_defeated() -> void:
 	state = State.DOWN
+	_visual.contacts.hide()
 	_visual.relax()
 	_caption.hide()
 	collision_layer = 0

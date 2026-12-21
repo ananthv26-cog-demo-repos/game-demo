@@ -12,6 +12,8 @@ var _strike := 0.0
 var _talk := 0.0
 var _guard := 0.0
 var holding_leash := false
+var contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
+var _bind := {}
 
 
 func dress(scene: PackedScene) -> void:
@@ -29,6 +31,7 @@ func dress(scene: PackedScene) -> void:
 
 
 func _ready() -> void:
+	add_child(contacts)
 	animate(0, 0, false, false)
 
 
@@ -88,6 +91,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 	if holding_leash and not guarding and _strike == 0:
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
+	contacts.follow(get_parent(), _rig, gait == &"" and _blend == 0.0)
 
 
 func _stance() -> void:
@@ -105,11 +109,14 @@ func _stance() -> void:
 
 
 func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:
-	var id := _rig.find_bone("mixamorig_" + joint)
-	var rest := _rig.get_bone_rest(id).basis.get_rotation_quaternion()
-	var bind := _rig.get_bone_global_rest(id).basis.get_rotation_quaternion()
-	var turn := Quaternion.from_euler(angles)
-	var pose := (rest * bind.inverse() * turn * bind).normalized()
+	if not _bind.has(joint):
+		var bone := _rig.find_bone("mixamorig_" + joint)
+		var rest := _rig.get_bone_rest(bone).basis.get_rotation_quaternion()
+		var bind := _rig.get_bone_global_rest(bone).basis.get_rotation_quaternion()
+		_bind[joint] = [bone, rest * bind.inverse(), bind]
+	var frame: Array = _bind[joint]
+	var id: int = frame[0]
+	var pose: Quaternion = (frame[1] * Quaternion.from_euler(angles) * frame[2]).normalized()
 	if transition:
 		var apply := func(q: Quaternion): _rig.set_bone_pose_rotation(id, q)
 		transition.tween_method(apply, _rig.get_bone_pose_rotation(id), pose, 0.52)

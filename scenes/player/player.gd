@@ -13,9 +13,11 @@ var _jump_window := 0.0
 var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
 var cargo := preload("res://scenes/player/cargo_hitch.gd").new()
+var _contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
 
 
 func _ready() -> void:
+	rig.add_child(_contacts)
 	camera.yaw = global_rotation.y
 	_set_height(1.82)
 
@@ -29,6 +31,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	if enabled:
 		camera.make_current()
 	else:
+		_contacts.hide()
 		camera.clear_effects()
 
 
@@ -85,6 +88,7 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if cargo.step(self, delta, not (_swimming or _crouched or is_climbing())):
+		_contacts.hide()
 		_jump_window = 0.0
 		_coyote = 0.0
 		return
@@ -97,6 +101,7 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor() and input.y > 0:
 			_grip.release()
 		rig.climb(get_position_delta().slide(global_basis.z), _grip.mantle)
+		_contacts.hide()
 		camera.track(delta, 0, false, false)
 		return
 	if is_climbing():
@@ -136,4 +141,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and fall > 4.0:
 		camera.impact(fall)
 	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	if _swimming:
+		_contacts.hide()
+	else:
+		_contacts.follow(self, rig.skeleton)
 	camera.track(delta, planar.length(), _swimming, _crouched)

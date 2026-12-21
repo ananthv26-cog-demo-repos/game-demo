@@ -13,6 +13,7 @@ func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
 	_check_cast(world)
+	await _check_contacts(world)
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -185,6 +186,45 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _check_contacts(world: Node3D) -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 4)
+	world.add_child(camera)
+	var ramp := _box(world, Vector3(0, -0.5, 0), Vector3(6, 1, 16)) as StaticBody3D
+	ramp.rotation.x = 0.18
+	var person := Local.new()
+	person.configure(Crowd.STREET[2])
+	person.position.y = 0.1
+	world.add_child(person)
+	var contacts := person._visual.contacts
+	for i in 25:
+		await physics_frame
+	_check(contacts.visible and contacts.get_child_count() == 2, "standing pair on grade")
+	for patch: Decal in contacts.get_children():
+		_check(patch.is_visible_in_tree() and patch.global_basis.y.dot(ramp.basis.y) > 0.999,
+			"project along the grade normal")
+		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
+	person.destination = person.home + Vector3.FORWARD * 4
+	person._pause = 0.0
+	var stride := 0.0
+	for i in 80:
+		await physics_frame
+		for patch: Decal in contacts.get_children():
+			stride = maxf(stride, absf(patch.position.z))
+	_check(stride > 0.2, "projection follows the stride, not just the body")
+	camera.position.z = 40
+	await physics_frame
+	_check(not contacts.visible, "distant crowd culled")
+	camera.position.z = 4
+	await physics_frame
+	_check(contacts.visible, "nearby contacts restored")
+	person.on_defeated()
+	_check(not contacts.visible, "no standing contacts during knockdown")
+	person.free()
+	ramp.free()
+	camera.free()
 
 
 func _separate_feet(mesh: Mesh) -> bool:
