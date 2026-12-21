@@ -135,9 +135,47 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
 	await _check_turn(player)
 	player.rotation.y = 0
+	await _check_stops(player)
 	await _check_sprint(player)
 	player.position = start
 	await _frames(20)
+
+
+func _check_stops(player: CharacterBody3D) -> void:
+	for outfit in ["casual", "climbing-suit"]:
+		player.position.z = 12
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		var rig: Skeleton3D = player.rig.skeleton
+		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
+		var relax := body.find_blend_shape_by_name("Relax")
+		_check(relax >= 0, outfit + " relaxed finger shape")
+		if relax < 0:
+			continue
+		Input.action_press("move_forward")
+		await _frames(32)
+		var walking := body.get_blend_shape_value(relax)
+		_check(walking > 0.5 and walking < 1, outfit + " loose hands in stride")
+		Input.action_release("move_forward")
+		var last := _joint(rig, "Hips")
+		var step := 0.0
+		for tick in 24:
+			await physics_frame
+			var hips := _joint(rig, "Hips")
+			step = maxf(step, hips.distance_to(last))
+			last = hips
+		var feet := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
+		var center: Vector3 = (feet[0] + feet[1]) * 0.5
+		_check(step < 0.05 and absf(last.x - center.x) > 0.035, outfit + " settles onto one hip")
+		_check(absf(feet[0].z - feet[1].z) > 0.1, outfit + " staggered stance")
+		_check(body.get_blend_shape_value(relax) > 0.99, outfit + " fingers open at rest")
+		await _frames(45)
+		_check(_joint(rig, "LeftFoot").distance_to(feet[0]) < 0.001
+			and _joint(rig, "RightFoot").distance_to(feet[1]) < 0.001, outfit + " planted while breathing")
+		player.punch()
+		await _frames(10)
+		_check(body.get_blend_shape_value(relax) < 0.02
+			and _joint(rig, "RightHand").z < player.position.z - 0.35, outfit + " closed punch reaches forward")
+		await _frames(13)
 
 
 func _check_sprint(player: CharacterBody3D) -> void:
@@ -149,7 +187,14 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		await _frames(20)
 		var rig: Skeleton3D = player.rig.skeleton
 		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
-		_check(body.mesh.get_aabb().size.x < 1.72, outfit + " fingers curl in the imported T-pose")
+		# The mesh AABB includes the open hand target. Check the grip itself.
+		var span := 0.0
+		for vertex: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			span = maxf(span, absf(vertex.x))
+		_check(span < 0.86, outfit + " fingers curl in the imported T-pose")
+		var relax := body.find_blend_shape_by_name("Relax")
+		_check(relax >= 0 and body.get_blend_shape_value(relax) < 0.4,
+			outfit + " hands tighten for the sprint")
 		var widest := 0.0
 		var lowest := INF
 		var drive := [0.0, 0.0]
