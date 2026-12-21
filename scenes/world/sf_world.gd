@@ -38,6 +38,9 @@ func _ready() -> void:
 	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
 	pedestrians.name = "FootTraffic"
 	add_child(pedestrians)
+	var helicopter := preload("res://scripts/core/traffic/helicopter.gd").new()
+	helicopter.name = "Helicopter"
+	add_child(helicopter)
 	if not data.osm:
 		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
 	# Free roam supplies its own crowd. Standalone worlds also need one across district changes.
