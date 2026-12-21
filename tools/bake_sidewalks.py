@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy==2.2.6", "shapely==2.1.2"]
+# dependencies = ["numpy==2.2.6", "shapely==2.1.2", "pillow==11.3.0"]
 # ///
 """uv run tools/bake_sidewalks.py after baking the DataSF city archive."""
 import json
@@ -11,6 +11,7 @@ import zlib
 from collections import defaultdict
 from pathlib import Path
 
+from PIL import Image
 from shapely import LineString, Point, Polygon, STRtree
 
 CITY = Path(__file__).resolve().parents[1] / "assets/city"
@@ -68,8 +69,21 @@ def read_city():
     return STRtree([LineString(line) for line in network["roads"]]), STRtree(buildings)
 
 
+def pavement(mask, pos):
+    # Match ground.gdshader's linear sampling of the red channel (2 m texels).
+    u, v = (pos.real + 8192) / 2 - 0.5, (pos.imag + 4096) / 2 - 0.5
+    x, z = math.floor(u), math.floor(v)
+    if not (0 <= x < 4607 and 0 <= z < 4607):
+        return False
+    a, b = u - x, v - z
+    top = mask[x, z] * (1 - a) + mask[x + 1, z] * a
+    bottom = mask[x, z + 1] * (1 - a) + mask[x + 1, z + 1] * a
+    return top * (1 - b) + bottom * b < 0.40 * 255
+
+
 def bake():
     roads, walls = read_city()
+    mask = Image.open(CITY / "cover.png").getchannel("R").load()
     reserved = reservations()
     cells = defaultdict(list)
     rng = random.Random(2084)
@@ -92,7 +106,13 @@ def bake():
                 base = start + along * distance
                 distance += rng.uniform(6, 9) if retail else rng.uniform(7, 12)
                 phase = (phase + 1) % 4
+                # 8 m streets and 13 m arterials share the same centerline format.
+                # Check the street-facing edge, keeping paired pieces in one row.
                 curb = base + outward * 6.4
+                for _ in range(5):
+                    if pavement(mask, curb - outward * 0.5):
+                        break
+                    curb += outward * 0.5
                 point = Point(curb.real, curb.imag)
                 if len(roads.query(point, "dwithin", distance=11)) != 1:
                     continue
@@ -125,6 +145,9 @@ def bake():
                         items.append((edge, PLANTER))
                 for pos, fixture in items:
                     delta = SPACE[fixture] * along
+                    inner = pos - outward * 0.5
+                    if not all(pavement(mask, p) for p in (pos, inner - delta, inner, inner + delta)):
+                        continue
                     span = LineString([(p.real, p.imag) for p in (pos - delta, pos + delta)])
                     clearance = 0.44 if pos == edge else 1.68
                     if len(walls.query(span, "dwithin", distance=clearance)):
