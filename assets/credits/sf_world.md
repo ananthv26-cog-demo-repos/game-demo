@@ -20,6 +20,10 @@ not surveyed pedestrian rights of way or signal timings.
   [lidar reference](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json)
   for the Ferry clock.
 
+`city/sidewalks.sfdata` is a local placement layer derived from the same
+DataSF streets and footprints, not a survey of individual objects.
+Regenerate with `uv run tools/bake_sidewalks.py` after updating the city bake.
+
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
 [ODbL](https://www.openstreetmap.org/copyright); do not commit that bake.
