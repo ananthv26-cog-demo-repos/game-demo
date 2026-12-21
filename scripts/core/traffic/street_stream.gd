@@ -109,8 +109,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _player_crossing(car: Driver) -> bool:
-	# The driven EV doesn't reserve junctions. Check the middle of the
-	# conflict zone before admitting the diagonal queue from a stop.
+	# The driven EV doesn't reserve junctions. Its heading on a bend
+	# can point through the junction rather than the middle of the fork.
 	var player := get_tree().get_first_node_in_group(&"player")
 	if not player or not player.has_meta(&"active_vehicle"):
 		return false
@@ -121,10 +121,11 @@ func _player_crossing(car: Driver) -> bool:
 	if motion.dot(Vector2(car.basis.z.x, car.basis.z.z)) < 1.0:
 		return false
 	var start := Vector2(vehicle.global_position.x, vehicle.global_position.z)
-	var crossing := car.path.sample_baked((car.yield_at + car.stop_line) * 0.5)
+	var stop := car.path.sample_baked(car.yield_at)
 	# A stopped driver accelerating at 2.6 m/s² takes ~4 s to cross 20 m.
-	var closest := Geometry2D.get_closest_point_to_segment(crossing, start, start + motion * 4.0)
-	return crossing.distance_to(closest) < 2 * CAR_RADIUS
+	var closest := Geometry2D.get_closest_points_between_segments(
+			start, start + motion * 4.0, car.junction, stop)
+	return closest[0].distance_to(closest[1]) < 2 * CAR_RADIUS
 
 
 func _yield_to_tram(car: Driver) -> bool:

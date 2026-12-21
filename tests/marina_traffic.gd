@@ -67,11 +67,17 @@ func _test_player_approach(stream: Traffic) -> void:
 	root.add_child(player)
 	player.add_to_group(&"player")
 	var ev := RigidBody3D.new()
-	ev.position = Vector3(-4012, 0, -1249.5)
 	ev.gravity_scale = 0
-	ev.linear_velocity = Vector3(10.4, 0, -1.7)
 	root.add_child(ev)
 	player.set_meta(&"active_vehicle", ev)
+	var bend := Vector2(-4002.63, -1253.01)
+	var heading := bend.direction_to(FORK)
+	var lane := bend - heading.orthogonal() * Traffic.LANE_OFFSET
+	ev.position = Vector3(lane.x, 0, lane.y)
+	ev.linear_velocity = Vector3(heading.x, 0, heading.y) * 10
+	_check(stream._player_crossing(diagonal), "player entering the fork on the west bend")
+	ev.position = Vector3(-4012, 0, -1249.5)
+	ev.linear_velocity = Vector3(10.4, 0, -1.7)
 	for tick in 120:
 		await physics_frame
 	_check(not stream.reservations.has(FORK) and diagonal.speed == 0,
