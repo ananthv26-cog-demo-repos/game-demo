@@ -58,15 +58,20 @@ func _check_lane(director: Director, shuttle: Shuttle) -> void:
 	_check(closest > 4, "Rail and vehicle envelopes clear: %.2f m between centerlines" % closest)
 
 
-func _check_yield(shuttle: Shuttle) -> void:
+func _pedestrian(shuttle: Shuttle, p: Vector2) -> CharacterBody3D:
 	var person := CharacterBody3D.new()
 	person.collision_layer = 2
 	var body := CollisionShape3D.new()
 	body.shape = CapsuleShape3D.new()
 	person.add_child(body)
-	var p := Shuttle.point(Shuttle.NORTH + 15)
 	person.position = Vector3(p.x, shuttle.world.ground_height(p) + 1, p.y)
 	root.add_child(person)
+	return person
+
+
+func _check_yield(shuttle: Shuttle) -> void:
+	var p := Shuttle.point(Shuttle.NORTH + 15)
+	var person := _pedestrian(shuttle, p)
 	for i in 6 * 60:
 		await physics_frame
 	var gap := shuttle.xz().distance_to(p)
@@ -78,6 +83,7 @@ func _check_yield(shuttle: Shuttle) -> void:
 func _cycle(shuttle: Shuttle) -> void:
 	var expected := [Shuttle.PLAZA, Shuttle.SOUTH, Shuttle.PLAZA, Shuttle.NORTH]
 	var held := 0
+	var blocker: CharacterBody3D
 	var previous := shuttle.position
 	for i in 120 * 60:
 		await physics_frame
@@ -90,8 +96,16 @@ func _cycle(shuttle: Shuttle) -> void:
 					"Arrive at %s, got %s" % [expected.front(), shuttle.xz()])
 				if expected.front() == Shuttle.PLAZA:
 					_check_crossing(shuttle)
+				if expected.size() == 4:
+					blocker = _pedestrian(shuttle, Shuttle.point(Shuttle.PLAZA + 5.2))
 			held += 1
 			_check(shuttle.speed == 0 and previous == shuttle.position, "Remain still throughout dwell")
+		elif blocker:
+			for tick in 60:
+				await physics_frame
+			_check(shuttle.speed == 0 and previous == shuttle.position and shuttle.dwell == 0,
+				"Stay stopped after dwell expires while a pedestrian blocks departure")
+			blocker.free()
 		elif held and shuttle.speed > 0:
 			_check(held >= 5 * 60 and held < 7 * 60, "Six-second stop, then resume")
 			held = 0
