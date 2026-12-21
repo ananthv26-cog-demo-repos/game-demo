@@ -20,6 +20,7 @@ class Opponent:
 	var actor: CharacterBody3D
 	var health := MAX_HEALTH
 	var retaliating := false
+	var ranged := false
 	var cooldown := 0.35
 	var windup := 0.0
 	var quiet_time := 0.0
@@ -66,6 +67,8 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"melee_attack") and _on_foot():
+		if _player.get("sidearm") and _player.sidearm.aiming:
+			return
 		_requested = true
 		get_viewport().set_input_as_handled()
 
@@ -97,6 +100,9 @@ func _physics_process(delta: float) -> void:
 		_disengage()
 		return
 
+	if _player.get("sidearm") and _player.sidearm.aiming:
+		_requested = false
+		_windup = 0.0
 	_cooldown = maxf(0.0, _cooldown - delta)
 	# Resolve after advancing the clock. Keep one slightly early tap, never a chain.
 	if _cooldown > INPUT_BUFFER and not is_equal_approx(_cooldown, INPUT_BUFFER):
@@ -127,7 +133,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		state.quiet_time += delta
 		if (state.quiet_time >= 10.0 or not npc.is_visible_in_tree() or not npc.can_process()
-				or npc.global_position.distance_to(_player.global_position) > 9.0):
+				or (not state.ranged and npc.global_position.distance_to(_player.global_position) > 9.0)):
 			_end_fight(npc, state)
 		elif state.retaliating:
 			_counterattack(npc, state, delta)
@@ -181,7 +187,16 @@ func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float)
 	return attacker.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
-func _hit_npc(npc: CharacterBody3D) -> void:
+func hit_by_shot(npc: CharacterBody3D) -> bool:
+	if not _on_foot() or not npc.is_in_group(&"npc") or not npc.has_method(&"begin_fight") \
+			or not npc.can_process() or not npc.is_visible_in_tree() or npc.is_queued_for_deletion() \
+			or npc.get_meta(&"melee_defeated", false):
+		return false
+	_hit_npc(npc, true)
+	return true
+
+
+func _hit_npc(npc: CharacterBody3D, ranged := false) -> void:
 	var id := npc.get_instance_id()
 	if not _opponents.has(id):
 		var opponent := Opponent.new()
@@ -191,7 +206,13 @@ func _hit_npc(npc: CharacterBody3D) -> void:
 		_report(npc, &"fight", &"assault")
 	var state := _opponents[id]
 	state.quiet_time = 0.0
-	state.health = maxi(0, state.health - 25)
+	if ranged:
+		state.ranged = true
+		if state.retaliating:
+			state.retaliating = false
+			npc.end_fight()
+		npc.notice(&"gunshot", _player.global_position, _player, npc)
+	state.health = maxi(0, state.health - (40 if ranged else 25))
 	_feedback.impact(npc)
 	if state.health == 0:
 		_opponents.erase(id)

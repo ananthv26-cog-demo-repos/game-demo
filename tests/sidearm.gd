@@ -1,0 +1,117 @@
+extends SceneTree
+
+var failures := 0
+var hits: Array[int] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _button(button: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	root.push_input(event)
+
+
+func _run() -> void:
+	create_timer(20).timeout.connect(func(): quit(1))
+	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
+	root.add_child(bay)
+	var combat := preload("res://scripts/npc/melee_combat.gd").new()
+	combat.npc_health_changed.connect(func(_npc, hp): hits.append(hp))
+	bay.add_child(combat)
+	var player := bay.get_node("Player")
+	var gun := player.get_node("Camera/Sidearm")
+	player.position.x = 6
+	player.camera.pitch = -2.0
+	var cover := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(3, 3, 0.2)
+	cover.add_child(shape)
+	cover.position = Vector3(6, 0, -2)
+	bay.add_child(cover)
+	var police := preload("res://scripts/core/wanted/wanted.gd").new()
+	bay.add_child(police)
+	var witness := preload("res://scripts/npc/resident.gd").new()
+	witness.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
+	witness.position = Vector3(5, -1.1, 0.5)
+	witness.rotation.y = PI
+	bay.add_child(witness)
+	await _ticks(25)
+	_button(MOUSE_BUTTON_RIGHT, true)
+	await _ticks(15)
+	_check(not player.rig.visible and gun.aiming and player.camera.global_position.is_equal_approx(
+		player.global_position + Vector3.UP * 1.65), "on-foot eye, no avatar clipping")
+	_button(MOUSE_BUTTON_LEFT, true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	await _ticks(2)
+	_check(gun.ammo == 11 and player.rig.punch_time <= 0, "one tap never punches")
+	_check(gun.hud._contact and absf(gun.hud._point.z + 1.9) < 0.02, "shot stops at cover")
+	_check(police.level == 1 and witness.state == witness.State.FLEE, "witness reacts even to a miss")
+	cover.free()
+	var npc := preload("res://scripts/npc/resident.gd").new()
+	npc.configure(preload("res://scripts/npc/crowd.gd").STREET[2])
+	npc.position = Vector3(6, -1.1, -8)
+	bay.add_child(npc)
+	await _ticks(18)
+	_button(MOUSE_BUTTON_LEFT, true)
+	await _ticks(23)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_check(hits == [60, 20, 0] and npc.state == npc.State.DOWN, "ranged hits share health beyond melee range")
+	_check(gun.ammo == 8, "held fire observes cadence")
+	var reload_event := InputEventKey.new()
+	reload_event.physical_keycode = KEY_R
+	reload_event.pressed = true
+	root.push_input(reload_event)
+	await _ticks(18)
+	_check(gun.ammo == 8 and gun.reload_time > 0, "no instant refill")
+	_button(MOUSE_BUTTON_LEFT, true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	await _ticks(60)
+	_check(gun.ammo == 12, "recharged without queuing a shot")
+	Input.action_press("crouch")
+	await _ticks(5)
+	_check(absf(player.camera.global_position.y - player.global_position.y - 1.08) < 0.01, "crouch sight")
+	Input.action_release("crouch")
+	_button(MOUSE_BUTTON_RIGHT, false)
+	await _ticks(15)
+	_check(not gun.aiming and player.rig.visible and player.camera.position.z > player.position.z + 3, "return to follow")
+	_button(MOUSE_BUTTON_LEFT, true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	await _ticks(3)
+	_check(player.rig.punch_time > 0 and gun.ammo == 12, "left click punches again")
+	await _ticks(32)
+	_button(MOUSE_BUTTON_RIGHT, true)
+	_button(MOUSE_BUTTON_LEFT, true)
+	await _ticks(3)
+	player.set_controls_enabled(false)
+	await _ticks(18)
+	_check(not gun.aiming and gun.ammo == 11 and not gun.get_node("Overlay").visible, "possession cancels held fire")
+	_button(MOUSE_BUTTON_LEFT, false)
+	_button(MOUSE_BUTTON_RIGHT, false)
+	player.set_controls_enabled(true)
+	_button(MOUSE_BUTTON_RIGHT, true)
+	_button(MOUSE_BUTTON_LEFT, true)
+	paused = true
+	paused = false
+	await _ticks(15)
+	_check(not gun.aiming and gun.ammo == 11, "opening a menu cancels buffered input")
+	bay.queue_free()
+	await process_frame
+	await process_frame
+	print("First-person sidearm: %d failures" % failures)
+	quit(int(failures > 0))

@@ -5,6 +5,7 @@ signal swimming_changed(active: bool)
 @onready var camera := $Camera
 @onready var rig := $Rig
 @onready var capsule := $CollisionShape3D
+@onready var sidearm := $Camera/Sidearm
 
 var controls_enabled := true
 var _swimming := false
@@ -29,6 +30,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	if enabled:
 		camera.make_current()
 	else:
+		sidearm.holster()
 		camera.clear_effects()
 
 
@@ -102,9 +104,11 @@ func _physics_process(delta: float) -> void:
 	if is_climbing():
 		_grip.release()
 		velocity = Vector3.ZERO
-	if input.length_squared() > 0.01:
+	if sidearm.aiming:
+		rotation.y = camera.yaw
+	elif input.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
-	var fast := Input.is_action_pressed("sprint")
+	var fast: bool = Input.is_action_pressed("sprint") and not sidearm.aiming
 	var speed := 1.8 if _crouched else 3.8
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))

@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
+	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
 enum State { ROUTINE, TALK, LISTEN, WARN, FLEE, RECOVER, FIGHT, DOWN }
@@ -138,7 +139,7 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 		var id := actor.get_instance_id()
 		if memory.get(id, "") != "violent":
 			memory[id] = "theft" if theft else "violent"
-	if victim == self or kind in [&"kill", &"killing", &"near_miss"] or temperament == "wary":
+	if victim == self or kind in [&"gunshot", &"kill", &"killing", &"near_miss"] or temperament == "wary":
 		_flee()
 	elif state != State.FLEE:
 		if temperament == "restless" and _rng.randf() < 0.55:
