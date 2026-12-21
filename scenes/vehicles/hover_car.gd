@@ -19,11 +19,6 @@ func _ready() -> void:
 		add_child(load(AUDIO).new())
 
 
-func _process(_delta: float) -> void:
-	if _occupant:
-		_occupant.steering_grip.steer(steering_angle)
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("enter_exit_vehicle") and (driver or prompt.visible):
 		_use = true
@@ -33,6 +28,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if is_instance_valid(driver):
 		driver.global_position = global_position
+		if _occupant:
+			_occupant.steering_grip.steer(steering_angle)
 		_controls()
 		if _use and linear_velocity.length() < 0.75 and global_basis.y.y > 0.7:
 			for side in [-1.0, 1.0]:
@@ -111,7 +108,8 @@ func _enter(player: CharacterBody3D) -> void:
 		_occupant.outfit_id = rig.outfit_id
 		add_child(_occupant)
 		# The Apex has a central driving position ahead of both passenger seats.
-		_occupant.sit_at_wheel(Vector3(0, 0.46, -0.52))
+		_occupant.sit_at_wheel(Vector3(0, 0.46, -0.52), steering_angle)
+		_occupant.reset_physics_interpolation()
 	freeze = false
 	sleeping = false
 	$Chase.follow()

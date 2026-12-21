@@ -254,7 +254,7 @@ func _check_driver(car: Node3D, rig: Node3D) -> void:
 		_check(folded > 10 and beyond == 0, label + " fingers curl back around the rim")
 		for angle: float in [-0.55, 0.55, 0.0]:
 			car.steering_angle = angle
-			car._process(0)
+			car._physics_process(0)
 			var expected := center + (grip - center).rotated(Vector3(0, 0.39, 1).normalized(), angle)
 			var pose := skeleton.get_bone_global_pose(hand) * skeleton.get_bone_global_rest(hand).affine_inverse()
 			var actual := car.to_local(skeleton.to_global(pose * pivot))

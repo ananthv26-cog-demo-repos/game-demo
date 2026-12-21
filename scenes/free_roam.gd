@@ -19,6 +19,8 @@ var cars: Array[RigidBody3D] = []
 
 func _ready() -> void:
 	player.set_controls_enabled(false)
+	player.reset_physics_interpolation()
+	$EmbarcaderoLaunches.reset_physics_interpolation()
 	$Environment.set_meta(&"tuning_sun", $Sun)
 	get_node("/root/TuningLab").apply_tuning.call_deferred({
 		"camera": {"motion_blur": 0.05},
@@ -37,6 +39,7 @@ func _ready() -> void:
 		car.position = Vector3(spot.x, world.ground_height(Vector2(spot.x, spot.y)) + 0.03, spot.y)
 		car.rotation.y = spot.z
 		add_child(car)
+		car.reset_physics_interpolation()
 		cars.append(car)
 	# The terrain streams first. Don't drop the player through the plaza before its slab arrives.
 	var deadline := Time.get_ticks_msec() + 30000

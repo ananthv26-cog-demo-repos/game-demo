@@ -61,7 +61,7 @@ func _turn(key: String, angles: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
 
 
-func sit_at_wheel(hips: Vector3) -> void:
+func sit_at_wheel(hips: Vector3, steering_angle := 0.0) -> void:
 	skeleton.reset_bone_poses()
 	for side: int in [1, -1]:
 		var prefix := "Left" if side == 1 else "Right"
@@ -71,6 +71,7 @@ func sit_at_wheel(hips: Vector3) -> void:
 	var pelvis := skeleton.get_bone_global_pose(_bind["Hips"][0]).origin
 	position = hips - basis * to_local(skeleton.to_global(pelvis))
 	steering_grip = SteeringGrip.new(skeleton, get_parent(), grip_suit)
+	steering_grip.steer(steering_angle)
 
 
 func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded: bool) -> void:

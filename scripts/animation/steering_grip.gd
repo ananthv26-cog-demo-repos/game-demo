@@ -18,7 +18,6 @@ func _init(skeleton: Skeleton3D, car: Node3D, suit: bool) -> void:
 	var body := skeleton.find_child("Mesh_0", true, false) as MeshInstance3D
 	if body:
 		body.mesh = _wrap(body.mesh)
-	steer(0)
 
 
 func steer(angle: float) -> void:
