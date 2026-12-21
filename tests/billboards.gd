@@ -61,6 +61,7 @@ func _test_site(sign: Node3D) -> void:
 	var p := Vector2(sign.position.x, sign.position.z)
 	_check(is_equal_approx(sign.position.y, world.ground_height(p)), sign.name + " ground contact")
 	var faces: Array[MeshInstance3D] = []
+	var screens := 0
 	for child in sign.get_children():
 		if child is MeshInstance3D and child.mesh.size.x > 2:
 			faces.append(child)
@@ -70,7 +71,19 @@ func _test_site(sign: Node3D) -> void:
 	_check(faces[0].basis.z.dot(faces[1].basis.z) < -0.99, sign.name + " opposite directions")
 	_check(faces[0].mesh.material != faces[1].mesh.material, sign.name + " distinct ads")
 	for face in faces:
-		_check(face.mesh.material.get_shader_parameter("print_map") != null, sign.name + " print")
+		var mat := face.mesh.material as ShaderMaterial
+		var art := mat.get_shader_parameter("print_map") as Texture2D
+		_check(art != null, sign.name + " print")
+		if art:
+			var campaign := art.resource_path.get_file().get_basename()
+			_check(mat.get_shader_parameter("screen") == (campaign in Boards.SCREENS),
+				sign.name + " display type for " + campaign)
+			if campaign in Boards.SCREENS:
+				screens += 1
+	if sign.name == &"FolsomSixth":
+		_check(screens == 1, "Folsom mixes a vinyl print and an LED panel")
+		_check(sign.get_node("ReverseSpill").light_color == Boards.SCREENS.chorus, "Chorus casts cyan light")
+		_check(sign.get_node("Spill").light_color != Boards.SCREENS.chorus, "print stays warm")
 	var edge: Vector2 = Vector2(sign.basis.x.x, sign.basis.x.z) * faces[0].mesh.size.x * 0.5
 	var distance := INF
 	for road in world.roads_in(Rect2(p - Vector2.ONE * 32, Vector2.ONE * 64)):
@@ -80,5 +93,11 @@ func _test_site(sign: Node3D) -> void:
 	_check(distance > 7 and distance < 20, sign.name + " roadside clearance")
 	world.clock.set_time(0, 12 * 60)
 	_check(sign.get_node("Spill").light_energy == 0, sign.name + " daylight")
+	_check(sign.get_node("ReverseSpill").light_energy == 0, sign.name + " reverse daylight")
+	for face in faces:
+		_check(face.mesh.material.get_shader_parameter("night") == 0.0, sign.name + " day material")
 	world.clock.set_time(0, 22 * 60)
 	_check(sign.get_node("Spill").light_energy > 0, sign.name + " night lighting")
+	_check(sign.get_node("ReverseSpill").light_energy > 0, sign.name + " reverse night")
+	for face in faces:
+		_check(face.mesh.material.get_shader_parameter("night") == 1.0, sign.name + " night material")

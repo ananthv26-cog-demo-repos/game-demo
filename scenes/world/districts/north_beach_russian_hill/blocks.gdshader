@@ -11,9 +11,11 @@ uniform sampler2D rooms : source_color, repeat_disable;
 uniform sampler2D shops : source_color, repeat_disable;
 uniform sampler2D steel;
 varying float roof;
+varying flat float wall_seed;
 
 void vertex() {
 	roof = abs(NORMAL.y);
+	wall_seed = fract(dot(NORMAL.xz, vec2(2.7, 1.3)));
 }
 
 void fragment() {
@@ -29,7 +31,7 @@ void fragment() {
 		cell.x = UV2.y;
 	}
 	vec2 pane = fract(cell);
-	float seed = fract(dot(floor(cell), vec2(0.618, 0.327)) + COLOR.r);
+	float seed = fract(dot(floor(cell), vec2(0.618, 0.327)) + COLOR.r + wall_seed);
 	vec2 half_size = store ? vec2(0.432, 0.31) : vec2(0.28, 0.285);
 	// Narrow Italianate sashes, brick lodging houses, Deco ribbons, solar shades and projecting bays.
 	if (upper) {
@@ -59,9 +61,9 @@ void fragment() {
 	glass *= smoothstep(0.005, 0.013, min(jamb, abs(pane.y - (upper ? 0.61 : 0.37))));
 	vec2 tile = vec2(mod(floor(seed * 8.), 2.), floor(seed * 4.));
 	vec2 facing = vec2(dot(TANGENT, VIEW), dot(BINORMAL, VIEW));
-	vec2 view_uv = (pane - 0.5) * 1.24 - facing * 0.15;
-	if (upper) view_uv.y = -view_uv.y;
-	vec2 picture = (tile + clamp(0.5 + view_uv, 0.02, 0.98)) / vec2(2., 4.);
+	// Mesh UVs increase up the wall and towards the viewer’s left.
+	vec2 inset = clamp(0.5 - (pane - 0.5) * 1.13 + facing * 0.15, 0.02, 0.98);
+	vec2 picture = (tile + inset) / vec2(2., 4.);
 	vec3 interior = store ? texture(shops, picture).rgb : texture(rooms, picture).rgb;
 	vec3 stucco = base * mix(COLOR.rgb * 1.95, vec3(0.49), roof);
 	vec3 frame = base * 1.9;
@@ -85,7 +87,7 @@ void fragment() {
 	stucco = mix(stucco, base * vec3(0.92, 0.84, 0.74) * (1. - 0.45 * joint), plinth);
 	ALBEDO = mix(mix(stucco, frame, trim), vec3(0.025, 0.048, 0.067), glass);
 	float light = (0.04 + step(0.65, seed) * 0.32) * (0.35 + 0.65 * abs(dot(NORMAL, VIEW)));
-	EMISSION = interior * glass * (store ? vec3(0.78) : light * vec3(1.0, 0.86, 0.73));
+	EMISSION = interior * glass * (store ? vec3(0.11 + seed * 0.17) : light * vec3(1.0, 0.86, 0.73));
 	if (upper && style == 4) {
 		EMISSION += vec3(0.12, 1.7, 2.4) * sill;
 	}

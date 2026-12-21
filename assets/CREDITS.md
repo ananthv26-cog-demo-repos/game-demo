@@ -22,6 +22,13 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## City birds
+
+`models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
+meshes with vertex-colored markings. The feather, normal and ARM maps under
+`textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
+are original synthesized wingbeats and calls.
+
 ## Street audio
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
