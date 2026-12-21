@@ -13,6 +13,7 @@ func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
 	_check_cast(world)
+	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -167,6 +168,7 @@ func _check_cast(world: Node3D) -> void:
 		_check(absf(bounds.position.y) < 0.01 and bounds.size.y > 1.5 and bounds.size.y < 2.0,
 			label + "feet at origin and life size")
 		_check(_separate_feet(body.mesh), label + "no triangles joining the lower legs")
+		_check_face(rig, body, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
 		for speed in [1.05, 3.8]:
@@ -185,6 +187,59 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _check_player_faces() -> void:
+	const DIRECTORY := "res://assets/models/characters/"
+	var wardrobe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "outfits.json"))
+	for outfit in wardrobe.outfits:
+		var model := (load(DIRECTORY + outfit.file) as PackedScene).instantiate()
+		var rig := model.find_children("*", "Skeleton3D")[0] as Skeleton3D
+		_check_face(rig, rig.find_children("*", "MeshInstance3D")[0], outfit.id + ": ")
+		model.free()
+
+
+func _check_face(rig: Skeleton3D, body: MeshInstance3D, label: String) -> void:
+	var head := rig.find_bone("mixamorig_Head")
+	if head == -1 or not body.skin:
+		_check(false, label + "missing head or skin")
+		return
+	var pivot := rig.get_bone_global_rest(head).origin
+	var head_binds := {}
+	for i in body.skin.get_bind_count():
+		var bone := rig.find_bone(body.skin.get_bind_name(i))
+		while bone != -1 and bone != head:
+			bone = rig.get_bone_parent(bone)
+		if bone == head:
+			head_binds[i] = true
+
+	# In skeleton space the face points along +Z. Measure from the front of
+	# the face, not the pivot: neck depth varies considerably across the cast.
+	var arrays := body.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var candidates := PackedInt32Array()
+	var front := -INF
+	for i in vertices.size():
+		var offset := vertices[i] - pivot
+		if absf(offset.x) < 0.06 and offset.y > 0.01 and offset.y < 0.15:
+			candidates.append(i)
+			front = maxf(front, vertices[i].z)
+	var samples := 0
+	var worst := 0.0
+	var stride := 8 if body.mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS else 4
+	for i in candidates:
+		if vertices[i].z < front - 0.07:
+			continue
+		samples += 1
+		var attached := 0.0
+		for slot in range(i * stride, (i + 1) * stride):
+			if bones[slot] in head_binds:
+				attached += weights[slot]
+		worst = maxf(worst, absf(1.0 - attached))
+	_check(samples > 0, label + "facial vertices found")
+	_check(worst < 0.001, label + "face follows head, not torso (weight error %.4f)" % worst)
 
 
 func _separate_feet(mesh: Mesh) -> bool:
