@@ -1,0 +1,92 @@
+extends SceneTree
+
+const START := preload("res://scenes/test/mission_print.tscn")
+const PRESS := preload("res://scenes/test/mission_print.gd").PRESS
+var failed := false
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		push_error(label)
+		failed = true
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func tap(action := &"interact") -> void:
+	var input := InputEventAction.new()
+	input.action = action
+	input.pressed = true
+	Input.parse_input_event(input)
+	await frames(2)
+	input.pressed = false
+	Input.parse_input_event(input)
+	await frames(2)
+
+
+func run() -> void:
+	var block := START.instantiate()
+	root.add_child(block)
+	var timeout := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < timeout:
+		if block.has_node("Player"):
+			break
+		await process_frame
+	if not block.has_node("Player"):
+		push_error("16th Street did not load")
+		quit(1)
+		return
+	await frames(50)
+	var press := block.get_node(PRESS)
+	var player := block.get_node("Player")
+	var car := block.get_node("EV")
+	check(press.meter.visible and player.is_on_floor(),"On foot at the counter")
+	await tap()
+	await tap()
+	check(press.plate == 0 and press.missed > 0,"Missing leaves the screen in place")
+	for i in 3:
+		for tick in 180:
+			if press.meter.active and absf(press.meter.pointer-press.MARKS[i]) < 0.02:
+				break
+			await process_frame
+		await tap()
+		await tap()
+		await frames(36)
+		check(press.plate == i+1,"One pull for screen %d" % i)
+	check(press.edition.visible and press.proof.uv1_offset == Vector3(0.5,0.5,0),"Final print on the wall")
+	await tap()
+	Input.action_press("move_back")
+	# Leave time for passing pedestrians to clear the sidewalk.
+	for i in 180:
+		if player.position.distance_to(car.position) < 2.0:
+			break
+		await process_frame
+	Input.action_release("move_back")
+	await frames(24)
+	check(not press.meter.visible and press.plate == -1,"Walking away cancels a reprint")
+	check(press.proof.uv1_offset == Vector3(0.5,0.5,0),"Previous edition stays up")
+	print("Position at door: ",car.to_local(player.position))
+	await tap(&"enter_exit_vehicle")
+	check(car.driver == player,"Enter the EV from the sidewalk")
+	await tap()
+	check(press.plate == -1,"No printing while driving")
+	var parked: Vector3 = car.position
+	Input.action_press("vehicle_accelerate")
+	await frames(100)
+	Input.action_release("vehicle_accelerate")
+	check(car.position.distance_to(parked)>4,"Drive past the co-op")
+	print("EV distance: ",car.position.distance_to(parked))
+	block.queue_free()
+	await frames(10)
+	# Let the real-time mixer release the vehicle loops after the fixed-step run.
+	OS.delay_msec(120)
+	await process_frame
+	print("Mission print: ", "FAIL" if failed else "PASS")
+	quit(int(failed))
