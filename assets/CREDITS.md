@@ -8,7 +8,7 @@ The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 | `textures/asphalt/` | `asphalt_02` | [Asphalt 02](https://polyhaven.com/a/asphalt_02) |
 | `textures/concrete/` | `concrete_wall_008` | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) |
 | `textures/metal/` | `metal_plate_02` | [Metal Plate 02](https://polyhaven.com/a/metal_plate_02) |
-| `hdri/sf_night_sky.hdr` | `modern_buildings_night` | [Modern Buildings Night](https://polyhaven.com/a/modern_buildings_night) |
+| `hdri/sf_night_sky.hdr` | `qwantani_dusk_2_puresky` | [Qwantani Dusk 2 (Pure Sky)](https://polyhaven.com/a/qwantani_dusk_2_puresky) |
 
 Run `python3 tools/fetch_cc0_assets.py` to fetch the same resolutions and maps.
 The asphalt and concrete ARM maps store metallic in their blue channel.

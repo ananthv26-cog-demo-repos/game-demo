@@ -6,16 +6,17 @@ const SUNLIGHT := {
 	&"sf_dusk_rain": [Color("#99b8ff"), 0.58, Vector3(-0.47, -0.78, -0.13)],
 	&"sf_midnight_neon": [Color("#8ba4ff"), 0.31, Vector3(-0.47, -0.78, -0.13)],
 	&"sf_coastal_fog": [Color("#acc7ec"), 0.52, Vector3(-0.39, -0.78, -0.13)],
-	&"sf_golden_optimism": [Color("#ffb970"), 1.16, Vector3(-0.16, -2.83, 0.0)],
+	# Rake down the hill between the buildings so sunlight reaches both rows of trees.
+	&"sf_golden_optimism": [Color("#ffcb83"), 4.1, Vector3(-0.49, -0.095, 0.0)],
 }
 const PRESETS := {
 	&"sf_dusk_rain": {
 		"tonemap_exposure": 1.1,
-		"ambient_light_energy": 0.66,
-		"ambient_light_color": Color(0.37, 0.48, 0.7),
+		"ambient_light_energy": 0.42,
+		"ambient_light_color": Color(0.38, 0.51, 0.74),
 		"glow_bloom": 0.07,
 		"volumetric_fog_density": 0.021,
-		"volumetric_fog_emission_energy": 0.055,
+		"volumetric_fog_emission_energy": 0.12,
 		"volumetric_fog_emission": Color(0.12, 0.2, 0.39),
 		"volumetric_fog_albedo": Color(0.4, 0.51, 0.72),
 	},
@@ -40,14 +41,14 @@ const PRESETS := {
 		"volumetric_fog_albedo": Color(0.53, 0.64, 0.72),
 	},
 	&"sf_golden_optimism": {
-		"tonemap_exposure": 1.19,
-		"ambient_light_energy": 0.91,
-		"ambient_light_color": Color(0.74, 0.71, 0.87),
-		"glow_bloom": 0.12,
-		"volumetric_fog_density": 0.016,
-		"volumetric_fog_emission_energy": 0.17,
+		"tonemap_exposure": 1.1,
+		"ambient_light_energy": 0.55,
+		"ambient_light_color": Color(0.57, 0.68, 0.89),
+		"glow_bloom": 0.065,
+		"volumetric_fog_density": 0.009,
+		"volumetric_fog_emission_energy": 0.055,
 		"volumetric_fog_emission": Color(0.84, 0.61, 0.52),
-		"volumetric_fog_albedo": Color(0.92, 0.80, 0.74),
+		"volumetric_fog_albedo": Color("#ffedd8"),
 	},
 }
 
@@ -63,7 +64,11 @@ static func apply(
 	if environment.has_meta(ORIGINAL_SKY):
 		environment.sky = environment.get_meta(ORIGINAL_SKY)[0]
 		environment.remove_meta(ORIGINAL_SKY)
-	if preset == &"sf_golden_optimism":
+	var golden_hour := preset == &"sf_golden_optimism"
+	# The sunlit road is often off-screen when looking at a shaded building.
+	environment.sdfgi_enabled = golden_hour
+	environment.ssil_enabled = not golden_hour
+	if golden_hour:
 		var colors := ProceduralSkyMaterial.new()
 		colors.sky_top_color = Color("#47719a")
 		colors.sky_horizon_color = Color("#efb08e")
@@ -79,4 +84,7 @@ static func apply(
 		sun.light_color = lighting[0]
 		sun.light_energy = lighting[1]
 		sun.rotation = lighting[2]
+		sun.light_indirect_energy = 1.5 if golden_hour else 1.0
+		sun.light_volumetric_fog_energy = 0.65 if golden_hour else 0.36
+		sun.light_angular_distance = 0.45 if golden_hour else 0.0
 	return true

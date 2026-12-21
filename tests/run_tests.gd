@@ -96,8 +96,15 @@ func _test_environment() -> void:
 			_check(is_equal_approx(world.environment.tonemap_exposure, Presets.PRESETS[name].tonemap_exposure), "preset exposure")
 	_check(world.environment.sky != null and world.environment.sky.sky_material is ProceduralSkyMaterial, "golden hour sky")
 	_check(light.light_color.r > light.light_color.b, "golden hour sunlight")
+	_check(world.environment.sdfgi_enabled and not world.environment.ssil_enabled,
+		"golden hour bounces sunlight from off-screen surfaces")
+	_check(light.light_indirect_energy > 0.0 and light.light_angular_distance > 0.0,
+		"sun contributes indirect light and soft shadows")
 	_check(Presets.apply(world, &"sf_dusk_rain", light), "switch back to dusk")
 	_check(world.environment.sky == source.sky and light.light_color.r < light.light_color.b, "restores original sky and moonlight")
+	_check(world.environment.ssil_enabled and not world.environment.sdfgi_enabled,
+		"dusk restores screen-space bounce")
+	_check(is_zero_approx(light.light_angular_distance), "dusk restores moon shadow settings")
 	light.free()
 	world.free()
 
