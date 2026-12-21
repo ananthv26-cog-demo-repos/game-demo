@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bhkbdj5lyr3an"
-path="res://.godot/imported/local.glb-171f8f9dcc019846c872e12ab3abb17b.scn"
+uid="uid://ujdl3kb16c07"
+path="res://.godot/imported/resident_vera.glb-de11ef1c346c5e4d25334d567c158171.scn"
 
 [deps]
 
-source_file="res://assets/models/characters/local.glb"
-dest_files=["res://.godot/imported/local.glb-171f8f9dcc019846c872e12ab3abb17b.scn"]
+source_file="res://assets/models/characters/resident_vera.glb"
+dest_files=["res://.godot/imported/resident_vera.glb-de11ef1c346c5e4d25334d567c158171.scn"]
 
 [params]
 
@@ -34,4 +34,4 @@ animation/import_rest_as_RESET=false
 import_script/path=""
 _subresources={}
 gltf/naming_version=1
-gltf/embedded_image_handling=3
+gltf/embedded_image_handling=2
