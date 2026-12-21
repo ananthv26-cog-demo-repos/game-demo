@@ -43,6 +43,11 @@ func _ready() -> void:
 		car.rotation.y = spot.z
 		add_child(car)
 		cars.append(car)
+	var warmup := preload("res://scenes/world/material_warmup.gd").new()
+	warmup.name = "MaterialWarmup"
+	warmup.position = player.position
+	add_child(warmup)
+	await warmup.finished
 	# The terrain streams first. Don't drop the player through the plaza before its slab arrives.
 	var deadline := Time.get_ticks_msec() + 90000
 	while not _plaza_loaded():
