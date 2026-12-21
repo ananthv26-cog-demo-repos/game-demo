@@ -7,6 +7,10 @@ const BREEDS := [
 	preload("res://assets/models/characters/dog_collie.glb"),
 ]
 const LEASH := preload("res://scripts/npc/leash.tres")
+const CLEARANCE_RADIUS := 0.185
+const CLEARANCE_HEIGHT := 0.53
+const CLEARANCE_OFFSET := Vector3.UP * 0.30
+const RETURN_STEP := 0.075
 
 var _walker: CharacterBody3D
 var _pose: Pose
@@ -20,6 +24,8 @@ var _orbit: float
 var _heading: float
 var _pace: float
 var _speed := 0.0
+var _route_clearance: PhysicsShapeQueryParameters3D
+var _returning_to_full_motion := false
 
 
 func _init(pose: Pose, identity: int) -> void:
@@ -70,13 +76,19 @@ func _physics_process(delta: float) -> void:
 	var route_motion := false
 	if _walker.is_physics_processing():
 		delta = _walker.get("motion_step_delta")
-		if delta == 0.0:
-			return
 		route_motion = _walker.get("route_motion") == true
 		_phase += _walker.velocity.length() * delta if route_motion else _walker.get_position_delta().length()
+	var entering_route := route_motion and _leash.visible
 	if _leash.visible == route_motion:
 		_leash.visible = not route_motion
 		_loop.visible = not route_motion
+	if delta == 0.0:
+		if entering_route:
+			_returning_to_full_motion = true
+			var p := global_position
+			p.y = _walker.call(&"route_floor", Vector2(p.x, p.z))
+			global_position = _clear_route_step(origin, p)
+		return
 	# Follow an arc through a U-turn instead of cutting through the walker's legs.
 	_orbit = rotate_toward(_orbit, _walker.global_rotation.y, 4.0 * delta)
 	var side := Basis(Vector3.UP, _orbit)
@@ -91,7 +103,9 @@ func _physics_process(delta: float) -> void:
 	var next := global_position.lerp(goal, 1.0 - exp(-10.0 * delta))
 	var up := Vector3.UP
 	if route_motion:
+		_returning_to_full_motion = true
 		next.y = _walker.call(&"route_floor", Vector2(next.x, next.z))
+		next = _clear_route_step(origin, next)
 	else:
 		next.y = origin.y
 		var floor_ray := PhysicsRayQueryParameters3D.create(next + Vector3.UP * 0.38, next + Vector3.DOWN * 0.6, 1)
@@ -99,6 +113,9 @@ func _physics_process(delta: float) -> void:
 		if not hit.is_empty() and hit.normal.y > 0.8:
 			next.y = hit.position.y
 			up = hit.normal
+		if _returning_to_full_motion:
+			_returning_to_full_motion = global_position.distance_squared_to(next) > RETURN_STEP * RETURN_STEP
+			next = global_position.move_toward(next, RETURN_STEP)
 	var step := next - global_position
 	step.y = 0
 	var speed := step.length() / delta
@@ -109,6 +126,25 @@ func _physics_process(delta: float) -> void:
 	_animate(delta, speed)
 	if not route_motion:
 		_update_leash()
+
+
+func _clear_route_step(origin: Vector3, target: Vector3) -> Vector3:
+	if _route_clearance == null:
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = CLEARANCE_RADIUS
+		capsule.height = CLEARANCE_HEIGHT
+		_route_clearance = PhysicsShapeQueryParameters3D.new()
+		_route_clearance.shape = capsule
+		_route_clearance.collision_mask = 1
+	_route_clearance.transform.origin = origin + CLEARANCE_OFFSET
+	_route_clearance.motion = target - origin
+	var safe := get_world_3d().direct_space_state.cast_motion(_route_clearance)[0]
+	var candidate := origin.lerp(target, safe)
+	if safe < 1.0:
+		candidate.y = _walker.call(&"route_floor", Vector2(candidate.x, candidate.z))
+	_route_clearance.transform.origin = candidate + CLEARANCE_OFFSET
+	_route_clearance.motion = Vector3.ZERO
+	return origin if _walker.call(&"route_obstructed", _route_clearance) else candidate
 
 
 func _animate(delta: float, speed: float) -> void:
