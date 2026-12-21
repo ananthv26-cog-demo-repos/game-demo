@@ -4,6 +4,7 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const Terrain := preload("res://scenes/world/terrain.gd")
 const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 
 var world: World
@@ -35,7 +36,9 @@ func _run() -> void:
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+	var data := world.data
 	world.free()
+	await _test_terrain(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -222,6 +225,21 @@ func _wait_for_district(id: String) -> bool:
 	return districts.has_node(id)
 
 
+func _test_stop_offsets(stream: Traffic) -> void:
+	var car := Traffic.Driver.new()
+	# This bend east of Polk cuts inside the nominal setback by 5 mm.
+	var lane := PackedVector2Array([Vector2(-2379.98, -147.56), Vector2(-2367.03, -146.1),
+		Vector2(-2310.76, -155.16), Vector2(-2242.9, -160.66), Vector2(-2234.05, -165.01)])
+	stream._route(car, lane, 0)
+	var stop := car.path.sample_baked(car.yield_at)
+	var incoming := lane[-2].direction_to(lane[-1])
+	_check((car.junction - stop).dot(incoming) - Vector2(2.4, 1.025).length() > 11.18,
+		"angled bumper clears the stop stripe")
+	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
+	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
+	car.free()
+
+
 func _test_traffic() -> void:
 	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
 	await physics_frame
@@ -268,6 +286,7 @@ func _test_traffic() -> void:
 	for i in 3:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
+	_test_stop_offsets(stream)
 
 
 func _test_streaming() -> void:
@@ -308,6 +327,44 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+
+
+func _test_terrain(data: CityData) -> void:
+	var terrain := Terrain.new()
+	root.add_child(terrain)
+	terrain.stream(data, Vector2.ZERO)
+	var outer: Vector2i = terrain._pending.back()
+	var tile := terrain._tiles[outer]
+	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	var corner := Vector2(outer * CityData.CELL)
+	terrain.stream(data, corner)
+	_check(tile.complete(), "teleport finishes a partial tile synchronously")
+	for z in range(-1, 2):
+		for x in range(-1, 2):
+			var cell := outer + Vector2i(x, z)
+			_check(terrain._tiles.has(cell) and terrain._tiles[cell].complete(), "safe ring at %s" % cell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for x in [-0.1, 0.1]:
+		for z in [-0.1, 0.1]:
+			_check_ground(space, data, corner + Vector2(x, z))
+
+	# Recenter while distant work is pending. Probe both halves of a nonplanar
+	# quad on Russian Hill and every collision strip boundary on that tile.
+	terrain.stream(data, Vector2(-2020, -800))
+	await physics_frame
+	for p in [Vector2(-2019, -799), Vector2(-2017, -797)]:
+		_check_ground(space, data, p)
+	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
+		for offset in [-0.01, 0.0, 0.01]:
+			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	terrain.free()
+
+
+func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
+	var p := Vector3(at.x, data.height_at(at), at.y)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP, p - Vector3.UP, 1))
+	_check(not hit.is_empty() and absf(hit.position.y - p.y) < 0.001, "survey contact at %s" % at)
 
 
 func _test_birds() -> void:

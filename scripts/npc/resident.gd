@@ -13,6 +13,7 @@ var home: Vector3
 var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
+var conversation: Callable
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -23,6 +24,7 @@ var _returning := false
 var _pause := 0.0
 var _until := 0.0
 var _source: Vector3
+var _shove := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 
 
@@ -110,6 +112,8 @@ func interact(player: Node3D) -> String:
 	elif state == State.RECOVER:
 		line = "What happened back there? Is everyone okay?"
 	else:
+		if conversation.is_valid():
+			line = conversation.call(name, line)
 		memory[id] = "met"
 	_say(State.TALK, line, 3.6)
 	return line
@@ -170,6 +174,18 @@ func cheer_rider(at: Vector3) -> bool:
 
 func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
+
+
+func vehicle_impact(side: Vector3, push: Vector3, driver: CharacterBody3D) -> void:
+	var hard := push.length() >= 3.8
+	var incident := &"assault" if hard else &"near_miss"
+	get_tree().call_group(&"npc", &"notice", incident, global_position, driver, self)
+	if hard and is_instance_valid(driver):
+		get_tree().call_group(&"wanted", &"report_crime", incident, global_position, false)
+	_source = global_position - side
+	_shove = push + side * minf(push.length(), 4.0)
+	if state != State.FLEE:
+		_flee()
 
 
 func begin_fight(player: Node3D) -> bool:
@@ -246,6 +262,8 @@ func _physics_process(delta: float) -> void:
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN, 1)
 		if get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
 			motion = Vector3.ZERO
+	motion += _shove
+	_shove = _shove.move_toward(Vector3.ZERO, 24.0 * delta)
 	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
 	velocity.x = motion.x
 	velocity.z = motion.z
