@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
@@ -15,8 +15,9 @@
 [ext_resource type="Script" path="res://scenes/world/district_map.gd" id="13_map"]
 [ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="14_theme"]
 [ext_resource type="Script" path="res://scenes/props/billboards.gd" id="15_boards"]
+[ext_resource type="Script" path="res://scripts/core/wanted/air_patrol.gd" id="17_air"]
 [ext_resource type="Script" path="res://scenes/world/birds/city_birds.gd" id="16_birds"]
-[ext_resource type="Script" path="res://scripts/core/wanted/air_patrols.gd" id="17_air"]
+[ext_resource type="Script" path="res://scripts/core/wanted/drone_patrols.gd" id="18_drones"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -66,14 +67,17 @@ shape = SubResource("Swim")
 
 [node name="Districts" type="Node3D" parent="."]
 
+[node name="AirPatrol" type="Node" parent="."]
+script = ExtResource("17_air")
+
 [node name="Birds" type="Node3D" parent="."]
 script = ExtResource("16_birds")
 
 [node name="Billboards" type="Node" parent="."]
 script = ExtResource("15_boards")
 
-[node name="AirPatrols" type="Node3D" parent="."]
-script = ExtResource("17_air")
+[node name="DronePatrols" type="Node3D" parent="."]
+script = ExtResource("18_drones")
 
 [node name="DistrictMap" type="CanvasLayer" parent="."]
 layer = 80

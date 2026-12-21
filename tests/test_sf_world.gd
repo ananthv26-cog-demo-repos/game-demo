@@ -22,7 +22,8 @@ func _run() -> void:
 	_test_data()
 	_test_clock()
 	_test_map()
-	_test_air_patrols()
+	_test_drone_patrols()
+	_test_air_patrol()
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
@@ -89,8 +90,8 @@ func _test_data() -> void:
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
 
 
-func _test_air_patrols() -> void:
-	var patrols := world.get_node("AirPatrols") as Node3D
+func _test_drone_patrols() -> void:
+	var patrols := world.get_node("DronePatrols") as Node3D
 	var origin := world.focus
 	var previous: Node
 	# Step just the patrols so fast travel doesn't launch unrelated district loads.
@@ -191,6 +192,37 @@ func _test_map() -> void:
 	_check(not world.is_map_open(), "Esc closes")
 
 
+func _test_air_patrol() -> void:
+	const Patrol := preload("res://scripts/core/wanted/air_patrol.gd")
+	const Hull := preload("res://scripts/core/wanted/cruiser_hull.gd")
+	var patrol: Patrol = world.get_node("AirPatrol")
+	patrol._process(0)
+	var unit := patrol.get_node("FerryPlaza") as Patrol.Cruiser
+	_check(unit != null and patrol.get_child_count() == 1, "only local cruiser streams in")
+	if not unit:
+		return
+	_check(not unit.is_in_group("vehicle") and not unit.has_method("can_enter"), "ambient only")
+	var origin := unit.position
+	unit._process(0.5)
+	_check(unit.position.distance_to(origin) > 6.0, "flies without a wanted level")
+	unit.distance = unit.route.get_baked_length() - 0.5
+	unit._process(1.0 / unit.speed)
+	_check(unit.position.distance_to(origin) < 0.6 and unit.basis.is_finite(), "continuous lap wrap")
+	var coupe := Hull.Rig.COUPE.instantiate()
+	var source: MeshInstance3D = coupe.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(source.mesh.get_surface_count() - Hull.body().get_surface_count()
+		== Hull.Rig.WHEEL_PARTS.size(), "only police hull loses wheel surfaces")
+	coupe.free()
+	for id: String in Patrol.CIRCUITS:
+		var path := Patrol.circuit(Patrol.CIRCUITS[id])
+		var length := path.get_baked_length()
+		_check(path.sample_baked(0).distance_to(path.sample_baked(length)) < 0.01, id + " closed circuit")
+		var clearance := INF
+		for p in path.get_baked_points():
+			clearance = minf(clearance, p.y - maxf(-2, world.ground_height(Vector2(p.x, p.z))))
+		_check(clearance >= 10, id + " clears terrain and tide")
+
+
 func _wait_for_district(id: String) -> bool:
 	var districts := world.get_node("Districts")
 	var deadline := Time.get_ticks_msec() + 10000
@@ -283,6 +315,8 @@ func _test_streaming() -> void:
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
+	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
+		"cruisers follow district streaming")
 
 
 func _test_birds() -> void:
