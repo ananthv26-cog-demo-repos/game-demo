@@ -222,6 +222,21 @@ func _wait_for_district(id: String) -> bool:
 	return districts.has_node(id)
 
 
+func _test_stop_offsets(stream: Traffic) -> void:
+	var car := Traffic.Driver.new()
+	# This bend east of Polk cuts inside the nominal setback by 5 mm.
+	var lane := PackedVector2Array([Vector2(-2379.98, -147.56), Vector2(-2367.03, -146.1),
+		Vector2(-2310.76, -155.16), Vector2(-2242.9, -160.66), Vector2(-2234.05, -165.01)])
+	stream._route(car, lane, 0)
+	var stop := car.path.sample_baked(car.yield_at)
+	var incoming := lane[-2].direction_to(lane[-1])
+	_check((car.junction - stop).dot(incoming) - Vector2(2.4, 1.025).length() > 11.18,
+		"angled bumper clears the stop stripe")
+	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
+	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
+	car.free()
+
+
 func _test_traffic() -> void:
 	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
 	await physics_frame
@@ -268,6 +283,7 @@ func _test_traffic() -> void:
 	for i in 3:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
+	_test_stop_offsets(stream)
 
 
 func _test_streaming() -> void:
