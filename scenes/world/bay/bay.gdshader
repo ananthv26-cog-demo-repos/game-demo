@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, specular_schlick_ggx;
 
-uniform sampler2D scene_color : hint_screen_texture, filter_linear, repeat_disable;
+// Sample only the texel validated by scene_depth, never a dry neighbor.
+uniform sampler2D scene_color : hint_screen_texture, filter_nearest, repeat_disable;
 uniform sampler2D scene_depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D ripples : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D albedo : source_color, filter_linear_mipmap, repeat_enable;
