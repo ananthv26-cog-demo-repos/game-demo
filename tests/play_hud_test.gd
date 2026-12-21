@@ -93,5 +93,7 @@ func _run() -> void:
 						and mat.normal_texture != null and mat.roughness_texture != null
 						and mat.metallic_texture != null, "complete PBR on " + model)
 	fixture.free()
+	# Allow the street's playing streams to leave the audio mixer.
+	await create_timer(0.12).timeout
 	print("Gameplay HUD and curb: %d failures." % failures)
 	quit(int(failures != 0))

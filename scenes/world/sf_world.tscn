@@ -1,0 +1,78 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
+[ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
+[ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
+[ext_resource type="Shader" path="res://scenes/world/bay.gdshader" id="5_water"]
+[ext_resource type="Texture2D" path="res://assets/city/cover.png" id="6_cover"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt/diff.jpg" id="7_asphalt"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt/nor_gl.png" id="8_asphalt"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt/arm.jpg" id="9_asphalt"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/diff.jpg" id="10_concrete"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/nor_gl.png" id="11_concrete"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="12_concrete"]
+[ext_resource type="Script" path="res://scenes/world/district_map.gd" id="13_map"]
+[ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="14_theme"]
+
+[sub_resource type="ShaderMaterial" id="Ground"]
+shader = ExtResource("4_ground")
+shader_parameter/cover = ExtResource("6_cover")
+shader_parameter/asphalt = ExtResource("7_asphalt")
+shader_parameter/asphalt_normal = ExtResource("8_asphalt")
+shader_parameter/asphalt_arm = ExtResource("9_asphalt")
+shader_parameter/concrete = ExtResource("10_concrete")
+shader_parameter/concrete_normal = ExtResource("11_concrete")
+shader_parameter/concrete_arm = ExtResource("12_concrete")
+
+[sub_resource type="ShaderMaterial" id="Water"]
+shader = ExtResource("5_water")
+shader_parameter/albedo = ExtResource("10_concrete")
+shader_parameter/ripples = ExtResource("11_concrete")
+shader_parameter/arm = ExtResource("12_concrete")
+
+[sub_resource type="PlaneMesh" id="Bay"]
+size = Vector2(12000, 12000)
+material = SubResource("Water")
+
+[sub_resource type="BoxShape3D" id="Swim"]
+size = Vector3(12000, 32, 12000)
+
+[node name="SFWorld" type="Node3D" groups=["sf_world"]]
+script = ExtResource("1_world")
+
+[node name="Clock" type="Node" parent="." groups=["city_clock"]]
+script = ExtResource("2_clock")
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("3_mesh")
+material = SubResource("Ground")
+
+[node name="Bay" type="MeshInstance3D" parent="."]
+position = Vector3(-3584, -2, 512)
+mesh = SubResource("Bay")
+
+[node name="WaterArea" type="Area3D" parent="." groups=["swimmable"]]
+position = Vector3(-3584, -2, 512)
+collision_layer = 64
+collision_mask = 2
+
+[node name="Volume" type="CollisionShape3D" parent="WaterArea"]
+position = Vector3(0, -16, 0)
+shape = SubResource("Swim")
+
+[node name="Districts" type="Node3D" parent="."]
+
+[node name="DistrictMap" type="CanvasLayer" parent="."]
+layer = 80
+visible = false
+
+[node name="Atlas" type="Control" parent="DistrictMap"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("14_theme")
+texture_filter = 5
+script = ExtResource("13_map")
