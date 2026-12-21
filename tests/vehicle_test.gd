@@ -142,14 +142,20 @@ func _measure(wet: bool) -> Dictionary:
 
 class Pilot extends CharacterBody3D:
 	var controls_enabled := true
-	var reports := 0
 
 	func set_controls_enabled(value: bool) -> void:
 		controls_enabled = value
 
-	func report_crime(kind: StringName, _point: Vector3, _witnessed: bool) -> void:
+
+class Witness extends Node:
+	var notices := 0
+
+	func can_witness(_point: Vector3) -> bool:
+		return true
+
+	func notice(kind: StringName, _point: Vector3, _suspect: Node3D) -> void:
 		if kind == &"vehicle_theft":
-			reports += 1
+			notices += 1
 
 
 func _press_f() -> void:
@@ -162,9 +168,13 @@ func _press_f() -> void:
 
 
 func _doors() -> void:
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	root.add_child(wanted)
+	var witness := Witness.new()
+	witness.add_to_group("npc")
+	root.add_child(witness)
 	var player := Pilot.new()
 	player.add_to_group("player")
-	player.add_to_group("wanted")
 	player.collision_layer = 2
 	player.position = Vector3(0, 0, 15)
 	root.add_child(player)
@@ -189,13 +199,18 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
+		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
 	await _press_f()
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
 	await _press_f()
-	_check(car.driver == player and player.reports == 1, "Report theft only on first entry")
+	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
+		"Report theft only on first entry")
 	wall.free()
 	car.free()
 	player.free()
+	witness.free()
+	wanted.free()
