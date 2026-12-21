@@ -143,27 +143,46 @@ func _test_map() -> void:
 	_check(not world.is_map_open(), "Esc closes")
 
 
+func _wait_for_district(id: String) -> bool:
+	var districts := world.get_node("Districts")
+	var deadline := Time.get_ticks_msec() + 10000
+	while not districts.has_node(id) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return districts.has_node(id)
+
+
 func _test_streaming() -> void:
 	var terrain := world.get_node("Terrain")
-	for i in 5:
-		await process_frame
-	_check(world.get_node("Districts").has_node("downtown_embarcadero"), "spawn district")
+	_check(await _wait_for_district("downtown_embarcadero"), "spawn district")
+	var slab := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1, 0.1, 1)
+	collision.shape = box
+	slab.add_child(collision)
+	slab.position = Vector3(0, world.ground_height(Vector2(0, 20)) + 0.2, 20)
+	world.add_child(slab)
+	await physics_frame
 	await physics_frame
 	var space := world.get_world_3d().direct_space_state
 	for x in [-0.1, 0.1, 255.9, 256.1]:
-		var pos := Vector3(x, 0, 20)
-		var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 50, pos - Vector3.UP * 50, 1)
-		var hit := space.intersect_ray(ray)
 		var y := world.ground_height(Vector2(x, 20))
+		var pos := Vector3(x, y, 20)
+		var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos - Vector3.UP * 0.5, 1)
+		var hit := space.intersect_ray(ray)
+		# Districts can add sidewalks and building slabs on the same layer.
+		while not hit.is_empty() and not terrain.is_ancestor_of(hit.collider):
+			ray.exclude = ray.exclude + [hit.rid]
+			hit = space.intersect_ray(ray)
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
+	slab.free()
 	world.focus = Vector2(-2740, -800)
-	for i in 10:
-		await process_frame
+	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")
+	_check(await _wait_for_district("north_beach_russian_hill"), "prefetch Russian Hill")
+	await process_frame
 	var districts := world.get_node("Districts")
-	_check(districts.has_node("golden_gate_marina") and districts.has_node("north_beach_russian_hill"), "prefetch adjacent district")
 	_check(not districts.has_node("downtown_embarcadero"), "unload beyond margin")
 	world.focus = Vector2(-2170, 3260)
-	for i in 10:
-		await process_frame
-	_check(districts.has_node("soma_mission"), "stream south")
+	_check(await _wait_for_district("soma_mission"), "stream south")
+	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
