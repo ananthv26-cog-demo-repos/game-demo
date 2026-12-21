@@ -45,6 +45,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_project()
+	await preload("res://tests/vehicle_audio_test.gd").run(self, _check)
 	_test_environment()
 	_test_theme()
 	var scene := _test_scene()
