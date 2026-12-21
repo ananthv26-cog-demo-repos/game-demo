@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CityData := preload("res://scenes/world/city_data.gd")
+const CurbParking := preload("res://scenes/world/curb_parking.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
@@ -189,10 +190,29 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 
 
+func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
+	var gaps := [INF, INF, INF, INF]
+	for vertex in vertices:
+		var wheel := int(vertex.x > 0) + 2 * int(vertex.z > 0)
+		var tire := pose * vertex
+		var gap := tire.y - world.ground_height(Vector2(tire.x, tire.z))
+		gaps[wheel] = minf(gaps[wheel], gap)
+	for gap: float in gaps:
+		_check(absf(gap) < 0.025, "all tires on pavement: %.3f m at %s" % [gap, pose.origin])
+
+
 func _test_parking() -> void:
 	if world.data.osm:
 		return
-	var parking := world.get_node("CurbParking")
+	var parking := world.get_node("CurbParking") as CurbParking
+	var tires := {}
+	for i in parking.MODELS.size():
+		var contact := PackedVector3Array()
+		for raw: Vector3 in parking._meshes[i].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var vertex := parking._offsets[i] * raw
+			if vertex.y < 0.08:
+				contact.append(vertex)
+		tires[parking._shapes[i]] = contact
 	var blocks := {
 		Vector2(-2379.98, -147.56): Vector2(-2397.60, -253.34), # Polk
 		Vector2(-2177.25, -716.55): Vector2(-2194.49, -819.92), # Hyde
@@ -220,7 +240,8 @@ func _test_parking() -> void:
 				shapes += 1
 				var pose := tile.shape_owner_get_transform(id)
 				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
-				var ground := pose * (Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var ground := base.origin
 				var p := Vector2(ground.x, ground.z)
 				var along := (p - start).dot(north)
 				var lateral := north.cross(p - start)
@@ -230,6 +251,8 @@ func _test_parking() -> void:
 				var nose := -pose.basis.z
 				_check(Vector2(nose.x, nose.z).dot(north) * signf(lateral) > 0.94, "right-hand parking")
 				_check(absf(ground.y - world.ground_height(p)) < 0.12, "car on grade")
+				_check(absf(pose.basis.x.y) < 0.045, "parked level across curb")
+				_check_tires(tires[shape], base)
 				sides[int(lateral > 0)] += 1
 				models[shape] = true
 				sample = pose.origin

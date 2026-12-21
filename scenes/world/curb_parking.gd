@@ -14,6 +14,11 @@ const FINISHES := [
 const CELL := 64
 const RADIUS := 3
 const STRIDE := 8
+# Half track, front and rear contact distances from each GLB origin, in metres.
+const AXLES := [
+	Vector3(0.74, 1.30, 1.34), Vector3(0.76, 1.50, 1.36),
+	Vector3(0.78, 1.48, 1.28), Vector3(0.76, 1.63, 1.44),
+]
 
 var draw_distance := 175.0
 var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
@@ -99,8 +104,8 @@ func _install(key: Vector2i) -> void:
 		var model := _bytes[cursor + 6]
 		var color := Color(FINISHES[_bytes[cursor + 7]]).srgb_to_linear()
 		cursor += STRIDE
-		var pose := _on_grade(p, yaw)
-		if pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
+		var pose := _on_grade(p, yaw, AXLES[model])
+		if pose == Transform3D.IDENTITY or pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
 			continue
 		groups[model].append([pose * _offsets[model], color])
 		var owner_id := tile.create_shape_owner(tile)
@@ -130,16 +135,19 @@ func _install(key: Vector2i) -> void:
 
 
 # Fit both axles to the same diagonal interpolation as the Jolt road.
-func _on_grade(p: Vector2, yaw: float) -> Transform3D:
+func _on_grade(p: Vector2, yaw: float, axle: Vector3) -> Transform3D:
 	var right := Vector2(cos(yaw), -sin(yaw))
 	var back := Vector2(-right.y, right.x)
-	var front_l := _data.height_at(p - 1.4 * back - 0.8 * right)
-	var front_r := _data.height_at(p - 1.4 * back + 0.8 * right)
-	var rear_l := _data.height_at(p + 1.4 * back - 0.8 * right)
-	var rear_r := _data.height_at(p + 1.4 * back + 0.8 * right)
-	var roll := (rear_r + front_r - rear_l - front_l) / 3.2
-	var pitch := (rear_l + rear_r - front_l - front_r) / 5.6
+	var front_l := _data.height_at(p - axle.y * back - axle.x * right)
+	var front_r := _data.height_at(p - axle.y * back + axle.x * right)
+	var rear_l := _data.height_at(p + axle.z * back - axle.x * right)
+	var rear_r := _data.height_at(p + axle.z * back + axle.x * right)
+	var roll := (rear_r + front_r - rear_l - front_l) / (4 * axle.x)
+	# Skip banks and twisted surfaces where a rigid chassis would lift a wheel.
+	if absf(roll) > 0.08 or absf(front_l + rear_r - front_r - rear_l) > 0.08:
+		return Transform3D.IDENTITY
+	var pitch := (rear_l + rear_r - front_l - front_r) / (2 * (axle.y + axle.z))
 	var x := Vector3(right.x, roll, right.y)
 	var z := Vector3(back.x, pitch, back.y)
-	var height := (front_l + front_r + rear_l + rear_r) / 4
+	var height := (front_l + front_r) / 2 + pitch * axle.y
 	return Transform3D(Basis(x, z.cross(x), z).orthonormalized(), Vector3(p.x, height, p.y))
