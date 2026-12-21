@@ -113,6 +113,7 @@ func _run() -> void:
 func _check_reversal(world: Node3D) -> void:
 	var walker := Walker.new()
 	walker.configure(Crowd.STREET[3])
+	walker._visual.floor_normal = Vector3(0.025, 1, 0.15).normalized()
 	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(0, 1.5)])
 	walker.pose_interval = 0.11
 	world.add_child(walker)
@@ -129,6 +130,7 @@ func _check_reversal(world: Node3D) -> void:
 			approach = minf(approach, walker.velocity.z)
 	_check(peak > 1.2 and approach < 0.65, "accelerates and brakes at the sidewalk endpoint")
 	_check(walker.direction == -1 and walker.position.z > 1.3, "reaches the endpoint and pauses")
+	_check(walker._visual.floor_normal == Vector3.UP, "settles exactly on flat pavement after a hill")
 	walker.free()
 
 

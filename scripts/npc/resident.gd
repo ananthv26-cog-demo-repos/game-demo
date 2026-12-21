@@ -247,7 +247,10 @@ func _physics_process(delta: float) -> void:
 		_blocked()
 	var travel := get_real_velocity()
 	var up := get_floor_normal() if is_on_floor() else Vector3.UP
-	_visual.floor_normal = _visual.floor_normal.slerp(up, minf(delta * 14.0, 1.0))
+	var normal := _visual.floor_normal
+	if not normal.is_equal_approx(up):
+		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
+	_visual.floor_normal = up
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
