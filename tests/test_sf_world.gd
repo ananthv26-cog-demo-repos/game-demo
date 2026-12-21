@@ -43,6 +43,17 @@ func _test_data() -> void:
 	_check(absf(world.ground_height(Vector2(-385, 387)) - 1.72) < 0.3, "1st Street descent")
 	var drop := world.ground_height(Vector2(-2194, -820)) - world.ground_height(Vector2(-2050, -844))
 	_check(absf(drop - 32.8) < 1.0, "Lombard switchbacks")
+	_check(world.ground_height(Vector2(-2090, -187)) > 57.0, "Hyde above tunnel")
+	_check(world.ground_height(Vector2(-1172, 1172)) > 7.0, "Market above Powell station")
+	var north := Vector2(-0.164, -0.986).normalized()
+	for start in [Vector2(-1849, -534), Vector2(-1992, -510)]:
+		var sharpest := 0.0
+		for i in range(1, 55):
+			var p: Vector2 = start + north * i
+			var before := world.ground_height(p) - world.ground_height(p - north)
+			var after := world.ground_height(p + north) - world.ground_height(p)
+			sharpest = maxf(sharpest, absf(after - before))
+		_check(sharpest < 0.08, "rounded road profile north of %s" % start)
 	_check(absf(CityData.CLOCK_TOWER.length() - 147) < 1, "sightline to clock")
 	_check(absf(CityData.CLOCK_TOWER.distance_to(CityData.FERRY_HALL) - 19) < 1, "clock not hall centroid")
 	var streets := world.roads_in(Rect2(-8, -8, 16, 16))

@@ -16,6 +16,11 @@ layer-1 Jolt triangles are shared across district seams. Ground outside the coas
 is a synthetic −7 m bed, not measured bathymetry. The swimmable volume starts
 at −2 m on layer 7; hide the fallback `Bay` mesh when adding custom water.
 
+Inland road corridors are smoothed (6.8 m Gaussian sigma) to ease abrupt
+grade changes and suppress station/tunnel pits. This single height field
+represents the upper street, not stacked routes. Check bridge, tunnel, pier
+and steep hill alignments in Jolt before using them for vehicle routes.
+
 Market crests at 3rd (+10.74 m), falls past 1st (+1.72 m) and ends at Steuart.
 Keep the 147 m sightline to `CityData.CLOCK_TOWER` clear across the plaza.
 `FERRY_HALL` is a separate centroid ~19 m farther away. The F alignment turns

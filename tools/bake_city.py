@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.merge import merge
-from scipy.ndimage import median_filter
+from scipy.ndimage import gaussian_filter, grey_closing, maximum_filter, median_filter, minimum_filter
 
 ROOT = Path(__file__).resolve().parents[1]
 WEST, NORTH, SIZE = -8192, -4096, 9216
@@ -73,6 +73,19 @@ def relief(cache, land):
     # Flattened water and no-data do not supply bathymetry or pier decks.
     ground = np.where(coast, np.maximum(ground, -1.35), -7)
     return np.rint(ground * 100).astype("<i2")
+
+
+def round_roads(heights, mask):
+    # Suppress DEM pits (station entrances, tunnel crossings) and ease crests
+    # over several wheelbases. Blend back to surveyed heights off the road.
+    road = np.pad(np.asarray(mask)[::2, ::2] / 255, ((0, 1), (0, 1)))
+    weight = gaussian_filter(maximum_filter(road, 5), 0.85)
+    land = minimum_filter(heights, 7) > -200
+    ground = heights.astype(float)
+    closed = grey_closing(ground, 9)
+    filled = np.where(closed - ground > 175, closed, ground)
+    rounded = gaussian_filter(filled, 1.7)
+    return np.rint(ground + weight * land * (rounded - ground)).astype("<i2")
 
 
 def city_geometry(cache):
@@ -151,6 +164,8 @@ def bake(cache, output, osm):
     transit = [points(line) for shape, p in city(cache, "9exe-acju")
                if p["lineabbr"] == "F" and p["direction"] == "I"
                for line in geo.get_parts(shape.intersection(FRAME))]
+    mask = street.resize(houses.size, Image.Resampling.BOX)
+    heights = round_roads(heights, mask)
     with (output / "city.sfdata").open("wb") as f:
         f.write(pack(heights.tobytes()))
         f.write(pack(dict(roads=roads, transit=transit, osm=bool(osm))))
@@ -158,7 +173,6 @@ def bake(cache, output, osm):
             f.write(struct.pack("<ii", *cell))
             f.write(pack(records))
     print(len(roads), "street segments;", sum(map(len, blocks.values())), "footprints")
-    mask = street.resize(houses.size, Image.Resampling.BOX)
     urban = houses.filter(ImageFilter.GaussianBlur(15)).point(lambda n: min(255, n * 6))
     Image.merge("RGB", (mask, urban, houses)).save(output / "cover.png")
     render_chart(output, heights, street, houses)
