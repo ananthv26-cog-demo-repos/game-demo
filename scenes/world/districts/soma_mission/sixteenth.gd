@@ -27,10 +27,11 @@ func _ready() -> void:
 	venue("bar",7)
 	venue("shop",-21)
 	$Shop.room_loaded.connect(_staff_shop)
-	sidewalk(-30,16)
+	sidewalk(-30,18)
 	building(-6,0,46,29,4,ROOF,Color(0.76,0.34,0.19,0.5))
 	trim.solid(STONE,Vector3(-6,1,-19),Vector3(46,6,20),"cf7360")
-	for pair in [[-27.5,3],[-7,18],[14.5,5]]:
+	preload("storefronts.gd").new().build(self)
+	for pair in [[-27.5,3],[-7,18]]:
 		trim.solid(STONE,Vector3(pair[0],1,-4.5),Vector3(pair[1],6,9),"c26949")
 	for x in [-29,-16,-5,2,12,16.9]:
 		trim.part(STEEL,Vector3(x,1.98,0.05),Vector3(0.16,4.2,0.19),INK)
@@ -50,7 +51,7 @@ func _ready() -> void:
 	lamp(Vector3(-19,3,1.6),"39ebff",9,5)
 	lamp(Vector3(-6,4,2),"ffb45c",10,6)
 	lamp(Vector3(19,5,-9),"ffaf78",14,7)
-	prop("coastal_pocket_planter",Vector3(14.7,-0.17,1.6),1.1)
+	prop("coastal_pocket_planter",Vector3(11.97,-0.1,1.06),1.1)
 	prop("neighborhood_newsrack",Vector3(-26,-0.18,1.2),0.8)
 	prop("curbside_bike_dock",ground(-25,4.6),1.12)
 	prop("smart_fire_hydrant",ground(15,4.7),0.56)
