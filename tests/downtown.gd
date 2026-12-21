@@ -7,6 +7,13 @@ const DISTRICT := "Districts/downtown_embarcadero"
 var failures := 0
 
 
+# Keep citywide lookups (including billboard sites) intact in the standalone test.
+class DowntownOnly extends "res://scenes/world/sf_world.gd":
+	func _stream_district(id: String, distance: float) -> void:
+		if id == "downtown_embarcadero":
+			super(id, distance)
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -19,7 +26,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var world := SF.instantiate()
-	world.data.districts = world.data.districts.filter(func(d): return d.id == "downtown_embarcadero")
+	world.set_script(DowntownOnly)
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(Clock.Day.SATURDAY, 719)
@@ -32,6 +39,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var district := world.get_node(DISTRICT)
+	_check(district.get_parent().get_child_count() == 1, "Only Downtown streams")
+	_check(district.has_node("MissionMain"), "Billboards install even in isolated Downtown")
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
 	await _check_conversation(plaza.get_node("SaturdayStalls").find_child("Ana", true, false))
 	_check_patrols(district)
@@ -179,20 +188,24 @@ func _check_packing(plaza: Node3D) -> void:
 
 
 func _check_drive_view(plaza: Node3D, panel: MeshInstance3D) -> void:
-	var trees := plaza.get_children().filter(func(n): return n.scene_file_path.ends_with("/street_tree.glb"))
-	_check(not trees.is_empty(), "Promenade has street trees")
-	var start := Vector3(67.947, 1.41, -28.605)
-	var end := Vector3(46.568, 1.407, -57.448)
-	var view := PackedVector2Array([Vector2(start.x, start.z), Vector2(end.x, end.z)])
-	for x in [-2.44, 2.44]:
+	var trees := plaza.find_children("StreetTree*", "MeshInstance3D", false, false)
+	_check(trees.size() == 14, "One canopy per promenade tree")
+	var view := PackedVector2Array([
+		Vector2(67.947, -28.605), Vector2(55.592, -45.387), Vector2(46.568, -57.448)])
+	for x in [-panel.mesh.size.x / 2, panel.mesh.size.x / 2]:
 		var edge := panel.to_global(Vector3(x, -0.61, 0))
 		view.append(Vector2(edge.x, edge.z))
 		_check(edge.y > 4, "Drive approach sign clears the canopies")
-	var hull := Geometry2D.convex_hull(view)
-	for tree: Node3D in trees:
-		var at := tree.global_position
-		_check(not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), hull),
-			"Tree trunk clears the drive approach")
+	# Cover the entire camera sweep, including clearance for wind and lane drift.
+	var hull := Geometry2D.offset_polygon(Geometry2D.convex_hull(view), 0.4)[0]
+	for tree: MeshInstance3D in trees:
+		var bounds := tree.get_aabb()
+		var canopy := PackedVector2Array()
+		for i in 8:
+			var corner := tree.to_global(bounds.get_endpoint(i))
+			canopy.append(Vector2(corner.x, corner.z))
+		_check(Geometry2D.intersect_polygons(hull, Geometry2D.convex_hull(canopy)).is_empty(),
+			"Canopy at %s clears the drive approach" % tree.position)
 
 
 func _check_approach(plaza: Node3D) -> void:

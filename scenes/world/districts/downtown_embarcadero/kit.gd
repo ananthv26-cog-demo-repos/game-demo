@@ -3,13 +3,13 @@ extends "res://scenes/interiors/fitout.gd"
 const Resident := preload("res://scripts/npc/resident.gd")
 const MarketLocal := preload("market_local.gd")
 const Crowd := preload("res://scripts/npc/crowd.gd")
+const StreetTree := preload("res://scenes/props/street_tree.gd")
 const CAST := [
 	Crowd.STREET[3], Crowd.BAR["Patron1"], Crowd.STREET[4], Crowd.BAR["Staff"],
 	Crowd.STREET[2], Crowd.BAR["Patron2"], Crowd.STREET[0], Crowd.BAR["Patron3"], Crowd.STREET[1],
 ]
 # Packed scenes stay resident only while this streamed district uses the kit.
 const PROPS := {
-	"street_tree": preload("res://assets/models/props/street_tree.glb"),
 	"bay_transit_bench": preload("res://assets/models/props/bay_transit_bench.glb"),
 	"coastal_pocket_planter": preload("res://assets/models/props/coastal_pocket_planter.glb"),
 	"coastal_transit_shelter": preload("res://assets/models/props/coastal_transit_shelter.glb"),
@@ -25,6 +25,20 @@ const PROPS := {
 
 const CYAN := "56faff"
 const AMBER := "ffad56"
+
+var nursery: StreetTree
+
+
+func street_tree(profile: StringName, pos: Vector3, yaw: float, size: float) -> void:
+	if not nursery:
+		nursery = StreetTree.new()
+	var tree := nursery.create(profile)
+	tree.name = "StreetTree"
+	tree.position = pos
+	tree.rotation.y = yaw
+	tree.scale *= size
+	tree.visibility_range_end = 190
+	parent.add_child(tree, true)
 
 
 func beam(a: Vector3, b: Vector3, width: float, tint := INK, key := METAL) -> void:

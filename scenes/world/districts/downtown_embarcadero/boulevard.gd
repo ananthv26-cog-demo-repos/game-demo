@@ -34,7 +34,7 @@ func build(city: Node3D) -> void:
 		for side in [-1, 1]:
 			var p: Vector2 = direction * distance + across * side * 11.6
 			if distance % 2 and distance < 340:
-				prop("street_tree", ground(p + direction * 6.8), distance * 0.2, 190).scale *= 1.26
+				street_tree(&"Vase" if side > 0 else &"Compact", ground(p + direction * 6.8), distance * 0.2, 1.0)
 			if distance < 450 or distance % 2 == 0:
 				palm(p + direction * 3.5 if distance == 164 else p, 8.3 + sin(distance * 0.74 + side) * 2.4)
 			if distance % 2 == 0:
