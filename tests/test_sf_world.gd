@@ -143,6 +143,22 @@ func _test_drone_patrols() -> void:
 					drone.route.get_baked_points(), lot.rings[0]).is_empty(), "avoid walls at " + lot.id)
 	if not world.data.osm:
 		_check(buildings == 2, "both DataSF alley footprints checked")
+	const BROADWAY := Vector2(-4321.45, 168.29)
+	world.focus = BROADWAY
+	patrols._physics_process(0.0)
+	_check(patrols.get_child_count() == 0, "no routine patrols in Pacific Heights")
+	# Both endpoints are outside, but the middle of the return lane would enter.
+	_check(not patrols._outside_quiet_zone(BROADWAY + Vector2(-80, 252), BROADWAY + Vector2(80, 252)),
+		"keep the full turn width clear of Broadway")
+	var loops := 0
+	for i in 8:
+		world.focus = BROADWAY + Vector2.from_angle(i * TAU / 8) * 260
+		patrols._physics_process(0.0)
+		for drone: AirUnit in patrols.get_children():
+			loops += 1
+			_check(drone.route.get_closest_point(BROADWAY).distance_to(BROADWAY) >= 250,
+				"no part of a baked patrol loop enters the enclave")
+	_check(loops > 0, "routine patrols continue outside Pacific Heights")
 	world.focus = origin
 
 

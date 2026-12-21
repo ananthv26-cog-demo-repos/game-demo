@@ -4,6 +4,8 @@ extends Node3D
 const Unit := preload("air_unit.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
 const CLEARANCE := Unit.TURN + 1.5
+const BROADWAY := Vector2(-4321.45, 168.29)
+const QUIET_RADIUS := 250.0
 const LIMIT := 5
 const RADIUS := 180.0
 const SPACING := 95.0
@@ -39,7 +41,15 @@ func _physics_process(_delta: float) -> void:
 		add_child(unit)
 
 
+func _outside_quiet_zone(a: Vector2, b: Vector2) -> bool:
+	# The turn, both flight lanes and the hull fit inside this padded segment.
+	var nearest := Geometry2D.get_closest_point_to_segment(BROADWAY, a, b)
+	return nearest.distance_to(BROADWAY) >= QUIET_RADIUS + CLEARANCE
+
+
 func _clear(a: Vector2, b: Vector2) -> bool:
+	if not _outside_quiet_zone(a, b):
+		return false
 	for unit: Unit in get_children():
 		var pair := Geometry2D.get_closest_points_between_segments(a, b, unit.a, unit.b)
 		if pair[0].distance_to(pair[1]) < SPACING:
