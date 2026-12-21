@@ -71,9 +71,13 @@ func build(city: Node3D) -> void:
 		if abs(i) < 2:
 			continue
 		var p := Vector2(81, -84) + Vector2(0.59, 0.81) * (i * 12.0)
+		# Leave a full-width gap opposite the marked market crossing.
+		var planter := p + Vector2(2, 3)
+		if i == -2:
+			p -= Vector2(0.59, 0.81) * 2.1
 		palm(p, 9 + cos(i * 4.6))
 		prop("bay_transit_bench", ground(p + Vector2(-2, -3)), -0.93)
-		prop("coastal_pocket_planter", ground(p + Vector2(2, 3)), -0.93)
+		prop("coastal_pocket_planter", ground(planter), -0.93)
 	for side in [-1, 1]:
 		for distance in [6, 27, 48, 73, 102, 122]:
 			var pole := ground(-direction * distance + across * side * 7.8)

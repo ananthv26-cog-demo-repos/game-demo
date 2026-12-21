@@ -8,6 +8,15 @@ func build(world: World, hall: Node3D) -> void:
 	_paving(world, Vector2(-10, -6), Vector2(19, 9.5))
 	var offset := parent.to_local(hall.global_position)
 	var clock := Vector2(offset.x, offset.z)
+	# Mark the turn from the tree walk, the crossing, and the two aisle mouths.
+	var east := _gateway(world, Vector2(-8.5, -6), true)
+	var west := _gateway(world, Vector2(-24.5, -6), true)
+	for z in [-2.7, 2.7]:
+		var offset_z := Vector3(0, 0, z)
+		_festoons(east + offset_z, west + offset_z)
+	_gateway(world, Vector2(-14.2, -21), false)
+	for x in [-16.7, 16.7]:
+		_gateway(world, clock + Vector2(x, 26.4), false, true)
 	_paving(world, clock + Vector2(0, 20.9), Vector2(104, 4.9))
 	_paving(world, clock + Vector2(111.2, -12), Vector2(6.15, 37.8))
 	_paving(world, clock + Vector2(83, -67), Vector2(28, 14.9))
@@ -50,6 +59,69 @@ func build(world: World, hall: Node3D) -> void:
 		prop("coastal_pocket_planter", spot)
 		block(spot + Vector3.UP * 0.4, Vector3(1.2, 0.8, 1.2))
 	finish()
+
+
+func _gateway(world: World, at: Vector2, across: bool, entrance := false) -> Vector3:
+	var center := Vector3(at.x, 0, at.y)
+	var pos := parent.to_global(center)
+	center.y = world.ground_height(Vector2(pos.x, pos.z)) - parent.global_position.y
+	var yaw := PI / 2 if across else 0.0
+	var basis := Basis(Vector3.UP, yaw)
+	var top := center + Vector3.UP * 4.0
+	for side in [-1, 1]:
+		var foot: Vector3 = center + basis.x * (side * 2.7)
+		var post := foot + Vector3.UP * 4.1
+		block(foot + Vector3.UP * 1.2, Vector3(0.23, 2.4, 0.23))
+		beam(foot - Vector3.UP * 0.15, post, 0.11, "22403f")
+		beam(post - Vector3.UP * 0.64, top + basis.x * (side * 2.13), 0.054, BRASS)
+		part(METAL, foot + Vector3.UP * 0.17, Vector3(0.29, 0.46, 0.29), INK, "round")
+		part(LIGHT, post, Vector3.ONE * 0.19, IVORY, "oval")
+	beam(top - basis.x * 2.75, top + basis.x * 2.75, 0.09, "22403f")
+	beam(top - basis.x * 2.7 - Vector3.UP * 1.29, top + basis.x * 2.7 - Vector3.UP * 1.29, 0.05)
+	var face := top - Vector3.UP * 0.66
+	if across:
+		_banner(face, yaw, 0)
+		_banner(face, yaw + PI, 1)
+	else:
+		_banner(face, yaw, 3 if entrance else 2)
+		_banner(face, yaw + PI, 3)
+	return top
+
+
+func _festoons(start: Vector3, end: Vector3) -> void:
+	var last := start
+	for i in range(1, 33):
+		var t := i / 32.0
+		var point := start.lerp(end, t) - Vector3.UP * (sin(t * PI) * 0.91)
+		beam(last, point, 0.016)
+		if i % 2:
+			part(METAL, point - Vector3.UP * 0.065, Vector3(0.053, 0.14, 0.053), INK, "round")
+			part(LIGHT, point - Vector3.UP * 0.18, Vector3(0.103, 0.13, 0.103), "ffd18c", "oval")
+		last = point
+	lamp(start.lerp(end, 0.5) - Vector3.UP * 1.15, 5.0)
+
+
+func _banner(center: Vector3, yaw: float, row: int) -> void:
+	var sign := MeshInstance3D.new()
+	sign.name = "MarketGuide"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(4.88, 1.22)
+	var mat := _finish_material(HIDE)
+	mat.uv1_triplanar = false
+	mat.uv1_world_triplanar = false
+	mat.uv1_scale = Vector3(1.0, 0.248, 1)
+	mat.uv1_offset.y = row * 0.25 + 0.001
+	mat.albedo_texture = preload("res://assets/textures/downtown/market_guide.jpg")
+	mat.normal_scale = 0.18
+	mat.metallic_specular = 0.04
+	mat.emission_enabled = true
+	mat.emission_texture = mat.albedo_texture
+	mat.emission_energy_multiplier = 0.54
+	quad.material = mat
+	sign.mesh = quad
+	sign.position = center + Basis(Vector3.UP, yaw).z * 0.012
+	sign.rotation.y = yaw
+	parent.add_child(sign)
 
 
 func _tree(pos: Vector3, yaw: float, height: float) -> void:

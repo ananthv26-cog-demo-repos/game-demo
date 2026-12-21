@@ -63,6 +63,7 @@ func _run() -> void:
 			sections.front += 1
 			_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
 	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
+	_check_approach(district.get_node("FerryPlaza"))
 	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
 	var goodbyes := {"commuter": "See you on the boat.", "farmer": "We'll be here next Saturday too.",
 		"shopper": "I'll grab one for the ride home."}
@@ -117,6 +118,17 @@ func _check_packing(plaza: Node3D) -> void:
 	Engine.time_scale = 1.0
 	_check(not plaza.has_node("PackingUp") and not people.any(is_instance_valid),
 		"No market subtree or actors remain after packing")
+
+
+func _check_approach(plaza: Node3D) -> void:
+	var walk := [Vector3(3, 0.65, -6), Vector3(-14.2, 0.65, -6), Vector3(-14.2, 0.65, -45)]
+	var space := plaza.get_world_3d().direct_space_state
+	for i in range(1, walk.size()):
+		for side in [-0.65, 0.65]:
+			var offset := Vector3(0, 0, side) if i == 1 else Vector3(side, 0, 0)
+			var ray := PhysicsRayQueryParameters3D.create(
+				plaza.to_global(walk[i - 1] + offset), plaza.to_global(walk[i] + offset), 1)
+			_check(space.intersect_ray(ray).is_empty(), "Walk from the old aisle through the market signs")
 
 
 func _check_streaming(world: Node3D, market: Node3D) -> void:
