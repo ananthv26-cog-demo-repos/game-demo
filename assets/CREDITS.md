@@ -34,3 +34,9 @@ are perspective crops of 2K panoramas under the same license.
 | `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) |
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
+
+## Residents
+
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
