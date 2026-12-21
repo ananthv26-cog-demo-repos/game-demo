@@ -56,7 +56,7 @@ func _run() -> void:
 	var market := plaza.get_node("SaturdayStalls")
 	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
 	var sections := {"front": 0, "driveway": 0, "bay": 0}
-	var crossings := {"promenade": 0, "street": 0}
+	var crossings := {"promenade": 0, "street": 0, "corner": 0}
 	for booth: Node3D in market.get_children():
 		var pos := booth.position
 		if pos.x > 105:
@@ -66,20 +66,28 @@ func _run() -> void:
 		else:
 			sections.front += 1
 			if booth.name.begins_with("Crossing"):
+				crossings.promenade += 1
 				var walk: Vector3 = plaza.to_local(booth.global_position)
-				if absf(walk.z) < 4:
-					crossings.promenade += 1
-					_check(absf(walk.x + 13.5) > 4, "Leave room to turn into the market")
-				else:
-					crossings.street += 1
-					var at := booth.global_position
-					var along := (at.x - at.z) / sqrt(2)
-					var across := absf(at.x + at.z) / sqrt(2)
-					_check(along > 18 and along < 25 and across > 5 and across < 11,
-						"Keep street stalls between shelters and off the clock axis")
+				_check(absf(walk.z) < 4 and absf(walk.x + 13.5) > 4, "Leave room to turn into the market")
+				var at := Vector2(walk.x, walk.z)
+				var sightline := Geometry2D.get_closest_point_to_segment(at,
+					Vector2(0.8, -1.6), Vector2(-13.5, -6))
+				_check(at.distance_to(sightline) > 2.4, "See the turn arrow from the old sign edge")
+			elif booth.name.begins_with("Steuart"):
+				crossings.street += 1
+				var at := booth.global_position
+				var along := (at.x - at.z) / sqrt(2)
+				var across := absf(at.x + at.z) / sqrt(2)
+				_check(along > 10 and along < 15 and across > 5 and across < 16,
+					"Keep street stalls off the rails and clock axis, facing the junction")
+			elif booth.name.begins_with("Corner"):
+				crossings.corner += 1
+				var at := booth.global_position.rotated(Vector3.UP, -PI / 4)
+				_check(at.x > -26 and at.x < -16 and at.z < -14 and at.z > -18,
+					"Keep the near pair on the sidewalk before the turn")
 			else:
 				_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
-	_check(crossings == {"promenade": 8, "street": 4}, "Stands flank both approaches")
+	_check(crossings == {"promenade": 8, "street": 6, "corner": 2}, "Stands flank both approaches")
 	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
 	_check_approach(district.get_node("FerryPlaza"))
 	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
@@ -194,8 +202,8 @@ func _check_streaming(world: Node3D, market: Node3D) -> void:
 	for i in 12:
 		await process_frame
 	var street := market.get_children().filter(func(n):
-		return n.name.begins_with("Crossing") and n.global_position.length() < 30)
-	_check(street.size() == 4 and street.all(func(n):
+		return n.name.begins_with("Steuart") or n.name.begins_with("Corner"))
+	_check(street.size() == 8 and street.all(func(n):
 		return get_nodes_in_group("npc").filter(n.is_ancestor_of).any(func(person): return person.role == "farmer")),
 		"Visible Market Street booths are staffed from the start of the walk")
 	var previous: Node3D

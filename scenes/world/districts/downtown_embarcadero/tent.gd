@@ -22,14 +22,18 @@ func _label(index: int) -> int:
 	return (index * 31 + 7) % (GOODS.size() * 6)
 
 
-func set_up(index: int, roof: ArrayMesh, crossing: bool) -> void:
+func set_up(index: int, roof: ArrayMesh, zone: String) -> void:
 	rng.seed = 5738 + index
 	var label := _label(index)
 	var kind := label / 6
 	var color: String = SAILS[rng.randi_range(0, SAILS.size() - 1)]
+	var street := zone in ["Steuart", "Corner"]
+	var crossing := street or zone == "Crossing"
 	if crossing:
-		color = SAILS[6 + index % 6] if index % 2 else SAILS[0]
+		color = SAILS[6 + index % 6] if index % 3 != 1 else SAILS[0]
 	_shelter(color, roof, crossing)
+	if street:
+		_bunting(index)
 	var shade := Decal.new()
 	shade.texture_albedo = preload("res://assets/textures/downtown/shade.png")
 	shade.size = Vector3(5.2, 0.36, 5.3)
@@ -63,7 +67,7 @@ func _shelter(color: String, roof: ArrayMesh, crossing: bool) -> void:
 	parent.add_child(canvas)
 	part(METAL, Vector3(0, 2.6, 1.7), Vector3(1.35, 0.065, 0.31), INK)
 	part(LIGHT, Vector3(0, 2.56, 1.8), Vector3(1.29, 0.018, 0.055), "ffe7c5")
-	lamp(Vector3(0, 1.98, 1.81), 3.65, "ffe8d7", 95 if crossing else 30)
+	lamp(Vector3(0, 1.98, 1.81), 3.65, "ffe8d7", 55 if crossing else 30)
 	if crossing:
 		part(LIGHT, Vector3(0, 2.39, -1.43), Vector3(1.05, 0.035, 0.055), "ffe7c5")
 		lamp(Vector3(0, 2.12, -1.22), 3.4, "ffe8d7", 25)
@@ -82,6 +86,21 @@ func _shelter(color: String, roof: ArrayMesh, crossing: bool) -> void:
 		for j in 3:
 			_crate(Vector3(0.72, j * 0.208, -0.93), CRATE)
 		block(Vector3(0.72, 0.31, -0.93), Vector3(0.85, 0.62, 0.62))
+
+
+func _bunting(index: int) -> void:
+	for side in [-1, 1]:
+		beam(Vector3(side * 1.44, 2.42, 1.43), Vector3(side * 1.44, 4.26, 1.43), 0.037)
+	var last := Vector3(-1.44, 4.26, 1.43)
+	for j in 6:
+		var t := (j + 1) / 6.0
+		var point := Vector3(2.88 * t - 1.44, 4.26 - sin(t * PI) * 0.29, 1.43)
+		beam(last, point, 0.019)
+		var fabric: String = ["e44b33", "ffb528", "008889", "fdf1d1"][(index + j) % 4]
+		var center := last.lerp(point, 0.5)
+		part(HIDE, center - Vector3.UP * 0.22, Vector3(0.33, 0.44, 0.018), fabric,
+			"box", Vector3(0.12 * sin(j), 0, atan2(point.y - last.y, point.x - last.x)))
+		last = point
 
 
 # Taut seams at the corners, sag between them and a folded hanging valance.
