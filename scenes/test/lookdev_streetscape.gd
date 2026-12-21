@@ -1,5 +1,6 @@
 extends Node3D
 
+const StreetSound := preload("res://scenes/audio/street_sound.tscn")
 const ASPHALT_DIFF := preload("res://assets/textures/asphalt/diff.jpg")
 const ASPHALT_NORMAL := preload("res://assets/textures/asphalt/nor_gl.png")
 const ASPHALT_ROUGH := preload("res://assets/textures/asphalt/rough.jpg")
@@ -40,9 +41,13 @@ func _ready() -> void:
 	_setup_materials()
 	_build_road()
 	_build_architecture()
-	_build_street_furniture()
+	var canopy := _build_street_furniture()
 	_build_vehicle()
 	_build_drone()
+	var sound := StreetSound.instantiate()
+	sound.rain = $CoastalRain
+	sound.canopy = canopy
+	add_child(sound)
 
 
 func _setup_materials() -> void:
@@ -297,7 +302,7 @@ func _link(parent: Node3D, a: Vector3, b: Vector3, radius: float, material: Mate
 		rod.quaternion = Quaternion(Vector3.UP, axis)
 
 
-func _build_street_furniture() -> void:
+func _build_street_furniture() -> MeshInstance3D:
 	var fixtures := _group(self, "StreetFixtures")
 	for row in [2.0, -15.0, -34.0, -57.0, -78.0]:
 		for side in [-1.0, 1.0]:
@@ -320,8 +325,9 @@ func _build_street_furniture() -> void:
 				_cylinder(lamp, bollard_at + Vector3(0, 0.40, 0), 0.101, 0.09, bulb, 12)
 	_box(fixtures, Vector3(-9.0, -0.2, -19.4), Vector3(2.5, 0.2, 5.0), dark_metal)
 	_box(fixtures, Vector3(-9.65, 1.23, -19.4), Vector3(0.15, 2.55, 4.5), glass)
-	_box(fixtures, Vector3(-9.1, 2.55, -19.4), Vector3(2.2, 0.15, 4.8), silver)
+	var canopy := _box(fixtures, Vector3(-9.1, 2.55, -19.4), Vector3(2.2, 0.15, 4.8), silver)
 	_box(fixtures, Vector3(-7.98, 2.52, -19.4), Vector3(0.09, 0.09, 4.8), cyan_light)
+	return canopy
 
 
 func _build_vehicle() -> void:
