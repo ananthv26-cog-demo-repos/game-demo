@@ -61,12 +61,6 @@ func run() -> void:
 	await tap()
 	check(press.plate == 0 and press.missed > 0,"Missing leaves the screen in place")
 	check(press.guide.stream == preload("res://assets/audio/mission/lidia_start.ogg"),"Early miss doesn't interrupt the lesson")
-	for tick in 420:
-		if press.speaking == 0 and press.missed == 0 and press.meter.pointer < 0.1:
-			break
-		await process_frame
-	await tap()
-	check(press.guide.stream == preload("res://assets/audio/mission/lidia_miss.ogg"),"Lidia coaches a miss after the intro")
 	for i in 3:
 		for tick in 180:
 			if press.meter.active and absf(press.meter.pointer-press.MARKS[i]) < 0.02:
@@ -112,6 +106,18 @@ func run() -> void:
 	await frames(5)
 	var revisited := block.get_node_or_null(PRESS)
 	check(revisited != null and revisited.edition.visible,"Poster survives streaming back in")
+	car.queue_free()
+	await process_frame
+	player.global_position = revisited.to_global(Vector3(0,0.2,2.7))
+	await frames(20)
+	await tap()
+	check(revisited.guide.stream == preload("res://assets/audio/mission/lidia_again.ogg"),"Lidia offers a reprint")
+	for tick in 420:
+		if revisited.speaking == 0 and revisited.meter.pointer < 0.1:
+			break
+		await process_frame
+	await tap()
+	check(revisited.guide.stream == preload("res://assets/audio/mission/lidia_miss.ogg"),"Lidia coaches a late miss")
 	block.queue_free()
 	await frames(10)
 	# Let the real-time mixer release the vehicle loops after the fixed-step run.
