@@ -42,12 +42,18 @@ func _follow(car: RigidBody3D) -> void:
 	var traffic: Node = game.world.get_node("StreetTraffic")
 	var walkers: Node = game.world.get_node("FootTraffic")
 	var camera := car.get_node("Chase") as Camera3D
-	_check(traffic.exits.get(Drive.MARINA, []).size() > 1, "park lanes join city traffic")
+	var exits: Array = traffic.exits.get(Drive.MARINA, [])
+	var park := exits.filter(func(lane): return traffic.park_lanes.has(lane))
+	_check(exits.size() > 1 and park.size() == 1 and park[0][-1].x < Drive.MARINA.x,
+			"only the westbound park lane uses park spacing at Marina")
 	var seen := 0
 	var plaza := 0
 	var distance := 0.0
+	var marina := OS.get_cmdline_user_args().has("--marina")
+	var goal := path.get_baked_length() - 10 if marina else 265.0
+	var drive_ticks := 26500 if marina else 3300
 	var first_frame := Engine.get_process_frames()
-	for tick in (SHOWCASE_TICKS if showcase else 3300):
+	for tick in range(SHOWCASE_TICKS if showcase else drive_ticks):
 		var pos := Vector2(car.position.x, car.position.z)
 		distance = path.get_closest_offset(pos)
 		var speed := car.linear_velocity.length()
@@ -79,7 +85,7 @@ func _follow(car: RigidBody3D) -> void:
 					plaza += 1
 		if tick % 300 == 0:
 			print("Drive ", tick, " ", pos, " ", distance, "m ", speed, "m/s, ", traffic.cars.size(), " cars, ", walkers.get_child_count(), " walkers; seen ", seen)
-		if distance > 265:
+		if distance > goal:
 			break
 		await physics_frame
 	for action in ["vehicle_accelerate", "vehicle_brake", "vehicle_steer_left", "vehicle_steer_right"]:
@@ -91,7 +97,7 @@ func _follow(car: RigidBody3D) -> void:
 		if not failed:
 			print("SHOWCASE_FRAMES ", first_frame, " ", frames)
 		return
-	_check(distance > 265, "followed the park road beyond the plaza")
+	_check(distance > goal, "reached Marina Boulevard" if marina else "followed the park road beyond the plaza")
 	_check(plaza >= 4 and seen - plaza >= 4, "moving cars and walkers in view at the plaza and on the park road")
 
 

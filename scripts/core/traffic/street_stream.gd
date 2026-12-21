@@ -18,7 +18,7 @@ var tram: Driver
 var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
-var park_starts: Dictionary[Vector2, bool] = {}
+var park_lanes: Dictionary[PackedVector2Array, bool] = {}
 
 
 func _init(city: World) -> void:
@@ -40,7 +40,7 @@ func _init(city: World) -> void:
 
 func add_lane(lane: PackedVector2Array, park := true) -> void:
 	if park:
-		park_starts[lane[0]] = true
+		park_lanes[lane] = true
 	if not exits.has(lane[0]):
 		exits[lane[0]] = []
 	exits[lane[0]].append(lane)
@@ -136,7 +136,7 @@ func _stream(focus: Vector2) -> void:
 	for entry in nearby:
 		var lane: PackedVector2Array = entry[1]
 		var length := lane[0].distance_to(lane[-1])
-		var park := park_starts.has(lane[0])
+		var park := park_lanes.has(lane)
 		if length < 44 and not (park and arrival and length >= 36):
 			continue
 		var offset := rng.randf_range(12, length - 32) if length >= 44 else length / 2 - CORNER
@@ -181,10 +181,16 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
 	var incoming := lane[-2].direction_to(lane[-1])
 	var best := -INF
-	for candidate: PackedVector2Array in exits[car.junction]:
+	var junction_exits: Array = exits[car.junction]
+	var park_access := junction_exits.size() > 2 and junction_exits.any(func(link): return park_lanes.has(link))
+	for candidate: PackedVector2Array in junction_exits:
 		if candidate[-1] == lane[0]:
 			continue
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
+		# Prefer the through lanes at the park entrance. The short connector
+		# cannot hold even one car between the two junction stop zones.
+		if park_access and candidate[0].distance_to(candidate[-1]) < STOP_CENTER * 2 + 4.8:
+			score -= 4
 		if score > best:
 			car.next_lane = candidate
 			best = score
