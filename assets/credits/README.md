@@ -1,6 +1,6 @@
 # Feature credits
 
-The [original lookdev and resident credits](../CREDITS.md) remain in the index.
+The [existing credits](../CREDITS.md) remain in the index.
 Add one uniquely named `lower_snake_case.md` file per feature here, without
 editing an index or checking in a generated list. Include for each asset:
 
