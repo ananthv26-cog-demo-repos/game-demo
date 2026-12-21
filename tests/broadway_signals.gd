@@ -19,29 +19,55 @@ func _run() -> void:
 	# Use the baked network and real Jolt bodies without adding random arrivals.
 	stream.refresh = INF
 	stream.last_focus = city.focus
+	var foot := Foot.new()
+	root.add_child(foot)
+	foot.set_physics_process(false)
 	for junction: Vector2 in [Lights.POLK, Lights.COLUMBUS]:
 		var lights := stream.signals[junction]
+		_check_clearance(foot, lights)
 		_check(lights.hardware.heads[2].size() == 8, "both ends of all four crossings")
 		_check(lights.hardware.heads[0].size() == 2 and lights.hardware.heads[1].size() == 2,
 				"vehicle signals face both directions on both roads")
 		await _test_walker(lights)
 		for cycle in 2:
 			await _queue(stream, lights, cycle)
+	foot.free()
 	stream.free()
 	city.free()
 	print("Broadway signals: ", "failed" if failed else "passed")
 	quit(int(failed))
 
 
+func _check_clearance(foot: Foot, lights: Lights) -> void:
+	var count := 0
+	for rows in foot._cells.values():
+		for row in rows:
+			if row[4] != 0:
+				continue
+			var a := Vector2(row[0], row[1])
+			var b := Vector2(row[2], row[3])
+			if absf(lights.junction.distance_to((a + b) * 0.5) - 8.5) >= 0.05:
+				continue
+			count += 1
+			var path := lights.crossing(a, b)
+			for post in lights.hardware.get_children():
+				var pole := Vector2(post.position.x, post.position.z)
+				for i in range(1, path.size()):
+					var near := Geometry2D.get_closest_point_to_segment(pole, path[i - 1], path[i])
+					# Walker (0.28 m), pole (0.15 m) and waypoint tolerance (0.15 m).
+					_check(near.distance_to(pole) > 0.58, "pole obstructs crossing at %s" % pole)
+	_check(count >= 3, "surveyed crossings found")
+
+
 func _test_walker(lights: Lights) -> void:
 	var person := Walker.new()
 	person.configure(Foot.Cast.STREET[0])
-	person.set_physics_process(false)
 	person.lights = lights
 	var middle := lights.junction + Vector2(-0.987, 0.159).normalized() * 8.5
 	person.path = lights.crossing(middle + Vector2.UP * 8, middle + Vector2.DOWN * 8)
 	person.position = Vector3(person.path[1].x, 0, person.path[1].y)
 	root.add_child(person)
+	person.set_physics_process(false)
 	person._routine(4)
 	lights.phase = Lights.FINISH
 	_check(person._routine(4).is_zero_approx(), "flashing hand forbids a new departure")

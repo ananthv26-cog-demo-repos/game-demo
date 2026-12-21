@@ -20,7 +20,7 @@ func install(world: Node) -> void:
 	# mast back along the incoming lane, not the bend on the departure.
 	if junction == POLK:
 		hardware.install(world, junction,
-			[Vector2(7.5, 7.62), Vector2(-5.82, 8.12), Vector2(-8.2, -5.63), Vector2(5.74, -8.09)],
+			[Vector2(7.2, 6.45), Vector2(-5.82, 8.12), Vector2(-8.2, -5.63), Vector2(5.74, -8.09)],
 			[Vector2(0.986, -0.164), Vector2(0.164, 0.986), Vector2(-0.994, -0.112), Vector2(-0.164, -0.986)])
 	else:
 		hardware.install(world, junction,
