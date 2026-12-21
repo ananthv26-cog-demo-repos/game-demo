@@ -227,11 +227,11 @@ func _counterattack(npc: CharacterBody3D, state: Opponent, delta: float) -> void
 			_feedback.swing(npc)
 	elif not offset.is_zero_approx():
 		npc.look_at(npc.global_position + offset)
-		if offset.length() > STANCE_DISTANCE:
-			speed = 2.4
-		elif state.cooldown <= 0.0 and _in_reach(npc, _player, REACH):
+		if state.cooldown <= 0.0 and _in_reach(npc, _player, REACH):
 			state.windup = COUNTER_WINDUP
 			state.animate(npc, true)
+		elif offset.length() > STANCE_DISTANCE:
+			speed = 2.4
 	var vertical := 0.0 if npc.is_on_floor() else npc.velocity.y + npc.get_gravity().y * delta
 	npc.velocity = offset.normalized() * speed + Vector3.UP * vertical
 	npc.move_and_slide()

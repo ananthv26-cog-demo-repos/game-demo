@@ -168,6 +168,13 @@ func _run() -> void:
 	_strike()
 	await _frames(32)
 	_check(player.position.y > 2.10 and uphill.fighting, "step into reach on an 18% grade")
+	player.position = Vector3(30, 0, 0)
+	_box(Vector3(30, 0.25, -0.41), Vector3(2, 0.5, 0.3))
+	var across := _actor(Vector3(30, 0, -0.82), &"npc")
+	await _frames(3)
+	_strike()
+	await _frames(70)
+	_check(across.fighting and combat.player_health == 80, "both sides can strike over a low barrier")
 	print("Melee suite: %d failures." % failures)
 	quit(int(failures != 0))
 
