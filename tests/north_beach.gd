@@ -92,19 +92,16 @@ func _test_square(district: Node3D) -> void:
 		_check(door != null, "walk-in " + id)
 		if not door:
 			continue
-		walker.global_position = door.get_node("Return").global_position
-		for i in 56:
-			await physics_frame
+		walker.global_position = door.to_global(Vector3(0, 0.1, 6.17))
+		await _walk(walker, -door.global_basis.z)
 		_check(door.get_node_or_null("Room") != null, "furnished " + id)
 		if id == "bar":
 			var staff := door.get_node("Room/Sal")
 			staff.memory[walker.get_instance_id()] = "met"
-		var motion: Vector3 = door.get_node("Arrival").global_position - walker.global_position
-		_check(not walker.test_move(walker.global_transform, motion), "clear threshold " + id)
-		walker.global_position += motion
-		for i in 4:
-			await physics_frame
+		_check(door.to_local(walker.global_position).z < -1.2, "clear approach " + id)
 		_check(door.get_node("Inside").overlaps_body(walker), "inside " + id)
+		await _walk(walker, door.global_basis.z)
+		_check(door.to_local(walker.global_position).z > 5.5, "back to street " + id)
 	world.focus = Streets.TOP
 	for i in 4:
 		await process_frame
@@ -120,3 +117,10 @@ func _test_square(district: Node3D) -> void:
 	_check(bartender != null and bartender.memory.get(walker.get_instance_id()) == "met",
 		"returning visitors remembered after a trip to Lombard")
 	walker.free()
+
+
+func _walk(walker: CharacterBody3D, direction: Vector3) -> void:
+	for i in 160:
+		await physics_frame
+		walker.velocity = direction * 3.0 + Vector3.UP * (walker.velocity.y - 9.81 / 60)
+		walker.move_and_slide()

@@ -232,13 +232,16 @@ func _square(parent: Node3D) -> void:
 	plaza.position = Vector3(SQUARE.x, 22.42, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 10
 	parent.add_child(plaza)
 	var kit := Fitout.new(plaza)
-	kit.solid("concrete", Vector3(0, -0.51, 0.84), Vector3(80, 1, 1.7), "ebdcc7")
+	kit.solid("concrete", Vector3(0, -0.5, 0.85), Vector3(80, 1, 1.7), "ebdcc7")
 	var ramp := StaticBody3D.new()
-	ramp.position = Vector3(0, -0.38, 3.64)
-	ramp.rotation.x = 0.138
+	# Align the upper edge with the landing; bury the toe under the street.
+	var run := 4.2
+	var rise := 0.84
+	ramp.position = Vector3(0, -rise / 2, 1.7 + run / 2)
+	ramp.rotation.x = atan2(rise, run)
 	plaza.add_child(ramp)
 	var slab := Fitout.new(ramp)
-	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(80, 0.2, 4.2), "fff4dd")
+	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(80, 0.2, Vector2(run, rise).length()), "fff4dd")
 	slab.finish()
 	for i in 3:
 		var id: String = ["shop", "bar", "office"][i]
