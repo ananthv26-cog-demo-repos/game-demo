@@ -13,6 +13,7 @@ const DEFAULTS := {
 	"character": {"pose": "idle", "speed": 5.0},
 }
 const LIMITS := {
+	"pitch": Vector2(-68, 22), "yaw": Vector2(-180, 180), "distance": Vector2(1.5, 10),
 	"fov": Vector2(10, 150), "shake": Vector2(0, 1), "motion_blur": Vector2(0, 1),
 	"exposure": Vector2(0.05, 8), "fog_density": Vector2(0, 1), "bloom": Vector2(0, 1),
 	"suspension_stiffness": Vector2(0, 1000), "drift_grip": Vector2(0, 3),
@@ -50,8 +51,13 @@ func _ready() -> void:
 func get_state() -> Dictionary:
 	var state := _state.duplicate(true)
 	var camera := get_viewport().get_camera_3d()
-	if is_instance_valid(camera):
-		state.camera.fov = camera.fov
+	if camera and camera.has_method("camera_tuning"):
+		state.camera = camera.camera_tuning()
+	else:
+		if state.camera.has("pitch"):
+			state.camera = DEFAULTS.camera.duplicate()
+		if camera:
+			state.camera.fov = camera.fov
 	if camera is Lookdev:
 		state.camera.preset = String(camera.active_shot)
 		state.camera.shake = camera.trauma
@@ -79,7 +85,7 @@ func apply_tuning(params: Dictionary) -> bool:
 
 	var camera_changes: Dictionary = params.get("camera", {})
 	var environment_changes: Dictionary = params.get("environment", {})
-	if camera_changes.has("preset"):
+	if camera_changes.has("preset") and Lookdev.SHOTS.has(StringName(camera_changes.preset)):
 		state.camera.fov = Lookdev.SHOTS[StringName(camera_changes.preset)][2]
 		state.camera.shake = 0.0
 	if environment_changes.has("preset"):
@@ -100,6 +106,9 @@ func _is_valid(group: String, key: String, value: Variant) -> bool:
 		if not value is String and not value is StringName:
 			return false
 		if group == "camera":
+			var camera := get_viewport().get_camera_3d()
+			if camera and camera.has_method("camera_tuning"):
+				return camera.MODES.has(String(value))
 			return Lookdev.SHOTS.has(StringName(value))
 		return Presets.PRESETS.has(StringName(value))
 	if key == "pose":
@@ -132,7 +141,10 @@ func _apply_scene(camera_changes: Dictionary, environment_changes: Dictionary) -
 			if camera_changes.has("shake"):
 				camera.set_shake(_state.camera.shake)
 			camera.motion_blur = _state.camera.motion_blur
-		camera.fov = _state.camera.fov
+		if camera.has_method("apply_camera_tuning"):
+			camera.apply_camera_tuning(camera_changes)
+		else:
+			camera.fov = _state.camera.fov
 	if environment_changes.is_empty():
 		return
 	var world := _active_world(camera)

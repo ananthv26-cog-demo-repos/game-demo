@@ -1,0 +1,82 @@
+extends SceneTree
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		push_error(label)
+		failures += 1
+
+
+func _run() -> void:
+	create_timer(25).timeout.connect(func(): quit(1))
+	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
+	root.add_child(bay)
+	current_scene = bay
+	var player := bay.get_node("Player")
+	var camera := player.get_node("Camera") as Camera3D
+	var lab := root.get_node("TuningLab")
+	await _frames(20)
+	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
+		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
+	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	Input.action_press("jump")
+	await _frames(12)
+	Input.action_release("jump")
+	_check(player.position.y > -0.4, "jump")
+	await _frames(50)
+	Input.action_press("crouch")
+	await _frames(8)
+	_check(player.capsule.shape.height < 1.3, "crouch")
+	Input.action_release("crouch")
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await _frames(42)
+	_check(player.velocity.z < -6 and camera.fov > 63, "sprint widens lens")
+	await _frames(80)
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await _frames(50)
+	_check(player.is_swimming() and absf(player.position.y + 3.34) < 0.04, "buoyancy on ramp entry")
+	var start: Vector3 = player.position
+	_check(lab.apply_tuning({"camera": {"preset": "shoulder", "pitch": -15, "yaw": 180,
+		"distance": 3, "fov": 58, "shake": 0.8, "motion_blur": 0.4}}), "tune orbit")
+	_check(not lab.apply_tuning({"camera": {"pitch": 90}}), "reject invalid pitch")
+	await _frames(45)
+	_check(camera.global_position.z < start.z - 2 and absf(camera.fov - 58) < 0.1, "live camera orbit")
+	_check(camera.motion_blur == 0.4 and camera.shake == 0.8 and camera.trauma == 0, "tuned effects settle")
+	Input.action_press("move_forward")
+	await _frames(35)
+	_check(player.position.z > start.z + 0.7, "camera-relative swimming")
+	await _frames(160)
+	Input.action_release("move_forward")
+	await _frames(20)
+	_check(not player.is_swimming() and player.is_on_floor(), "exit via ramp")
+	player.set_controls_enabled(false)
+	start = player.position
+	Input.action_press("move_forward")
+	await _frames(15)
+	_check(player.position == start, "possession locks movement")
+	player.position = Vector3(6, -3.34, -13)
+	player.set_controls_enabled(true)
+	await _frames(60)
+	_check(player.is_swimming() and player.is_on_wall(), "dock blocks swimmer")
+	Input.action_press("jump")
+	await _frames(60)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
+	bay.free()
+	print("Player traversal: %d failures" % failures)
+	quit(int(failures != 0))

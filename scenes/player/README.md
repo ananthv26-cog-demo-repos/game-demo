@@ -1,0 +1,23 @@
+# Third-person shoreline test
+
+Run `godot --path . scenes/player/bay_test.tscn -- --tuning-lab`. The main photo scene is unchanged.
+WASD moves relative to the mouse orbit. Shift sprints or swims faster, Ctrl/C crouches,
+Space jumps. V cycles follow, shoulder and wide. Hold B to look back. Esc releases the cursor;
+click to recapture in this test scene.
+
+Walk forward down the ramp, swim right to the pier and hold toward its edge while
+tapping Space to push up. Swim back up the ramp for a walk-out exit.
+
+```sh
+python3 tools/tuning_lab_cli.py tune --json '{"camera":{"preset":"shoulder","pitch":-8,"yaw":25,"distance":3.2,"fov":59,"shake":0.45,"motion_blur":0.25}}'
+```
+
+Angles are degrees, distance is meters. Settings are base values before speed and
+water adjustments. Setting shake also previews one impulse.
+
+Instance `player.tscn` with its origin at ground level; the host scene owns mouse capture.
+Use a layer-7 (bit 64) Area3D in group `swimmable` with its origin on the waterline,
+extending down below the swimmer. For possession call `set_controls_enabled(false)`,
+hide the player, disable collisions and switch cameras; reverse on exit and call
+`set_controls_enabled(true)` to restore the camera. The wardrobe can call
+`set_outfit(id)` to change the rig; purchases and permissions belong to that module.

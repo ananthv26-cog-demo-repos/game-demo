@@ -1,0 +1,86 @@
+extends Camera3D
+
+const MODES := {"follow": [4.1, -11.0], "shoulder": [2.35, -6.0], "wide": [6.6, -19.0]}
+
+@onready var phantom: PhantomCamera3D = $"../PhantomCamera3D"
+@onready var blur: ColorRect = $Effects/Blur
+
+var mode := "follow"
+var yaw := 0.0
+var pitch := -11.0
+var distance := 4.1
+var shake := 0.35
+var motion_blur := 0.2
+var base_fov := 60.0
+var trauma := 0.0
+var _time := 0.0
+var _last_angle := Vector3.ZERO
+var _offset := Vector3(0, 1.35, 0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not current or not get_parent().controls_enabled:
+		return
+	if event.is_action_pressed("camera_toggle_mode"):
+		var modes := MODES.keys()
+		apply_camera_tuning({"preset": modes[(modes.find(mode) + 1) % modes.size()]})
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw = wrapf(yaw - event.screen_relative.x * 0.003, -PI, PI)
+		pitch = clampf(pitch - event.screen_relative.y * 0.16, -68, 22)
+
+
+func camera_tuning() -> Dictionary:
+	return {"preset": mode, "fov": base_fov, "shake": shake, "motion_blur": motion_blur,
+		"pitch": pitch, "yaw": rad_to_deg(yaw), "distance": distance}
+
+
+func apply_camera_tuning(changes: Dictionary) -> void:
+	if changes.has("preset"):
+		mode = changes.preset
+		distance = MODES[mode][0]
+		pitch = MODES[mode][1]
+	pitch = changes.get("pitch", pitch)
+	distance = changes.get("distance", distance)
+	if changes.has("yaw"):
+		yaw = deg_to_rad(changes.yaw)
+	base_fov = changes.get("fov", base_fov)
+	motion_blur = changes.get("motion_blur", motion_blur)
+	if changes.has("shake"):
+		shake = changes.shake
+		trauma = 1.0
+
+
+func impact(speed: float) -> void:
+	trauma = maxf(trauma, clampf(speed / 10, 0, 1))
+
+
+func clear_effects() -> void:
+	blur.hide()
+	trauma = 0.0
+
+
+func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
+	if not current:
+		clear_effects()
+		return
+	var blend := 1.0 - exp(-8 * delta)
+	var sprint := smoothstep(4.0, 7.5, speed)
+	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
+	var shoulder := 0.48 if mode == "shoulder" else 0.0
+	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
+	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
+	phantom.follow_offset = _offset
+	phantom.spring_length = lerpf(phantom.spring_length, distance + sprint * 0.55, blend)
+	fov = lerpf(fov, minf(150, base_fov + sprint * 7), blend)
+	_time += delta
+	trauma = move_toward(trauma, 0, delta * 2.3)
+	var noise := Vector3(sin(_time * 47), cos(_time * 41), sin(_time * 31))
+	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
+	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
+	phantom.set_third_person_rotation(orbit)
+	var motion := Vector2(angle_difference(orbit.y, _last_angle.y), orbit.x - _last_angle.x)
+	_last_angle = orbit
+	var smear := (motion * motion_blur / deg_to_rad(fov)).limit_length(0.055)
+	blur.visible = not smear.is_zero_approx()
+	if blur.visible:
+		blur.material.set_shader_parameter("smear", smear)

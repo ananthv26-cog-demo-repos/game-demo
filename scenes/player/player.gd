@@ -1,0 +1,114 @@
+extends CharacterBody3D
+
+signal swimming_changed(active: bool)
+
+@onready var camera := $Camera
+@onready var rig := $Rig
+@onready var capsule := $CollisionShape3D
+
+var controls_enabled := true
+var _swimming := false
+var _crouched := false
+var _jump_window := 0.0
+var _coyote := 0.0
+
+
+func _ready() -> void:
+	camera.yaw = global_rotation.y
+	_set_height(1.82)
+
+
+func set_controls_enabled(enabled: bool) -> void:
+	controls_enabled = enabled
+	velocity = Vector3.ZERO
+	_jump_window = 0.0
+	if enabled:
+		camera.make_current()
+	else:
+		camera.clear_effects()
+
+
+func is_swimming() -> bool:
+	return _swimming
+
+
+func punch() -> void:
+	rig.punch_time = 0.35
+
+
+func set_outfit(id: String) -> bool:
+	return rig.set_outfit(id)
+
+
+func _water_surface() -> float:
+	var query := PhysicsPointQueryParameters3D.new()
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	query.collision_mask = 64
+	query.position = global_position
+	for hit in get_world_3d().direct_space_state.intersect_point(query):
+		if hit.collider.is_in_group("swimmable"):
+			return hit.collider.global_position.y
+	return -INF
+
+
+func _set_height(height: float) -> void:
+	capsule.shape.height = height
+	capsule.position.y = height * 0.5
+
+
+func _physics_process(delta: float) -> void:
+	if not controls_enabled:
+		return
+	var surface := _water_surface()
+	var depth := surface - global_position.y
+	var submerged := depth > (0.82 if _swimming else 1.05) and (_swimming or velocity.y <= 0)
+	if _swimming != submerged:
+		_swimming = submerged
+		swimming_changed.emit(_swimming)
+		if _swimming:
+			camera.impact(absf(velocity.y))
+			velocity.y = maxf(velocity.y, -2.0)
+
+	var crouch := not _swimming and Input.is_action_pressed("crouch")
+	if crouch != _crouched and (crouch or not test_move(global_transform, Vector3.UP * 0.57)):
+		_crouched = crouch
+		_set_height(1.25 if crouch else 1.82)
+
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
+	if input.length_squared() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
+	var fast := Input.is_action_pressed("sprint")
+	var speed := 1.8 if _crouched else 3.8
+	if _swimming:
+		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
+	elif fast and not _crouched:
+		speed = 7.5 * float(get_meta(&"sprint_multiplier", 1.0))
+	var acceleration := 8.0 if _swimming else (29.0 if is_on_floor() else 11.0)
+	var planar := Vector3(velocity.x, 0, velocity.z).move_toward(direction * speed, acceleration * delta)
+	velocity.x = planar.x
+	velocity.z = planar.z
+
+	_coyote = 0.1 if is_on_floor() else _coyote - delta
+	_jump_window = 0.12 if Input.is_action_just_pressed("jump") else _jump_window - delta
+	if _swimming:
+		velocity.y = clampf((depth - 1.34) * 6.0, -2.0, 4.0)
+		if _jump_window > 0 and is_on_wall() and depth < 1.55:
+			# A push off the quay only clears low docks. Jolt checks the full path.
+			velocity.y = 10.0
+			_jump_window = 0.0
+			_swimming = false
+			swimming_changed.emit(false)
+	elif _jump_window > 0 and _coyote > 0 and not _crouched:
+		velocity.y = 6.8
+		_jump_window = 0.0
+		_coyote = 0.0
+	else:
+		velocity.y -= 18.0 * delta
+	var fall := -velocity.y
+	move_and_slide()
+	if is_on_floor() and fall > 4.0:
+		camera.impact(fall)
+	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	camera.track(delta, planar.length(), _swimming, _crouched)
