@@ -9,6 +9,8 @@ const Feedback := preload("res://scripts/npc/melee_feedback.gd")
 const MAX_HEALTH := 100
 const REACH := 1.65
 const PLAYER_WINDUP := 0.14
+const PLAYER_RECOVERY := 0.5
+const INPUT_BUFFER := 0.1
 const COUNTER_WINDUP := 0.48
 const OBSTACLES := 1 | 4 | 8 # World, vehicles and other pedestrians.
 
@@ -60,7 +62,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"melee_attack") and _on_foot() and _cooldown <= 0.0:
+	if event.is_action_pressed(&"melee_attack") and _on_foot():
 		_requested = true
 		get_viewport().set_input_as_handled()
 
@@ -93,9 +95,12 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_cooldown = maxf(0.0, _cooldown - delta)
-	if _requested:
+	# Resolve after advancing the clock. Keep one slightly early tap, never a chain.
+	if _cooldown > INPUT_BUFFER and not is_equal_approx(_cooldown, INPUT_BUFFER):
 		_requested = false
-		_cooldown = 0.5
+	if _requested and is_zero_approx(_cooldown):
+		_requested = false
+		_cooldown = PLAYER_RECOVERY
 		_windup = PLAYER_WINDUP
 		_player.punch()
 		_feedback.swing(_player)
