@@ -78,9 +78,6 @@ func _crossing(span: Node3D) -> void:
 
 
 func _visit(park: Node) -> void:
-	var crowd := preload("res://scripts/npc/crowd.gd").new()
-	crowd.street_enabled = false
-	world.add_child(crowd)
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var start: Vector2 = park.TRAIL[0]
 	player.position = Vector3(start.x, world.ground_height(start) + 0.2, start.y)

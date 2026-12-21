@@ -40,6 +40,14 @@ func _ready() -> void:
 	add_child(pedestrians)
 	if not data.osm:
 		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
+	# Free roam supplies its own crowd. Standalone worlds also need one across district changes.
+	var crowd := preload("res://scripts/npc/crowd.gd")
+	for node in get_tree().root.find_children("*", "Node3D", true, false):
+		if node.get_script() == crowd:
+			return
+	var service := crowd.new()
+	service.street_enabled = false
+	add_child(service)
 
 
 func _update_lighting(_day: int, _minute: int) -> void:
