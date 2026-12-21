@@ -191,11 +191,11 @@ func _build_architecture() -> void:
 		var data: Array = towers[index]
 		_tower(skyline, data[0], data[1], data[2], data[3], index)
 	_build_spire(skyline)
-	_sign(Vector3(-8.5, 7.0, -7.4), PI * 0.38, 6.9, -12.0,
+	_sign(Vector3(-8.65, 5.97, -7.4), PI * 0.38, 5.0, -12.0,
 		preload("res://assets/textures/signs/route_12.png"), CYAN)
-	_sign(Vector3(8.75, 6.3, -6.6), -PI * 0.29, 3.6, 12.5,
-		preload("res://assets/textures/signs/nexus.png"), MAGENTA)
-	_sign(Vector3(-8.45, 4.95, -27.0), PI * 0.36, 6.0, -11.0,
+	_sign(Vector3(9.15, 6.86, -6.6), -PI * 0.18, 1.28, 12.5,
+		preload("res://assets/textures/signs/hotel.png"), Color("#ff5634"))
+	_sign(Vector3(-8.45, 4.45, -27.0), PI * 0.36, 5.1, -11.0,
 		preload("res://assets/textures/signs/fog_line.png"), AMBER)
 	_sign(Vector3(8.6, 6.8, -48), -PI * 0.35, 5.8, 12.5,
 		preload("res://assets/textures/signs/pier_41.png"), CYAN)
@@ -263,7 +263,8 @@ func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2
 	var face := QuadMesh.new()
 	face.size = art.get_size() * (width / art.get_width())
 	var height := face.size.y
-	_box(sign, Vector3.ZERO, Vector3(width + 0.16, height + 0.16, 0.32), dark_metal)
+	_box(sign, Vector3.ZERO, Vector3(width + 0.13, height + 0.13, 0.32), dark_metal)
+	_box(sign, Vector3(0, 0, 0.16), Vector3(width + 0.045, height + 0.045, 0.01), silver)
 	var mount := sign.basis.inverse() * Vector3(wall_x - at.x, 0, 0)
 	for side in [-1.0, 1.0]:
 		var bracket := Vector3(0, side * height * 0.32, -0.2)
@@ -275,7 +276,7 @@ func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2
 	screen.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	screen.emission = Color.WHITE
 	screen.emission_texture = art
-	screen.emission_energy_multiplier = 1.65
+	screen.emission_energy_multiplier = 1.18
 	screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_part(sign, face, Vector3(0, 0, 0.17), screen)
 	_omni(sign, Vector3(0, -0.2, 1.25), color, 1.65, 10.0, 0.42)

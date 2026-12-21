@@ -162,7 +162,7 @@ func _test_wayfinding(scene: Node) -> void:
 		var path := material.emission_texture.resource_path
 		if path.begins_with("res://assets/textures/signs/"):
 			signs[path.get_file().get_basename()] = true
-	for face in ["route_12", "nexus", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
+	for face in ["route_12", "hotel", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
 		_check(signs.has(face), "mounted sign face: " + face)
 
 
