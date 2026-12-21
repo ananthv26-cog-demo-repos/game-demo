@@ -181,10 +181,16 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
 	var incoming := lane[-2].direction_to(lane[-1])
 	var best := -INF
-	for candidate: PackedVector2Array in exits[car.junction]:
+	var junction_exits: Array = exits[car.junction]
+	var park_access := junction_exits.size() > 2 and junction_exits.any(func(link): return park_lanes.has(link))
+	for candidate: PackedVector2Array in junction_exits:
 		if candidate[-1] == lane[0]:
 			continue
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
+		# Prefer the through lanes at the park entrance. The short connector
+		# cannot hold even one car between the two junction stop zones.
+		if park_access and candidate[0].distance_to(candidate[-1]) < STOP_CENTER * 2 + 4.8:
+			score -= 4
 		if score > best:
 			car.next_lane = candidate
 			best = score
