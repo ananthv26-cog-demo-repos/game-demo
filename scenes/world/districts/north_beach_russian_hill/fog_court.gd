@@ -53,9 +53,10 @@ func build(parent: Node3D, frontages: RefCounted) -> void:
 	_person(shop, Vector3(2.91, 0.05, -5.52), PI, ["Syd", "courier", "restless",
 		preload("res://assets/models/characters/resident_lee.glb"),
 		"Used to be forty steps up. Now I can roll a cart.", "Fog sails water the trees up there."])
-	_sign(parent, kit, Vector3(137.31, 56.64, 34.5), PI/2, "FOG COURT   /   CHESTNUT ST    ↑")
-	_sign(parent, kit, Vector3(105.78, 63.28, 34.5), PI/2, "CHESTNUT ST    ←")
-	_sign(parent, kit, Vector3(108, 72.52, 91.5), 0, "LEAVENWORTH    ↑")
+	_sign(parent, kit, Vector3(137.31, 56.64, 34.5), PI/2, "FOG COURT   /   CHESTNUT ST    ↑", 5.8, 0.54)
+	_sign(parent, kit, Vector3(105.78, 63.28, 34.5), PI/2, "CHESTNUT ST    ←", 3.3, 2.59)
+	_sign(parent, kit, Vector3(108, 72.52, 91.5), 0, "LEAVENWORTH    ↑", 5.1, 3.0)
+	_chestnut(parent, kit)
 	_glow(parent, Vector3(137, 55.8, 34.5), LIGHT)
 	_glow(parent, Vector3(108, 63, 34.5), LIGHT)
 	_glow(parent, Vector3(119, 59.6, 34.5), GOLD, 10)
@@ -65,6 +66,20 @@ func build(parent: Node3D, frontages: RefCounted) -> void:
 	_glow(parent, Vector3(108, 70.4, 72), GOLD, 10)
 	_glow(parent, Vector3(108, 72, 90), LIGHT, 9)
 	kit.finish()
+
+
+func _chestnut(parent: Node3D, kit: Fitout) -> void:
+	# The sidewalk falls nearly two metres across the width of the entrance.
+	for side in [-1, 1]:
+		var top := Vector3(108 + side * 2.66, 72.65 - side * 0.92, 98.2)
+		var caption := "←    FOG COURT" if side < 0 else "FOG COURT    →"
+		_sign(parent, kit, top, side * PI / 2, caption, 3.1, 4.2)
+		var post := top - Vector3.RIGHT * side * 0.14
+		kit.part("diffuser", post - Vector3.UP * 0.32, Vector3(0.19, 0.05, 3.1), LIGHT)
+		kit.part("metal", post - Vector3.UP * 2.3, Vector3(0.21, 4, 0.26), "253748")
+		kit.part("diffuser", post + Vector3(0, -1.65, 0.14), Vector3(0.08, 2.5, 0.04), LIGHT)
+		_glow(parent, post + Vector3(0, -0.75, 1.6), LIGHT if side > 0 else "ffd5a3", 11)
+	_glow(parent, Vector3(108, 73, 103), "ffdebe", 11)
 
 
 func _person(shop: Node3D, spot: Vector3, yaw: float, profile: Array) -> void:
@@ -87,7 +102,8 @@ func _glow(parent: Node3D, pos: Vector3, tint: String, radius := 7.0) -> void:
 	parent.add_child(lamp)
 
 
-func _sign(parent: Node3D, kit: Fitout, pos: Vector3, yaw: float, caption: String) -> void:
+func _sign(parent: Node3D, kit: Fitout, pos: Vector3, yaw: float, caption: String,
+		width: float, height: float) -> void:
 	var face := Label3D.new()
 	face.text = caption
 	face.rotation.y = yaw
@@ -99,11 +115,7 @@ func _sign(parent: Node3D, kit: Fitout, pos: Vector3, yaw: float, caption: Strin
 	face.modulate = Color(LIGHT) * 1.7
 	face.visibility_range_end = 80
 	parent.add_child(face)
-	var width := 5.8 if caption.begins_with("FOG") else 3.3
-	if yaw == 0:
-		width = 5.1
 	kit.part("metal", pos - face.basis.z * 0.1, Vector3(width, 0.61, 0.17), "152331", "box", face.rotation)
-	var height := 3.0 if yaw == 0 else (0.54 if width > 5 else 2.59)
 	for side in [-1, 1]:
 		kit.part("metal", pos + face.basis.x * side * (width/2 - 0.2) - Vector3.UP * height * 0.5 - face.basis.z * 0.14,
 			Vector3(0.065, height, 0.065), "434340")
