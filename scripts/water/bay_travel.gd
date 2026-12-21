@@ -122,7 +122,8 @@ func _landing() -> Vector3:
 	for dock in docks:
 		var local := dock.to_local(active.global_position)
 		if absf(local.x) <= 5.5 and absf(local.z) < Landing.HALF_LENGTH:
-			var feet := dock.to_global(Vector3(0.95, 0.08, clampf(local.z, -11, 11)))
+			var z := clampf(local.z, -Landing.WALK_LIMIT, Landing.WALK_LIMIT)
+			var feet := dock.to_global(Vector3(1.3, 0.08, z))
 			if _clear(feet):
 				return feet
 	if rider.has_method("is_swimming"):

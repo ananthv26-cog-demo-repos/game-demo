@@ -2,6 +2,7 @@ extends StaticBody3D
 
 const Model := preload("res://scripts/water/launch_model.gd")
 const HALF_LENGTH := 12.0
+const WALK_LIMIT := HALF_LENGTH - 1.0
 @export var gangway_length := 64.0
 
 

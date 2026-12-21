@@ -46,6 +46,12 @@ func _run() -> void:
 	_check(not bay.active and player.position.z > 176 and player.visible, "Rincon landing")
 	_check(player.controls_enabled and player.collision_layer == 2 and player.collision_mask == 5
 		and not player.has_meta("active_vehicle") and player.get_node("Camera").current, "Restored player")
+	await _press_f()
+	boat.position = Vector3(375.5, -2, -88.1)
+	await _press_f()
+	await process_frame
+	await process_frame
+	_check(not bay.active and bay._nearby() == boat, "Can reboard at the outer dock corner")
 	scene.free()
 	print("Bay travel: %d failures" % failures)
 	quit(int(failures > 0))

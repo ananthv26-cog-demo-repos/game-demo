@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const Landing := preload("res://scripts/water/landing.gd")
+
 # Dock-only player fixture for trying the route without loading the city.
 var controls_enabled := true
 var water := StandardMaterial3D.new()
@@ -34,7 +36,7 @@ func _process(delta: float) -> void:
 	water.uv1_offset.x += 0.04 * delta
 	if controls_enabled:
 		position.z = clampf(position.z + Input.get_axis("move_back", "move_forward") * delta * 3,
-			_nearest_dock() - 10, _nearest_dock() + 10)
+			_nearest_dock() - Landing.WALK_LIMIT, _nearest_dock() + Landing.WALK_LIMIT)
 
 
 func _nearest_dock() -> float:
