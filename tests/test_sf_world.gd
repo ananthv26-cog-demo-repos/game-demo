@@ -334,9 +334,10 @@ func _test_route(atlas: Control) -> void:
 	var distance := route.remaining
 	route.update(Streets.TOP - Streets.HYDE * 19, pin, true, -Streets.HYDE, 0.1)
 	_check(route.remaining < distance - 25 and route.rerouted == 0, "progress past first turn")
-	var missed := Vector2(-2148, -541.43) - Streets.HYDE * 20
-	route.update(missed, pin, true, -Streets.HYDE, 0.1)
-	_check(route.rerouted > 0 and route.remaining < 4900 and route.course.dot(-Streets.HYDE) > 0.9,
+	var corner := Vector2(-2148, -541.43)
+	for meters in range(-250, 9, 2):
+		route.update(corner - Streets.HYDE * meters, pin, true, -Streets.HYDE, 0.1)
+	_check(route.rerouted > 0 and route.turn_distance < 25 and route.course.dot(-Streets.HYDE) > 0.9,
 			"missed turn reroutes on the current street, not back up one-way Hyde")
 	var dry := true
 	for i in range(1, route.path.size()):

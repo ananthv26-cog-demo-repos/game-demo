@@ -2,7 +2,8 @@ extends RefCounted
 ## Route over StreetTraffic's land-checked surface lanes, not the atlas artwork.
 ## Keep every surveyed bend. Only the pedestrian graph ignores one-way rules.
 
-const SNAP := 13.0
+const SIDEWALK := 13.0
+const CURB := 6.5
 const START := 0
 const END := 1
 
@@ -47,8 +48,7 @@ func _id(point: Vector2) -> int:
 	return _ids[point]
 
 
-func _nearest(point: Vector2) -> PackedVector2Array:
-	var best := SNAP
+func _nearest(point: Vector2, best: float) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	for edge in _segments:
 		var p := Geometry2D.get_closest_point_to_segment(point, edge[0], edge[1])
@@ -60,8 +60,8 @@ func _nearest(point: Vector2) -> PackedVector2Array:
 
 
 func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
-	var start := _nearest(origin)
-	var end := _nearest(destination)
+	var start := _nearest(origin, CURB if driving else SIDEWALK)
+	var end := _nearest(destination, SIDEWALK)
 	if start.is_empty() or end.is_empty():
 		return []
 	var graph := _car if driving else _walk
@@ -160,7 +160,7 @@ func _is_turn(i: int) -> bool:
 
 ## Trim only the local prefix so passing a parallel street never skips a block.
 func _advance(origin: Vector2) -> bool:
-	var best := SNAP
+	var best := CURB if driving else SIDEWALK
 	var first := -1
 	var closest := Vector2.ZERO
 	var distance := 0.0
