@@ -1,6 +1,8 @@
 extends "res://scripts/npc/resident.gd"
 
+const Lights := preload("res://scripts/core/traffic/broadway_signal.gd")
 var path: PackedVector2Array
+var lights: Lights
 var waypoint := 1
 var direction := 1
 var pace := 1.3
@@ -32,7 +34,7 @@ func _routine(delta: float) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var gap := path[waypoint] - here
 	if _waiting:
-		if not _safe_to_cross():
+		if (lights and lights.phase != Lights.WALK) or not _safe_to_cross():
 			_pause = 0.32
 			return Vector3.ZERO
 		_waiting = false

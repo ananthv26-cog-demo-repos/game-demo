@@ -2,6 +2,7 @@ extends Node3D
 ## SFWorld owns one street population across district and terrain seams.
 
 const Walker := preload("pedestrian.gd")
+const Lights := preload("res://scripts/core/traffic/broadway_signal.gd")
 const Cast := preload("crowd.gd")
 const LIMIT := 36
 const RANGE := 125.0
@@ -98,9 +99,17 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool) ->
 	if spacing == 0:
 		var leg := (b - a).orthogonal().normalized() * -9
 		var path := PackedVector2Array([a + leg, a, b, b + leg])
+		var lights: Lights
+		var street := world.get_node_or_null("StreetTraffic")
+		if street:
+			for junction: Vector2 in street.signals:
+				if absf(junction.distance_to((a + b) * 0.5) - 8.5) < 0.05:
+					lights = street.signals[junction]
+					path = lights.crossing(a, b)
+					break
 		if hash(a) % 2:
 			path.reverse()
-		_offer(focus, hash(a), path, path[0].lerp(path[1], (hash(b) % 90) / 100.0))
+		_offer(focus, hash(a), path, path[0].lerp(path[1], (hash(b) % 90) / 100.0), INF, null, false, lights)
 		return
 	var count := maxi(1, roundi(a.distance_to(b) / spacing))
 	var side := a.direction_to(b).orthogonal() * 0.36
@@ -116,7 +125,7 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool) ->
 
 
 func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
-		height := INF, portal: WeakRef = null, wide := false) -> void:
+		height := INF, portal: WeakRef = null, wide := false, lights: Lights = null) -> void:
 	var distance := focus.distance_to(start)
 	if _active.has(id) or distance > RANGE or distance < 1.4:
 		return
@@ -125,7 +134,7 @@ func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
 		if height < -1.0:
 			return
 	_queue.append({"distance": distance, "id": id, "path": path, "start": start,
-			"height": height, "portal": portal, "wide": wide})
+			"height": height, "portal": portal, "wide": wide, "lights": lights})
 
 
 func _spawn(slot: Dictionary) -> void:
@@ -150,6 +159,7 @@ func _spawn(slot: Dictionary) -> void:
 		return
 	var person := Walker.new()
 	person.path = slot.path
+	person.lights = slot.lights
 	person.portal = slot.portal
 	var look := person.path[1] - Vector2(pos.x, pos.z)
 	person.rotation.y = atan2(-look.x, -look.y)

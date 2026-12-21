@@ -22,6 +22,9 @@ var brake: OmniLight3D
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var approach: Vector2
+var waited := 0.0
+var on_broadway: bool
 
 
 func setup(kind: int, paint: Color) -> void:

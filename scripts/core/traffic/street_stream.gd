@@ -2,6 +2,7 @@ extends Node3D
 
 const World := preload("res://scenes/world/sf_world.gd")
 const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+const Lights := preload("res://scripts/core/traffic/broadway_signal.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
@@ -20,12 +21,58 @@ var tram: Driver
 var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
+var signals: Dictionary[Vector2, Lights] = {}
+var controlled: Dictionary[Vector2, bool] = {}
+
+
+func _green(car: Driver) -> bool:
+	var lights: Lights = signals.get(car.junction)
+	return not lights or lights.aspect(car.on_broadway) == Lights.GREEN
+
+
+func _eligible(car: Driver) -> bool:
+	var exit := car.next_lane[-1]
+	if not _green(car):
+		return false
+	# Columbus has a 31 m block. Don't queue back through either end of
+	# it, or let a follower claim the junction while its leader is held.
+	for other in cars:
+		if other.approach == car.junction and other.junction == exit \
+				and other.distance < STOP_CENTER - CORNER + 6.2:
+			return false
+		if other.approach == car.approach and other.junction == car.junction and other.distance > car.distance:
+			return false
+	return true
+
+
+func _admit_queues(delta: float) -> void:
+	var leaders: Dictionary[Vector2, Driver] = {}
+	for car in cars:
+		if not controlled.has(car.junction):
+			continue
+		var gap := car.yield_at - car.distance
+		if gap < 0.2 and car.speed < 0.1:
+			car.waited += delta
+		if gap >= BRAKING_DISTANCE or reservations.has(car.junction) or not _eligible(car):
+			continue
+		var first: Driver = leaders.get(car.junction)
+		if not first or car.waited > first.waited or (car.waited == first.waited
+				and gap < first.yield_at - first.distance):
+			leaders[car.junction] = car
+	reservations.merge(leaders)
 
 
 func _init(city: World) -> void:
 	world = city
 	name = "StreetTraffic"
 	rng.seed = 2084
+	for junction: Vector2 in [Lights.POLK, Lights.COLUMBUS]:
+		var lights := Lights.new()
+		lights.junction = junction
+		signals[junction] = lights
+		controlled[junction] = true
+		add_child(lights)
+		lights.install(world)
 	var file := FileAccess.open("res://assets/city/traffic.sfdata", FileAccess.READ)
 	var size := file.get_32()
 	var raw := file.get_buffer(file.get_length() - 4).decompress(size, FileAccess.COMPRESSION_DEFLATE)
@@ -34,6 +81,9 @@ func _init(city: World) -> void:
 		var lane := PackedVector2Array()
 		for p in points:
 			lane.append(Vector2(p[0], p[1]))
+		# A red queue can fill the entire short feeder blocks on Columbus.
+		if lane[-1] == Lights.COLUMBUS and lane[0].distance_to(lane[-1]) < 55:
+			controlled[lane[0]] = true
 		if not exits.has(lane[0]):
 			exits[lane[0]] = []
 		exits[lane[0]].append(lane)
@@ -46,13 +96,25 @@ func _init(city: World) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	for lights: Lights in signals.values():
+		var owner_car: Driver = reservations.get(lights.junction)
+		lights.advance(delta, owner_car != null)
+		# Only the holder already past the bar or too close to stop on
+		# amber may finish. Never strand the next phase behind a red owner.
+		if owner_car and not _green(owner_car):
+			var gap := owner_car.yield_at - owner_car.distance
+			if gap >= owner_car.speed * owner_car.speed / 10.0:
+				_release(owner_car)
 	refresh -= delta
 	if refresh <= 0.0 or world.focus.distance_to(last_focus) > 40.0:
 		_stream(world.focus)
 		refresh = 0.45
+	_admit_queues(delta)
 	# Resolve contenders before moving anyone. A follower must never own a
 	# crossing while the car ahead waits for that same crossing.
 	for car in cars:
+		if controlled.has(car.junction):
+			continue
 		if car.yield_at - car.distance < BRAKING_DISTANCE and not reservations.has(car.junction):
 			var first := car
 			for other in cars:
@@ -172,7 +234,10 @@ func _clear(p: Vector2) -> bool:
 
 func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
+	car.approach = lane[0]
+	car.waited = 0
 	var incoming := lane[-2].direction_to(lane[-1])
+	car.on_broadway = absf(incoming.x) > 0.9
 	var best := -INF
 	for candidate: PackedVector2Array in exits[car.junction]:
 		if candidate[-1] == lane[0]:
@@ -199,6 +264,9 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.stop_line = car.path.get_baked_length()
 	car.yield_at = _yield_offset(car, incoming)
 	car.path.add_point(end, -outgoing * handle)
+	if car.junction == Lights.COLUMBUS and not car.on_broadway:
+		# Leave the near end of the skew crossing clear of the front bumper.
+		car.yield_at = maxf(0, car.yield_at - 2.5)
 
 
 func _yield_offset(car: Driver, incoming: Vector2) -> float:
