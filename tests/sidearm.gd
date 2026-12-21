@@ -145,8 +145,34 @@ func _run() -> void:
 		else:
 			_check(hits.back() == 0 and target.state == target.State.DOWN, "one headshot defeats")
 		target.free()
+	await _slope_fall(bay, combat)
 	bay.queue_free()
 	await process_frame
 	await process_frame
 	print("First-person sidearm: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _slope_fall(bay: Node, combat: Node) -> void:
+	var ramp := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	slab.shape.size = Vector3(6, 0.2, 6)
+	ramp.add_child(slab)
+	ramp.position = Vector3(25, 2, 0)
+	ramp.rotation.x = -atan(0.18)
+	bay.add_child(ramp)
+	var resident := preload("res://scripts/npc/resident.gd").new()
+	resident.configure(preload("res://scripts/npc/crowd.gd").STREET[2])
+	resident.position = ramp.position + Vector3.UP * 0.16
+	bay.add_child(resident)
+	await _ticks(15)
+	combat.hit_by_shot(resident, resident.global_position + Vector3.UP * 1.6, Vector3.FORWARD)
+	await _ticks(45)
+	var visual := resident.get_node("Visual")
+	_check(visual.global_basis.y.dot(ramp.global_basis.z) > 0.999, "fall follows 18% grade")
+	var rig: Skeleton3D = visual._rig
+	for joint in ["Head", "LeftHand", "RightHand"]:
+		var bone := rig.get_bone_global_pose(rig.find_bone("mixamorig_" + joint))
+		var clearance := ramp.to_local(rig.to_global(bone.origin)).y - 0.1
+		_check(clearance > 0.08 and clearance < 0.2, "%s above slope: %.3f m" % [joint, clearance])
