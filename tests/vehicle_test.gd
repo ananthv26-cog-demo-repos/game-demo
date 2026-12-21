@@ -60,12 +60,11 @@ func _survey_contact() -> void:
 	var north := Vector2(-0.164, -0.986).normalized()
 	var market := Vector2(-1, 1).normalized()
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
-	# peak travel (m), peak dry and wet slip (m/s) and exit speed (m/s). Wet slip
-	# is lower because steer-by-wire limits lock to the available grip.
+	# peak travel (m), peak slip (m/s) and exit speed (m/s).
 	for route in [
-		[Vector2(-1849, -534), north, 26, 0.057, Vector2(0.348, 0.230), 21.32],
-		[Vector2(-1992, -510), north, 12, 0.043, Vector2(0.407, 0.283), 19.50],
-		[Vector2(-748, 748), market, 0, 0.017, Vector2(0.434, 0.319), 16.61],
+		[Vector2(-1849, -534), north, 26, 0.057, 0.490, 21.32],
+		[Vector2(-1992, -510), north, 12, 0.043, 0.495, 19.50],
+		[Vector2(-748, 748), market, 0, 0.017, 0.573, 16.61],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]
@@ -99,7 +98,7 @@ func _survey_contact() -> void:
 				" travel=", travel, " slip=", slip, " speed=", car.linear_velocity.length())
 			_check(misses == 0 and unloaded <= route[2], "Survey wheel contact")
 			_check(absf(travel - route[3]) < 0.002, "Survey suspension travel")
-			_check(absf(slip - route[4][int(wet)]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
+			_check(absf(slip - route[4]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
 				"Survey steering and grip")
 			car.free()
 	terrain.free()
@@ -243,8 +242,8 @@ func _impact_recovery() -> void:
 	pilot.free()
 
 
-# Keys act on the physics tick that reads them, and full lock at 100 km/h stays
-# within grip so a steering reversal turns the car back promptly.
+# Keys act on the physics tick that reads them. Full lock turns the car in
+# quickly, then eases to the grip limit so a reversal isn't fighting a slide.
 func _response() -> void:
 	var pilot := Pilot.new()
 	root.add_child(pilot)
@@ -265,6 +264,8 @@ func _response() -> void:
 	Input.action_press("vehicle_steer_left")
 	for tick in 60:
 		await physics_frame
+		if tick == 11:
+			_check(car.angular_velocity.y > 0.29, "Full lock turns in within 0.2 s at 100 km/h")
 	Input.action_release("vehicle_steer_left")
 	Input.action_press("vehicle_steer_right")
 	var reversal := INF

@@ -50,11 +50,16 @@ func _tune(state: Dictionary) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var pose := state.transform
 	var speed := state.linear_velocity.length()
-	# Speed-sensitive steer-by-wire: full lock asks for about the tires' grip, so
-	# the car follows the wheel instead of sliding past it and resisting a reversal.
-	var grip_lock := 11.0 * lerpf(1.09, 0.72, wetness) * WHEELBASE / maxf(speed * speed, 1.0)
-	var lock := minf(0.55 / (1.0 + speed * speed * 0.009), grip_lock)
-	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 5.0 + 0.18))
+	# Turn in with most of the tires' grip at any speed. As yaw nears what grip
+	# can hold, ease the lock so the car doesn't slide past it and resist a reversal.
+	var grip := lerpf(1.09, 0.72, wetness)
+	var grip_yaw := 9.81 * grip / maxf(speed, 1.0)
+	var held := 0.55 / (1.0 + speed * speed * 0.009)
+	var lock := maxf(held, 0.054 * grip)
+	held = minf(held, 1.12 * grip_yaw * WHEELBASE / maxf(speed, 1.0))
+	var turning := state.angular_velocity.dot(pose.basis.y) * signf(steer) / grip_yaw
+	lock = lerpf(lock, held, clampf(turning * 2.0 - 1.0, 0.0, 1.0))
+	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 8.0 + 0.3))
 	var force := -state.linear_velocity * (speed * 0.48 + 12.0)
 	var torque := Vector3.ZERO
 	var quarter := mass * 0.25
@@ -116,11 +121,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			drive = -quarter * clampf(longitudinal * 1.2, -1.45, 1.45)
 		# Combined grip budget: hard braking costs steering authority. Sliding
 		# rear tires free the tail while the front tires can still countersteer.
-		var grip := lerpf(1.09, 0.72, wetness)
-		grip -= (water[i] - wetness * 0.5) * 0.14
+		var hold := grip - (water[i] - wetness * 0.5) * 0.14
 		if locked:
-			grip *= 0.48 * _drift_grip
-		var tire := (forward * drive + right * lateral_force).limit_length(load_n * grip)
+			hold *= 0.48 * _drift_grip
+		var tire := (forward * drive + right * lateral_force).limit_length(load_n * hold)
 		var reaction := normal * load_n + tire
 		force += reaction
 		torque += arm.cross(reaction)
