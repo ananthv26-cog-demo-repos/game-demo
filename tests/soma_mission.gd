@@ -142,6 +142,10 @@ func test_florece(site: Node3D) -> void:
 	await frames(300)
 	check(mural.bird.position.y > 7 and mural.bird.scale.x > 2,"Chord launches rooftop projection")
 	var stop := site.get_node("Aire")
+	stop.phase = 8.0
+	walker.position = site.to_global(Vector3(18.15,0.15,-12.95))
+	await frames(24)
+	check(stop.can_interact(walker) and mural.keys[1].hint.visible,"Closer MI wins even during boarding")
 	walker.position = site.to_global(Vector3(20.3,0.15,-11))
 	await frames(24)
 	stop.phase = 4.0
