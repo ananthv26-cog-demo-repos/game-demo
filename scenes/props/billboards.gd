@@ -5,27 +5,33 @@ const STEEL := "667180"
 const DARK := "333b48"
 const ZINC := "b5bec2"
 const PRINTS := "res://assets/textures/billboards/"
+const SCREENS := {
+	"chorus": Color("49dfff"),
+	"lucidcast": Color("ff6dcb"),
+	"orbital": Color("ffb875"),
+	"second_self": Color("7dffbc"),
+}
 
 # Nearby cross streets, pole XZ, heading of the +Z face, campaigns on each side.
 # Keep the mast on the lot, not the centerline, and the long edge across traffic.
 const POSTERS := [
-	["LombardSteiner", Vector2(-3740, -533), -80.6, "surf", "radio"],
-	["LombardFranklin", Vector2(-2807, -688), -80.6, "coffee", "sunset"],
-	["ColumbusLeavenworth", Vector2(-2144, -1329), -130.1, "coffee", "sunset"],
-	["ColumbusMason", Vector2(-1611, -869), -130.7, "radio", "coffee"],
-	["MissionMain", Vector2(-37, 292), -44.8, "sunset", "radio"],
-	["MissionThird", Vector2(-714, 970), -44.8, "coffee", "luna"],
-	["MissionSeventh", Vector2(-1437, 1703), -44.8, "sol", "volt"],
-	["SixteenthMission", Vector2(-2156, 3263), -85.3, "sol", "luna"],
-	["SixteenthBryant", Vector2(-1322, 3224), -85.3, "ball", "sol"],
+	["LombardSteiner", Vector2(-3740, -533), -80.6, "microclimate", "surf"],
+	["LombardFranklin", Vector2(-2807, -688), -80.6, "kindred", "sunset"],
+	["ColumbusLeavenworth", Vector2(-2144, -1329), -130.1, "coffee", "heartware"],
+	["ColumbusMason", Vector2(-1611, -869), -130.7, "radio", "parcel"],
+	["MissionMain", Vector2(-37, 292), -44.8, "orbital", "kindred"],
+	["MissionThird", Vector2(-714, 970), -44.8, "auditowl", "second_self"],
+	["MissionSeventh", Vector2(-1437, 1703), -44.8, "meatspace", "volt"],
+	["SixteenthMission", Vector2(-2156, 3263), -85.3, "heartware", "lucidcast"],
+	["SixteenthBryant", Vector2(-1322, 3224), -85.3, "parcel", "sol"],
 ]
 const BULLETINS := [
-	["HarrisonThird", Vector2(-224, 1302), -44.8, "sunset", "volt"],
-	["HarrisonFifth", Vector2(-575, 1701), -44.8, "radio", "ball"],
-	["FolsomSixth", Vector2(-980, 1791), -44.8, "volt", "luna"],
-	["SeventhRamp", Vector2(-906, 2229), 45.3, "luna", "surf"],
-	["TownsendFourth", Vector2(-155, 2101), -44.8, "ball", "volt"],
-	["MissionPlum", Vector2(-2125, 2444), -21.4, "surf", "sol"],
+	["HarrisonThird", Vector2(-224, 1302), -44.8, "chorus", "orbital"],
+	["HarrisonFifth", Vector2(-575, 1701), -44.8, "meatspace", "auditowl"],
+	["FolsomSixth", Vector2(-980, 1791), -44.8, "kindred", "chorus"],
+	["SeventhRamp", Vector2(-906, 2229), 45.3, "second_self", "parcel"],
+	["TownsendFourth", Vector2(-155, 2101), -44.8, "ball", "orbital"],
+	["MissionPlum", Vector2(-2125, 2444), -21.4, "lucidcast", "microclimate"],
 	["FourteenthFolsom", Vector2(-1863, 2909), -85.3, "radio", "luna"],
 ]
 var prints: Dictionary[String, ShaderMaterial] = {}
@@ -55,7 +61,8 @@ func _time(_day: int, minute: int) -> void:
 	for mat in prints.values():
 		mat.set_shader_parameter("night", night)
 	for sign in get_tree().get_nodes_in_group(&"sf_billboard"):
-		sign.get_node("Spill").light_energy = 1.6 * night
+		sign.get_node("Spill").light_energy = 1.4 * night
+		sign.get_node("ReverseSpill").light_energy = 1.4 * night
 
 
 func _build(sign: Node3D, large: bool, front: String, back: String) -> void:
@@ -70,20 +77,27 @@ func _build(sign: Node3D, large: bool, front: String, back: String) -> void:
 	kit.solid("metal", center, Vector3(size.x + 0.18, size.y + 0.18, 0.48), DARK)
 	kit.part("metal", Vector3.UP * (sill - 0.24), Vector3(size.x, 0.3, 0.62), STEEL)
 	kit.part("metal", Vector3.UP * (sill + size.y + 0.09), Vector3(size.x + 0.25, 0.07, 0.6), ZINC)
+	_service_deck(kit, size, sill)
 	for side: int in [-1, 1]:
-		_face(sign, front if side == 1 else back, center + Vector3.BACK * side * 0.255, size, side)
-		var tag := Vector3(0, sill - 0.44, side * 0.325)
+		var art := front if side == 1 else back
+		_face(sign, art, center + Vector3.BACK * side * 0.255, size, side)
+		var tag := Vector3(0, sill - 0.44, side * 0.96)
 		kit.part("metal", tag, Vector3(1.57, 0.52, 0.06), ZINC)
 		_face(sign, "plate" if large else "small_plate", tag + Vector3.BACK * side * 0.04,
 			Vector2(1.5, 0.47), side)
-		# Slatted catwalk with three upward-facing floodlights per face.
+		# New cabinets reuse the print catwalk, but don't need floodlights.
+		if art in SCREENS:
+			kit.part("metal", Vector3(0, sill - 0.14, side * 0.96), Vector3(size.x, 0.08, 0.06), DARK)
+			kit.part(Fitout.LIGHT, Vector3(0, sill - 0.14, side * 1.0),
+				Vector3(size.x - 0.08, 0.035, 0.025), SCREENS[art].to_html(false))
+		_spill(sign, art, sill, side)
 		for i in 6:
 			kit.part("metal", Vector3(0, sill - 0.13, side * (0.34 + i * 0.108)),
 				Vector3(size.x, 0.06, 0.084), STEEL)
 		for i in 7:
 			var x := size.x * (i - 3) / 6.15
 			kit.part("metal", Vector3(x, sill - 0.21, side * 0.58), Vector3(0.07, 0.1, 1.1), ZINC)
-			if i % 2:
+			if i % 2 and art not in SCREENS:
 				var lamp := Vector3(x, sill - 0.09, side * 1.08)
 				var tilt := Vector3(-side * 0.49, 0, 0)
 				kit.part("metal", lamp, Vector3(0.63, 0.16, 0.27), DARK, "box", tilt)
@@ -94,11 +108,15 @@ func _build(sign: Node3D, large: bool, front: String, back: String) -> void:
 		if child is GeometryInstance3D:
 			child.visibility_range_end = 390.0
 			child.visibility_range_end_margin = 30.0
+
+
+func _spill(sign: Node3D, art: String, sill: float, side: int) -> void:
 	var spill := OmniLight3D.new()
-	spill.name = "Spill"
-	spill.position.y = sill - 1.1
-	spill.light_color = Color("ffd8aa")
-	spill.omni_range = sill + 1.0
+	spill.name = "Spill" if side > 0 else "ReverseSpill"
+	spill.position = Vector3(0, sill - 1.1, side * 1.65)
+	spill.light_color = SCREENS.get(art, Color("ffd8aa"))
+	spill.omni_range = sill + 3.0
+	spill.omni_attenuation = 1.25
 	spill.light_volumetric_fog_energy = 0.0
 	spill.distance_fade_enabled = true
 	spill.distance_fade_begin = 48.0
@@ -106,11 +124,36 @@ func _build(sign: Node3D, large: bool, front: String, back: String) -> void:
 	sign.add_child(spill)
 
 
+func _service_deck(kit: Fitout, size: Vector2, sill: float) -> void:
+	# Return grating and safety rails join the two walks around each end.
+	for end: int in [-1, 1]:
+		var edge := Vector3(end * size.x * 0.5, sill - 0.13, 0)
+		var out := Vector3.RIGHT * end
+		for i in 7:
+			kit.part("metal", edge + out * (0.05 + i * 0.11), Vector3(0.086, 0.06, 1.89), STEEL)
+		for z: float in [-0.94, 0.94]:
+			var corner := edge + Vector3.BACK * z
+			kit.part("metal", corner + out * 0.2 + Vector3.DOWN * 0.08, Vector3(1.15, 0.1, 0.08), DARK)
+			for x in [0.0, 0.72]:
+				kit.part("metal", corner + out * x + Vector3.UP * 0.5, Vector3(0.045, 1.1, 0.045), ZINC)
+			for y in [0.5, 1.04]:
+				kit.part("metal", corner + out * 0.36 + Vector3.UP * y, Vector3(0.72, 0.042, 0.042), ZINC)
+		for y in [0.5, 1.04]:
+			kit.part("metal", edge + out * 0.72 + Vector3.UP * y, Vector3(0.042, 0.042, 1.9), ZINC)
+		# End channel, with horizontal fixing cleats down the exposed cabinet.
+		kit.part("metal", edge + out * 0.1 + Vector3.UP * (0.13 + size.y * 0.5),
+			Vector3(0.04, size.y, 0.32), STEEL)
+		for i in 6:
+			kit.part("metal", edge + out * 0.13 + Vector3.UP * (0.13 + size.y * i / 5),
+				Vector3(0.045, 0.065, 0.48), ZINC)
+
+
 func _face(sign: Node3D, art: String, at: Vector3, size: Vector2, side: int) -> void:
 	if not prints.has(art):
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("billboard.gdshader")
 		mat.set_shader_parameter("print_map", load(PRINTS + art + ".jpg"))
+		mat.set_shader_parameter("screen", art in SCREENS)
 		mat.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 		mat.set_shader_parameter("rough", preload("res://assets/textures/concrete/rough.jpg"))
 		mat.set_shader_parameter("dielectric", preload("res://assets/textures/interiors/dielectric.png"))
