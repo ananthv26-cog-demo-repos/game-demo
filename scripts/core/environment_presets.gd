@@ -45,7 +45,8 @@ const PRESETS := {
 		"ambient_light_energy": 0.55,
 		"ambient_light_color": Color(0.57, 0.68, 0.89),
 		"glow_bloom": 0.065,
-		"volumetric_fog_density": 0.009,
+		# Keep the skyline legible through 150 m of backlit golden-hour fog.
+		"volumetric_fog_density": 0.0012,
 		"volumetric_fog_emission_energy": 0.055,
 		"volumetric_fog_emission": Color(0.84, 0.61, 0.52),
 		"volumetric_fog_albedo": Color("#ffedd8"),
