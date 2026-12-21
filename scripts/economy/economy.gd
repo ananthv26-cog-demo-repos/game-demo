@@ -80,9 +80,9 @@ func _process(delta: float) -> void:
 		var prompt := "[ I ]   Wardrobe"
 		if near != null:
 			prompt = "[ E ]   %s      %s" % [near.get_meta("shop_name", "Shop"), prompt]
-		if bag.boost_left > 0:
-			prompt += "      Cold brew   %ds" % ceili(bag.boost_left)
 		_menu.hint.text = _notice if _notice_left > 0 else prompt
+		if bag.boost_left > 0:
+			_menu.hint.text += "      Cold brew   %ds" % ceili(bag.boost_left)
 
 
 func _available() -> bool:
@@ -151,7 +151,10 @@ func _handle(id: String, action: String) -> void:
 		return
 	if action == "use":
 		if bag.use_item(id, _player):
-			_commit("%s   /   Loadout updated" % bag.catalog[id].title)
+			if bag.catalog[id].slot == "drink":
+				_commit("+25% sprint active")
+			else:
+				_commit("%s   /   Loadout updated" % bag.catalog[id].title)
 		else:
 			_menu.refresh("Cannot equip this right now")
 		return

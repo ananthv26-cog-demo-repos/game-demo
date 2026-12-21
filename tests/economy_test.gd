@@ -103,6 +103,8 @@ func _run() -> void:
 	_click("Buy   $8")
 	_click("Drink")
 	_press("pause")
+	shop._process(0.5)
+	_check(shop._menu.hint.text.contains("Cold brew   60s"), "countdown visible during drink notice")
 	_check(is_equal_approx(player.get_meta("sprint_multiplier"), 1.35), "drink replaces no gear")
 	shop._process(61.0)
 	_check(is_equal_approx(player.get_meta("sprint_multiplier"), 1.1), "drink expires")
