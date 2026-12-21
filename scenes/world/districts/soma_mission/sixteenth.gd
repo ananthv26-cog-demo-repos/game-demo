@@ -242,6 +242,11 @@ func _process(delta: float) -> void:
 				swing = -1.24+0.22*sway
 			visual._turn(side+"Arm",Vector3(swing,0,-lift*sign_x))
 			visual._turn(side+"ForeArm",Vector3(0,-sign_x*(0.68+0.32*sway),0))
+		# This pose overrides the stationary leg animation after physics.
+		if seated:
+			visual.contacts.hide()
+		else:
+			visual.update_contacts()
 
 
 func _on_foot(body: Node3D) -> bool:

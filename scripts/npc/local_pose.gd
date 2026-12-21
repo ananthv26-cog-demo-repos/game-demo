@@ -91,7 +91,11 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 	if holding_leash and not guarding and _strike == 0:
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
-	contacts.follow(get_parent(), _rig, gait == &"" and _blend == 0.0)
+	update_contacts(gait == &"" and _blend == 0.0)
+
+
+func update_contacts(standing := false) -> void:
+	contacts.follow(get_parent(), _rig, standing)
 
 
 func _stance() -> void:

@@ -206,6 +206,12 @@ func _check_contacts(world: Node3D) -> void:
 		_check(patch.is_visible_in_tree() and patch.global_basis.y.dot(ramp.basis.y) > 0.999,
 			"project along the grade normal")
 		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
+	var left := contacts.get_child(0) as Decal
+	var planted := left.position
+	person._visual._turn("LeftLeg", Vector3(0.25, 0, 0))
+	person._visual.update_contacts()
+	_check(left.position.distance_to(planted) > 0.05, "dancing updates feet without body travel")
+	person._visual._turn("LeftLeg", Vector3.ZERO)
 	person.destination = person.home + Vector3.FORWARD * 4
 	person._pause = 0.0
 	var stride := 0.0
