@@ -18,6 +18,12 @@ class Neighbor extends Resident:
 	var friend: Neighbor
 	var meeting := false
 
+	func _ready() -> void:
+		super._ready()
+		# Keep directions readable at arm's length as well as at talk range.
+		_caption.fixed_size = true
+		_caption.pixel_size = 0.001
+
 	func _routine(delta: float) -> Vector3:
 		var motion := super._routine(delta)
 		if meeting and motion.is_zero_approx() and global_position.distance_to(friend.global_position) < 2.5:
@@ -41,7 +47,7 @@ func _ready() -> void:
 	cal = site.person(["Cal","unhoused","wary",1,
 		"I sleep near this bench. My sister's down by the bus stop.",
 		"Paloma used to spin records. I sneak her sets onto the air."],
-		site.ground(-20.3,-109),Vector3.ZERO,site,PI/2)
+		site.ground(-20.3,-109),Vector3.ZERO,site,PI/2,Neighbor.new())
 	for neighbor in [paloma,bee,cal]:
 		neighbor.conversation = _talk
 	site.city.clock.minute_changed.connect(_schedule)
@@ -70,6 +76,7 @@ func _set_up_camp() -> void:
 	var cart := site.ground(-19.45,-110.5)
 	site.prop("tidal_cart",cart,1,-1.15)
 	_local_light(cart+Vector3(-0.6,2.6,0.6),"ffc58d",6,2.6)
+	site.lamp(site.ground(-21,-9.5)+Vector3.UP*2.6,"bce8ff",6,1.4)
 
 
 func _local_light(at: Vector3, color: Color, radius: float, energy: float) -> void:
