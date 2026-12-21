@@ -44,10 +44,10 @@ const PRESETS := {
 		"ambient_light_energy": 0.91,
 		"ambient_light_color": Color(0.74, 0.71, 0.87),
 		"glow_bloom": 0.12,
-		"volumetric_fog_density": 0.033,
+		"volumetric_fog_density": 0.016,
 		"volumetric_fog_emission_energy": 0.17,
-		"volumetric_fog_emission": Color(0.9, 0.52, 0.34),
-		"volumetric_fog_albedo": Color(0.92, 0.69, 0.55),
+		"volumetric_fog_emission": Color(0.84, 0.61, 0.52),
+		"volumetric_fog_albedo": Color(0.92, 0.80, 0.74),
 	},
 }
 
