@@ -85,7 +85,8 @@ func _run() -> void:
 		return _fail("Missing vehicle audio or wet grade collider.")
 	var player := get_first_node_in_group("player")
 	if player:
-		player.free()
+		# Let Phantom Camera attach its spring arm and finish first-frame setup.
+		process_frame.connect(player.queue_free, CONNECT_ONE_SHOT)
 	var audio = car.get_node("VehicleAudio")
 	var rig = car.get_node("Rig")
 	car.set_physics_process(false)

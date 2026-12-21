@@ -26,6 +26,8 @@ func _ready() -> void:
 	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
 	pedestrians.name = "FootTraffic"
 	add_child(pedestrians)
+	if not data.osm:
+		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
 	# Free roam supplies its own crowd. Standalone worlds also need one across district changes.
 	var crowd := preload("res://scripts/npc/crowd.gd")
 	for node in get_tree().root.find_children("*", "Node3D", true, false):
