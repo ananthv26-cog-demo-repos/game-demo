@@ -35,14 +35,37 @@ def streets():
 
 def survey():
     with (CITY / "city.sfdata").open("rb") as f:
-        for _ in range(2):
+        def unpack():
             _, size = struct.unpack("<II", f.read(8))
-            data = f.read(size)
-    return {tuple(map(tuple, line)) for line in json.loads(zlib.decompress(data))["roads"]}
+            return zlib.decompress(f.read(size))
+
+        heights = unpack()
+        roads = json.loads(unpack())["roads"]
+    return {tuple(map(tuple, line)) for line in roads}, heights
+
+
+def on_land(path, heights):
+    # Sample both travel lanes on CityData's 4 m grid. Piers without a
+    # physical deck fall to the synthetic seabed even on surveyed streets.
+    for (x, z), (end_x, end_z) in zip(path, path[1:]):
+        dx, dz = end_x - x, end_z - z
+        length = math.hypot(dx, dz)
+        if not length:
+            continue
+        steps = math.ceil(length / 2)
+        for i in range(steps + 1):
+            for side in (-1.85, 1.85):
+                col = round((x + dx * i / steps - dz * side / length + 8192) / 4)
+                row = round((z + dz * i / steps + dx * side / length + 4096) / 4)
+                if not (0 <= col < 2305 and 0 <= row < 2305):
+                    return False
+                if struct.unpack_from("<h", heights, 2 * (col + row * 2305))[0] <= -200:
+                    return False
+    return True
 
 
 def lanes():
-    roads = survey()
+    roads, heights = survey()
     graph = defaultdict(dict)
     cable = {}
     for row in streets():
@@ -56,6 +79,8 @@ def lanes():
             continue
         path = tuple(local(*p) for p in row["line"]["coordinates"])
         if path not in roads or len(path) > 8 or math.dist(path[0], path[-1]) < 1:
+            continue
+        if not on_land(path, heights):
             continue
         # Double-ended California cars share the cross streets, not auto lanes.
         if name == "CALIFORNIA ST" and path[0][0] > -2425:
