@@ -11,6 +11,7 @@ var _swimming := false
 var _crouched := false
 var _jump_window := 0.0
 var _coyote := 0.0
+var _grip := preload("res://scenes/player/wall_grip.gd").new()
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	velocity = Vector3.ZERO
 	_jump_window = 0.0
+	_grip.release()
 	if enabled:
 		camera.make_current()
 	else:
@@ -30,6 +32,10 @@ func set_controls_enabled(enabled: bool) -> void:
 
 func is_swimming() -> bool:
 	return _swimming
+
+
+func is_climbing() -> bool:
+	return not _grip.normal.is_zero_approx()
 
 
 func punch() -> void:
@@ -77,6 +83,19 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
+	if not _swimming and not _crouched and rig.grip_suit and get_meta(&"can_climb", false) \
+			and Input.is_action_pressed("jump") and _grip.step(self, input, direction):
+		_jump_window = 0.0
+		_coyote = 0.0
+		move_and_slide()
+		if is_on_floor() and input.y > 0:
+			_grip.release()
+		rig.climb(get_position_delta().slide(global_basis.z), _grip.mantle)
+		camera.track(delta, 0, false, false)
+		return
+	if is_climbing():
+		_grip.release()
+		velocity = Vector3.ZERO
 	if input.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 	var fast := Input.is_action_pressed("sprint")

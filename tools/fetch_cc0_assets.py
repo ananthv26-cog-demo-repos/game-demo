@@ -16,7 +16,7 @@ TEXTURES = {
     "concrete": "concrete_wall_008",
     "metal": "metal_plate_02",
 }
-SKY = "modern_buildings_night"
+SKY = "qwantani_dusk_2_puresky"
 
 
 def fetch(url):

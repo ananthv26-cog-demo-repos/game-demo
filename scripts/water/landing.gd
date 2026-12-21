@@ -4,6 +4,7 @@ const Model := preload("res://scripts/water/launch_model.gd")
 const HALF_LENGTH := 12.0
 const WALK_LIMIT := HALF_LENGTH - 1.0
 @export var gangway_length := 64.0
+@export var light_gangway := true
 
 
 func _ready() -> void:
@@ -16,7 +17,8 @@ func _ready() -> void:
 	var slope := -atan(1.2 / gangway_length)
 	_block(Vector3(center, 0.43, 0), Vector3(gangway_length + 0.02, 0.34, 3.4), steel, true).rotation.z = slope
 	for side in [-1, 1]:
-		_block(Vector3(center, 0.61, side * 1.55), Vector3(gangway_length, 0.03, 0.05), light).rotation.z = slope
+		if light_gangway:
+			_block(Vector3(center, 0.61, side * 1.55), Vector3(gangway_length, 0.03, 0.05), light).rotation.z = slope
 		_block(Vector3(1.72, 0.005, side * 6), Vector3(0.09, 0.02, 11.8), stripe)
 		var at := Vector3(-1.66, 0.72, side * 11.64)
 		_block(at, Vector3(0.26, 3.2, 0.26), steel, true)

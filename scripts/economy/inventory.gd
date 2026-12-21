@@ -20,7 +20,7 @@ func _init() -> void:
 		catalog[entry.id] = {
 			"title": entry.display_name, "slot": "outfit", "climbing": climbing,
 			"shop": "" if entry.id == outfit else "gear", "price": 260,
-			"perk": "Wall climbing  /  grip suit" if climbing else "+10% sprint  /  light streetwear",
+			"perk": "Hold Space + W at a wall to climb" if climbing else "+10% sprint  /  light streetwear",
 		}
 	catalog["runners"] = {
 		"title": "Hyde runners", "slot": "footwear", "shop": "gear", "price": 115,
