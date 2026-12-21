@@ -30,6 +30,7 @@ func _sync_environment() -> void:
 	mirror.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	mirror.environment.tonemap_exposure = 1.0
 	mirror.environment.glow_enabled = false
+	mirror.environment.ssil_enabled = false
 
 
 func _set_weather(asphalt: ShaderMaterial, rain: GPUParticles3D) -> void:

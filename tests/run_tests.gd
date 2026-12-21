@@ -53,6 +53,7 @@ func _run() -> void:
 	_test_tuning(scene)
 	if is_instance_valid(scene):
 		_test_photo_controls(scene)
+		await _test_sound(scene)
 	_test_assets()
 	if is_instance_valid(scene):
 		current_scene = null
@@ -61,6 +62,8 @@ func _run() -> void:
 	root.add_child(patrol)
 	_check(await patrol.run(_check) == true, "street patrol suite completed")
 	patrol.free()
+	# Allow the audio thread to release stopped playbacks before engine shutdown.
+	await create_timer(0.12).timeout
 	print("Foundation suite: %d checks, %d failures." % [_checks, _failures])
 	quit(int(_failures != 0))
 
@@ -102,8 +105,15 @@ func _test_environment() -> void:
 			_check(is_equal_approx(world.environment.tonemap_exposure, Presets.PRESETS[name].tonemap_exposure), "preset exposure")
 	_check(world.environment.sky != null and world.environment.sky.sky_material is ProceduralSkyMaterial, "golden hour sky")
 	_check(light.light_color.r > light.light_color.b, "golden hour sunlight")
+	_check(world.environment.sdfgi_enabled and not world.environment.ssil_enabled,
+		"golden hour bounces sunlight from off-screen surfaces")
+	_check(light.light_indirect_energy > 0.0 and light.light_angular_distance > 0.0,
+		"sun contributes indirect light and soft shadows")
 	_check(Presets.apply(world, &"sf_dusk_rain", light), "switch back to dusk")
 	_check(world.environment.sky == source.sky and light.light_color.r < light.light_color.b, "restores original sky and moonlight")
+	_check(world.environment.ssil_enabled and not world.environment.sdfgi_enabled,
+		"dusk restores screen-space bounce")
+	_check(is_zero_approx(light.light_angular_distance), "dusk restores moon shadow settings")
 	light.free()
 	world.free()
 
@@ -176,6 +186,9 @@ func _test_wayfinding(scene: Node) -> void:
 	for display in displays:
 		_check(display.get_meta(&"spill_color", null) is Color, "display supplies a light tint")
 		_check(display.find_children("*", "OmniLight3D", false, false).size() >= 2, "face and wall illumination")
+		var spill := display.get_node_or_null("StreetSpill") as SpotLight3D
+		if _check(spill != null, "sign lights the street"):
+			_check(spill.light_color == display.get_meta(&"spill_color"), "spill matches sign tint")
 	var letters := 0
 	for part in scene.get_node("Hotel").get_children():
 		if part is MeshInstance3D and part.mesh is TextMesh:
@@ -184,6 +197,7 @@ func _test_wayfinding(scene: Node) -> void:
 
 
 func _test_streetscape(scene: Node) -> void:
+	_test_street_instancing(scene)
 	var car := scene.get_node_or_null("ApexEV") as Node3D
 	var shelter := scene.get_node_or_null("StreetFixtures/TransitShelter") as Node3D
 	var street := scene.get_node_or_null("RussianHillGrade") as Node3D
@@ -212,8 +226,43 @@ func _test_streetscape(scene: Node) -> void:
 			_check(entrance.scene_file_path.ends_with("/loft_storefront.glb"), "loft has display windows")
 			_test_frontage_materials(entrance)
 	_check(loft_count > 0, "loft storefronts populated")
+	var panes := shops.get_child(0).find_children("*", "SpotLight3D", false, false)
+	_check(panes.size() == 2, "near storefront casts light from both panes")
+	for pane: SpotLight3D in panes:
+		_check(pane.shadow_enabled and pane.distance_fade_enabled, "shop shadows fade with distance")
+		var direction := -pane.basis.z
+		_check(direction.y < 0.0 and direction.z > 0.0,
+			"window spill projects down and out toward the sidewalk")
 	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
 		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
+
+
+func _test_street_instancing(scene: Node) -> void:
+	var parts := Node3D.new()
+	var size := Vector3(0.25, 4.0, 0.1)
+	var trim: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, scene.silver)
+	var rail: MeshInstance3D = scene._box(parts, Vector3.ZERO, Vector3.ONE, scene.dark_metal)
+	_check(trim.mesh == rail.mesh and trim.material_override != rail.material_override,
+		"trim shares geometry but keeps its own finish")
+	_check((trim.transform * trim.get_aabb()).size.is_equal_approx(size), "trim dimensions in metres")
+	var base: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, scene.concrete)
+	_check(base.mesh.size == size and base.scale == Vector3.ONE, "triplanar mapping keeps local dimensions")
+	var shader_box: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, ShaderMaterial.new())
+	_check(shader_box.mesh.size == size and shader_box.scale == Vector3.ONE, "shader keeps local vertices")
+	var post: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.3, 4.0, scene.silver, 12)
+	var bolt: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.03, 0.02, scene.silver, 12)
+	var pin: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.03, 0.02, scene.silver, 6)
+	_check(post.mesh == bolt.mesh and bolt.mesh != pin.mesh, "cylinder batches respect tessellation")
+	_check((post.transform * post.get_aabb()).size.is_equal_approx(Vector3(0.6, 4.0, 0.6)),
+		"post dimensions survive reuse")
+	var end := Vector3(4.0, 0.82, -0.4)
+	scene._link(parts, Vector3.ZERO, end, 0.024, scene.dark_metal)
+	var wire := parts.get_child(-1) as MeshInstance3D
+	_check((wire.transform * (Vector3.UP * 0.5)).is_equal_approx(end), "rotated cable reaches its anchor")
+	var lamp: MeshInstance3D = scene._sphere(parts, Vector3.ZERO, size, scene.red_light)
+	var lens: MeshInstance3D = scene._sphere(parts, Vector3.ZERO, Vector3.ONE, scene.glass)
+	_check(lamp.mesh == lens.mesh and lamp.scale == size, "shared spheres retain separate dimensions")
+	parts.free()
 
 
 func _test_frontage_materials(building: Node) -> void:
@@ -321,7 +370,7 @@ func _test_photo_controls(scene: Node) -> void:
 	_check(not rain.visible and not rain.emitting, "keyboard golden hour stops rain")
 	_press(&"move_right")
 	_check(rain.visible and rain.emitting, "next weather wraps to rainy dusk")
-	for shot in [&"skyline_low", &"wet_reflection", &"overhead_block", &"hero_street"]:
+	for shot in [&"skyline_low", &"wet_reflection", &"overhead_block", &"transit_shelter", &"rooftop", &"hero_street"]:
 		_press(&"camera_toggle_mode")
 		_check(lab.get_state().camera.preset == String(shot), "keyboard camera " + shot)
 	_press(&"toggle_hud")
@@ -340,6 +389,46 @@ func _test_photo_controls(scene: Node) -> void:
 	camera._process(0.5)
 	Input.action_release("move_back")
 	_check(is_equal_approx(camera.fov, 52.0), "zoom out")
+
+
+func _test_sound(scene: Node) -> void:
+	print("Test: live street audio, spatial cues, rain cover and dry weather")
+	var sound := scene.get_node_or_null("StreetSound")
+	if not _check(sound != null, "street sound installed"):
+		return
+	var camera := scene.get_node("LookdevCamera") as CameraScript
+	var bell := sound.get_node("CableCar") as AudioStreamPlayer3D
+	var music := sound.get_node("Rooftop") as AudioStreamPlayer3D
+	await create_timer(0.6).timeout
+	for player in sound.get_children():
+		_check(player.playing and player.stream.loop, "active loop: " + player.name)
+	var patrol := scene.get_node_or_null("SFPDPatrolDrone/PatrolSound") as AudioStreamPlayer3D
+	_check(patrol != null and patrol.playing and patrol.stream.loop, "motor follows the patrol drone")
+	_check(AudioServer.get_bus_peak_volume_left_db(0, 0) > -60.0, "street mix reaches Master")
+	_check(camera.to_local(bell.global_position).x < 0.0, "uphill bell to the left")
+	_check(camera.to_local(music.global_position).x > 0.0, "rooftop beat to the right")
+	var outside: float = sound.pavement.volume_linear
+	_check(outside > 0.0 and sound.sheltered.volume_linear < 0.001, "exposed rain")
+	camera.apply_camera_preset(&"transit_shelter")
+	sound._process(0.1)
+	_check(sound.pavement.volume_linear < outside and sound.sheltered.volume_linear > 0.0, "cover crossfade")
+	sound._process(0.5)
+	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "rain on metal canopy")
+	camera.global_position.x += 1.5
+	sound._process(0.5)
+	_check(is_equal_approx(sound.pavement.volume_linear, outside), "beside shelter is exposed")
+	camera.apply_camera_preset(&"transit_shelter")
+	sound._process(0.5)
+	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "back under shelter")
+	camera.global_position.y += 2.0
+	sound._process(0.5)
+	_check(is_equal_approx(sound.pavement.volume_linear, outside), "above canopy is exposed")
+	camera.apply_camera_preset(&"rooftop")
+	_check(camera.global_position.distance_to(music.global_position) < music.unit_size, "local rooftop music")
+	camera.apply_environment_preset(&"sf_golden_optimism")
+	sound._process(0.6)
+	_check(sound.pavement.volume_linear < 0.001 and sound.sheltered.volume_linear < 0.001, "both rain layers off")
+	_check(music.playing and bell.playing, "dry weather keeps spatial cues")
 
 
 func _test_replay() -> void:
