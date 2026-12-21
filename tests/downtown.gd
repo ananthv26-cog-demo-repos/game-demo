@@ -190,8 +190,16 @@ func _check_packing(plaza: Node3D) -> void:
 func _check_drive_view(plaza: Node3D, panel: MeshInstance3D) -> void:
 	var trees := plaza.find_children("StreetTree*", "MeshInstance3D", false, false)
 	_check(trees.size() == 14, "One canopy per promenade tree")
-	var view := PackedVector2Array([
-		Vector2(67.947, -28.605), Vector2(55.592, -45.387), Vector2(46.568, -57.448)])
+	var start := Vector2(67.947, -28.605)
+	var end := Vector2(46.568, -57.448)
+	var view := PackedVector2Array([start, Vector2(55.592, -45.387), end])
+	var space := plaza.get_world_3d().direct_space_state
+	for i in range(ceil(start.distance_to(end) * 8)):
+		var at := start.move_toward(end, i / 8.0)
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, 1.45, at.y), panel.global_position, 1)
+		if not space.intersect_ray(ray).is_empty():
+			_check(false, "Solid object hides the market guide from %s" % at)
+			break
 	for x in [-panel.mesh.size.x / 2, panel.mesh.size.x / 2]:
 		var edge := panel.to_global(Vector3(x, -0.61, 0))
 		view.append(Vector2(edge.x, edge.z))

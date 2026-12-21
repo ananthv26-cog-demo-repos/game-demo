@@ -13,6 +13,7 @@ var junction: Vector2
 var next_lane: PackedVector2Array
 var path: Curve2D
 var stop_line: float
+var yield_at: float
 var turning: bool
 var distance := 0.0
 var speed := 0.0

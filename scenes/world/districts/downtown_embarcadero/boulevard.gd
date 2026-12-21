@@ -79,7 +79,8 @@ func build(city: Node3D) -> void:
 		prop("bay_transit_bench", ground(p + Vector2(-2, -3)), -0.93)
 		prop("coastal_pocket_planter", ground(planter), -0.93)
 	for side in [-1, 1]:
-		for distance in [6, 27, 48, 73, 102, 122]:
+		# Resume on the plaza side of the Embarcadero, clear of the curb lane.
+		for distance in [6, 27, 48, 89, 105, 122]:
 			var pole := ground(-direction * distance + across * side * 7.8)
 			part(METAL, pole + Vector3.UP * 2.6, Vector3(0.18, 5.2, 0.18), PATINA, "round")
 			block(pole + Vector3.UP * 2.6, Vector3(0.2, 5.2, 0.2))
