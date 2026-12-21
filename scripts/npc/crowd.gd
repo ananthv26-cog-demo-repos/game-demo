@@ -36,7 +36,7 @@ const BAR := {
 }
 
 @export var street_enabled := true
-var _focused: Local
+var _focused: Node3D
 var _scan := 0.0
 var _regulars := {}
 
@@ -91,6 +91,9 @@ func _populate(ref: WeakRef) -> void:
 			person.destination += room.global_basis.x * 1.5
 		if marker == "Patron3":
 			person.destination -= room.global_basis.z * 1.1
+	var deck := room.get_node_or_null("Jukebox")
+	if deck:
+		deck.host(_regulars.get_or_add(str(deck.get_path()), {}))
 
 
 func _physics_process(delta: float) -> void:
@@ -115,10 +118,10 @@ func _player() -> Node3D:
 	return player
 
 
-func _nearest(player: Node3D) -> Local:
+func _nearest(player: Node3D) -> Node3D:
 	if not player:
 		return null
-	var best: Local
+	var best: Node3D
 	var distance := 2.6
 	for counter in get_tree().get_nodes_in_group(&"shop_counter"):
 		if counter is Node3D:
@@ -131,13 +134,18 @@ func _nearest(player: Node3D) -> Local:
 			if d < distance and npc.can_talk(player):
 				distance = d
 				best = npc
+	for activity: Node3D in get_tree().get_nodes_in_group(&"room_activity"):
+		var d := player.global_position.distance_to(activity.global_position)
+		if d < distance and activity.can_interact(player):
+			distance = d
+			best = activity
 	return best
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact"):
 		var player := _player()
-		var npc := _nearest(player)
-		if npc:
-			npc.interact(player)
+		var target := _nearest(player)
+		if target:
+			target.interact(player)
 			get_viewport().set_input_as_handled()

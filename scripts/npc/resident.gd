@@ -13,6 +13,7 @@ var home: Vector3
 var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
+var conversation: Callable
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -110,6 +111,8 @@ func interact(player: Node3D) -> String:
 	elif state == State.RECOVER:
 		line = "What happened back there? Is everyone okay?"
 	else:
+		if conversation.is_valid():
+			line = conversation.call(name, line)
 		memory[id] = "met"
 	_say(State.TALK, line, 3.6)
 	return line

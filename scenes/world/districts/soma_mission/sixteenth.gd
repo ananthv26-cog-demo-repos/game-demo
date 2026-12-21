@@ -7,6 +7,7 @@ var _climber: CharacterBody3D
 var _hint := Label3D.new()
 var _beat: OmniLight3D
 var _music: AudioStreamPlayer3D
+var _bpm := 120.0
 var _performers: Array[Resident] = []
 
 
@@ -24,8 +25,9 @@ class Host extends Resident:
 func _ready() -> void:
 	position.y += 0.43
 	process_physics_priority = -1
-	venue("bar",7)
+	venue("bar",7,"Luna")
 	venue("shop",-21)
+	$Bar.room_loaded.connect(_listening_room)
 	$Shop.room_loaded.connect(_staff_shop)
 	sidewalk(-30,16)
 	building(-6,0,46,29,4,ROOF,Color(0.76,0.34,0.19,0.5))
@@ -62,6 +64,21 @@ func _ready() -> void:
 	person(["Dev","unhoused","steady",2,"Lost my room last spring. Still paint here.","Look for my flowers on the corner."],ground(19,-7))
 	person(["Rue","unhoused","restless",1,"Did I miss the bus? Need to get to the shelter.","Hold on, I can hear it."],ground(19,-22),Vector3(0,0,4))
 	trim.finish()
+
+
+func _listening_room(room: Node3D) -> void:
+	poster("mural",Vector3(4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,-PI/2,0),room)
+	poster("party",Vector3(-4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,PI/2,0),room)
+	room.get_node("Jukebox").encore.connect(_encore)
+
+
+func _encore(stream: AudioStream, bpm: float) -> void:
+	if _music.stream == stream:
+		return
+	_music.stream = stream
+	_bpm = bpm
+	if DisplayServer.get_name() != "headless":
+		_music.play()
 
 
 func _staff_shop(room: Node3D) -> void:
@@ -188,8 +205,10 @@ func _lounge() -> void:
 		Vector3(13,8,-4.26),Vector3.ZERO,self,PI)
 
 
-func _process(_delta: float) -> void:
-	var beat := _music.get_playback_position()*TAU*2
+func _process(delta: float) -> void:
+	var inside: bool = $Bar/Inside.has_overlapping_bodies()
+	_music.volume_db = move_toward(_music.volume_db, -32.0 if inside else 0.0, 36 * delta)
+	var beat := _music.get_playback_position()*TAU*_bpm/60.0
 	_beat.light_energy = 8+sin(beat)*3
 	for i in _performers.size():
 		var dancer := _performers[i]
