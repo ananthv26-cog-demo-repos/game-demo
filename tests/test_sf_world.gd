@@ -99,6 +99,79 @@ func _test_data() -> void:
 	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
 	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+	if not data.osm:
+		_test_approach(Vector2(-1604.27, -844.57), Vector2(-1676.03, -906.19), 1)
+		_test_approach(Vector2(-2173.89, 3278.97), Vector2(-2088.45, 3271.94), 2)
+		# Mission crosses Z=3072 on the next block north.
+		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
+		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
+		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
+		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
+		_check(_keeps_mask(Vector2(-3967.99, 3724.01)), "mask reaches corner of crowded square")
+		_check(not _keeps_mask(Vector2(-1584.01, 1024.01)), "crowded junction retains side street")
+
+
+func _profiles(point: Vector2) -> Array:
+	var profiles := []
+	var cell := Vector2i((point / CityData.CELL).floor())
+	var image: Image = world.get_node("Terrain").street_lookup(cell)
+	if not image:
+		return profiles
+	var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
+	var indices := image.get_pixelv(square)
+	var offset := -int(indices.r)
+	for i in (int(indices.g) if offset > 0 else 4):
+		if offset > 0 and i % 4 == 0:
+			var pos := offset + i / 4
+			indices = image.get_pixel(pos % 64, pos / 64)
+		var id := int(indices[i % 4]) - 1
+		if id < 0:
+			break
+		var address := Vector2i(2 * (id % 32), 64 + id / 32)
+		profiles.append([image.get_pixelv(address), image.get_pixelv(address + Vector2i.RIGHT)])
+	return profiles
+
+
+func _keeps_mask(point: Vector2) -> bool:
+	var mask_dist := INF
+	var nearest := INF
+	var width := 0.0
+	for entry in _profiles(point):
+		var line: Color = entry[0]
+		var profile: Color = entry[1]
+		var start := Vector2(line.r, line.g)
+		var end := start + Vector2(line.b, line.a) * profile.r
+		var dist := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		var edge := dist - absf(profile.g)
+		if profile.b < 0 and edge < 0:
+			mask_dist = minf(mask_dist, dist)
+		if profile.b >= 0 and edge < nearest:
+			nearest = edge
+			width = absf(profile.g)
+	return nearest >= 3 or (is_finite(mask_dist) and (mask_dist < nearest + width or nearest >= -0.4))
+
+
+func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
+	var axis := node.direction_to(other)
+	for along in [8.5, 26.5, 28.0, 40.0]:
+		for offset in [-4.45, -1.85, 1.85, 4.45]:
+			var point: Vector2 = node + axis * along + axis.orthogonal() * offset
+			_check(not _keeps_mask(point), "paint visible at %s" % point)
+			var matched := false
+			for entry in _profiles(point):
+				var line: Color = entry[0]
+				var profile: Color = entry[1]
+				var start := Vector2(line.r, line.g)
+				var direction := Vector2(line.b, line.a)
+				var end := start + direction * profile.r
+				if minf(start.distance_to(node), end.distance_to(node)) > 0.02:
+					continue
+				if absf(direction.dot(axis)) < 0.999:
+					continue
+				var style := profile.b if start.distance_to(node) < 0.02 else profile.a
+				matched = (int(style) == crossing and profile.g > 5.5 and profile.g < 6.4
+						and absf(absf(direction.cross(point - start)) - absf(offset)) < 0.05)
+			_check(matched, "two-way lane, parking and crossing profile at %s" % point)
 
 
 func _test_skyline() -> void:
@@ -374,6 +447,14 @@ func _test_streaming() -> void:
 	world.focus = Vector2(-2170, 3260)
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
+	var bound := false
+	for tile in terrain.get_children():
+		if tile.position == Vector3(-9, 0, 12) * CityData.CELL:
+			for surface in tile.get_children():
+				if surface is MeshInstance3D:
+					var ground: ShaderMaterial = surface.material_override
+					bound = ground.get_shader_parameter("streets") is Texture2D
+	_check(bound != world.data.osm, "Mission tile uses street lookup only with DataSF")
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")

@@ -80,7 +80,6 @@ func _stream_cell() -> void:
 				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
 			_cells[_working] = body
 			add_child(body)
-			_builder.paint_lanes(world.data, _working, body)
 		_builder = null
 	if _pending.is_empty():
 		return
