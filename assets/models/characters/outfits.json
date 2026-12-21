@@ -4,13 +4,13 @@
     {
       "id": "casual",
       "display_name": "Everyday Clothes",
-      "file": "protagonist-casual.glb",
+      "file": "protagonist_casual.glb",
       "tags": ["casual"]
     },
     {
       "id": "climbing-suit",
       "display_name": "Climbing Suit",
-      "file": "outfit-climbing-suit.glb",
+      "file": "outfit_climbing_suit.glb",
       "tags": ["climb"]
     }
   ]

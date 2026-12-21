@@ -51,6 +51,10 @@ func _run() -> void:
 			"all scenes contain imported skeletons"):
 		quit(1)
 		return
+	if not _check(source.get_bone_count() == 28 and _shares_hierarchy(source, casual_rig)
+			and _shares_hierarchy(source, climbing_rig), "both outfits share the walk's 28-bone hierarchy"):
+		quit(1)
+		return
 	var rest := Pose.capture(casual_rig)
 	if not _check(not rest.is_empty(), "the shared root/pelvis bone is present"):
 		quit(1)
@@ -140,9 +144,10 @@ func _run() -> void:
 
 
 func _actor(scene: PackedScene, x: float) -> Node3D:
-	var actor := scene.instantiate() as Node3D
+	var actor := Node3D.new()
+	actor.add_child(scene.instantiate())
 	actor.position.x = x
-	actor.rotation_degrees.y = 23.0
+	actor.rotation_degrees.y = 203.0
 	_stage.add_child(actor)
 	return actor
 
@@ -150,6 +155,20 @@ func _actor(scene: PackedScene, x: float) -> Node3D:
 func _rig(actor: Node3D) -> Skeleton3D:
 	var skeletons := actor.find_children("*", "Skeleton3D", true, false)
 	return null if skeletons.is_empty() else skeletons.front() as Skeleton3D
+
+
+func _shares_hierarchy(source: Skeleton3D, outfit: Skeleton3D) -> bool:
+	if source.get_bone_count() != outfit.get_bone_count():
+		return false
+	for bone in source.get_bone_count():
+		var target := outfit.find_bone(source.get_bone_name(bone))
+		if target == -1:
+			return false
+		var parent := source.get_bone_parent(bone)
+		var target_parent := -1 if parent == -1 else outfit.find_bone(source.get_bone_name(parent))
+		if outfit.get_bone_parent(target) != target_parent:
+			return false
+	return true
 
 
 func _world_hips(skeleton: Skeleton3D) -> Vector3:
