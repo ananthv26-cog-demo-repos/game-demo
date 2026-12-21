@@ -1,0 +1,44 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/east_crissy.gd" id="1"]
+[ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/shore.gdshader" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_diff.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_nor_gl.jpg" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_arm.jpg" id="9"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_diff.jpg" id="10"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_nor_gl.jpg" id="11"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_arm.jpg" id="12"]
+[ext_resource type="Texture2D" path="res://assets/city/cover.png" id="13"]
+[ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/air_station.gdshader" id="14"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/diffuse.jpg" id="15"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/nor_gl.jpg" id="16"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/rough.jpg" id="17"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/diff.jpg" id="18"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/nor_gl.png" id="19"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="20"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/ear.png" id="21"]
+
+[sub_resource type="ShaderMaterial" id="Soil"]
+shader = ExtResource("6")
+shader_parameter/meadow = ExtResource("7")
+shader_parameter/meadow_n = ExtResource("8")
+shader_parameter/meadow_arm = ExtResource("9")
+shader_parameter/sand = ExtResource("10")
+shader_parameter/sand_n = ExtResource("11")
+shader_parameter/sand_arm = ExtResource("12")
+shader_parameter/cover = ExtResource("13")
+
+[sub_resource type="ShaderMaterial" id="Station"]
+shader = ExtResource("14")
+shader_parameter/timber = ExtResource("15")
+shader_parameter/grain = ExtResource("16")
+shader_parameter/rough = ExtResource("17")
+shader_parameter/enamel = ExtResource("18")
+shader_parameter/relief = ExtResource("19")
+shader_parameter/arm = ExtResource("20")
+shader_parameter/lettering = ExtResource("21")
+
+[node name="EastCrissy" type="StaticBody3D"]
+script = ExtResource("1")
+soil = SubResource("Soil")
+station = SubResource("Station")

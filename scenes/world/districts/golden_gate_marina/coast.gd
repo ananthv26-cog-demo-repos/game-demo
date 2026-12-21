@@ -1,8 +1,11 @@
 extends Node3D
 
 const DISTRICT := "res://scenes/world/districts/golden_gate_marina/"
+# Parse the shared base once, before concurrent section loads extend it.
+const Cluster := preload("cluster.gd")
 const SECTIONS := {
 	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
+	"EastCrissy": [DISTRICT + "east_crissy.tscn", Rect2(-5580, -1320, 810, 420), 560],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
 	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 790],
 }
@@ -36,3 +39,9 @@ func _process(_delta: float) -> void:
 				add_child(node)
 		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
 			pending[section] = true
+
+
+func _exit_tree() -> void:
+	for section in pending:
+		ResourceLoader.load_threaded_get(SECTIONS[section][0])
+	pending.clear()
