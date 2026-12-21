@@ -44,6 +44,13 @@ func _inspection() -> void:
 	street.add_child(player)
 	player.camera.make_current()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	physics_frame.connect(func():
+		if player.position.y < counter.position.y - 4:
+			player.position = counter.position
+			player.velocity = Vector3.ZERO
+			player.rotation.y = PI / 2
+			player.camera.yaw = player.rotation.y
+	)
 
 
 func _frames(count: int) -> void:
