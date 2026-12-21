@@ -87,10 +87,21 @@ func prop(id: String, p: Vector3, scale_factor: float, yaw := 0.0) -> Node3D:
 	model.scale *= scale_factor
 	model.position = p
 	add_child(model)
-	var mesh := model.find_children("*","MeshInstance3D")[0] as MeshInstance3D
-	var bounds := mesh.get_aabb()
-	model.position.y += p.y - to_local(mesh.to_global(bounds.position)).y
-	trim.block(p+Vector3.UP*bounds.size.y*scale_factor/2,bounds.size*scale_factor*Vector3(0.84,1,0.8))
+	# Include the GLB's child scales and offsets before fitting the yawed box.
+	var frame := global_transform * Transform3D(Basis(Vector3.UP,yaw),p)
+	var bounds := AABB()
+	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D"):
+		var part := (frame.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
+		bounds = bounds.merge(part) if bounds.has_volume() else part
+	model.position.y -= bounds.position.y
+	var center := model.position + bounds.get_center().rotated(Vector3.UP,yaw)
+	var size := bounds.size*Vector3(0.84,1,0.8)
+	if id == "coastal_wayfinder_lamp":
+		size.x = 0.3
+		size.z = 0.3
+		center.x = p.x
+		center.z = p.z
+	trim.block(center,size)
 	trim.solids.get_child(-1).rotation.y = yaw
 	return model
 
