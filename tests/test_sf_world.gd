@@ -87,6 +87,32 @@ func _test_data() -> void:
 		_test_approach(Vector2(-2173.89, 3278.97), Vector2(-2088.45, 3271.94), 2)
 		# Mission crosses Z=3072 on the next block north.
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
+		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
+
+
+func _keeps_mask(point: Vector2) -> bool:
+	var cell := Vector2i((point / CityData.CELL).floor())
+	var image: Image = world.get_node("Terrain").street_lookup(cell)
+	if not image:
+		return true
+	var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
+	var indices := image.get_pixelv(square)
+	var painted := false
+	for i in 4:
+		var id := int(indices[i]) - 1
+		if id < 0:
+			break
+		var address := Vector2i(2 * (id % 32), 64 + id / 32)
+		var line := image.get_pixelv(address)
+		var profile := image.get_pixelv(address + Vector2i.RIGHT)
+		var start := Vector2(line.r, line.g)
+		var end := start + Vector2(line.b, line.a) * profile.r
+		var edge := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end)) - absf(profile.g)
+		if profile.b < 0 and edge < 0:
+			return true
+		if profile.b >= 0 and edge < 3:
+			painted = true
+	return not painted
 
 
 func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:

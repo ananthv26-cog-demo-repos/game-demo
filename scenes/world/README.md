@@ -48,7 +48,9 @@ The Embarcadero retain the mask rather than drawing through transit or bends.
 Each 256 m tile stores a 64 × 64 grid of up to four 1-based block indices per
 square, then pairs of RGBA float texels: start XZ and unit direction; length,
 half-width (negative for one-way), start/end crossing (0 none, 1 parallel,
-2 continental). Only confirmed continental intersections get zebra paint.
+2 continental, −1 preserve the base mask). Mask-only profiles prevent
+side-street curbs from extending across excluded roads.
+Only confirmed continental intersections get zebra paint.
 Other junctions use parallel lines as a gameplay convention, not a signage survey.
 
 The curb is a flush material transition on the Jolt triangles. Mid-block

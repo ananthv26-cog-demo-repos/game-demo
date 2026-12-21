@@ -46,6 +46,14 @@ Street street_at(vec2 p) {
 		float x = dot(d, vec2(-line.w, line.z));
 		float end_dist = min(t, profile.x - t);
 		float edge = length(vec2(x, min(end_dist, 0.0))) - abs(profile.y);
+		if (profile.z < 0.0) {
+			// Preserve the coverage mask where an unmarked road meets this one.
+			if (edge < 0.0) {
+				s.edge = 100.0;
+				return s;
+			}
+			continue;
+		}
 		if (edge < s.edge) {
 			bool start = t < profile.x * 0.5;
 			s = Street(edge, abs(x), t, end_dist, abs(profile.y), start ? profile.z : profile.w,

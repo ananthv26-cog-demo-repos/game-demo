@@ -56,13 +56,17 @@ def profiles(cache):
     continental = geo.STRtree(geo.points(local([r["shape"]["coordinates"] for r in crossings
                                                 if r.get("continental") == "YES" and r.get("shape")])))
     network = survey()
+    unmarked = dict.fromkeys(network, 4.0)
     names = defaultdict(set)
     segments = []
     for row in sorted(streets, key=lambda r: r["cnn"]):
-        if row["layer"] != "STREETS":
-            continue
         path = local(row["line"]["coordinates"])
-        if tuple(map(tuple, path)) not in network:
+        key = tuple(map(tuple, path))
+        if key not in network:
+            continue
+        major = row["classcode"] in ("1", "2", "3", "4")
+        unmarked[key] = 6.5 if major else 4.0
+        if row["layer"] != "STREETS":
             continue
         a, b = path[[0, -1]]
         for p in (a, b):
@@ -74,7 +78,7 @@ def profiles(cache):
             continue
         if row["oneway"] == "T":
             a, b = b, a
-        major = row["classcode"] in ("1", "2", "3", "4")
+        unmarked.pop(key)
         # Fit the simulation's 4.42–4.49 m parking and >=6.50 m walking tracks.
         width = 6.05 if major else 5.85 if row["cnn"] in supply else 4.0
         segments.append((a, b, length, width if row["oneway"] == "B" else -width))
@@ -86,6 +90,15 @@ def profiles(cache):
 
     for a, b, length, width in segments:
         yield a, b, [*a, *((b - a) / length), length, width, crossing(a), crossing(b)]
+
+    # A side street's curb must not close off a road that keeps its base mask.
+    # Trace bends rather than stretching a straight exclusion across them.
+    for path, width in sorted(unmarked.items()):
+        points = geo.get_coordinates(geo.LineString(path).simplify(0.25))
+        for a, b in zip(points, points[1:]):
+            length = np.linalg.norm(b - a)
+            if length > 0:
+                yield a, b, [*a, *((b - a) / length), length, width, -1, -1]
 
 
 def bake(cache):
@@ -111,8 +124,14 @@ def bake(cache):
             along = (delta * lines[:, 2:4]).sum(axis=2).clip(0, lines[:, 4])
             dist = np.linalg.norm(delta - along[:, :, None] * lines[:, 2:4], axis=2)
             dist -= np.abs(lines[:, 5])
-            if dist.min() > 6:
+            painted = lines[:, 6] >= 0
+            if not painted.any() or dist[:, painted].min() > 6:
                 continue
+            # Include the closest mask-only corridor even at complex junctions.
+            if not painted.all():
+                closest = np.where(painted, np.inf, dist).argmin(axis=1)
+                index = np.arange(len(grid)), closest
+                dist[index] = np.where(dist[index] < STEP, -100, dist[index])
             nearest = dist.argsort(axis=1, kind="stable")[:, :4]
             ids = np.where(np.take_along_axis(dist, nearest, axis=1) <= 6, nearest + 1, 0)
             table = np.zeros((SIDE + (len(rows) + 31) // 32, SIDE, 4), dtype="<f4")
