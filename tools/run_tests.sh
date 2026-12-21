@@ -17,3 +17,4 @@ godot_bin="${GODOT:-godot}"
 "$godot_bin" --headless --path . --script res://tests/outfit_switch_test.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/test_melee.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/crissy_drive.gd -- --showcase
+python3 -B -m unittest discover -s tests -p test_crissy_showcase.py

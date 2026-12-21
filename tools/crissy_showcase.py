@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -57,6 +58,23 @@ def verify(output, frames):
         raise RuntimeError(f"Expected {frames} frames at 1920x1080/60 fps. ffprobe: {probe}")
 
 
+def publish(encoded, output):
+    try:
+        os.link(encoded, output)
+        return
+    except OSError:
+        pass
+
+    with encoded.open("rb") as source:
+        target = output.open("xb")
+        try:
+            with target:
+                shutil.copyfileobj(source, target)
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new .mp4 output path")
@@ -72,7 +90,7 @@ def main():
             first, frames = capture(source)
             encoder = encode(source, encoded, first, frames)
             verify(encoded, frames)
-            os.link(encoded, output)
+            publish(encoded, output)
         print(f"{output}: {frames} frames at {FPS} fps ({encoder})")
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"{exc}\n")
