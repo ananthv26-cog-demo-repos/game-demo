@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Pose := preload("res://scripts/npc/local_pose.gd")
+const Dog := preload("res://scripts/npc/dog.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
@@ -63,6 +64,9 @@ func _ready() -> void:
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
 	add_child(_caption)
+	if is_in_group(&"dog_walker"):
+		_visual.holding_leash = true
+		add_child(Dog.new(_visual, hash(home)))
 
 
 func _process(_delta: float) -> void:

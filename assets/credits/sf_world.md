@@ -25,6 +25,10 @@ street centerlines and SFMTA's [On-Street Parking Census](https://data.sf.gov/d/
 ([ODC PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)). Counts from
 2008–2014 inform game density; positions and occupancy are synthetic.
 
+`city/sidewalks.sfdata` is a local placement layer derived from the same
+DataSF streets and footprints, not a survey of individual objects.
+Regenerate with `uv run tools/bake_sidewalks.py` after updating the city bake.
+
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 The local traffic graph (`assets/city/traffic.sfdata`) uses the same Public Works
 streets and their one-way codes, matched to the baked road vertices. Rebuild

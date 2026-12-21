@@ -14,6 +14,7 @@ func _run() -> void:
 	root.add_child(world)
 	_check_cast(world)
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+	await _check_dog_walk(world)
 	var crowd := Crowd.new()
 	world.add_child(crowd)
 	var player := Node3D.new()
@@ -26,6 +27,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_check(get_nodes_in_group(&"npc").size() == 5, "street roster")
+	_check(not june.has_node("Dog"), "unmarked residents walk alone")
 	_check(june.temperament != kit.temperament and vera.temperament != kit.temperament, "individual traits")
 	_check(june.can_witness(player.position), "clear sight")
 	_check(not june.can_witness(june.position + Vector3.BACK), "behind")
@@ -104,6 +106,42 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _check_dog_walk(world: Node3D) -> void:
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[3])
+	walker.add_to_group(&"dog_walker")
+	walker.position.y = 0.05
+	world.add_child(walker)
+	walker.destination = Vector3(0, 0, -6)
+	walker._pause = 0
+	var dog := walker.get_node("Dog") as Local.Dog
+	_check(not dog.is_in_group(&"npc"), "dog isn't a conversation or melee target")
+	for i in 90:
+		await physics_frame
+	var at_heel := walker.to_local(dog.global_position)
+	_check(at_heel.x < -0.5 and at_heel.length() < 1.0, "keeps pace alongside walker")
+	_check(absf(dog.global_position.y) < 0.01, "paws follow ground")
+	_check(dog._player.current_animation == "Walking", "walking gait")
+	var hand := dog._leash.to_global(Vector3.UP * 0.5)
+	_check(absf(hand.distance_to(walker._visual.left_grip().origin) - 0.056) < 0.001,
+		"lead follows animated hand loop")
+	var player := Node3D.new()
+	player.position = walker.position + Vector3.FORWARD
+	world.add_child(player)
+	walker.interact(player)
+	for i in 60:
+		await physics_frame
+	_check(dog._player.current_animation == "Idle", "waits during conversation")
+	walker.notice(&"near_miss", player.position, player)
+	for i in 65:
+		await physics_frame
+	_check(dog._player.current_animation == "Running", "runs when walker flees")
+	_check(dog.global_position.distance_to(walker.global_position) < 1.2, "stays close after reversal")
+	player.free()
+	walker.free()
+	_check(not is_instance_valid(dog), "dog released with walker")
 
 
 func _check_cast(world: Node3D) -> void:
