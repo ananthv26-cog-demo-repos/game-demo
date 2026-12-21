@@ -41,6 +41,7 @@ func _run() -> void:
 		await _bay()
 	if not failed:
 		_check_lighting()
+		_check_marina_parking()
 	paused = false
 	game.queue_free()
 	await process_frame
@@ -49,6 +50,24 @@ func _run() -> void:
 		DirAccess.remove_absolute(economy.save_path)
 	print("Free roam: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _check_marina_parking() -> void:
+	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
+	var stream: Traffic = game.get_node("SFWorld/StreetTraffic")
+	var parked: Vector3 = game.get_node("Marina").position
+	var spot := Vector2(parked.x, parked.z)
+	for lane: PackedVector2Array in stream.exits[Vector2(-4488.77, -1180.31)]:
+		if lane[-1] != Vector2(-4342.2, -1204.78):
+			continue
+		var driver := Traffic.Driver.new()
+		stream._route(driver, lane, 0)
+		var clearance := spot.distance_to(driver.path.get_closest_point(spot))
+		driver.free()
+		# Both coupes need 2.1 m combined half-width, plus a passing gap.
+		_check(clearance > 2.6 and clearance < 4.0, "Marina EV beside eastbound traffic")
+		return
+	_check(false, "Marina Boulevard eastbound lane present")
 
 
 func _check_lighting() -> void:
