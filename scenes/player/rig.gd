@@ -147,10 +147,13 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		bend_arm -= 18 * drive
 		# Bend about the elbow after lowering the arm from its bind pose.
 		var elbow := Quaternion(drop.inverse() * Vector3.RIGHT, deg_to_rad(bend_arm))
-		elbow *= Quaternion(Vector3.BACK, deg_to_rad(-side * (20 + drive * (9 - 7 * swing))))
+		var tuck := 20 + drive * (9 - 7 * swing)
+		if grip_suit:
+			tuck -= 7 * relax
+		elbow *= Quaternion(Vector3.BACK, deg_to_rad(-side * tuck))
 		_turn(prefix + "ForeArm", elbow.get_euler() * 180 / PI)
-		var roll := (26 + 6 * loaded) * relax + 11 * walk * (1 - reach) + 12 * drive
-		_turn(prefix + "Hand", Vector3(roll, -side * (11 * relax - 8 * drive), -side * (10 - 13 * relax)))
+		var roll := (24 + 3 * loaded) * relax + 11 * walk * (1 - reach) + 12 * drive
+		_turn(prefix + "Hand", Vector3(roll, side * (9 * relax + 8 * drive), -side * (10 - 13 * relax)))
 	_cycle.blend(skeleton, _phase, walk, punch, lean * (1.0 - walk), breath)
 	_model.position.y *= 1.0 - walk
 
