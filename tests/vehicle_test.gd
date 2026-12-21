@@ -100,7 +100,91 @@ func _survey_contact() -> void:
 			_check(absf(slip - route[4]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
 				"Survey steering and grip")
 			car.free()
+	await _chestnut_queue(data, terrain)
 	terrain.free()
+
+
+func _chestnut_queue(data, terrain) -> void:
+	const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+	const EAST := Vector2(0.9864, -0.1643)
+	const SOUTH := Vector2(0.1643, 0.9864)
+	const START := Vector2(-3660.34, -679.94) + EAST * 21 - SOUTH * 2.1
+	terrain.stream(data, START)
+	var car = CAR.instantiate()
+	car.position = Vector3(START.x, data.height_at(START) + 0.02, START.y)
+	car.basis = Basis.looking_at(Vector3(-EAST.x, 0, -EAST.y))
+	car.owned = true
+	car.max_contacts_reported = 16
+	car.contact_monitor = true
+	root.add_child(car)
+	var pilot := Pilot.new()
+	pilot.add_to_group("player")
+	pilot.collision_layer = 2
+	var door := START - SOUTH * 1.65
+	pilot.position = Vector3(door.x, data.height_at(door) + 0.15, door.y)
+	root.add_child(pilot)
+	var front := Driver.new()
+	var rear := Driver.new()
+	# Reproduce the QA teleport inside two queued cars, independent of stream timing.
+	for other in [front, rear]:
+		other.setup(0, Color.WHITE)
+		other.basis = car.basis
+		var at := START + SOUTH * 0.25 + EAST * (-3.0 if other == front else 3.0)
+		other.position = Vector3(at.x, data.height_at(at) + 0.035, at.y)
+		root.add_child(other)
+	await physics_frame
+	await physics_frame
+	await _press_f()
+	_check(car.freeze and not car.driver and pilot.controls_enabled and not car.prompt.visible,
+		"Clear door must not release a chassis embedded in traffic")
+	Input.action_press("vehicle_accelerate")
+	for tick in 90:
+		await physics_frame
+	Input.action_release("vehicle_accelerate")
+	_check(car.position.y >= data.height_at(START), "Embedded EV stays above Chestnut")
+
+	# Allow resting bumper contact: the front and rear extend 2.63 and 2.21 m
+	# from the EV origin, and the hatchbacks extend 2.10 m each way.
+	front.position -= car.basis.z * 1.72
+	rear.position += car.basis.z * 1.31
+	await physics_frame
+	await physics_frame
+	await _press_f()
+	_check(car.driver == pilot, "Enter a tightly parked EV")
+	var boxed_ticks := 0
+	var min_height := INF
+	var peak := 0.0
+	Input.action_press("vehicle_accelerate")
+	for tick in 600:
+		match tick:
+			241:
+				Input.action_release("vehicle_accelerate")
+				Input.action_press("vehicle_brake")
+			337:
+				Input.action_release("vehicle_brake")
+				Input.action_press("vehicle_accelerate")
+				Input.action_press("vehicle_boost")
+				Input.action_press("vehicle_steer_left")
+			379:
+				Input.action_release("vehicle_boost")
+				Input.action_release("vehicle_steer_left")
+			480:
+				front.free()
+		await physics_frame
+		if tick < 480:
+			var contacts: Array = car.get_colliding_bodies()
+			boxed_ticks += int(front in contacts and rear in contacts)
+		var xz := Vector2(car.position.x, car.position.z)
+		min_height = minf(min_height, car.position.y - data.height_at(xz))
+		peak = maxf(peak, car.linear_velocity.length())
+	Input.action_release("vehicle_accelerate")
+	print("Chestnut boxed ticks: ", boxed_ticks, " minimum height: ", min_height, " peak: ", peak)
+	_check(boxed_ticks > 420, "Sustained contact with both bumpers")
+	_check(min_height > -0.15 and peak < 25, "No road penetration or velocity spike")
+	_check((START - Vector2(car.position.x, car.position.z)).dot(EAST) > 8, "Drives west after release")
+	rear.free()
+	car.free()
+	pilot.free()
 
 
 func _launch(wet: bool, crest: bool, x := 0.0):
