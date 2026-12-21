@@ -5,6 +5,7 @@ signal district_unloading(id: String, district: Node3D)
 
 const CityData := preload("res://scenes/world/city_data.gd")
 const CityClock := preload("res://scenes/world/city_clock.gd")
+const Presets := preload("res://scripts/core/environment_presets.gd")
 const LOAD_RADIUS := 640.0
 const RELEASE_RADIUS := 900.0
 
@@ -15,10 +16,33 @@ var waypoint := Vector2.INF
 var _active: Dictionary[String, Node3D] = {}
 var _loading: Dictionary[String, String] = {}
 @onready var clock: CityClock = $Clock
+@onready var _lighting := get_node_or_null("../Environment") as WorldEnvironment
+@onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
+var _twilight: Environment
+var _night := -1.0
 
 
 func _ready() -> void:
+	if _lighting and _sun and _lighting.environment == preload("res://scenes/world/sf_cyberpunk_environment.tres"):
+		var exposure := _lighting.environment.tonemap_exposure
+		Presets.apply(_lighting, &"sf_midnight_neon", _sun)
+		_twilight = _lighting.environment
+		_twilight.tonemap_exposure = exposure
+		clock.minute_changed.connect(_update_lighting)
+		_update_lighting(clock.weekday, clock.minute)
 	_process(0.0)
+
+
+func _update_lighting(_day: int, _minute: int) -> void:
+	# An explicit preset from the scene or tuning lab takes ownership.
+	if not is_instance_valid(_lighting) or not is_instance_valid(_sun) or _lighting.environment != _twilight:
+		clock.minute_changed.disconnect(_update_lighting)
+		_twilight = null
+		return
+	var night := clock.night_fraction()
+	if not is_equal_approx(night, _night):
+		_night = night
+		Presets.twilight(_twilight, _sun, night)
 
 
 func _process(_delta: float) -> void:

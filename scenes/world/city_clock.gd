@@ -34,6 +34,10 @@ func market_open() -> bool:
 	return weekday == Day.SATURDAY and minute >= 8 * 60 and minute < 12 * 60
 
 
+func night_fraction() -> float:
+	return smoothstep(18 * 60, 20 * 60, minute) + 1.0 - smoothstep(5 * 60, 7 * 60, minute)
+
+
 ## Gameplay weighting only, independent of NPC identity and housing status.
 func risk_at(xz: Vector2) -> float:
 	var night := minute >= 20 * 60 or minute < 6 * 60

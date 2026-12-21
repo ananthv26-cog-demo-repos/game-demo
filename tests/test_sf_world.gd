@@ -15,8 +15,18 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var environment := WorldEnvironment.new()
+	environment.name = "Environment"
+	environment.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	root.add_child(environment)
+	root.add_child(sun)
 	world = SF.instantiate()
 	root.add_child(world)
+	_test_lighting(environment, sun)
+	environment.free()
+	sun.free()
 	_test_data()
 	_test_clock()
 	_test_map()
@@ -82,6 +92,32 @@ func _test_data() -> void:
 	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
 	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+
+
+func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void:
+	var env := lighting.environment
+	var sky := env.sky.sky_material as ShaderMaterial
+	if not sky:
+		_check(false, "clock controls the shared city sky")
+		return
+	var exposure := env.tonemap_exposure
+	var dusk := sun.light_energy
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
+	world.clock.set_time(4, 19 * 60)
+	var halfway := sun.light_energy
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 0.5), "halfway to night")
+	world.clock.set_time(4, 22 * 60)
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 1.0), "night sky at 22:00")
+	_check(dusk > halfway and halfway > sun.light_energy, "gradual moonlight")
+	_check(lighting.environment == env and env.tonemap_exposure == exposure, "fixed exposure, no resource churn")
+	world.clock.set_time(4, 1440)
+	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")
+	world.clock.set_time(5, 7 * 60)
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "morning restores sky")
+	World.Presets.apply(lighting, &"sf_golden_optimism", sun)
+	world.clock.set_time(5, 22 * 60)
+	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk,
+		"explicit preset takes priority over clock")
 
 
 func _test_clock() -> void:
