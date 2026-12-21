@@ -16,11 +16,13 @@ func _ready() -> void:
 	if $Street.has_node("StreetFixtures/CableCar"):
 		_box(road, street.to_local($Street/StreetFixtures/CableCar.global_position) + Vector3.UP,
 			Vector3(2.5, 2, 8))
+	# Persist the launch preset before the player replaces the lookdev camera.
+	var lab := get_node("/root/TuningLab")
+	lab.apply_tuning({"environment": {"preset": $Street/LookdevCamera.active_environment}})
+	lab.tuning_changed.connect(_weather)
 	var player: CharacterBody3D = load(PLAYER).instantiate() if ResourceLoader.exists(PLAYER) else _walker()
 	player.position = Vector3(3.4, 1.17, 8)
 	add_child(player)
-	$EV.wetness = float($Street/CoastalRain.visible)
-	get_node("/root/TuningLab").tuning_changed.connect(_weather)
 
 
 func _box(body: StaticBody3D, at: Vector3, size: Vector3) -> void:
