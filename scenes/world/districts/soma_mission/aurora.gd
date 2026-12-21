@@ -165,8 +165,10 @@ func _curb() -> void:
 	prop("coastal_wayfinder_lamp",ground(26.7,5.25),1,PI/2)
 	prop("three_stream_recycling_station",ground(35.4,5.25),1,PI)
 	prop("curbside_ev_charger",ground(41.1,5.24),1)
-	for x in [17.8,30.4,43.8]:
-		var tree := preload("res://assets/models/props/street_tree.glb").instantiate()
+	var trees := preload("res://scenes/props/street_tree.gd").new()
+	var profiles := {17.8: &"Compact", 30.4: &"Vase", 43.8: &"Windswept"}
+	for x in profiles:
+		var tree := trees.create(profiles[x])
 		tree.position = ground(x,5.32)
 		tree.rotation.y = x
 		tree.scale *= 0.89 if x < 20 else 1.18
