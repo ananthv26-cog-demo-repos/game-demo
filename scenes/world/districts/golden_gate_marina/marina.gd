@@ -9,6 +9,12 @@ const ORIGIN := Vector3(-4488.77, 0, -1180.31)
 func build() -> void:
 	var east := Vector3.RIGHT.rotated(Vector3.UP, GRID)
 	var south := Vector3.BACK.rotated(Vector3.UP, GRID)
+	var pickup := ORIGIN + east * 10 + south * 7
+	var first := ORIGIN + east * 19 + south * 23
+	var second := first + east * 30.3
+	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
+		site(pickup.x, pickup.z), GRID, site(first.x, first.z) + Vector3.UP * 13,
+		site(second.x, second.z) + Vector3.UP * 13))
 	place("Boulevard", ORIGIN, GRID)
 	var streets: Array[int] = [-146, 0, 149, 295]
 	for i in streets.size():
@@ -16,6 +22,10 @@ func build() -> void:
 		var base := site(post.x, post.z)
 		place("Street%d" % i, base, GRID, 1.0, 155)
 		solid(base + Vector3.UP * 1.75, Vector3(0.13, 3.5, 0.13))
+	var elevations := preload("../elevations.gd").new()
+	for i in 9:
+		var key := "Flat%d" % i
+		meshes[key] = elevations.marina(meshes[key], i)
 	var previous := -1
 	for block in range(-1, 2):
 		for i in 12:
@@ -23,11 +33,13 @@ func build() -> void:
 			var point := corner + south * 17
 			var door := site(point.x, point.z)
 			var style := rng.randi_range(0, 8)
-			if style == previous:
+			while previous >= 0 and elevations.MARINA[style] == elevations.MARINA[previous]:
 				style = (style + 1) % 9
 			place("Flat%d" % style, door, PI + GRID)
 			previous = style
-			solid(door + south * 6 + Vector3.UP * 4.7, Vector3(10, 11.6, 12), GRID)
+			var height := 9.8 + 0.27 * (style % 3)
+			solid(door + south * 6 + Vector3.UP * (height * 0.5 - 1), Vector3(10, height + 2, 12), GRID)
+			solid(door + south * 7 + east * 3.3 + Vector3.UP * (height + 0.72), Vector3(0.74, 1.44, 0.72), GRID)
 			var curb := corner + south * 12
 			place("Scrub", site(curb.x, curb.z), GRID, 0.97, 120)
 			if i % 3 == 0:
