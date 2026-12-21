@@ -35,6 +35,7 @@ func _run() -> void:
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
 	_rounded_lane()
 	await _doors()
+	await _impact_recovery()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -145,6 +146,46 @@ class Pilot extends CharacterBody3D:
 
 	func set_controls_enabled(value: bool) -> void:
 		controls_enabled = value
+
+
+func _impact_recovery() -> void:
+	var barrier := _road(Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), Vector3(6, 2, 0.5))
+	barrier.physics_material_override = PhysicsMaterial.new()
+	barrier.physics_material_override.bounce = 0.2
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = _launch(false, true)
+	car._enter(pilot)
+	Input.action_press("vehicle_accelerate")
+	for tick in 30:
+		await physics_frame
+		if car.linear_velocity.z > 0.6:
+			break
+	_check(car.linear_velocity.z > 0.6, "Impact pushed the EV backwards")
+	barrier.free()
+	for tick in 90:
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z < -5.0, "Held throttle resumes after rebound")
+
+	Input.action_release("vehicle_accelerate")
+	Input.action_press("vehicle_brake")
+	for tick in 150:
+		await physics_frame
+	_check(car.brake and car.linear_velocity.length() < 0.15, "Held brake stops without reversing")
+	Input.action_release("vehicle_brake")
+	await physics_frame
+	Input.action_press("vehicle_brake")
+	for tick in 45:
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z > 2.0, "Second press engages reverse")
+	Input.action_release("vehicle_brake")
+	Input.action_press("vehicle_accelerate")
+	for tick in 90:
+		await physics_frame
+	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
+	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
 
 
 class Witness extends Node:
