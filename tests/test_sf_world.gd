@@ -90,25 +90,38 @@ func _test_data() -> void:
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
 		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
 		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
+		_check(_keeps_mask(Vector2(-3967.99, 3724.01)), "mask reaches corner of crowded square")
+		_check(not _keeps_mask(Vector2(-1584.01, 1024.01)), "crowded junction retains side street")
 
 
-func _keeps_mask(point: Vector2) -> bool:
+func _profiles(point: Vector2) -> Array:
+	var profiles := []
 	var cell := Vector2i((point / CityData.CELL).floor())
 	var image: Image = world.get_node("Terrain").street_lookup(cell)
 	if not image:
-		return true
+		return profiles
 	var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
 	var indices := image.get_pixelv(square)
-	var mask_dist := INF
-	var nearest := INF
-	var width := 0.0
-	for i in 4:
-		var id := int(indices[i]) - 1
+	var offset := -int(indices.r)
+	for i in (int(indices.g) if offset > 0 else 4):
+		if offset > 0 and i % 4 == 0:
+			var pos := offset + i / 4
+			indices = image.get_pixel(pos % 64, pos / 64)
+		var id := int(indices[i % 4]) - 1
 		if id < 0:
 			break
 		var address := Vector2i(2 * (id % 32), 64 + id / 32)
-		var line := image.get_pixelv(address)
-		var profile := image.get_pixelv(address + Vector2i.RIGHT)
+		profiles.append([image.get_pixelv(address), image.get_pixelv(address + Vector2i.RIGHT)])
+	return profiles
+
+
+func _keeps_mask(point: Vector2) -> bool:
+	var mask_dist := INF
+	var nearest := INF
+	var width := 0.0
+	for entry in _profiles(point):
+		var line: Color = entry[0]
+		var profile: Color = entry[1]
 		var start := Vector2(line.r, line.g)
 		var end := start + Vector2(line.b, line.a) * profile.r
 		var dist := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
@@ -122,26 +135,15 @@ func _keeps_mask(point: Vector2) -> bool:
 
 
 func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
-	var terrain := world.get_node("Terrain")
 	var axis := node.direction_to(other)
 	for along in [8.5, 26.5, 28.0, 40.0]:
 		for offset in [-4.45, -1.85, 1.85, 4.45]:
 			var point: Vector2 = node + axis * along + axis.orthogonal() * offset
-			var cell := Vector2i((point / CityData.CELL).floor())
-			var image: Image = terrain.street_lookup(cell)
-			_check(image != null, "street tile at %s" % point)
-			if not image:
-				return
-			var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
-			var indices := image.get_pixelv(square)
+			_check(not _keeps_mask(point), "paint visible at %s" % point)
 			var matched := false
-			for i in 4:
-				var id := int(indices[i]) - 1
-				if id < 0:
-					break
-				var address := Vector2i(2 * (id % 32), 64 + id / 32)
-				var line := image.get_pixelv(address)
-				var profile := image.get_pixelv(address + Vector2i.RIGHT)
+			for entry in _profiles(point):
+				var line: Color = entry[0]
+				var profile: Color = entry[1]
 				var start := Vector2(line.r, line.g)
 				var direction := Vector2(line.b, line.a)
 				var end := start + direction * profile.r

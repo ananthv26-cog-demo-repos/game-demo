@@ -45,8 +45,10 @@ The OSM build keeps its own coverage mask. Straight street blocks use the shared
 ground shader, not extra meshes or colliders. Short blocks, curves, Market and
 The Embarcadero retain the mask rather than drawing through transit or bends.
 
-Each 256 m tile stores a 64 × 64 grid of up to four 1-based block indices per
-square, then pairs of RGBA float texels: start XZ and unit direction; length,
+Each 256 m tile stores a 64 × 64 grid of 1-based block indices. A square
+holds four indices inline or a negative texel offset and count into a packed
+list after the profiles. Each profile uses two RGBA float texels:
+start XZ and unit direction; length,
 half-width (negative for one-way), start/end crossing (0 none, 1 parallel,
 2 continental, −1 preserve the base mask). Mask-only profiles prevent
 side-street curbs from extending across excluded roads.

@@ -115,8 +115,8 @@ def bake(cache):
             for z in range(low[1], high[1] + 1):
                 tiles[x, z].append(record)
 
-    # Each 4 m square addresses up to four closest blocks, not just one:
-    # the fragment shader needs the union at angled junctions and T intersections.
+    # Expand the shader's 3 m sidewalk reach by a square's half-diagonal.
+    # Distance to a segment cannot change by more than that within the square.
     grid = (np.indices((SIDE, SIDE))[::-1].reshape(2, -1).T + 0.5) * STEP
     with (CITY / "markings.sfdata").open("wb") as out:
         for (x, z), rows in sorted(tiles.items()):
@@ -129,18 +129,28 @@ def bake(cache):
             dist = np.linalg.norm(delta - along[:, :, None] * lines[:, 2:4], axis=2)
             dist -= np.abs(lines[:, 5])
             painted = lines[:, 6] >= 0
-            if not painted.any() or dist[:, painted].min() > 6:
+            if not painted.any():
                 continue
-            # Include the closest mask-only corridor even at complex junctions.
-            if not painted.all():
-                closest = np.where(painted, np.inf, dist).argmin(axis=1)
-                index = np.arange(len(grid)), closest
-                dist[index] = np.where(dist[index] < STEP, -100, dist[index])
-            nearest = dist.argsort(axis=1, kind="stable")[:, :4]
-            ids = np.where(np.take_along_axis(dist, nearest, axis=1) <= 6, nearest + 1, 0)
-            table = np.zeros((SIDE + (len(rows) + 31) // 32, SIDE, 4), dtype="<f4")
-            table[:SIDE].reshape(-1, 4)[:, :ids.shape[1]] = ids
-            table[SIDE:].reshape(-1, 8)[:len(rows)] = lines
+            near = dist <= STEP / np.sqrt(2) + 3 * painted
+            near &= near[:, painted].any(axis=1, keepdims=True)
+            if not near.any():
+                continue
+            # Four inline indices normally suffice. Crowded squares point to
+            # packed overflow texels after the profiles, with no candidate cap.
+            counts = near.sum(axis=1)
+            extra = np.where(counts > 4, (counts + 3) // 4, 0)
+            first = len(grid) + 2 * len(rows)
+            height = (first + extra.sum() + SIDE - 1) // SIDE
+            table = np.zeros((height * SIDE, 4), dtype="<f4")
+            table[len(grid):first].reshape(-1, 8)[:] = lines
+            square, profile = np.nonzero(near)
+            slot = np.arange(len(square)) - (counts.cumsum() - counts)[square]
+            start = first + extra.cumsum() - extra
+            address = np.where(extra[square], start[square] + slot // 4, square)
+            table[address, slot % 4] = profile + 1
+            crowded = np.flatnonzero(extra)
+            table[crowded, 0] = -start[crowded]
+            table[crowded, 1] = counts[crowded]
             blob = zlib.compress(table.tobytes(), 9)
             out.write(struct.pack("<iiII", x, z, table.nbytes, len(blob)))
             out.write(blob)

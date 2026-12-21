@@ -35,9 +35,15 @@ Street street_at(vec2 p) {
 		return s;
 	}
 	ivec4 ids = ivec4(texelFetch(streets, clamp(ivec2(square), ivec2(0), ivec2(63)), 0));
+	int overflow = -ids.x;
+	int count = overflow > 0 ? ids.y : 4;
 	float mask_dist = 100.0;
-	for (int i = 0; i < 4; i++) {
-		int id = ids[i] - 1;
+	for (int i = 0; i < count; i++) {
+		if (overflow > 0 && i % 4 == 0) {
+			int offset = overflow + i / 4;
+			ids = ivec4(texelFetch(streets, ivec2(offset % 64, offset / 64), 0));
+		}
+		int id = ids[i % 4] - 1;
 		if (id < 0) { break; }
 		ivec2 address = ivec2(2 * (id % 32), 64 + id / 32);
 		vec4 line = texelFetch(streets, address, 0);
