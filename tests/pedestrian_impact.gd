@@ -61,6 +61,7 @@ func _run() -> void:
 	person.free()
 	witness.free()
 	await _reverse(data, driver, wanted, origin, forward, across)
+	await _barrier(data, driver, origin, forward, across)
 	# Let the last vehicle audio mix finish, as in vehicle_test.gd.
 	OS.delay_msec(120)
 	await process_frame
@@ -94,6 +95,36 @@ func _reverse(data: City, driver: CharacterBody3D, wanted: Wanted,
 	await physics_frame
 	_check(car.get_collision_exceptions().is_empty(), "unloading a walker clears the exception")
 	Input.action_release("vehicle_brake")
+	car.driver = null
+	car.free()
+
+
+func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
+		forward: Vector3, across: Vector3) -> void:
+	var car := EV.instantiate()
+	car.position = origin
+	car.basis = Basis.looking_at(forward)
+	root.add_child(car)
+	var wall := StaticBody3D.new()
+	wall.position = origin + forward * 2.77
+	wall.basis = car.basis
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(5, 4, 0.1)
+	shape.shape = box
+	wall.add_child(shape)
+	root.add_child(wall)
+	var person := _walker(data, origin + forward * 3.18, across)
+	person.pace = 0.0
+	await physics_frame
+	car.driver = driver
+	car.freeze = false
+	car.linear_velocity = forward * 24
+	for tick in 5:
+		await physics_frame
+	_check(car.linear_velocity.dot(forward) < 1, "solid barrier stops EV")
+	_check(person.state == Walker.State.ROUTINE and person.memory.is_empty(),
+			"no shove or assault through a solid barrier")
 	car.driver = null
 	car.free()
 

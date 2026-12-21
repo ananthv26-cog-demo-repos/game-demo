@@ -29,7 +29,22 @@ func _physics_process(delta: float) -> void:
 	if not turn.is_zero_approx():
 		pose.basis = pose.basis.rotated(turn.normalized(), turn.length() * delta)
 	_query.transform = pose * body.transform
-	for hit in car.get_world_3d().direct_space_state.intersect_shape(_query):
+	var space := car.get_world_3d().direct_space_state
+	var hits := space.intersect_shape(_query)
+	if hits.is_empty():
+		return
+	# A barrier can stop the chassis before it reaches the predicted contact.
+	var sweep := PhysicsShapeQueryParameters3D.new()
+	sweep.shape = body.shape
+	sweep.transform = body.global_transform
+	sweep.motion = motion * delta
+	sweep.collision_mask = car.collision_mask & ~8
+	sweep.exclude = [car.get_rid()]
+	var travel := space.cast_motion(sweep)[0]
+	if travel < 1.0:
+		_query.transform = car.global_transform.interpolate_with(pose, travel) * body.transform
+		hits = space.intersect_shape(_query)
+	for hit in hits:
 		var person := hit.collider as Resident
 		if not person or person in _passing:
 			continue
