@@ -1,0 +1,256 @@
+extends CharacterBody3D
+
+const Pose := preload("res://scripts/npc/local_pose.gd")
+const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
+	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
+
+enum State { ROUTINE, TALK, LISTEN, WARN, FLEE, RECOVER, FIGHT, DOWN }
+
+var role: String
+var temperament: String
+var home: Vector3
+var destination: Vector3
+var state := State.ROUTINE
+var memory := {}
+var _visual := Pose.new()
+var _caption := Label3D.new()
+var _lines: Array
+var _facing: float
+var _heading: float
+var _focus := false
+var _returning := false
+var _pause := 0.0
+var _until := 0.0
+var _source: Vector3
+var _rng := RandomNumberGenerator.new()
+
+
+func configure(profile: Array) -> void:
+	name = profile[0]
+	role = profile[1]
+	temperament = profile[2]
+	_rng.seed = name.hash()
+	_lines = profile.slice(6)
+	_visual.name = "Visual"
+	_visual.dress(Color(profile[3]), profile[4], profile[5])
+	add_child(_visual)
+
+
+func _ready() -> void:
+	add_to_group(&"npc")
+	home = global_position
+	destination = home
+	_facing = global_rotation.y
+	_heading = _facing
+	_pause = _rng.randf_range(0.5, 2.5)
+	collision_layer = 8
+	collision_mask = 15
+	floor_snap_length = 0.3
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.28
+	capsule.height = 1.7
+	shape.shape = capsule
+	shape.position.y = 0.85
+	add_child(shape)
+	_caption.position.y = 2.07
+	_caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_caption.font_size = 40
+	_caption.outline_size = 10
+	_caption.pixel_size = 0.0025
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.width = 650
+	_caption.visibility_range_end = 14.0
+	_caption.hide()
+	add_child(_caption)
+
+
+func _clear(at: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 1.55, at + Vector3.UP * 1.25, 1 | 4)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func can_witness(at: Vector3) -> bool:
+	if state == State.DOWN or not is_visible_in_tree():
+		return false
+	var offset := at - global_position
+	if offset.length_squared() > 22 * 22:
+		return false
+	offset.y = 0
+	return -global_basis.z.dot(offset.normalized()) > 0.32 and _clear(at)
+
+
+func can_talk(player: Node3D) -> bool:
+	return state in [State.ROUTINE, State.TALK, State.RECOVER] and is_visible_in_tree() \
+		and global_position.distance_to(player.global_position) <= 2.6 and _clear(player.global_position)
+
+
+func prompt(active: bool) -> void:
+	_focus = active
+	if state == State.ROUTINE:
+		_caption.text = "E  ·  Talk to " + str(name)
+		_caption.visible = active
+
+
+func interact(player: Node3D) -> String:
+	if not can_talk(player):
+		return ""
+	_source = player.global_position
+	var id := player.get_instance_id()
+	var line: String = _lines[1 if memory.has(id) else 0]
+	if memory.get(id, "") == "violent":
+		line = "I saw what you did. Keep your distance."
+	elif memory.get(id, "") == "theft":
+		line = "I saw you take that. Put it back."
+	elif state == State.RECOVER:
+		line = "What happened back there? Is everyone okay?"
+	else:
+		memory[id] = "met"
+	_say(State.TALK, line, 3.6)
+	return line
+
+
+func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null) -> void:
+	if state in [State.FIGHT, State.DOWN] or not is_visible_in_tree() or not HEARING.has(kind):
+		return
+	var seen := victim == self or can_witness(at)
+	if not seen:
+		var distance := global_position.distance_to(at)
+		var radius: float = HEARING[kind]
+		if distance > radius or (not _clear(at) and distance > radius * 0.35):
+			return
+		if state not in [State.WARN, State.FLEE]:
+			_source = at
+			_say(State.LISTEN, "What was that?", _rng.randf_range(1.1, 2.1))
+		return
+
+	_source = at
+	var theft := kind in [&"theft", &"vehicle_theft"]
+	if actor and kind != &"near_miss" and (victim == self or can_witness(actor.global_position)):
+		var id := actor.get_instance_id()
+		if memory.get(id, "") != "violent":
+			memory[id] = "theft" if theft else "violent"
+	if victim == self or kind in [&"kill", &"killing", &"near_miss"] or temperament == "wary":
+		_flee()
+	elif state != State.FLEE:
+		if temperament == "restless" and _rng.randf() < 0.55:
+			_flee()
+			return
+		var line := "Put that back!" if theft else "Hey! Break it up!"
+		if role == "bartender":
+			line = "Out of my bar. Now!"
+		elif victim and ((name == &"Jo" and victim.name == &"Mina") or (name == &"Mina" and victim.name == &"Jo")):
+			line = "Leave %s alone!" % victim.name
+		_say(State.WARN, line, _rng.randf_range(2.0, 4.0))
+
+
+func _flee() -> void:
+	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
+
+
+func begin_fight(player: Node3D) -> bool:
+	if state == State.DOWN:
+		return false
+	memory[player.get_instance_id()] = "violent"
+	_source = player.global_position
+	if temperament != "bold" and not (temperament == "restless" and _rng.randf() < 0.4):
+		_flee()
+		return false
+	_say(State.FIGHT, "Back off!", 0.0)
+	velocity = Vector3.ZERO
+	return true
+
+
+func punch() -> void:
+	if state == State.FIGHT:
+		_visual.punch()
+
+
+func end_fight() -> void:
+	if state == State.FIGHT:
+		_recover()
+
+
+func on_defeated() -> void:
+	state = State.DOWN
+	_caption.hide()
+	collision_layer = 0
+	collision_mask = 0
+	remove_from_group(&"npc")
+	set_physics_process(false)
+
+
+func _recover() -> void:
+	_say(State.RECOVER, "", _rng.randf_range(3.0, 6.0))
+	_returning = true
+	_pause = 0.0
+
+
+func _say(mode: State, line: String, seconds: float) -> void:
+	state = mode
+	_until = seconds
+	_caption.text = "%s: %s" % [name, line]
+	_caption.visible = not line.is_empty()
+
+
+func _physics_process(delta: float) -> void:
+	if state == State.FIGHT:
+		_visual.animate(delta, velocity.length(), false, true)
+		return
+	_until -= delta
+	if _until <= 0:
+		if state in [State.FLEE, State.LISTEN, State.WARN]:
+			_recover()
+		elif state in [State.TALK, State.RECOVER]:
+			state = State.ROUTINE
+			prompt(_focus)
+	var motion := Vector3.ZERO
+	if state == State.ROUTINE:
+		motion = _routine(delta)
+	elif state == State.FLEE:
+		var away := global_position - _source
+		away.y = 0
+		if away.is_zero_approx():
+			away = global_basis.z
+		motion = away.normalized() * 3.8
+	else:
+		_face(_source - global_position)
+	if not motion.is_zero_approx():
+		_face(motion)
+		var ahead := global_position + motion.normalized() * 0.48 + Vector3.UP * 0.4
+		var floor_ray := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN, 1)
+		if get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
+			motion = Vector3.ZERO
+	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
+	velocity.x = motion.x
+	velocity.z = motion.z
+	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
+	move_and_slide()
+	if is_on_wall() and state == State.ROUTINE:
+		_returning = not _returning
+		_pause = 0.8
+	_visual.animate(delta, get_real_velocity().limit_length(4).length(), state == State.TALK, state == State.WARN)
+
+
+func _routine(delta: float) -> Vector3:
+	_pause -= delta
+	if _pause > 0:
+		return Vector3.ZERO
+	var offset := (home if _returning else destination) - global_position
+	offset.y = 0
+	if offset.length() < 0.16:
+		_returning = not _returning
+		_pause = _rng.randf_range(1.6, 4.0)
+		_heading = _facing
+		if temperament == "restless":
+			_pause *= 0.4
+			_heading += _rng.randf_range(-1.1, 1.1)
+		return Vector3.ZERO
+	return offset.normalized() * (1.65 if temperament == "restless" else 1.05)
+
+
+func _face(offset: Vector3) -> void:
+	offset.y = 0
+	if offset.length_squared() > 0.0001:
+		_heading = atan2(-offset.x, -offset.z)
