@@ -31,8 +31,9 @@ func _process(_delta: float) -> void:
 
 
 func _map_changed() -> void:
-	$SFWorld/DistrictMap.process_mode = PROCESS_MODE_ALWAYS
-	get_tree().paused = $SFWorld.is_map_open()
+	var opened: bool = $SFWorld.is_map_open()
+	$SFWorld/DistrictMap.process_mode = PROCESS_MODE_ALWAYS if opened else PROCESS_MODE_INHERIT
+	get_tree().paused = opened
 
 
 func _exit_tree() -> void:
