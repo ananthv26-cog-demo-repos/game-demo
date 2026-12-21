@@ -86,7 +86,7 @@ func _bank(origin: Vector3, yaw: float, floors: Array, entrance := false) -> voi
 	for j in 5:
 		trim.part(STEEL,beam+Vector3.UP*(0.4+j*0.18)+frame.z*0.18,Vector3(width,0.09,0.5),RUST,"box",Vector3(0,yaw,0))
 	kit.place("Flex",beam+frame.z*3.06+Vector3.UP*4,yaw)
-	kit.place("Wash",beam+frame.z*3.06+Vector3.UP*9,yaw)
+	kit.place("Wash0",beam+frame.z*3.06+Vector3.UP*9,yaw)
 	for x in [-5,5]:
 		trim.part(STEEL,beam+frame.x*x+frame.z*3.06+Vector3.UP*5,Vector3(0.13,10,0.13),INK,"round")
 		for y in [0,9]:

@@ -27,7 +27,7 @@ func finish(parent: Node3D, distance: float) -> void:
 		instances.name = module
 		instances.multimesh = batch
 		instances.material_override = finish_material
-		if module == "Wash":
+		if module.begins_with("Wash"):
 			instances.set_instance_shader_parameter("hung_cloth",true)
 		instances.visibility_range_end = distance
 		parent.add_child(instances)

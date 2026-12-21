@@ -73,13 +73,16 @@ func _gallery(s: int) -> void:
 	for i in 7:
 		var z := -2-i*3.3
 		trim.part(Fitout.STONE,Vector3(s*5.6,0.004,z),Vector3(0.08,0.008,2.87),RAIL)
-		trim.part(Fitout.OAK,Vector3(s*6.91,0.009,z-s*0.32),Vector3(0.82,0.018,1.51),"876954")
-		kit.place("Hatch%d" % ((i+index)%2),Vector3(s*8,0,z),yaw)
-		trim.block(Vector3(s*7.8,1.48,z),Vector3(0.4,2.96,3.2))
+		if (i+index)%3 != 0:
+			trim.part(Fitout.OAK,Vector3(s*6.91,0.009,z-s*0.32),Vector3(0.82,0.018,1.51),
+				["876954","36727b","75404c"][i%3])
+		kit.place("Hatch%d" % ((i+index*3)%6),Vector3(s*8,0,z),yaw)
+		_door_collision(s,0,z,s == 1 and i == 2)
 	for z in [-10.4,-20.6]:
-		kit.place("Hatch%d" % index,Vector3(s*8,DECK,z),yaw)
-		trim.block(Vector3(s*7.8,DECK+1.48,z),Vector3(0.4,2.96,3.2))
+		kit.place("Hatch%d" % (index + (2 if z<-15 else 4)),Vector3(s*8,DECK,z),yaw)
+		_door_collision(s,DECK,z)
 	kit.place("Kitchen%d" % index,Vector3(s*8,DECK,-15.5),yaw)
+	trim.block(Vector3(s*4.2,DECK+0.57,-15.5),Vector3(0.6,1.14,3.46))
 	trim.block(Vector3(s*7.57,DECK+0.49,-15.5),Vector3(0.86,0.98,5.32))
 	trim.block(Vector3(s*7.7,DECK+2.36,-15.5),Vector3(0.6,1.14,5.31))
 	var plate := Vector3(s*7.26,DECK+2.54,-15.5)
@@ -89,6 +92,13 @@ func _gallery(s: int) -> void:
 	for z in [-9,-15.5,-22]:
 		trim.solid(METAL,Vector3(s*4.12,1.6,z),Vector3(0.19,3.2,0.19),DARK)
 		trim.part(LIGHT,Vector3(s*5.4,3.16,z),Vector3(1.9,0.04,0.07),"ffcf8a")
+
+
+func _door_collision(s: int, floor_y: float, z: float, wall_art_only := false) -> void:
+	trim.block(Vector3(s*7.8,floor_y+1.48,z),Vector3(0.4,2.96,3.2))
+	# Shoe racks, crates and luggage sit on the latch side of the door.
+	if not wall_art_only:
+		trim.block(Vector3(s*7.38,floor_y+0.34,z+s),Vector3(0.44,0.68,0.92))
 
 
 func _sleepers() -> void:
@@ -113,9 +123,10 @@ func _rigging() -> void:
 	for x in [-3.2,3.2]:
 		trim.part(LIGHT,Vector3(x,6.31,-13),Vector3(0.12,0.06,22),"67fff4")
 		trim.part(METAL,Vector3(x+0.34,6.24,-13),Vector3(0.32,23,0.32),RAIL,"round",Vector3(PI/2,0,0))
-	for z in [-5,-16,-22]:
+	for i in 3:
+		var z: int = [-5,-16,-22][i]
 		for x in [-5,5]:
 			trim.part(METAL,Vector3(x,6.29,z-0.48),Vector3(0.08,1.16,0.12),DARK)
 			trim.part(METAL,Vector3(x,6.21,z-0.48),Vector3(0.09,0.12,1.18),DARK)
-		kit.place("Wash",Vector3(0,6.4,z))
+		kit.place("Wash%d" % i,Vector3(0,6.4,z))
 		kit.place("Flex",Vector3(0,6.18,z-1))
