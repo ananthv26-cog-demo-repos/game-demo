@@ -138,11 +138,9 @@ func _test_wayfinding(scene: Node) -> void:
 	print("Test: street signs and photo overlay")
 	var readout := scene.get_node_or_null("%LookdevReadout") as Label
 	_check(readout != null and not readout.text.is_empty(), "camera populates the live HUD")
-	var camera := scene.get_node("LookdevCamera") as Camera3D
 	var controls := scene.get_node("LookdevHUD/Overlay/Controls") as PanelContainer
-	_check(controls.visible == ("hud" in camera), "only advertise available photo controls")
-	if controls.visible:
-		_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
+	_check(controls.get_node("Cues").get_child_count() == 7, "seven photo controls")
+	_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
 	var signs := {}
 	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var material := part.material_override as StandardMaterial3D
@@ -150,8 +148,9 @@ func _test_wayfinding(scene: Node) -> void:
 			continue
 		var path := material.emission_texture.resource_path
 		if path.begins_with("res://assets/textures/signs/"):
-			signs[path] = true
-	_check(signs.size() == 8, "five displays and three distinct street plates")
+			signs[path.get_file().get_basename()] = true
+	for face in ["route_12", "nexus", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
+		_check(signs.has(face), "mounted sign face: " + face)
 
 
 func _test_tuning(scene: Node) -> void:

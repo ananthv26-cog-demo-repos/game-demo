@@ -7,10 +7,6 @@ const SHORTCUTS := {
 
 
 func _ready() -> void:
-	var camera := get_viewport().get_camera_3d()
-	if not camera or not "hud" in camera:
-		get_parent().hide()
-		return
 	for shortcut in SHORTCUTS:
 		var pair := HBoxContainer.new()
 		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
