@@ -114,6 +114,18 @@ func _test_air_patrols() -> void:
 		_check(unit.position.y - world.ground_height(xz) > 8, "clear hills and overhead wires")
 		_check(unit.route.sample_baked(0).is_equal_approx(unit.route.sample_baked(unit.route.get_baked_length())),
 			"loop closes without teleporting")
+	# The alley below Lombard is a surveyed street but narrower than a patrol loop.
+	var buildings := 0
+	for cell in [Vector2i(-9, -4), Vector2i(-8, -4)]:
+		for lot in world.data.footprints_in_cell(cell):
+			if lot.id not in ["201006.0045687", "201006.0027966"]:
+				continue
+			buildings += 1
+			for drone: AirUnit in patrols.get_children():
+				_check(Geometry2D.intersect_polyline_with_polygon(
+					drone.route.get_baked_points(), lot.rings[0]).is_empty(), "avoid walls at " + lot.id)
+	if not world.data.osm:
+		_check(buildings == 2, "both DataSF alley footprints checked")
 	world.focus = origin
 
 

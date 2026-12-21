@@ -2,6 +2,8 @@ extends Node3D
 ## Routine street sweeps, independent of dispatch, missions and wanted level.
 
 const Unit := preload("air_unit.gd")
+const CityData := preload("res://scenes/world/city_data.gd")
+const CLEARANCE := Unit.TURN + 1.5
 const LIMIT := 5
 const RADIUS := 180.0
 const SPACING := 95.0
@@ -42,6 +44,20 @@ func _clear(a: Vector2, b: Vector2) -> bool:
 		var pair := Geometry2D.get_closest_points_between_segments(a, b, unit.a, unit.b)
 		if pair[0].distance_to(pair[1]) < SPACING:
 			return false
+	# The street survey includes narrow alleys. Check both flight lanes and the
+	# hull against footprints even before the district's collision meshes load.
+	var bounds := Rect2(a, Vector2.ZERO).expand(b).grow(CLEARANCE)
+	var side := a.direction_to(b).orthogonal() * CLEARANCE
+	var corridor := PackedVector2Array([a + side, b + side, b - side, a - side])
+	# Lots are indexed by centroid, which can lie across a cell boundary.
+	for cell in CityData._cells(bounds.grow(64.0)):
+		for lot in world.data.footprints_in_cell(cell):
+			var ring: PackedVector2Array = lot.rings[0]
+			var box := Rect2(ring[0], Vector2.ZERO)
+			for point in ring:
+				box = box.expand(point)
+			if bounds.intersects(box) and not Geometry2D.intersect_polygons(corridor, ring).is_empty():
+				return false
 	return true
 
 
