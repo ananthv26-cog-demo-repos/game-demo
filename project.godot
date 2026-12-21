@@ -54,6 +54,10 @@ interact={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":69)]
 }
+cargo_grab={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
 melee_attack={
 "deadzone": 0.5,
 "events": [Object(InputEventMouseButton,"button_index":1), Object(InputEventKey,"physical_keycode":74)]
@@ -132,6 +136,5 @@ pause={
 [rendering]
 
 renderer/rendering_method="forward_plus"
-anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/use_taa=true
 textures/vram_compression/import_etc2_astc=true

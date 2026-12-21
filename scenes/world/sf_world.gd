@@ -5,6 +5,8 @@ signal district_unloading(id: String, district: Node3D)
 
 const CityData := preload("res://scenes/world/city_data.gd")
 const CityClock := preload("res://scenes/world/city_clock.gd")
+const Presets := preload("res://scripts/core/environment_presets.gd")
+const Sidewalks := preload("res://scenes/props/sidewalks.gd")
 const LOAD_RADIUS := 640.0
 const RELEASE_RADIUS := 900.0
 
@@ -15,18 +17,52 @@ var waypoint := Vector2.INF
 var _active: Dictionary[String, Node3D] = {}
 var _loading: Dictionary[String, String] = {}
 @onready var clock: CityClock = $Clock
+@onready var _lighting := get_node_or_null("../Environment") as WorldEnvironment
+@onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
+var _twilight: Environment
+var _night := -1.0
 
 
 func _ready() -> void:
+	if _lighting and _sun and _lighting.environment == preload("res://scenes/world/sf_cyberpunk_environment.tres"):
+		var exposure := _lighting.environment.tonemap_exposure
+		Presets.apply(_lighting, &"sf_midnight_neon", _sun)
+		_twilight = _lighting.environment
+		_twilight.tonemap_exposure = exposure
+		clock.minute_changed.connect(_update_lighting)
+		_update_lighting(clock.weekday, clock.minute)
+	var sidewalks := Sidewalks.new()
+	sidewalks.name = "Sidewalks"
+	add_child(sidewalks)
 	_process(0.0)
+	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
+	pedestrians.name = "FootTraffic"
+	add_child(pedestrians)
+	if not data.osm:
+		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
+
+
+func _update_lighting(_day: int, _minute: int) -> void:
+	# An explicit preset from the scene or tuning lab takes ownership.
+	if not is_instance_valid(_lighting) or not is_instance_valid(_sun) or _lighting.environment != _twilight:
+		clock.minute_changed.disconnect(_update_lighting)
+		_twilight = null
+		return
+	var night := clock.night_fraction()
+	if not is_equal_approx(night, _night):
+		_night = night
+		Presets.twilight(_twilight, _sun, night)
 
 
 func _process(_delta: float) -> void:
 	var player := target if is_instance_valid(target) else get_tree().get_first_node_in_group(&"player") as Node3D
+	var vehicle: Node3D
 	if is_instance_valid(player):
-		var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
+		vehicle = player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
 		var pos := vehicle.global_position if is_instance_valid(vehicle) else player.global_position
 		focus = Vector2(pos.x, pos.z)
+	$Birds.observer = vehicle if is_instance_valid(vehicle) else player
+	$Birds.in_vehicle = is_instance_valid(vehicle)
 	$Terrain.stream(data, focus)
 	for district in data.districts:
 		_stream_district(district.id, CityData.distance_to(focus, district.boundary))

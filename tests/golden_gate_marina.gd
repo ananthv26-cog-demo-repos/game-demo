@@ -1,0 +1,165 @@
+extends SceneTree
+
+const COAST := "Districts/golden_gate_marina/"
+var failures := 0
+var world := preload("res://scenes/world/sf_world.tscn").instantiate()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		push_error(label)
+		failures += 1
+
+
+func _section(id: String) -> Node:
+	var deadline := Time.get_ticks_msec() + 20000
+	while not world.has_node(COAST + id) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(world.has_node(COAST + id), "Stream " + id)
+	return world.get_node_or_null(COAST + id)
+
+
+func _run() -> void:
+	world.focus = Vector2(-6544, -1360)
+	root.add_child(world)
+	var park := await _section("Presidio")
+	var span := await _section("Span")
+	if span:
+		await physics_frame
+		_crossing(span)
+	if park:
+		await _visit(park)
+	world.focus = Vector2(-4420, -1190)
+	var marina := await _section("Marina")
+	if marina:
+		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
+		if not marina.lamps.is_empty():
+			var lamp: OmniLight3D = marina.lamps.front()
+			world.clock.set_time(4, 19 * 60)
+			var twilight := lamp.light_energy
+			world.clock.set_time(4, 22 * 60)
+			_check(twilight > 0 and lamp.light_energy > twilight, "Streetlights brighten through twilight")
+			world.clock.set_time(5, 7 * 60)
+			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
+	await process_frame
+	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	world.free()
+	print("Golden Gate and Marina: %d failures" % failures)
+	quit(int(failures > 0))
+
+
+func _crossing(span: Node3D) -> void:
+	var path := PackedVector3Array([
+		Vector3(-7098, 0, -1342), Vector3(-7179, 0, -1433), Vector3(-7218, 0, -1482),
+		Vector3(-7244, 0, -1519), Vector3(-7266, 0, -1570), Vector3(-7277, 0, -1610),
+		Vector3(-7285, 0, -1662), span.to_global(Vector3(0, 0, 1100)),
+		span.to_global(Vector3(0, 0, -1550)),
+	])
+	var space := span.get_world_3d().direct_space_state
+	for side: int in [-1, 1]:
+		var height := 52.0
+		for i in range(1, path.size()):
+			var segment := path[i] - path[i - 1]
+			var right := segment.cross(Vector3.UP).normalized()
+			for meter in ceili(segment.length()):
+				var p := path[i - 1] + segment.normalized() * (meter + 0.37) + right * (side * 4.8)
+				var from := p + Vector3.UP * (height + 0.26)
+				var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.52, 1)
+				var hit := space.intersect_ray(ray)
+				if hit.is_empty():
+					_check(false, "Discontinuous road near %s" % from)
+					break
+				height = hit.position.y
+
+
+func _visit(park: Node) -> void:
+	var crowd := preload("res://scripts/npc/crowd.gd").new()
+	crowd.street_enabled = false
+	world.add_child(crowd)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var start: Vector2 = park.TRAIL[0]
+	player.position = Vector3(start.x, world.ground_height(start) + 0.2, start.y)
+	root.add_child(player)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	for point in park.TRAIL.slice(1, -1):
+		for i in 1000:
+			var delta: Vector2 = point - Vector2(player.position.x, player.position.z)
+			if delta.length() < 1:
+				break
+			player.camera.yaw = atan2(-delta.x, -delta.y)
+			await physics_frame
+		_check(Vector2(player.position.x, player.position.z).distance_to(point) < 1, "Reach %s" % point)
+	player.camera.yaw = 0.0
+	for i in 485:
+		await physics_frame
+	Input.action_release("move_forward")
+	_check(player.is_swimming(), "Enter the Bay from the end of the trail")
+	Input.action_press("move_back")
+	for i in 440:
+		await physics_frame
+	Input.action_release("move_back")
+	Input.action_release("sprint")
+	_check(not player.is_swimming() and player.position.z > -1372, "Walk back up the sand shelf")
+	_check(park.locals.size() == 3, "Three trail residents")
+	for resident in park.locals:
+		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
+	for building in hosts:
+		var door := park.get_node(building)
+		player.position = door.position + Vector3(0, 0.1, -1.4)
+		player.velocity = Vector3.ZERO
+		for i in 32:
+			await physics_frame
+		_check(door.has_node("Room") and door.get_node("Room").visible, "Open " + building)
+		var host := door.get_node_or_null("Room/" + hosts[building])
+		_check(host != null, "Staff " + building)
+		if host:
+			player.position = host.global_position + Vector3(0.92, 0.08, 0)
+			player.velocity = Vector3.ZERO
+			for i in 10:
+				await physics_frame
+			await _toggle("interact")
+			_check(host.memory.has(player.get_instance_id()), "Talk to " + host.name)
+	var bay := park.get_node("Launches")
+	for boat in bay.boats:
+		player.position = boat.global_position + Vector3(-3, 0.86, 0)
+		await physics_frame
+		await physics_frame
+		await _toggle()
+		_check(bay.active == boat, "Board " + boat.name)
+		var berth: Vector3 = boat.global_position
+		Input.action_press("vehicle_accelerate")
+		var atlas := world.get_node("DistrictMap/Atlas")
+		atlas.toggle()
+		for i in 20:
+			await physics_frame
+		_check(boat.global_position == berth and is_zero_approx(boat.speed), "Atlas blocks throttle")
+		atlas.toggle()
+		for i in 120:
+			await physics_frame
+		Input.action_release("vehicle_accelerate")
+		_check(berth.distance_to(boat.global_position) > 8, "Clear the dock: " + boat.name)
+		Input.action_press("vehicle_handbrake")
+		for i in 70:
+			await physics_frame
+		Input.action_release("vehicle_handbrake")
+		await _toggle()
+		_check(not bay.active and player.visible, "Disembark " + boat.name)
+	player.free()
+
+
+func _toggle(action := "enter_exit_vehicle") -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+	await physics_frame
+	await physics_frame
+	event.pressed = false
+	root.push_input(event)

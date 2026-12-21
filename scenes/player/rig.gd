@@ -3,16 +3,22 @@ extends Node3D
 const DIRECTORY := "res://assets/models/characters/"
 
 var punch_time := 0.0
+var grip_suit := false
 var skeleton: Skeleton3D
 var _model: Node3D
 var _phase := 0.0
 var _swim := 0.0
 var _duck := 0.0
 var _bind := {}
+var _contact := AudioStreamPlayer3D.new()
 
 
 func _ready() -> void:
 	set_outfit("casual")
+	_contact.unit_size = 2
+	_contact.max_distance = 12
+	_contact.volume_db = -9
+	add_child(_contact)
 
 
 func set_outfit(id: String) -> bool:
@@ -29,7 +35,9 @@ func set_outfit(id: String) -> bool:
 		if _model:
 			_model.free()
 		_model = next
+		grip_suit = "climb" in outfit.get("tags", [])
 		add_child(next)
+		move_child(next, 0)
 		skeleton = next.find_children("*", "Skeleton3D")[0]
 		_bind.clear()
 		for i in skeleton.get_bone_count():
@@ -78,3 +86,83 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		var turn := Quaternion(Vector3.RIGHT, deg_to_rad(arm)) * Quaternion(Vector3.BACK, deg_to_rad(-side * spread))
 		_turn(prefix + "Arm", turn.get_euler() * 180 / PI)
 		_turn(prefix + "ForeArm", Vector3(-(16 + 39 * gait) * (1 - reach), 0, -side * 7))
+		_turn(prefix + "Hand", Vector3.ZERO)
+
+
+func climb(travel: Vector3, mantle: float) -> void:
+	var stride := travel.length() * (-1 if travel.y < 0 else 1)
+	var previous := cos(_phase)
+	_phase += stride * PI / 0.72 * (1 - mantle)
+	if signf(previous) != signf(cos(_phase)) and AudioServer.get_driver_name() != "Dummy":
+		if not _contact.stream:
+			_contact.stream = _grip_sound()
+		var side := signf(sin(_phase))
+		_contact.position = Vector3(-side * 0.25, 1.55, -0.38)
+		_contact.pitch_scale = 1 + side * 0.055
+		_contact.play()
+	# Press down on the lip and bring one knee through, then stand from a crouch.
+	_duck = mantle
+	_model.position.y = lerpf(-0.08 + 0.025 * cos(_phase * 2), -0.51, mantle)
+	var twist := sin(_phase) * (1 - mantle)
+	_turn("Hips", Vector3(0, 4 * twist, 0))
+	_turn("Spine", Vector3(13 + 34 * mantle, -6 * twist, 0))
+	_turn("Head", Vector3(-32 - 15 * mantle, 0, 0))
+	for side: int in [1, -1]:
+		var prefix := "Left" if side == 1 else "Right"
+		var reach := side * sin(_phase)
+		_turn(prefix + "UpLeg", Vector3(lerpf(-40 + 20 * reach, -69 - 21 * side, mantle), 0, -side * 8))
+		_turn(prefix + "Leg", Vector3(lerpf(37 - 33 * reach, 117, mantle), 0, 0))
+		_turn(prefix + "Foot", Vector3(lerpf(12 + 10 * reach, -46, mantle), 0, 0))
+		var pitch := lerpf(-78 - 33 * reach, -49, mantle)
+		var bend := lerpf(-73 + 23 * reach + 13 * reach * reach, -22, mantle)
+		var spread := Quaternion(Vector3.BACK, deg_to_rad(-side * 76))
+		var arm := Quaternion(Vector3.RIGHT, deg_to_rad(pitch)) * spread
+		_turn(prefix + "Arm", arm.get_euler() * 180 / PI)
+		var hinge := spread.inverse() * Vector3.RIGHT
+		_turn(prefix + "ForeArm", Quaternion(hinge, deg_to_rad(bend)).get_euler() * 180 / PI)
+		var wrist := lerpf(-193, -137, mantle) - pitch - bend
+		_turn(prefix + "Hand", Quaternion(hinge, deg_to_rad(wrist)).get_euler() * 180 / PI)
+
+
+func latch() -> void:
+	if AudioServer.get_driver_name() != "Dummy":
+		_contact.position = Vector3.UP * 2
+		_contact.stream = _grip_sound()
+		_contact.pitch_scale = 0.75
+		_contact.play()
+
+
+func hang(delta: float, speed: float) -> void:
+	_phase += delta * 4.2
+	_model.position.y = 0
+	_turn("Hips", Vector3(0, 0, sin(_phase) * 3))
+	_turn("Spine", Vector3(4, 0, -sin(_phase) * 3))
+	_turn("Head", Vector3(12, 0, 0))
+	for side in [1, -1]:
+		var prefix := "Left" if side == 1 else "Right"
+		_turn(prefix + "Arm", Vector3(-8, 0, side * 80))
+		_turn(prefix + "ForeArm", Vector3(0, 0, side * 15))
+		_turn(prefix + "Hand", Vector3(-50, 0, 0))
+		_turn(prefix + "UpLeg", Vector3(-20 + speed * 2 + side * sin(_phase) * 12, 0, -side * 6))
+		_turn(prefix + "Leg", Vector3(45 + side * 16, 0, 0))
+		_turn(prefix + "Foot", Vector3(15, 0, 0))
+
+
+# A rubber pad seating, then a short mechanical latch.
+func _grip_sound() -> AudioStreamWAV:
+	var sound := AudioStreamWAV.new()
+	sound.format = AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate = 22050
+	var samples := PackedByteArray()
+	samples.resize(2 * 3308)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2084
+	for i in 3308:
+		var t := float(i) / sound.mix_rate
+		var sample := 0.6 * sin(TAU * (154 - 480 * t) * t) * exp(-36 * t)
+		if t > 0.024:
+			var click := t - 0.024
+			sample += (0.22 * sin(TAU * 970 * click) + rng.randf_range(-0.3, 0.3)) * exp(-105 * click)
+		samples.encode_s16(i * 2, roundi(sample * 32767))
+	sound.data = samples
+	return sound

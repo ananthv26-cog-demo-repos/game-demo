@@ -1,0 +1,103 @@
+extends Node3D
+
+const CityData := preload("res://scenes/world/city_data.gd")
+const Blocks := preload("blocks.gd")
+const SITES := {
+	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
+	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
+	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
+}
+var world: Node
+var finish := Blocks.Faces.material()
+var facade := Blocks.material()
+var _center := Vector2i.MAX
+var _cells := {}
+var _pending: Array[Vector2i] = []
+var _job := -1
+var _working: Vector2i
+var _builder: Blocks
+
+
+func _ready() -> void:
+	world = get_tree().get_first_node_in_group(&"sf_world")
+	if not world:
+		set_process(false)
+		return
+	world.clock.minute_changed.connect(_time)
+	_time(world.clock.weekday, world.clock.minute)
+	var crowd := preload("res://scripts/npc/crowd.gd")
+	for node in get_tree().root.find_children("*", "Node3D", true, false):
+		if node.get_script() == crowd:
+			return
+	var service := crowd.new()
+	service.street_enabled = false
+	add_child(service)
+
+
+func _time(_day: int, minute: int) -> void:
+	var night := smoothstep(960,1200,minute) + 1 - smoothstep(330,480,minute)
+	facade.set_shader_parameter("lit_fraction", lerpf(0.04,0.63,night))
+
+
+func _process(_delta: float) -> void:
+	var focus: Vector2 = world.focus
+	var center := Vector2i((focus / CityData.CELL).floor())
+	if center != _center:
+		_center = center
+		_pending.clear()
+		for key in _cells.keys():
+			if _distance(key) > 3:
+				_cells[key].queue_free()
+				_cells.erase(key)
+		for x in range(-2,3):
+			for y in range(-2,3):
+				var cell := center + Vector2i(x,y)
+				if not _cells.has(cell) and (_job == -1 or cell != _working):
+					_pending.append(cell)
+		_pending.sort_custom(func(a,b): return _distance(a) > _distance(b))
+	_stream_cell()
+	for id in SITES:
+		var spec: Array = SITES[id]
+		var distance := focus.distance_to(spec[0])
+		var live := get_node_or_null(id)
+		if live and distance > 510:
+			live.queue_free()
+		elif not live and distance < 410:
+			var site: Node3D = load("res://scenes/world/districts/soma_mission/" + spec[2]).new()
+			site.name = id
+			site.rotation.y = spec[1]
+			site.position = Vector3(spec[0].x,world.ground_height(spec[0]),spec[0].y)
+			add_child(site)
+
+
+func _distance(cell: Vector2i) -> int:
+	var d := (cell - _center).abs()
+	return maxi(d.x,d.y)
+
+
+func _stream_cell() -> void:
+	if _job != -1:
+		if not WorkerThreadPool.is_task_completed(_job):
+			return
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		if _distance(_working) <= 3:
+			var body := _builder.shell(facade)
+			if not _builder.frontages.is_empty():
+				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
+			_cells[_working] = body
+			add_child(body)
+			_builder.paint_lanes(world.data, _working, body)
+		_builder = null
+	if _pending.is_empty():
+		return
+	_working = _pending.pop_back()
+	# CityData shares a file cursor: only the main thread may read the index.
+	var lots: Array = world.data.footprints_in_cell(_working)
+	_builder = Blocks.new()
+	_job = WorkerThreadPool.add_task(_builder.build.bind(world.data,lots))
+
+
+func _exit_tree() -> void:
+	if _job != -1:
+		WorkerThreadPool.wait_for_task_completion(_job)
