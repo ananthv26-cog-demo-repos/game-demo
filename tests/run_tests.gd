@@ -126,7 +126,28 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_streetscape(scene)
 	return scene
+
+
+func _test_streetscape(scene: Node) -> void:
+	var car := scene.get_node_or_null("ApexEV") as Node3D
+	var shelter := scene.get_node_or_null("StreetFixtures/TransitShelter") as Node3D
+	var street := scene.get_node_or_null("RussianHillGrade") as Node3D
+	if _check(car != null and shelter != null and street != null, "vehicle, stop and grade"):
+		_check(absf(street.to_local(car.global_position).y) < 0.01, "EV rests on the road")
+		_check(street.global_basis.y.dot(car.global_basis.y) > 0.9999, "EV follows road pitch")
+		_check(absf(street.to_local(shelter.global_position).y - 0.18) < 0.01, "stop sits on sidewalk")
+	var shops := scene.get_node_or_null("RussianHillShops")
+	if not _check(shops != null and shops.get_child_count() > 0, "street frontages loaded"):
+		return
+	for building in shops.get_children():
+		var facade := building.get_child(0) as MeshInstance3D
+		if not _check(facade != null, "frontage mesh loaded"):
+			continue
+		for surface in facade.mesh.get_surface_count():
+			_check(facade.get_surface_override_material(surface) != null,
+				"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
 
 
 func _test_tuning(scene: Node) -> void:
