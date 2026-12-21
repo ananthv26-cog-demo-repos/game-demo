@@ -56,7 +56,7 @@ func _process(_delta: float) -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(pending)
 		pending = -1
-		tiles[loading_cell] = blocks.install(baked)
+		tiles[loading_cell] = blocks.install(baked, loading_cell)
 		add_child(tiles[loading_cell])
 		baked = []
 	var center := Vector2i((world.focus / CELL).floor())
@@ -302,12 +302,7 @@ func _square(parent: Node3D) -> void:
 		_light(plaza, venue.position + Vector3(0, 3.1, 1.2), color)
 		kit.part("diffuser", venue.position + Vector3(0, 3.94, 0.08), Vector3(9.83, 0.065, 0.1), color)
 		kit.solid("concrete", venue.position + Vector3(0, 7.6, -4.5), Vector3(9.99, 7.2, 9), Blocks.PAINTS[i])
-		for j in 2:
-			for x: float in [-3.3, 0, 3.3]:
-				var window := venue.position + Vector3(x, 5.75 + 3.4 * j, 0.08)
-				kit.part("concrete", window, Vector3(2.36, 2.65, 0.34))
-				kit.part("metal", window + Vector3.BACK * 0.2, Vector3(2.1, 2.44, 0.07), "2b424d")
-				kit.part("diffuser", window + Vector3.BACK * 0.25, Vector3(2.14, 0.035, 0.04), color)
+		frontages.upper(plaza, venue.position, i)
 	kit.finish()
 	for side: int in [-1, 1]:
 		for i in 3:
