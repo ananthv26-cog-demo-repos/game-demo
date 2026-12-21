@@ -37,11 +37,46 @@ func _run() -> void:
 	var marina := await _section("Marina")
 	if marina:
 		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_test_flats(marina)
+		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
+		if not marina.lamps.is_empty():
+			var lamp: OmniLight3D = marina.lamps.front()
+			world.clock.set_time(4, 19 * 60)
+			var twilight := lamp.light_energy
+			world.clock.set_time(4, 22 * 60)
+			_check(twilight > 0 and lamp.light_energy > twilight, "Streetlights brighten through twilight")
+			world.clock.set_time(5, 7 * 60)
+			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _test_flats(marina: Node) -> void:
+	var kit := preload("res://assets/models/props/marina_kit.glb").instantiate()
+	var changed := 0
+	for i in 9:
+		var key := "Flat%d" % i
+		var base: Mesh = kit.get_node(key).mesh
+		var flat: Mesh = marina.meshes[key]
+		if base == flat:
+			continue
+		changed += 1
+		_check(_street_faces(flat) == _street_faces(base), key + " keeps its original garage")
+		_check(flat.get_faces() != base.get_faces(), key + " changes upper-floor geometry")
+	_check(changed >= 5 and changed < 9, "Mix rebuilt and original Marina flats")
+	kit.free()
+
+
+func _street_faces(mesh: Mesh) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		if maxf(faces[i].y, maxf(faces[i + 1].y, faces[i + 2].y)) < 3.2:
+			result.append_array(faces.slice(i, i + 3))
+	return result
 
 
 func _crossing(span: Node3D) -> void:
@@ -69,9 +104,6 @@ func _crossing(span: Node3D) -> void:
 
 
 func _visit(park: Node) -> void:
-	var crowd := preload("res://scripts/npc/crowd.gd").new()
-	crowd.street_enabled = false
-	world.add_child(crowd)
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var start: Vector2 = park.TRAIL[0]
 	player.position = Vector3(start.x, world.ground_height(start) + 0.2, start.y)

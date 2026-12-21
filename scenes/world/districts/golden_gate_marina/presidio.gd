@@ -173,8 +173,15 @@ func _plant() -> void:
 func _plaza() -> void:
 	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18))
 	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20)
+	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
+		Vector3(-6548, 1.07, -1291.8), 0, Vector3(-6548, 9.5, -1283.5), Vector3(-6532, 9.5, -1283.5)))
 	for building in [$Shop, $Bar, $Office]:
 		place("Barracks", building.position, PI)
+		# Follow the two pitched tile planes above the portal's flat ceiling.
+		for side in [-1, 1]:
+			var roof := solid(building.position + Vector3(side * 2.75, 5.22, 4.5), Vector3(5.8, 0.2, 10.6))
+			roof.rotation.z = -side * 0.31
+		solid(building.position + Vector3(2, 6.1, 6), Vector3(1.06, 1.38, 0.88))
 		var p: Vector3 = building.position + Vector3(6, 0, -2.2)
 		furnishing(BENCH, p, PI, Vector3(1.9, 0.84, 0.59))
 		furnishing(LAMP, p + Vector3.LEFT * 2, PI, Vector3(0.3, 5, 0.3))
