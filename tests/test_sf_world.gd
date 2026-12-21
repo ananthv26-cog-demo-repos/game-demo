@@ -89,6 +89,7 @@ func _test_data() -> void:
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
 		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
+		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
 
 
 func _keeps_mask(point: Vector2) -> bool:
@@ -98,7 +99,9 @@ func _keeps_mask(point: Vector2) -> bool:
 		return true
 	var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
 	var indices := image.get_pixelv(square)
-	var painted := false
+	var mask_dist := INF
+	var nearest := INF
+	var width := 0.0
 	for i in 4:
 		var id := int(indices[i]) - 1
 		if id < 0:
@@ -108,12 +111,14 @@ func _keeps_mask(point: Vector2) -> bool:
 		var profile := image.get_pixelv(address + Vector2i.RIGHT)
 		var start := Vector2(line.r, line.g)
 		var end := start + Vector2(line.b, line.a) * profile.r
-		var edge := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end)) - absf(profile.g)
+		var dist := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		var edge := dist - absf(profile.g)
 		if profile.b < 0 and edge < 0:
-			return true
-		if profile.b >= 0 and edge < 3:
-			painted = true
-	return not painted
+			mask_dist = minf(mask_dist, dist)
+		if profile.b >= 0 and edge < nearest:
+			nearest = edge
+			width = absf(profile.g)
+	return nearest >= 3 or (is_finite(mask_dist) and (mask_dist < nearest + width or nearest >= -0.4))
 
 
 func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:

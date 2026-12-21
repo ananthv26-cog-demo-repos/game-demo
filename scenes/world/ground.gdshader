@@ -35,6 +35,7 @@ Street street_at(vec2 p) {
 		return s;
 	}
 	ivec4 ids = ivec4(texelFetch(streets, clamp(ivec2(square), ivec2(0), ivec2(63)), 0));
+	float mask_dist = 100.0;
 	for (int i = 0; i < 4; i++) {
 		int id = ids[i] - 1;
 		if (id < 0) { break; }
@@ -45,12 +46,11 @@ Street street_at(vec2 p) {
 		float t = dot(d, line.zw);
 		float x = dot(d, vec2(-line.w, line.z));
 		float end_dist = min(t, profile.x - t);
-		float edge = length(vec2(x, min(end_dist, 0.0))) - abs(profile.y);
+		float distance_to_line = length(vec2(x, min(end_dist, 0.0)));
+		float edge = distance_to_line - abs(profile.y);
 		if (profile.z < 0.0) {
-			// Preserve the coverage mask where an unmarked road meets this one.
 			if (edge < 0.0) {
-				s.edge = 100.0;
-				return s;
+				mask_dist = min(mask_dist, distance_to_line);
 			}
 			continue;
 		}
@@ -59,6 +59,10 @@ Street street_at(vec2 p) {
 			s = Street(edge, abs(x), t, end_dist, abs(profile.y), start ? profile.z : profile.w,
 					profile.y < 0.0, profile.y < 0.0 ? !start : (start ? x < 0.0 : x > 0.0));
 		}
+	}
+	// Where corridors overlap, keep the closer centreline's paint, never a curb.
+	if (mask_dist < 100.0 && (mask_dist < s.edge + s.width || s.edge >= -0.4)) {
+		s.edge = 100.0;
 	}
 	return s;
 }
