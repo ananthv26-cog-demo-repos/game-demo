@@ -66,6 +66,36 @@ func interact() -> void:
 	await frames(2)
 
 
+func check_aurora(site: Node3D) -> void:
+	var row := site.get_node_or_null("../Aurora") as Node3D
+	check(row != null,"North-side shops stream with Sixteenth")
+	if not row:
+		return
+	var space := walker.get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	var box := BoxShape3D.new()
+	query.shape = box
+	# Sweep the walking strip and the parking envelope at the street grade.
+	for z in [3.8,7.5]:
+		box.size = Vector3(2,1.94,1.55 if z < 5 else 2.18)
+		for x in range(10,46,2):
+			var at: Vector3 = row.ground(x+1,z)+Vector3.UP*1.1
+			query.transform = row.global_transform.translated_local(at)
+			check(space.intersect_shape(query,1).is_empty(),"Clear through lane at "+str(at))
+	var case_top: Vector3 = row.to_global(row.ground(14,0.74)+Vector3.UP*1.5)
+	var ray := PhysicsRayQueryParameters3D.create(case_top+row.global_basis.z,case_top,1)
+	check(not space.intersect_ray(ray).is_empty(),"Pastry case blocks the player")
+	var baker := row.get_node_or_null("Nela")
+	var neighbor := row.get_node_or_null("Rafa")
+	var start := walker.position
+	walker.position = row.to_global(row.ground(10.45,2.6)+Vector3.UP*0.06)
+	check(baker and baker.can_talk(walker) and not baker.interact(walker).is_empty(),
+		"Reach the baker from the walk")
+	check(neighbor and neighbor.home.distance_to(neighbor.destination)>3,"Neighbor browses the window")
+	walker.position = start
+
+
 func test_repair_counter(site: Node3D) -> void:
 	var luz := site.get_node("Luz") as Node3D
 	var tech := site.get_node("Teo")
@@ -150,6 +180,7 @@ func run() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	await frames(30)
+	check_aurora(site)
 	var space := walker.get_world_3d().direct_space_state
 	var dock: Vector3 = site.ground(-25,4.6)
 	var side := site.to_global(dock+Vector3(0.58,0.63,0))
@@ -207,6 +238,7 @@ func run() -> void:
 	walker.free()
 	world.focus = SITES.Tidal[0]
 	await frames(20)
+	check(not world.has_node("Districts/soma_mission/Aurora"),"Shopfronts unload on departure")
 	var campus := world.get_node("Districts/soma_mission/Tidal")
 	check(campus.is_physics_processing(),"Night flybys")
 	var post: Vector3 = campus.ground(-16,1.8)+Vector3(0.65,1.4,0)
