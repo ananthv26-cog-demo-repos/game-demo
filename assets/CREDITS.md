@@ -13,12 +13,10 @@ The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 Run `python3 tools/fetch_cc0_assets.py` to fetch the same resolutions and maps.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
-## Bay shoreline (CC0 1.0)
+See [Bay shoreline](credits/bay.md) for Boulder 01 and Low Tide Rocks.
 
-- [Boulder 01](https://polyhaven.com/a/boulder_01): `models/props/boulder_01.glb`
-  (geometry repacked from glTF) and `textures/boulder_01/`.
-- [Low Tide Rocks](https://polyhaven.com/a/low_tide_rocks): `textures/low_tide_rocks/`.
+## Residents
 
-Both use recompressed 2K Poly Haven diffuse, OpenGL normal and ARM JPEG maps.
-The bay maps are original periodic wave noise; ripples packs X/Z slopes in RG
-and a curvature mask in B.
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
