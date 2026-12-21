@@ -57,10 +57,35 @@ func build() -> void:
 				_fixture(lot.position + Vector3(x, 3.22, -31.22))
 	_plant_ridge()
 	if DisplayServer.get_name() != "headless":
+		_cascade()
 		$Fountain.play()
 
 
-func _finish(key: String) -> StandardMaterial3D:
+func _cascade() -> void:
+	var spray := MultiMeshInstance3D.new()
+	spray.position = $Broadway/Belvedere.position + Vector3(0, 0, -24)
+	spray.multimesh = MultiMesh.new()
+	spray.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	spray.multimesh.mesh = QuadMesh.new()
+	spray.multimesh.instance_count = 32 * 112
+	for i in spray.multimesh.instance_count:
+		spray.multimesh.set_instance_transform(i, Transform3D.IDENTITY)
+	spray.multimesh.custom_aabb = AABB(Vector3(-2, 0, -2), Vector3(4, 3, 4))
+	spray.material_override = _finishes.Water.duplicate()
+	spray.material_override.set_shader_parameter("spray", true)
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spray.visibility_range_end = 75
+	add_child(spray)
+
+
+func _finish(key: String) -> Material:
+	if key == "Water":
+		var water := ShaderMaterial.new()
+		water.shader = preload("cascade.gdshader")
+		water.set_shader_parameter("albedo", preload("res://assets/textures/bay/albedo.png"))
+		water.set_shader_parameter("ripples", preload("res://assets/textures/bay/ripples.png"))
+		water.set_shader_parameter("arm", preload("res://assets/textures/bay/arm.png"))
+		return water
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.normal_enabled = true
@@ -103,17 +128,6 @@ func _finish(key: String) -> StandardMaterial3D:
 			mat.albedo_texture = preload("res://assets/textures/wood_table_001/diffuse.jpg")
 			mat.normal_texture = preload("res://assets/textures/wood_table_001/nor_gl.jpg")
 			mat.roughness_texture = preload("res://assets/textures/wood_table_001/rough.jpg")
-		"Water":
-			mat.emission_enabled = true
-			mat.emission = Color("68959e")
-			mat.emission_energy_multiplier = 0.4
-			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_color.a = 0.79
-			mat.albedo_texture = preload("res://assets/textures/bay/albedo.png")
-			mat.normal_texture = preload("res://assets/textures/bay/ripples.png")
-			mat.roughness_texture = preload("res://assets/textures/bay/arm.png")
-			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			mat.roughness = 0.15
 	return mat
 
 
@@ -173,10 +187,9 @@ func _plant_ridge() -> void:
 			place("Bracken", p, rng.randf() * TAU, 1.55, 125)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	var distance: float = world.focus.distance_to(world.data.BAY_WALK)
 	if distance < 95:
-		_finishes.Water.uv1_offset.y = fposmod(_finishes.Water.uv1_offset.y + delta * 0.39, 1.0)
 		if _neighbors.is_empty():
 			_welcome()
 	elif distance > 120 and not _neighbors.is_empty():
