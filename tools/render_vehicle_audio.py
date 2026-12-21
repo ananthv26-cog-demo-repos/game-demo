@@ -93,8 +93,23 @@ def spray():
     save("splash", np.tanh(burst * 0.48) * envelope, crossfade=False, transient=True)
 
 
+def alarm():
+    # A latch strike and two short, detuned horn pulses.
+    t = clock(1.1)
+    sound = noise(t, 500, 5200) * np.exp(-t / 0.011) * 0.2
+    for start in (0.11, 0.52):
+        u = np.maximum(0, t - start)
+        envelope = (1 - np.exp(-u / 0.008)) * np.exp(-np.maximum(0, u - 0.19) / 0.046)
+        for hz in (418, 524):
+            phase = TAU * hz * (u - 0.0012 * (1 - np.exp(-u / 0.03)))
+            sound += envelope * (np.sin(phase) + 0.36 * np.sin(3 * phase)) * 0.31
+    save("alarm", sound, crossfade=False, transient=True)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True, parents=True)
+    alarm()
+    rng = np.random.default_rng(2084)
     motor()
     rubber()
     spray()

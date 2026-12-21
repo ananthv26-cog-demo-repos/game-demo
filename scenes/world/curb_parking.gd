@@ -30,7 +30,32 @@ var _meshes: Array[Mesh] = []
 var _materials: Array[ShaderMaterial] = []
 var _offsets: Array[Transform3D] = []
 var _shapes: Array[BoxShape3D] = []
+var _vacancies: Dictionary[int, bool] = {}
 @onready var _data: CityData = get_parent().data
+
+
+class Space:
+	var row: Row
+	var id: int
+	var model: int
+	var pose: Transform3D
+	var color: Color
+	var owner_id: int
+
+
+class Row extends MultiMeshInstance3D:
+	var spaces: Array[Space] = []
+	var offset: Transform3D
+
+	func take(space: Space) -> void:
+		var index := spaces.find(space)
+		var last := spaces.pop_back() as Space
+		if last != space:
+			spaces[index] = last
+			multimesh.set_instance_transform(index, last.pose * offset)
+			multimesh.set_instance_custom_data(index, last.color)
+		multimesh.visible_instance_count = spaces.size()
+		get_parent().remove_shape_owner(space.owner_id)
 
 
 func _ready() -> void:
@@ -60,6 +85,50 @@ func _ready() -> void:
 		_offsets.append(offset)
 		_materials.append(paint)
 		car.free()
+
+
+func closest(feet: Vector3) -> Space:
+	var p := Vector2(feet.x, feet.z)
+	var low := Vector2i(((p - Vector2.ONE * 3) / CELL).floor())
+	var high := Vector2i(((p + Vector2.ONE * 3) / CELL).floor())
+	var nearest: Space
+	var distance := 9.0
+	for x in range(low.x, high.x + 1):
+		for z in range(low.y, high.y + 1):
+			var tile := _active.get(Vector2i(x, z)) as StaticBody3D
+			if not tile:
+				continue
+			for row: Row in tile.get_children():
+				for space in row.spaces:
+					var d := feet.distance_squared_to(space.pose.origin)
+					if d < distance:
+						distance = d
+						nearest = space
+	return nearest
+
+
+func take(space: Space) -> void:
+	space.row.take(space)
+	space.row = null
+	_vacancies[space.id] = true
+
+
+func body_shape(space: Space) -> BoxShape3D:
+	return _shapes[space.model]
+
+
+func body_mesh(space: Space) -> MultiMeshInstance3D:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = _meshes[space.model]
+	batch.instance_count = 1
+	batch.set_instance_transform(0, _offsets[space.model])
+	batch.set_instance_custom_data(0, space.color)
+	var shell := MultiMeshInstance3D.new()
+	shell.multimesh = batch
+	shell.material_override = _materials[space.model]
+	return shell
 
 
 func _process(_delta: float) -> void:
@@ -99,6 +168,9 @@ func _install(key: Vector2i) -> void:
 	cursor += 2
 	var groups := [[], [], [], []]
 	for i in count:
+		if _vacancies.has(cursor):
+			cursor += STRIDE
+			continue
 		var p := Vector2(key * CELL) + Vector2(_bytes.decode_u16(cursor), _bytes.decode_u16(cursor + 2)) * 0.001
 		var yaw := _bytes.decode_s16(cursor + 4) * 0.0001
 		var model := _bytes[cursor + 6]
@@ -107,8 +179,14 @@ func _install(key: Vector2i) -> void:
 		var pose := _on_grade(p, yaw, AXLES[model])
 		if pose == Transform3D.IDENTITY or pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
 			continue
-		groups[model].append([pose * _offsets[model], color])
+		var space := Space.new()
+		space.id = cursor - STRIDE
+		space.model = model
+		space.pose = pose
+		space.color = color
+		groups[model].append(space)
 		var owner_id := tile.create_shape_owner(tile)
+		space.owner_id = owner_id
 		var shape := _shapes[model]
 		tile.shape_owner_add_shape(owner_id, shape)
 		tile.shape_owner_set_transform(owner_id, pose.translated_local(Vector3.UP * (0.13 + shape.size.y / 2)))
@@ -121,10 +199,13 @@ func _install(key: Vector2i) -> void:
 		batch.use_custom_data = true
 		batch.mesh = _meshes[model]
 		batch.instance_count = cars.size()
+		var row := Row.new()
+		row.offset = _offsets[model]
+		row.spaces.assign(cars)
 		for i in cars.size():
-			batch.set_instance_transform(i, cars[i][0])
-			batch.set_instance_custom_data(i, cars[i][1])
-		var row := MultiMeshInstance3D.new()
+			row.spaces[i].row = row
+			batch.set_instance_transform(i, row.spaces[i].pose * _offsets[model])
+			batch.set_instance_custom_data(i, row.spaces[i].color)
 		row.multimesh = batch
 		row.material_override = _materials[model]
 		row.lod_bias = 0.25

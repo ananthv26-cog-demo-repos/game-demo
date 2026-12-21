@@ -6,7 +6,10 @@ var _return_camera: Camera3D
 var _layers: Vector2i
 var _use := false
 var _stopping := false
+var vehicle_label := ""
 @onready var prompt: Label = $HUD/Door
+
+signal stolen
 
 
 func _ready() -> void:
@@ -37,6 +40,8 @@ func _physics_process(_delta: float) -> void:
 		prompt.visible = can_enter(player)
 		if prompt.visible:
 			prompt.text = "F   Enter" if owned else "F   Steal"
+			if vehicle_label:
+				prompt.text += " " + vehicle_label
 			if _use:
 				_enter(player)
 	_use = false
@@ -87,6 +92,8 @@ func _landing(side: float, player: CharacterBody3D) -> Vector3:
 
 func _enter(player: CharacterBody3D) -> void:
 	prompt.hide()
+	if not owned:
+		stolen.emit()
 	driver = player
 	_return_camera = get_viewport().get_camera_3d()
 	driver.set_meta("active_vehicle", self)
@@ -101,8 +108,24 @@ func _enter(player: CharacterBody3D) -> void:
 	$Chase.follow()
 	if not owned:
 		owned = true
-		get_tree().call_group(&"wanted", &"report_crime", &"vehicle_theft", global_position, false)
-		get_tree().call_group(&"npc", &"notice", &"vehicle_theft", global_position, driver)
+		_alarm()
+		# Witness the driver at the door, not a point hidden inside the bodywork.
+		get_tree().call_group(&"wanted", &"report_crime", &"vehicle_theft", driver.global_position, false)
+		get_tree().call_group(&"npc", &"notice", &"vehicle_theft", driver.global_position, driver)
+
+
+func _alarm() -> void:
+	var horn := AudioStreamPlayer3D.new()
+	horn.name = "Alarm"
+	horn.stream = preload("res://assets/audio/vehicle/alarm.wav")
+	horn.position = Vector3(0, 0.7, -1.5)
+	horn.unit_size = 7.0
+	horn.max_distance = 22.0
+	horn.volume_db = -13.0
+	horn.max_db = horn.volume_db
+	add_child(horn)
+	horn.finished.connect(horn.queue_free)
+	horn.play()
 
 
 func _release(feet: Vector3) -> void:

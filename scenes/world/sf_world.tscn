@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
@@ -18,6 +18,7 @@
 [ext_resource type="Script" path="res://scripts/core/wanted/air_patrol.gd" id="17_air"]
 [ext_resource type="Script" path="res://scenes/world/birds/city_birds.gd" id="16_birds"]
 [ext_resource type="Script" path="res://scenes/world/curb_parking.gd" id="18_parking"]
+[ext_resource type="Script" path="res://scenes/vehicles/street_cars.gd" id="19_cars"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -67,6 +68,9 @@ shape = SubResource("Swim")
 
 [node name="CurbParking" type="Node3D" parent="."]
 script = ExtResource("18_parking")
+
+[node name="StreetCars" type="Node3D" parent="."]
+script = ExtResource("19_cars")
 
 [node name="Districts" type="Node3D" parent="."]
 

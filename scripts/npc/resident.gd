@@ -142,6 +142,8 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 			_flee()
 			return
 		var line := "Put that back!" if theft else "Hey! Break it up!"
+		if kind == &"vehicle_theft":
+			line = "Hey! That's not your car!"
 		if role == "bartender":
 			line = "Out of my bar. Now!"
 		elif victim and ((name == &"Jo" and victim.name == &"Mina") or (name == &"Mina" and victim.name == &"Jo")):

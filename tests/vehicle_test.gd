@@ -35,6 +35,7 @@ func _run() -> void:
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
 	_rounded_lane()
 	await _doors()
+	await _curb_theft()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -214,3 +215,125 @@ func _doors() -> void:
 	player.free()
 	witness.free()
 	wanted.free()
+
+
+class Block extends Node3D:
+	var data := preload("res://scenes/world/city_data.gd").new()
+	var focus := Vector2(-2387, -200)
+
+
+func _curb_theft() -> void:
+	var block := Block.new()
+	if block.data.osm:
+		block.free()
+		return
+	root.add_child(block)
+	var terrain := preload("res://scenes/world/terrain.gd").new()
+	block.add_child(terrain)
+	terrain.stream(block.data, block.focus)
+	var parking := preload("res://scenes/world/curb_parking.gd").new()
+	parking.name = "CurbParking"
+	block.add_child(parking)
+	var cars := preload("res://scenes/vehicles/street_cars.gd").new()
+	block.add_child(cars)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	block.add_child(wanted)
+	var player := Pilot.new()
+	player.collision_layer = 2
+	player.add_to_group("player")
+	player.add_child(Camera3D.new())
+	block.add_child(player)
+	await process_frame
+	await process_frame
+	var models := {}
+	for tile: StaticBody3D in parking.get_children():
+		for row: MultiMeshInstance3D in tile.get_children():
+			for space in row.spaces:
+				if not models.has(space.model):
+					models[space.model] = space
+	_check(models.size() == 4, "All curb vehicle types nearby")
+	for space in models.values():
+		player.position = space.pose * Vector3(-1.75, 0.05, 0)
+		for i in 3:
+			await physics_frame
+		_check(cars._preview and cars._preview.prompt.visible, "Reachable " + cars.TYPES[space.model])
+	_check(wanted.level == 0 and cars._drivable.is_empty(), "Walking past cars is not theft")
+	# Southbound sedan next to a gap on Polk.
+	var point := Vector2(-2397.019, -222.534)
+	var spot := parking.closest(Vector3(point.x, block.data.height_at(point), point.y))
+	if not spot:
+		_check(false, "Polk parking loaded")
+		block.free()
+		return
+	var row := spot.row
+	var count := row.spaces.size()
+	var tile := row.get_parent() as StaticBody3D
+	var shapes := tile.get_shape_owners().size()
+	player.position = spot.pose * Vector3(-1.75, 0.05, 0)
+	await physics_frame
+	await physics_frame
+	await physics_frame
+	var car := cars._preview
+	if not car or not car.prompt.visible:
+		_check(false, "Street car prompt at clear door")
+		block.free()
+		return
+	_check(car.prompt.text == "F   Steal sedan" and row.spaces.size() == count, "Preview keeps parked car")
+	var local := preload("res://scripts/npc/resident.gd").new()
+	local.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
+	local.position = spot.pose * Vector3(-4, 0.08, 0)
+	block.add_child(local)
+	local.look_at(player.position)
+	await _press_f()
+	_check(car.driver == player and wanted.suspect() == car and wanted.level == 2, "Witnessed curb theft")
+	_check(car.has_node("Alarm"), "Spatial alarm at first entry")
+	_check(local.memory.get(player.get_instance_id()) == "theft", "Bystander recognizes driver at door")
+	_check(row.multimesh.visible_instance_count == count - 1 and tile.get_shape_owners().size() == shapes - 1,
+		"Remove one mesh and one static shape")
+	_check(not car.get_node("Body").disabled and car.get_node("Body").shape == parking.body_shape(spot),
+		"Drivable car retains parked dimensions")
+	local.free()
+	Input.action_press("vehicle_accelerate")
+	for i in 52:
+		await physics_frame
+	Input.action_release("vehicle_accelerate")
+	Input.action_press("vehicle_brake")
+	for i in 100:
+		await physics_frame
+		if car.linear_velocity.length() < 0.4:
+			break
+	Input.action_release("vehicle_brake")
+	await _press_f()
+	var parked := car.position
+	print("Polk sedan displacement: ", parked - spot.pose.origin, " exit: ", player.controls_enabled)
+	_check(parked.distance_to(spot.pose.origin) > 2 and player.controls_enabled, "Pull away and exit")
+	var feet := player.position
+	player.position.x += 500
+	block.focus.x += 500
+	await process_frame
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_check(not is_instance_valid(car), "Stream out abandoned vehicle")
+	player.position = feet
+	block.focus.x -= 500
+	await process_frame
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_check(parking.closest(Vector3(point.x, parked.y, point.y)) == null, "Original bay stays empty")
+	car = cars._drivable.get(spot)
+	_check(car and car.position.is_equal_approx(parked) and car.prompt.text == "F   Enter sedan",
+		"Recover same car at new position")
+	await _press_f()
+	_check(car and car.driver == player and not car.has_node("Alarm") and wanted.level == 2,
+		"Return to car without another report")
+	await _press_f()
+	wanted.level = 0
+	player.position = models[3].pose * Vector3(-1.75, 0.05, 0)
+	for i in 3:
+		await physics_frame
+	await _press_f()
+	_check(player.has_meta("active_vehicle") and cars._drivable.has(models[3]) and wanted.level == 0,
+		"Unseen van theft does not summon police")
+	block.free()

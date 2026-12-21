@@ -13,7 +13,7 @@ static var contact_mask: ImageTexture
 var hubs: Array[MeshInstance3D] = []
 var spray: Array[CPUParticles3D] = []
 var brake_light: StandardMaterial3D
-var patch := Decal.new()
+@onready var patch := Decal.new()
 
 
 # The source batches the wheels by material, not by axle. Split once, keeping

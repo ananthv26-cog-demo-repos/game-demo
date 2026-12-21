@@ -12,6 +12,7 @@ const REST := [
 	Vector3(-TRACK, 0, REAR), Vector3(TRACK, 0, REAR),
 ]
 
+var wheel_contacts := REST
 var throttle := 0.0
 var brake := false
 var boost := false
@@ -58,7 +59,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var up := pose.basis.y
 	slip = 0.0
 	for i in 4:
-		var rest: Vector3 = pose * REST[i]
+		var rest: Vector3 = pose * wheel_contacts[i]
 		_ray.from = rest + up * 0.62
 		_ray.to = rest - up * DROOP
 		var hit := state.get_space_state().intersect_ray(_ray)
