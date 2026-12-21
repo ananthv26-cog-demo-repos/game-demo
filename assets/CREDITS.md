@@ -13,6 +13,13 @@ The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 Run `python3 tools/fetch_cc0_assets.py` to fetch the same resolutions and maps.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## Street patrol
+
+The Embarcadero patrol loop is sketched from the City and County of San
+Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
+(segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
+The rotor, traction and dispatch loops are original synthesized audio.
+
 ## Residents
 
 `models/characters/local.glb` uses the project's original Meshy casual rig
