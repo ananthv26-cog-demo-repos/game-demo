@@ -13,9 +13,25 @@ const METAL_NORMAL := preload("res://assets/textures/metal/nor_gl.png")
 const METAL_ROUGH := preload("res://assets/textures/metal/rough.jpg")
 const METAL_MAP := preload("res://assets/textures/metal/metal.jpg")
 const ROAD_SHADER := preload("res://shaders/lookdev_wet_asphalt.gdshader")
+const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
+const LANTERN := preload("res://assets/models/props/lantern.glb")
+const HYDRANT := preload("res://assets/models/props/hydrant.glb")
+const TREE := preload("res://assets/models/props/street_tree.glb")
+const FIRE_ESCAPE := preload("res://assets/models/props/fire_escape.glb")
+const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
+const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
+const LOFT_FRONT := preload("res://assets/models/landmarks/loft_storefront.glb")
+const SHOP_SCENE := "res://scenes/interiors/loft_shop.tscn"
+const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
+const SHOPS := preload("res://assets/textures/interiors/shops.jpg")
+const ROOMS := preload("res://assets/textures/interiors/rooms.jpg")
+const WINDOW_SHADER := preload("res://shaders/lookdev_storefront.gdshader")
+const SIDEWALK_SHADER := preload("res://shaders/lookdev_sidewalk.gdshader")
 const FACADE_SHADER := preload("res://shaders/lookdev_curtain_wall.gdshader")
 
 const GRADE := 0.115
+const SHOP_Z := -2.0
+const SHOP_HEIGHT := SHOP_Z * GRADE + 0.15
 const CYAN := Color("#00cbe8")
 const MAGENTA := Color("#ed3b9c")
 const AMBER := Color("#ff923e")
@@ -27,14 +43,16 @@ var dark_metal: StandardMaterial3D
 var silver: StandardMaterial3D
 var gold: StandardMaterial3D
 var glass: StandardMaterial3D
-var rubber: StandardMaterial3D
 var cyan_light: StandardMaterial3D
 var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
+var loft_shop: PackedScene
 
 
 func _ready() -> void:
+	if ResourceLoader.exists(SHOP_SCENE):
+		loft_shop = load(SHOP_SCENE)
 	_setup_materials()
 	_build_road()
 	_build_architecture()
@@ -51,8 +69,6 @@ func _setup_materials() -> void:
 	silver = _pbr(true, Color("#8194a2"), 0.38, 0.85)
 	gold = _pbr(true, Color("#c18050"), 0.46, 0.78)
 	glass = _pbr(true, Color("#153445"), 0.19, 0.52)
-	rubber = _pbr(false, Color("#252931"), 0.93, 0.0)
-	rubber.metallic_specular = 0.26
 	cyan_light = _emissive(CYAN, 3.2)
 	amber_light = _emissive(AMBER, 3.0)
 	red_light = _emissive(RED, 5.8)
@@ -147,14 +163,38 @@ func _build_road() -> void:
 	var surface := _part(street, plane, Vector3.ZERO, asphalt)
 	surface.name = "Asphalt"
 	surface.layers = 2
+	var sidewalk := _sidewalk()
 	for side in [-1.0, 1.0]:
-		_box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), concrete)
-		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), silver)
+		var paving := _box(street, Vector3(side * 9.315, 0.06, 0), Vector3(3.63, 0.24, 158), sidewalk)
+		if side > 0 and loft_shop:
+			var slab := paving.mesh as BoxMesh
+			slab.subdivide_width = 11
+			slab.subdivide_depth = 631
+		paving.name = "WestWalk" if side < 0 else "EastWalk"
+		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), sidewalk)
 		for z in range(-72, 72, 12):
 			_box(street, Vector3(side * 7.12, 0.026, z), Vector3(0.37, 0.04, 0.68), dark_metal)
 			for index in 4:
 				_box(street, Vector3(side * 7.12, 0.05, z - 0.22 + index * 0.14),
 					Vector3(0.29, 0.016, 0.022), silver)
+
+
+func _sidewalk() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SIDEWALK_SHADER
+	material.set_shader_parameter("base_map", CONCRETE_DIFF)
+	material.set_shader_parameter("normal_map", CONCRETE_NORMAL)
+	material.set_shader_parameter("rough_map", CONCRETE_ROUGH)
+	material.set_shader_parameter("arm_map", CONCRETE_ARM)
+	material.set_shader_parameter("shops", SHOPS)
+	material.set_shader_parameter("has_shop", loft_shop != null)
+	material.set_shader_parameter("threshold", Vector2(SHOP_Z, SHOP_HEIGHT))
+	material.set_shader_parameter("grade", GRADE)
+	var rain := $CoastalRain as GPUParticles3D
+	var update := func(): material.set_shader_parameter("wet", rain.visible)
+	rain.visibility_changed.connect(update)
+	update.call()
+	return material
 
 
 func _curtain(tint: Color, light_tint: Color, phase: float) -> ShaderMaterial:
@@ -170,23 +210,126 @@ func _curtain(tint: Color, light_tint: Color, phase: float) -> ShaderMaterial:
 	return material
 
 
+func _masonry(paint: Color, brick := false, enamel := false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/lookdev_masonry.gdshader")
+	material.set_shader_parameter("paint", paint)
+	material.set_shader_parameter("brick", brick)
+	material.set_shader_parameter("enamel", enamel)
+	material.set_shader_parameter("grade", GRADE)
+	material.set_shader_parameter("grain", CONCRETE_DIFF)
+	var diffuse := preload("res://assets/textures/factory_brick/diff.jpg") if brick else CONCRETE_DIFF
+	var normal := preload("res://assets/textures/factory_brick/nor_gl.jpg") if brick else CONCRETE_NORMAL
+	var arm := preload("res://assets/textures/factory_brick/arm.jpg") if brick else CONCRETE_ARM
+	material.set_shader_parameter("base_map", diffuse)
+	material.set_shader_parameter("normal_map", normal)
+	material.set_shader_parameter("arm_map", arm)
+	return material
+
+
+func _frontages(parent: Node3D) -> void:
+	var west := [BAYS, CAFE, LOFT, BAYS, BAYS, LOFT, CAFE, LOFT, BAYS]
+	var east := [BAYS, LOFT, CAFE, BAYS, LOFT, LOFT, BAYS, CAFE, BAYS]
+	var brick := _masonry(Color.WHITE, true)
+	var trim := _masonry(Color("#fff2df"))
+	var patina := _pbr(true, Color("#78a493"), 0.72, 0.54)
+	var warm := _emissive(Color("#ffb674"), 2.4)
+	var paints := [Color("#69afae"), Color("#dd916b"), Color("#87aabb"),
+		Color("#e4c09a"), Color("#ab6d68"), Color("#b8cead")]
+	for side in [-1, 1]:
+		var buildings := west if side < 0 else east
+		for row in buildings.size():
+			var z := 7.0 - row * 9.0
+			var index: int = row + (3 if side > 0 else 0)
+			var building: PackedScene = buildings[row]
+			var at := Vector3(side * 11.12, z * GRADE + 0.15, z)
+			var house := _model(parent, building, at, -side * PI / 2)
+			var paint: Color = paints[index % paints.size()]
+			var finishes := {
+				"Trim": trim, "Body": _masonry(paint) if building == BAYS else brick,
+				"Enamel": _masonry(paint.darkened(0.31), false, true), "Pane": glass, "Patina": patina,
+				"Stone": concrete, "Steel": dark_metal, "Roof": concrete,
+				"Brass": gold, "Awning": _pbr(false, paint.darkened(0.39), 0.82, 0),
+				"Shop": _window(index, true), "Room": _window(index, false), "Light": warm,
+			}
+			_finish_facade(house, finishes)
+			if building == LOFT:
+				if side > 0 and z == SHOP_Z and loft_shop:
+					house.add_child(loft_shop.instantiate())
+				else:
+					_finish_facade(_model(house, LOFT_FRONT, Vector3.ZERO), finishes)
+				for floor_index in 3:
+					var platform := Vector3(0, 4.3 + 3.4 * floor_index, 0.34)
+					var escape := _model(house, FIRE_ESCAPE, platform)
+					escape.scale.y = 0.85
+			if row < 7:
+				_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 2.15, 5.8, 0.17)
+
+
+func _finish_facade(model: Node3D, finishes: Dictionary) -> void:
+	var facade := model.get_child(0) as MeshInstance3D
+	for surface in facade.mesh.get_surface_count():
+		var slot := facade.mesh.surface_get_material(surface).resource_name
+		facade.set_surface_override_material(surface, finishes[slot])
+
+
+func _mounting_channel(parent: Node3D, label: String, face: Vector3, height: float) -> void:
+	var channel := _group(parent, label, face)
+	var side := signf(face.x)
+	var depth := 11.28 - absf(face.x)
+	_box(channel, Vector3(side * 0.05, 0, 0), Vector3(0.1, height, 0.28), dark_metal)
+	for end in [-1.0, 1.0]:
+		var y: float = end * (height * 0.5 - 0.14)
+		_box(channel, Vector3(side * depth * 0.5, y, 0), Vector3(depth, 0.17, 0.22), dark_metal)
+		_box(channel, Vector3(side * 0.03, y, 0), Vector3(0.074, 0.24, 0.32), silver)
+		for z in [-0.095, 0.095]:
+			var bolt := _cylinder(channel, Vector3(-side * 0.018, y, z), 0.03, 0.034, gold, 6)
+			bolt.rotation.z = PI * 0.5
+
+
+func _window(index: int, shop: bool) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = WINDOW_SHADER
+	material.set_shader_parameter("interior_map", SHOPS if shop else ROOMS)
+	material.set_shader_parameter("rough_map", METAL_ROUGH)
+	material.set_shader_parameter("metal_map", METAL_MAP)
+	material.set_shader_parameter("normal_map", METAL_NORMAL)
+	material.set_shader_parameter("variant", float(index * 3))
+	material.set_shader_parameter("shop", shop)
+	return material
+
+
 func _build_architecture() -> void:
 	var skyline := _group(self, "FinancialDistrict")
-	_box(skyline, Vector3(0, -13.6, -91), Vector3(152, 1.0, 105), concrete)
+	_frontages(_group(self, "RussianHillShops"))
+	var mounts := _group(self, "FacadeMounts")
+	_mounting_channel(mounts, "Hotel", Vector3(10.6, 6.86, -6.6), 4.02)
+	_mounting_channel(mounts, "Transit", Vector3(-10.6, 5.97, -7.4), 1.88)
+	_mounting_channel(mounts, "Diner", Vector3(-10, 4.45, -27), 2.52)
+	_mounting_channel(mounts, "Pier", Vector3(10.6, 6.8, -48), 2.66)
+	for side in [-1, 1]:
+		var ground := _box(skyline, Vector3(side * 60, -7.1, -51), Vector3(98, 1, 164), concrete)
+		ground.rotation.x = -atan(GRADE)
+		ground.layers = 2
+	_box(skyline, Vector3(0, -16.1, -175), Vector3(250, 1, 110), concrete).layers = 2
 	var towers := [
-		[Vector3(-19, 0, 0), Vector3(14, 28, 15), Color("#527287"), CYAN],
-		[Vector3(20, 0, -7), Vector3(15, 33, 16), Color("#56566e"), MAGENTA],
-		[Vector3(-19, 0, -24), Vector3(16, 37, 16), Color("#4c6277"), AMBER],
-		[Vector3(21, 0, -31), Vector3(16, 26, 18), Color("#496378"), CYAN],
-		[Vector3(-21, 0, -49), Vector3(18, 49, 20), Color("#465976"), CYAN],
-		[Vector3(22, 0, -55), Vector3(19, 43, 19), Color("#55566e"), AMBER],
-		[Vector3(-25, 0, -74), Vector3(19, 40, 18), Color("#465d7a"), MAGENTA],
-		[Vector3(26, 0, -80), Vector3(20, 55, 19), Color("#455c7a"), CYAN],
-		[Vector3(-10, 0, -115), Vector3(12, 28, 13), Color("#405370"), AMBER],
-		[Vector3(13, 0, -123), Vector3(9, 46, 9), Color("#47668c"), CYAN],
-		[Vector3(-34, 0, -95), Vector3(13, 54, 12), Color("#3b506c"), CYAN],
-		[Vector3(40, 0, -110), Vector3(19, 44, 17), Color("#425978"), MAGENTA],
+		[Vector3(-32, 0, -25), Vector3(16, 34, 18), Color("#4c6277"), AMBER],
+		[Vector3(32, 0, -31), Vector3(16, 42, 18), Color("#496378"), CYAN],
+		[Vector3(-34, 0, -49), Vector3(18, 47, 20), Color("#465976"), CYAN],
+		[Vector3(35, 0, -55), Vector3(19, 49, 19), Color("#55566e"), AMBER],
+		[Vector3(-22, 0, -77), Vector3(19, 47, 18), Color("#465d7a"), MAGENTA],
+		[Vector3(23, 0, -79), Vector3(20, 55, 19), Color("#455c7a"), CYAN],
+		[Vector3(-18, 0, -105), Vector3(14, 30, 15), Color("#405370"), AMBER],
+		[Vector3(18, 0, -100), Vector3(12, 39, 15), Color("#47668c"), CYAN],
+		[Vector3(-38, 0, -97), Vector3(17, 66, 14), Color("#3b506c"), CYAN],
+		[Vector3(42, 0, -112), Vector3(19, 51, 17), Color("#425978"), MAGENTA],
 	]
+	for row in 2:
+		for column in range(-5, 6):
+			var height := 26.0 + 22.0 * (1.0 + sin(column * 75.0 + row * 15.0))
+			var at := Vector3(column * 18.0 + row * 8, 0, -147 - row * 29)
+			towers.append([at, Vector3(15, height, 16), Color("#425976"), ICE])
+	_build_salesforce(skyline)
 	for index in towers.size():
 		var data: Array = towers[index]
 		_tower(skyline, data[0], data[1], data[2], data[3], index)
@@ -204,7 +347,7 @@ func _build_architecture() -> void:
 
 
 func _tower(parent: Node3D, at: Vector3, size: Vector3, tint: Color, accent: Color, index: int) -> void:
-	at.y = at.z * GRADE - 2.4
+	at.y = maxf(at.z * GRADE - 2.4, -16.1)
 	var tower := _group(parent, "Tower%02d" % index, at)
 	var glow := _emissive(accent, 1.55)
 	_box(tower, Vector3(0, 2.5, 0), Vector3(size.x * 1.05, 5, size.z * 1.04), concrete)
@@ -234,8 +377,35 @@ func _tower(parent: Node3D, at: Vector3, size: Vector3, tint: Color, accent: Col
 		_sphere(tower, antenna_at + Vector3(0, 1.63, 0), Vector3.ONE * 0.3, red_light)
 
 
+func _build_salesforce(parent: Node3D) -> void:
+	var tower := _group(parent, "SalesforceTower", Vector3(6.4, -15.8, -124))
+	var skin := _curtain(Color("#628399"), ICE, 91.0)
+	skin.set_shader_parameter("rounded", true)
+	var radius := 7.0
+	for tier in 8:
+		var drum := CylinderMesh.new()
+		drum.height = 8.4
+		drum.bottom_radius = radius
+		radius -= tier * tier * 0.024
+		drum.top_radius = radius
+		drum.radial_segments = 40
+		var at := Vector3.UP * (4.2 + tier * 8.4)
+		_part(tower, drum, at, skin)
+		_cylinder(tower, at + Vector3.UP * 4.2, radius + 0.04, 0.12,
+			cyan_light if tier >= 6 else silver, 40)
+	for band in 8:
+		_cylinder(tower, Vector3.UP * (64.2 + band * 0.36), 4.15 - band * 0.05, 0.1, cyan_light, 40)
+
+
 func _build_spire(parent: Node3D) -> void:
-	var spire := _group(parent, "TransamericaSpire", Vector3(-1, -11, -101))
+	var spire := _group(parent, "TransamericaSpire", Vector3(-3.0, -15.8, -104))
+	var landmark := "res://assets/models/landmarks/transamerica_spire.glb"
+	if ResourceLoader.exists(landmark):
+		_model(spire, load(landmark), Vector3.ZERO).scale = Vector3.ONE * 0.207
+		for level in [2.0, 23.0, 39.0]:
+			_omni(spire, Vector3(0, level, 7.0), ICE, 45.0, 13.0, 0.015)
+		_sphere(spire, Vector3(0, 53.9, 0), Vector3.ONE * 0.4, headlight)
+		return
 	_box(spire, Vector3(0, 1.2, 0), Vector3(14, 2.4, 11), dark_metal)
 	var pyramid := CylinderMesh.new()
 	pyramid.top_radius = 0.20
@@ -291,127 +461,138 @@ func _link(parent: Node3D, a: Vector3, b: Vector3, radius: float, material: Mate
 		rod.quaternion = Quaternion(Vector3.UP, axis)
 
 
+func _model(parent: Node3D, asset: PackedScene, at: Vector3, yaw := 0.0) -> Node3D:
+	var model := asset.instantiate() as Node3D
+	parent.add_child(model)
+	model.position = at
+	model.rotation.y = yaw
+	return model
+
+
+func _build_overhead_lines(parent: Node3D) -> void:
+	for z in [0.0, -17.0, -35.0, -54.0]:
+		var midpoint := Vector3(0, z * GRADE + 6.75, z)
+		for side in [-1, 1]:
+			var anchor := midpoint + Vector3(11.15 * side, 0.82, 0)
+			var clip := midpoint + Vector3(3.2 * side, 0, 0)
+			_link(parent, anchor, clip, 0.018, dark_metal)
+			_link(parent, clip, midpoint, 0.018, dark_metal)
+			_cylinder(parent, clip, 0.064, 0.19, silver)
+	for x in [-3.2, 3.2]:
+		var start := Vector3(x, 6.75, 0.0)
+		_link(parent, start, start + Vector3(0, -54.0 * GRADE, -54.0), 0.024, dark_metal)
+
+
 func _build_street_furniture() -> void:
 	var fixtures := _group(self, "StreetFixtures")
-	for row in [2.0, -15.0, -34.0, -57.0, -78.0]:
-		for side in [-1.0, 1.0]:
-			var z: float = row + (3.2 if side == 1.0 else 0.0)
-			var lamp := _group(fixtures, "Streetlamp", Vector3(side * 7.9, z * GRADE + 0.27, z))
-			var warm: bool = side == -1.0
-			var bulb := amber_light if warm else cyan_light
-			var color := Color("#ffc287") if warm else Color("#68dfff")
-			_cylinder(lamp, Vector3(0, 0.27, 0), 0.24, 0.54, dark_metal)
-			_cylinder(lamp, Vector3(0, 2.2, 0), 0.094, 3.9, silver)
-			_link(lamp, Vector3(0, 4.0, 0), Vector3(-side * 1.22, 4.55, 0), 0.085, silver)
-			_box(lamp, Vector3(-side * 1.23, 4.54, 0), Vector3(0.66, 0.18, 0.39), dark_metal)
-			_box(lamp, Vector3(-side * 1.23, 4.425, 0), Vector3(0.52, 0.082, 0.31), bulb)
-			_box(lamp, Vector3(0, 1.15, 0), Vector3(0.21, 0.07, 0.21), bulb)
-			_spot(lamp, Vector3(-side * 1.23, 4.36, 0), Vector3(-side * 2.4, 0, 0.3),
-				color, 2.35, 10, 52, 0.62)
-			for delta in [-2.8, 3.7]:
-				var bollard_at := Vector3(-side * 0.08, 0.48 + delta * GRADE, delta)
-				_cylinder(lamp, bollard_at, 0.095, 0.96, dark_metal, 12)
-				_cylinder(lamp, bollard_at + Vector3(0, 0.40, 0), 0.101, 0.09, bulb, 12)
-	_box(fixtures, Vector3(-9.0, -0.2, -19.4), Vector3(2.5, 0.2, 5.0), dark_metal)
-	_box(fixtures, Vector3(-9.65, 1.23, -19.4), Vector3(0.15, 2.55, 4.5), glass)
-	_box(fixtures, Vector3(-9.1, 2.55, -19.4), Vector3(2.2, 0.15, 4.8), silver)
-	_box(fixtures, Vector3(-7.98, 2.52, -19.4), Vector3(0.09, 0.09, 4.8), cyan_light)
+	_build_overhead_lines(fixtures)
+	for side in [-1.0, 1.0]:
+		var warm: bool = side < 0
+		for row in [2.0, -15.0, -34.0, -57.0, -78.0]:
+			var z: float = row + (0.0 if warm else 3.2)
+			var foot := Vector3(side * 7.9, z * GRADE + 0.15, z)
+			var lamp := _model(fixtures, LANTERN, foot)
+			_omni(lamp, Vector3(0, 3.34, 0), Color("#ffb468"), 2.2, 6.0, 0.45)
+			_spot(lamp, Vector3(0, 3.14, 0), Vector3(-side * 2.4, 0, 0.3),
+				Color("#ffc287") if warm else Color("#68dfff"), 3.5, 10, 58, 0.62)
+		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
+			var z: float = row + (0.0 if warm else -0.9)
+			if not warm and row == -2.5:
+				z = SHOP_Z - 2.8
+			var tree := _model(fixtures, TREE, Vector3(side * 8.74, z * GRADE + 0.14, z),
+				(PI if warm else 0.0) + 0.55 * sin(z))
+			tree.scale = Vector3.ONE * (1.11 + 0.18 * sin(row))
+			var grate := _cylinder(fixtures, tree.position + Vector3.UP * 0.025,
+				0.58 * tree.scale.x, 0.08, dark_metal)
+			grate.rotation.x = -atan(GRADE)
+		for row in [2.4, -20.5, -46.0]:
+			var z: float = row - (9.0 if warm else 0.0)
+			_model(fixtures, HYDRANT, Vector3(side * 8.03, z * GRADE + 0.16, z), -side * PI / 2)
+	_build_shelter(fixtures)
+	_build_curbside_props(fixtures)
+	var heritage := "res://assets/models/vehicles/heritage_cable_car.glb"
+	if ResourceLoader.exists(heritage):
+		var tram := _group(fixtures, "CableCar", Vector3(-2.0, -25.0 * GRADE, -25.0))
+		tram.rotation.x = -atan(GRADE)
+		_model(tram, load(heritage), Vector3.ZERO, PI)
+		_omni(tram, Vector3(0, 1.55, 4.35), Color("#ffca8c"), 3.7, 6.0, 0.65)
+
+
+func _build_curbside_props(parent: Node3D) -> void:
+	var locations := {
+		"neighborhood_newsrack": [Vector2(-8.25, -1.1), Vector2(8.25, -25.5)],
+		"bay_transit_bench": [Vector2(-8.35, -12.9), Vector2(8.35, -29)],
+		"curbside_ev_charger": [Vector2(8.03, -6.1), Vector2(-8.03, -32)],
+		"curbside_bike_dock": [Vector2(-8.1, -4.0), Vector2(-8.1, -5.1)],
+		"coastal_pocket_planter": [Vector2(10.35, 2.4), Vector2(-10.35, -6.5),
+			Vector2(10.35, -15.6), Vector2(-10.35, -24.5), Vector2(10.35, -33.6)],
+	}
+	for prop in locations:
+		var path := "res://assets/models/props/%s.glb" % prop
+		if not ResourceLoader.exists(path):
+			continue
+		var asset := load(path) as PackedScene
+		for location: Vector2 in locations[prop]:
+			var at := Vector3(location.x, location.y * GRADE + 0.18, location.y)
+			var item := _model(parent, asset, at)
+			item.basis = Basis(Vector3.RIGHT, -atan(GRADE)) * Basis(Vector3.UP, signf(at.x) * PI / 2)
+	var parked := "res://assets/models/vehicles/civilian_electric_hatchback.glb"
+	if ResourceLoader.exists(parked):
+		var hatchback := _model(parent, load(parked), Vector3(6.13, -14 * GRADE, -14))
+		hatchback.rotation.x = -atan(GRADE)
+
+
+func _build_shelter(parent: Node3D) -> void:
+	var z := -19.4
+	var shelter := _group(parent, "TransitShelter", Vector3(-9.25, z * GRADE + 0.18, z))
+	var transit := "res://assets/models/props/coastal_transit_shelter.glb"
+	if ResourceLoader.exists(transit):
+		shelter.rotation.x = -atan(GRADE)
+		_model(shelter, load(transit), Vector3.ZERO, -PI / 2)
+		_omni(shelter, Vector3(0, 2.2, 0), ICE, 1.45, 4.2, 0.24)
+		return
+	for post in [-2.1, 0.0, 2.1]:
+		var base := Vector3(-0.82, post * GRADE - 0.04, post)
+		_link(shelter, base, Vector3(-0.82, 2.82, post), 0.074, silver)
+		_link(shelter, Vector3(-0.82, 2.1, post), Vector3(0.54, 2.82, post), 0.045, silver)
+	_box(shelter, Vector3(-0.89, 1.53, 0), Vector3(0.05, 2.35, 4.25), glass)
+	_box(shelter, Vector3(0, 2.8, 0), Vector3(2.1, 0.12, 4.65), dark_metal)
+	_box(shelter, Vector3(1.03, 2.76, 0), Vector3(0.065, 0.045, 4.6), cyan_light)
+	for slat in 5:
+		_box(shelter, Vector3(-0.62 + slat * 0.1, 0.5, 0), Vector3(0.087, 0.06, 2.8), gold)
+	for leg in [-1.15, 1.15]:
+		_link(shelter, Vector3(-0.4, leg * GRADE - 0.03, leg),
+			Vector3(-0.4, 0.5, leg), 0.056, silver)
+	_omni(shelter, Vector3(0, 2.5, 0), ICE, 1.45, 4.2, 0.24)
 
 
 func _build_vehicle() -> void:
-	var at := Vector3(1.83, GRADE * 2.55 + 0.05, 2.55)
-	var car := _group(self, "ApexEV", at)
-	car.rotation = Vector3(-atan(GRADE), -0.13, 0)
-	_loft(car, [
-		Vector4(-2.56, 0.67, 0.44, 0.68), Vector4(-2.26, 1.02, 0.31, 0.78),
-		Vector4(-1.56, 1.14, 0.32, 0.92), Vector4(-0.63, 1.08, 0.31, 0.88),
-		Vector4(0.55, 1.07, 0.30, 0.86), Vector4(1.47, 1.19, 0.32, 0.97),
-		Vector4(2.19, 1.16, 0.35, 0.94), Vector4(2.40, 0.94, 0.44, 0.81),
-	], dark_metal)
-	_loft(car, [
-		Vector4(-1.65, 0.66, 0.80, 0.91), Vector4(-0.75, 0.81, 0.85, 1.36),
-		Vector4(-0.34, 0.82, 0.89, 1.47), Vector4(0.47, 0.81, 0.89, 1.46),
-		Vector4(0.89, 0.76, 0.88, 1.31), Vector4(1.69, 0.66, 0.87, 0.99),
-	], glass)
-	_loft(car, [
-		Vector4(-0.72, 0.42, 1.30, 1.36), Vector4(-0.32, 0.56, 1.41, 1.49),
-		Vector4(0.46, 0.56, 1.41, 1.48), Vector4(0.80, 0.46, 1.26, 1.36),
-	], silver)
+	var car := _group(self, "ApexEV", Vector3(1.83, GRADE * 2.55, 2.55))
+	# Pitch the whole contact plane before applying the car's local heading.
+	car.basis = Basis(Vector3.RIGHT, -atan(GRADE)) * Basis(Vector3.UP, -0.13)
+	# Seat the rounded tread 12 mm into the contact plane under load.
+	_model(car, COUPE, Vector3.DOWN * 0.012).scale = Vector3(0.91, 1.08, 1.08)
+	var occlusion := ShaderMaterial.new()
+	occlusion.shader = preload("res://shaders/lookdev_ev_contact.gdshader")
+	var footprint := PlaneMesh.new()
+	footprint.size = Vector2(3.3, 5.6)
+	var contact := _part(car, footprint, Vector3.UP * 0.004, occlusion)
+	contact.layers = 2
+	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1.0, 1.0]:
-		for z in [-1.50, 1.49]:
-			var wheel_at := Vector3(side * 1.035, 0.431, z)
-			_cylinder(car, wheel_at, 0.458, 0.35, rubber, 28).rotation.z = PI / 2
-			_cylinder(car, wheel_at + Vector3(side * 0.185, 0, 0), 0.342, 0.05, silver, 20).rotation.z = PI / 2
-			_cylinder(car, wheel_at + Vector3(side * 0.217, 0, 0), 0.239, 0.06, dark_metal, 16).rotation.z = PI / 2
-			_cylinder(car, wheel_at + Vector3(side * 0.25, 0, 0), 0.095, 0.03, gold, 12).rotation.z = PI / 2
-			for spoke in 8:
-				var angle := TAU * spoke / 8.0
-				_link(car, wheel_at + Vector3(side * 0.249, cos(angle) * 0.106, sin(angle) * 0.106),
-					wheel_at + Vector3(side * 0.206, cos(angle) * 0.31, sin(angle) * 0.31), 0.022, silver)
-		_box(car, Vector3(side * 1.03, 0.46, 0.0), Vector3(0.18, 0.14, 1.8), gold)
-		_box(car, Vector3(side * 1.12, 0.42, 0.0), Vector3(0.07, 0.036, 1.14), cyan_light)
-		_box(car, Vector3(side * 0.65, 0.65, -2.49), Vector3(0.63, 0.075, 0.11), headlight)
-		_spot(car, Vector3(side * 0.62, 0.60, -2.63), Vector3(side * 1.7, -0.95, -19),
+		_spot(car, Vector3(side * 0.62, 0.68, -2.52), Vector3(side * 1.7, -0.95, -19),
 			ICE, 4.8, 27.0, 22.0, 1.45)
-		_box(car, Vector3(side * 0.66, 0.442, 2.32), Vector3(0.48, 0.13, 0.15), silver)
-	_box(car, Vector3(0, 0.725, 2.403), Vector3(1.72, 0.075, 0.078), red_light)
-	_box(car, Vector3(0, 0.535, 2.42), Vector3(0.56, 0.15, 0.053), glass)
-	_label_3d(car, "APEX  //  09", Vector3(0, 0.537, 2.452), ICE, 0.00115)
-	_omni(car, Vector3(0, 0.48, 2.65), RED, 2.6, 5.4, 0.72)
-	_omni(car, Vector3(0, 0.14, 0), CYAN, 1.35, 3.5, 0.31)
-
-
-func _loft(parent: Node3D, sections: Array[Vector4], material: Material) -> void:
-	var rings: Array[PackedVector3Array] = []
-	for section in sections:
-		var z := section.x
-		var width := section.y
-		var lo := section.z
-		var hi := section.w
-		var bevel := (hi - lo) * 0.23
-		rings.append(PackedVector3Array([
-			Vector3(-width * 0.72, hi, z), Vector3(width * 0.72, hi, z),
-			Vector3(width * 0.96, hi - bevel, z), Vector3(width, lo + bevel, z),
-			Vector3(width * 0.79, lo, z), Vector3(-width * 0.79, lo, z),
-			Vector3(-width, lo + bevel, z), Vector3(-width * 0.96, hi - bevel, z),
-		]))
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index in range(rings.size() - 1):
-		for edge in 8:
-			var next := (edge + 1) % 8
-			var a := rings[index][edge]
-			var b := rings[index][next]
-			var c := rings[index + 1][next]
-			var d := rings[index + 1][edge]
-			var u := edge / 8.0
-			var v := (edge + 1) / 8.0
-			_vertex(surface, a, Vector2(u, a.z * 0.4))
-			_vertex(surface, b, Vector2(v, b.z * 0.4))
-			_vertex(surface, c, Vector2(v, c.z * 0.4))
-			_vertex(surface, a, Vector2(u, a.z * 0.4))
-			_vertex(surface, c, Vector2(v, c.z * 0.4))
-			_vertex(surface, d, Vector2(u, d.z * 0.4))
-	for end in [0, rings.size() - 1]:
-		var ring := rings[end]
-		for edge in range(1, 7):
-			var first: int = edge + 1 if end == 0 else edge
-			var second: int = edge if end == 0 else edge + 1
-			for point in [ring[0], ring[first], ring[second]]:
-				_vertex(surface, point, Vector2(point.x, point.y))
-	surface.generate_normals()
-	surface.generate_tangents()
-	_part(parent, surface.commit(), Vector3.ZERO, material)
-
-
-func _vertex(surface: SurfaceTool, point: Vector3, uv: Vector2) -> void:
-	surface.set_uv(uv)
-	surface.add_vertex(point)
+	_omni(car, Vector3(0, 0.72, 2.31), RED, 2.6, 5.4, 0.72)
+	_omni(car, Vector3(1.9, 3.5, 1.8), Color("#ffe5ce"), 2.2, 6.2, 0.0)
 
 
 func _build_drone() -> void:
 	var drone := _group(self, "SFPDPatrolDrone", Vector3(-2.25, 7.25, -15.0))
 	drone.rotation = Vector3(0.10, -0.20, -0.12)
+	var patrol := "res://assets/models/drones/police_searchlight_drone.glb"
+	if ResourceLoader.exists(patrol):
+		_model(drone, load(patrol), Vector3.ZERO, PI).scale = Vector3.ONE * 1.45
+		return
 	_sphere(drone, Vector3.ZERO, Vector3(1.96, 0.59, 1.50), silver)
 	_sphere(drone, Vector3(0, 0.04, 0.41), Vector3(1.67, 0.35, 1.00), glass)
 	for side in [-1.0, 1.0]:
