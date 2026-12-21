@@ -20,6 +20,7 @@ func _initialize() -> void:
 		_check_tile(north, block)
 	_check_businesses(north, Vector2i(-10, -2))
 	_check_businesses(north, Vector2i(-5, -2))
+	_check_dense_block()
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
 	_check_faces(mission.frontages, false)
@@ -82,6 +83,16 @@ func _check_shop_layer(lots: Array) -> void:
 		kinds[roundi(c.a * 255)] = true
 	_check(kinds.has(Faces.GLASS_DOOR), "shop doors below modeled upper stories")
 	_check(not kinds.has(Faces.BAY) and not kinds.has(Faces.FLAT), "no overlapping upper facades")
+
+
+func _check_dense_block() -> void:
+	var faces := Faces.new()
+	# All names occupied: the preferred shop is next door, another is 13 m away.
+	for i in 16:
+		faces._origin = Vector3(0, 0, 6.0 + 7.0 * i / 15.0)
+		faces._business(2.0, i)
+	faces._origin = Vector3.ZERO
+	_check(faces._business(2.0, 0) == 15, "reuse the most distant name on a full block")
 
 
 func _check_businesses(north: North, cell: Vector2i) -> void:

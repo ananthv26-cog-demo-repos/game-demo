@@ -112,17 +112,23 @@ func _business(w: float, preferred: int) -> int:
 	var center := _origin + _right * w * 0.5
 	var point := Vector2(center.x, center.z)
 	var cell := Vector2i((point / SEPARATION).floor())
-	var used := 0
+	var nearest := PackedFloat32Array()
+	nearest.resize(16)
+	nearest.fill(INF)
 	for x in range(cell.x - 1, cell.x + 2):
 		for y in range(cell.y - 1, cell.y + 2):
 			for neighbor: Vector3 in _neighbors.get(Vector2i(x, y), []):
-				if point.distance_squared_to(Vector2(neighbor.x, neighbor.y)) < SEPARATION * SEPARATION:
-					used |= 1 << int(neighbor.z)
+				var distance := point.distance_squared_to(Vector2(neighbor.x, neighbor.y))
+				var name := int(neighbor.z)
+				nearest[name] = minf(nearest[name], distance)
+	# If every name is taken, maximize separation rather than wrapping to preferred.
 	var slot := preferred
-	for i in 16:
-		if (used & (1 << slot)) == 0:
+	for i in range(1, 16):
+		if nearest[slot] >= SEPARATION * SEPARATION:
 			break
-		slot = (slot + 5) % 16
+		var candidate := (preferred + 5 * i) % 16
+		if nearest[candidate] > nearest[slot]:
+			slot = candidate
 	if not _neighbors.has(cell):
 		_neighbors[cell] = []
 	_neighbors[cell].append(Vector3(point.x, point.y, slot))
