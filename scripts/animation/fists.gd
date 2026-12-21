@@ -24,28 +24,40 @@ func release() -> void:
 
 
 func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
-	if mesh.get_surface_count() != 1 or not mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TANGENT:
+	if mesh.get_surface_count() != 1 or (mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TANGENT) == 0:
 		return null
 	var arrays := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
 	var pivots: Array[Vector3] = []
-	const RADIUS := 0.032
+	const RADIUS := 0.023
 	for side in ["Right", "Left"]:
 		var wrist := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "Hand")).origin
 		var tip := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "HandMiddle4")).origin
-		pivots.append(wrist.lerp(tip, 0.55) + Vector3.DOWN * RADIUS)
+		var pivot := wrist.lerp(tip, 0.45)
+		pivot.y -= RADIUS
+		pivots.append(pivot)
 	for i in vertices.size():
 		var v := vertices[i]
 		var pivot := pivots[int(v.x > 0)]
 		var distance := absf(v.x) - absf(pivot.x)
-		if distance <= 0:
+		if distance < -0.045:
 			continue
-		var angle := minf(distance / RADIUS, PI)
+		var local := v - pivot
+		var thumb := smoothstep(0.028, 0.056, local.z) * smoothstep(-0.045, 0.0, distance)
+		var fold := Basis(Vector3.RIGHT, 1.72 * thumb)
+		var hinge := Vector3(0, 0.012, 0.024)
+		local = hinge + fold * (local - hinge)
+		var arc := clampf(distance / RADIUS, 0, PI * 1.23)
+		var angle := arc * (1 - thumb)
 		var turn := Basis(Vector3.BACK, -signf(v.x) * angle)
+		if distance > 0:
+			local.x = lerpf(signf(v.x) * (distance - arc * RADIUS) * 0.4, local.x, thumb)
+		local.z *= 1 - 0.17 * smoothstep(-0.02, 0.04, distance)
+		vertices[i] = pivot + turn * local
+		turn *= fold
 		var tangent := Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
-		vertices[i] = pivot + turn * Vector3(signf(v.x) * (distance - angle * RADIUS), v.y - pivot.y, v.z - pivot.z)
 		normals[i] = turn * normals[i]
 		tangent = turn * tangent
 		for axis in 3:

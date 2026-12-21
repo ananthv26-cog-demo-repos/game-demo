@@ -59,7 +59,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_check_contact()
+	await _check_contact()
 	var combat := Combat.new()
 	combat.npc_health_changed.connect(func(_npc, hp): hits.append(hp))
 	var police := Police.new()
@@ -222,30 +222,32 @@ func _run() -> void:
 
 
 func _check_contact() -> void:
-	var rig := preload("res://scenes/player/rig.gd").new()
-	root.add_child(rig)
+	var floor_body := _box(Vector3(0, -0.5, 0), Vector3(8, 1, 8))
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	root.add_child(player)
+	await _frames(4)
 	for outfit in ["casual", "climbing-suit"]:
-		_check(rig.set_outfit(outfit), "load " + outfit)
-		var bones := rig.skeleton
+		_check(player.set_outfit(outfit), "load " + outfit)
+		var bones: Skeleton3D = player.rig.skeleton
 		var body := bones.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
 		var original := body.mesh
 		for side in ["Right", "Left"]:
-			rig.melee.punch()
+			player.punch()
 			for frame in 30:
-				rig.animate(1.0 / 60, 0, false, false, true)
+				await physics_frame
 				if frame not in [7, 8]:
 					continue
 				var hand := bones.find_bone("mixamorig_" + side + "Hand")
-				var wrist := bones.global_transform * bones.get_bone_global_pose(hand).origin
+				var wrist: Vector3 = player.to_local(bones.global_transform * bones.get_bone_global_pose(hand).origin)
 				_check(absf(wrist.x) < 0.10 and wrist.z < -0.50 and wrist.y > 1.25,
 					"%s %s wrist lines up at contact: %s" % [outfit, side, wrist])
 		_check(body.mesh != original and body.mesh.get_aabb().size.x < original.get_aabb().size.x - 0.08,
 			"both hands curl in guard: " + outfit)
 		_check(body.mesh.surface_get_material(0) == original.surface_get_material(0), "preserve outfit PBR")
-		for frame in 60:
-			rig.animate(1.0 / 60, 0, false, false, true)
+		await _frames(60)
 		_check(body.mesh == original, "return to the open hand mesh")
-	rig.free()
+	player.free()
+	floor_body.free()
 
 
 func _actor(at: Vector3, group: StringName) -> Actor:

@@ -120,6 +120,7 @@ func _physics_process(delta: float) -> void:
 		if _windup <= 0.0:
 			# Recheck the intended opponent. A dodge shouldn't hit a bystander.
 			if is_instance_valid(_target) and _eligible(_target) and _connects(_player, _target):
+				_player.melee_impact(false)
 				_hit_npc(_target)
 			_target = null
 
@@ -206,7 +207,6 @@ func _hit_npc(npc: CharacterBody3D) -> void:
 	state.quiet_time = 0.0
 	state.health = maxi(0, state.health - 25)
 	_feedback.impact(npc)
-	_player.melee_impact(false)
 	if state.health == 0:
 		_opponents.erase(id)
 		npc.set_meta(&"melee_defeated", true)
