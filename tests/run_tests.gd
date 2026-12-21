@@ -286,6 +286,20 @@ func _test_replay() -> void:
 	_check(not rig.is_physics_processing() and not child.is_physics_processing(), "pause probe physics")
 	_check(child.is_processing(), "keep view-dependent updates during probes")
 	rig.free()
+	var mirror := SubViewport.new()
+	root.add_child(mirror)
+	var camera := Camera3D.new()
+	camera.environment = Environment.new()
+	camera.environment.ssr_enabled = true
+	camera.environment.volumetric_fog_temporal_reprojection_enabled = true
+	mirror.add_child(camera)
+	camera.make_current()
+	replay.configure_view(mirror, ["ssr"], false)
+	_check(not camera.environment.ssr_enabled, "effect switch reaches mirror override")
+	_check(camera.environment.volumetric_fog_temporal_reprojection_enabled, "normal mirror history")
+	replay.configure_view(mirror, [], true)
+	_check(not camera.environment.volumetric_fog_temporal_reprojection_enabled, "freeze probe mirror history")
+	mirror.free()
 	var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 	pixel.fill(Color.BLACK)
 	var other := pixel.duplicate() as Image

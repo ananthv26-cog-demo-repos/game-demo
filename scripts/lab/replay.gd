@@ -35,13 +35,7 @@ func _run() -> void:
 		return
 	if not _load_scene(plan):
 		return
-	var effects := {}
 	var disabled := args.slice(4)
-	for effect in EFFECTS:
-		var property: String = effect + "_enabled"
-		if effect in disabled:
-			environment.set(property, false)
-		effects[effect] = environment.get(property)
 	var settings := {
 		"route": plan, "fps": 60, "warmup": WARMUP, "renderer": RenderingServer.get_current_rendering_method(),
 		"engine": Engine.get_version_info().string, "resolution": [root.size.x, root.size.y],
@@ -53,8 +47,11 @@ func _run() -> void:
 			_fail("Incompatible baseline: match route, engine, camera and resolution.")
 			return
 		reference = previous
-	if not await _play(route, plan):
+	if not await _play(route, plan, disabled):
 		return
+	var effects := {}
+	for effect in EFFECTS:
+		effects[effect] = environment.get(effect + "_enabled")
 	if not reference.is_empty() and samples.size() != reference.samples.size():
 		_fail("Baseline has a different number of samples.")
 		return
@@ -71,7 +68,7 @@ func _run() -> void:
 	quit(int(failed))
 
 
-func _play(route: Route, plan: Dictionary) -> bool:
+func _play(route: Route, plan: Dictionary, disabled: PackedStringArray) -> bool:
 	var prior_pass := ""
 	var before: Image
 	for tick in route.frames.size():
@@ -81,14 +78,16 @@ func _play(route: Route, plan: Dictionary) -> bool:
 			if Engine.time_scale != 0.0:
 				stop_physics(root)
 			Engine.time_scale = 0.0
-			if root.use_taa and RenderingServer.get_current_rendering_method() == "forward_plus":
-				root.use_taa = false
-			environment.volumetric_fog_temporal_reprojection_enabled = false
 		var cut: bool = frame.pass != prior_pass or frame.get("side") == -1
 		prior_pass = frame.pass
 		for draw in range(1 + (WARMUP if cut else 0)):
 			await process_frame
 			camera.global_transform = frame.pose
+			if cut and draw == 0:
+				# Mirrors may have cloned the new environment in a deferred callback.
+				configure_view(root, disabled, frame.has("side"))
+				for viewport in root.find_children("*", "SubViewport", true, false):
+					configure_view(viewport, disabled, frame.has("side"))
 			await RenderingServer.frame_post_draw
 		if not _locked(frame.pose, plan):
 			return _fail("Camera or exposure changed at tick %d." % tick)
@@ -104,6 +103,22 @@ func _play(route: Route, plan: Dictionary) -> bool:
 		elif frame.get("side") == 1:
 			_compare("threshold", before, image)
 	return true
+
+
+static func configure_view(viewport: Viewport, disabled: PackedStringArray, probe: bool) -> void:
+	var view := viewport.get_camera_3d()
+	if view == null:
+		return
+	var env := view.environment if view.environment != null else view.get_world_3d().environment
+	if env == null:
+		return
+	for effect in EFFECTS:
+		if effect in disabled:
+			env.set(effect + "_enabled", false)
+	if probe:
+		if viewport.use_taa and RenderingServer.get_current_rendering_method() == "forward_plus":
+			viewport.use_taa = false
+		env.volumetric_fog_temporal_reprojection_enabled = false
 
 
 static func stop_physics(node: Node) -> void:
