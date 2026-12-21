@@ -35,6 +35,13 @@ are perspective crops of 2K panoramas under the same license.
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
 
+## Street patrol
+
+The Embarcadero patrol loop is sketched from the City and County of San
+Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
+(segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
+The rotor, traction and dispatch loops are original synthesized audio.
+
 ## Residents
 
 `models/characters/local.glb` uses the project's original Meshy casual rig
