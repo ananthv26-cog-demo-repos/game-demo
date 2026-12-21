@@ -26,6 +26,9 @@ func _ready() -> void:
 	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
 	pedestrians.name = "FootTraffic"
 	add_child(pedestrians)
+	var helicopter := preload("res://scripts/core/traffic/helicopter.gd").new()
+	helicopter.name = "Helicopter"
+	add_child(helicopter)
 
 
 func _process(_delta: float) -> void:
