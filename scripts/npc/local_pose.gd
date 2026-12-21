@@ -1,5 +1,11 @@
 extends Node3D
 
+# Extra shoulder opening (radians) to clear each outfit's hip silhouette.
+const HAND_CLEARANCE := {
+	"resident_dez": 0.02, "resident_jo": 0.15, "resident_june": 0.14,
+	"resident_kit": 0.05, "resident_lee": 0.04, "resident_mina": 0.0,
+	"resident_ren": -0.03, "resident_sal": 0.18, "resident_vera": 0.05,
+}
 const BLEND_TIME := 0.16
 
 var height: float
@@ -12,6 +18,7 @@ var _strike := 0.0
 var _talk := 0.0
 var _guard := 0.0
 var holding_leash := false
+var _outfit: String
 
 
 func dress(scene: PackedScene) -> void:
@@ -21,6 +28,7 @@ func dress(scene: PackedScene) -> void:
 	_rig = model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
 	height = mesh.get_aabb().size.y
+	_outfit = scene.resource_path.get_file().get_basename()
 	_phase = height * 19.0
 	_player = model.get_node("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -100,7 +108,13 @@ func _stance() -> void:
 		var gesture: float = (0.55 + 0.5 * sin(_phase * 2.0) * sign_x) * _talk
 		var bend := lerpf(0.32 + gesture, 1.48, _guard)
 		var swing := lerpf(0.14 + 0.07 * sin(_phase) * sign_x, -0.55, _guard)
-		_turn(side + "Arm", Vector3(lerpf(swing, -1.45, jab), 0, -1.16 * sign_x))
+		var drop := 1.16
+		if _outfit in HAND_CLEARANCE and not (holding_leash and side == "Left"):
+			var loose := (1.0 - _guard) * (1.0 - jab)
+			drop -= (HAND_CLEARANCE[_outfit] + 0.04 * _talk) * loose
+			var roll := 0.32 - 0.55 * gesture
+			_turn(side + "Hand", Vector3(roll, 0.12 * sign_x, -0.05 * sign_x) * loose)
+		_turn(side + "Arm", Vector3(lerpf(swing, -1.45, jab), 0, -drop * sign_x))
 		_turn(side + "ForeArm", Vector3(0, -sign_x * bend * (1.0 - jab), -0.19 * sign_x))
 
 
