@@ -77,7 +77,7 @@ func _process(_delta: float) -> void:
 		locals = _anchor("Plaza", Vector2.ZERO, 0.0, 0.0)
 		var kit := Kit.new(locals)
 		for i in COMMUTERS.size():
-			var p := Vector2(9 + 5 * i, -14 - 5 * i) + Vector2(7, 7) * (-1 if i % 2 == 0 else 1)
+			var p := Vector2(9 + 5 * i, -14 - 5 * i) + Vector2.ONE * (-7 if i % 2 == 0 else 4)
 			if i >= 8:
 				p = Vector2(-1, 1).normalized() * (20 + 18 * (i - 8)) + Vector2(9.3, 9.3) * (-1 if i % 2 == 0 else 1)
 			kit.resident(i, COMMUTERS[i], "commuter",
