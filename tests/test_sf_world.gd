@@ -1,0 +1,151 @@
+extends SceneTree
+
+const CityData := preload("res://scenes/world/city_data.gd")
+const Clock := preload("res://scenes/world/city_clock.gd")
+const World := preload("res://scenes/world/sf_world.gd")
+const SF := preload("res://scenes/world/sf_world.tscn")
+
+var world: World
+var failures := 0
+var checks := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	world = SF.instantiate()
+	root.add_child(world)
+	_test_data()
+	_test_clock()
+	_test_map()
+	await _test_streaming()
+	world.free()
+	print("SF world suite: %d checks, %d failures." % [checks, failures])
+	quit(int(failures > 0))
+
+
+func _check(condition: bool, label: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		push_error("FAIL: " + label)
+
+
+func _test_data() -> void:
+	var data := world.data
+	_check(get_first_node_in_group(&"sf_world") == world, "world discoverable")
+	_check(world.district_name_at(Vector2.ZERO) == "Downtown / Embarcadero", "Steuart origin")
+	_check(absf(world.ground_height(Vector2.ZERO)) < 0.1, "Steuart datum")
+	_check(absf(world.ground_height(Vector2(-1101, 1108)) - 8.23) < 0.3, "Powell approach")
+	_check(absf(world.ground_height(Vector2(-760, 764)) - 10.74) < 0.3, "3rd Street crest")
+	_check(absf(world.ground_height(Vector2(-385, 387)) - 1.72) < 0.3, "1st Street descent")
+	var drop := world.ground_height(Vector2(-2194, -820)) - world.ground_height(Vector2(-2050, -844))
+	_check(absf(drop - 32.8) < 1.0, "Lombard switchbacks")
+	_check(absf(CityData.CLOCK_TOWER.length() - 147) < 1, "sightline to clock")
+	_check(absf(CityData.CLOCK_TOWER.distance_to(CityData.FERRY_HALL) - 19) < 1, "clock not hall centroid")
+	var streets := world.roads_in(Rect2(-8, -8, 16, 16))
+	_check(not streets.is_empty(), "minimap has local streets")
+	if not data.osm:
+		var ferry := false
+		for footprint in data.footprints_in_cell(Vector2i(0, -1)):
+			if footprint.id == "201006.0000058":
+				ferry = Geometry2D.is_point_in_polygon(CityData.FERRY_HALL, footprint.rings[0])
+		_check(ferry, "DataSF Ferry Building footprint")
+		for path in streets:
+			for point in path:
+				_check(point.distance_to(CityData.CLOCK_TOWER) > 50, "no road to clock from Steuart")
+	var turn := false
+	for path in data.transit:
+		for point in path:
+			if point.distance_to(Vector2(85, 88)) < 5:
+				turn = true
+	_check(turn, "F turns via Don Chee Way")
+	var area := 0.0
+	for d in data.districts:
+		_check(world.district_name_at(d.position) == d.name, d.landmark + " in district")
+		for i in d.boundary.size():
+			area += d.boundary[i - 1].cross(d.boundary[i]) * 0.5
+	_check(is_equal_approx(area, CityData.FRAME.get_area()), "districts cover survey")
+	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
+	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
+	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+
+
+func _test_clock() -> void:
+	var clock := world.clock
+	var changes := []
+	clock.market_changed.connect(func(open): changes.append(open))
+	clock.set_time(Clock.Day.FRIDAY, 8 * 60)
+	_check(not clock.market_open(), "not Friday")
+	var count := world.points_of_interest().size()
+	clock.set_time(Clock.Day.SATURDAY, 479)
+	_check(not clock.market_open(), "before Saturday opening")
+	clock._process(1.0)
+	_check(clock.market_open() and world.points_of_interest().size() == count + 1, "Saturday opening")
+	clock.set_time(Clock.Day.SATURDAY, 719)
+	_check(clock.market_open(), "until noon")
+	clock.set_time(Clock.Day.SATURDAY, 720)
+	_check(not clock.market_open() and changes == [true, false], "closes once at noon")
+	var soma := Vector2(-810, 1920)
+	var daylight := clock.risk_at(soma)
+	clock.set_time(Clock.Day.SUNDAY, 1439)
+	clock._process(1.0)
+	_check(clock.weekday == Clock.Day.MONDAY and clock.minute == 0, "week rollover")
+	_check(clock.risk_at(soma) > daylight and daylight > clock.risk_at(Vector2.ZERO), "local risk")
+
+
+func _press(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+
+func _test_map() -> void:
+	_check(not world.is_map_open(), "closed by default")
+	_press(&"toggle_minimap")
+	_check(world.is_map_open(), "open with M")
+	var atlas := world.get_node("DistrictMap/Atlas")
+	var p := CityData.CLOCK_TOWER
+	var pixel: Vector2 = atlas._project(p)
+	_check(atlas._unproject(pixel).distance_to(p) < 0.01, "projection roundtrip")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = pixel
+	click.pressed = true
+	root.push_input(click, true)
+	click.pressed = false
+	root.push_input(click, true)
+	_check(world.waypoint == p, "click snaps to landmark")
+	_press(&"pause")
+	_check(not world.is_map_open(), "Esc closes")
+
+
+func _test_streaming() -> void:
+	var terrain := world.get_node("Terrain")
+	for i in 5:
+		await process_frame
+	_check(world.get_node("Districts").has_node("downtown_embarcadero"), "spawn district")
+	await physics_frame
+	var space := world.get_world_3d().direct_space_state
+	for x in [-0.1, 0.1, 255.9, 256.1]:
+		var pos := Vector3(x, 0, 20)
+		var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 50, pos - Vector3.UP * 50, 1)
+		var hit := space.intersect_ray(ray)
+		var y := world.ground_height(Vector2(x, 20))
+		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
+	world.focus = Vector2(-2740, -800)
+	for i in 10:
+		await process_frame
+	var districts := world.get_node("Districts")
+	_check(districts.has_node("golden_gate_marina") and districts.has_node("north_beach_russian_hill"), "prefetch adjacent district")
+	_check(not districts.has_node("downtown_embarcadero"), "unload beyond margin")
+	world.focus = Vector2(-2170, 3260)
+	for i in 10:
+		await process_frame
+	_check(districts.has_node("soma_mission"), "stream south")
+	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
