@@ -48,6 +48,7 @@ func _run() -> void:
 	await preload("res://tests/vehicle_audio_test.gd").run(self, _check)
 	_test_environment()
 	_test_theme()
+	_test_replay()
 	var scene := _test_scene()
 	_test_tuning(scene)
 	if is_instance_valid(scene):
@@ -115,6 +116,8 @@ func _test_theme() -> void:
 	_check(theme.has_stylebox("panel", "PanelContainer"), "panel style")
 	_check(theme.has_stylebox("normal", "Button"), "button style")
 	_check(theme.has_color("font_color", "Label"), "label style")
+	_check(theme.default_font is FontFile, "bundled HUD typeface")
+	_check(theme.has_font("font", "LocationTitle"), "location display typeface")
 	_check(theme.has_stylebox("background", "ProgressBar") and theme.has_stylebox("fill", "ProgressBar"), "progress bar styles")
 
 
@@ -133,10 +136,52 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_wayfinding(scene)
 	_test_streetscape(scene)
 	_test_street_trees(scene)
 	_test_rain(scene)
 	return scene
+
+
+func _test_wayfinding(scene: Node) -> void:
+	print("Test: street signs and photo overlay")
+	var readout := scene.get_node_or_null("%LookdevReadout") as Label
+	_check(readout != null and not readout.text.is_empty(), "camera populates the live HUD")
+	var controls := scene.get_node("LookdevHUD/Overlay/Controls") as PanelContainer
+	_check(controls.get_node("Cues").get_child_count() == 7, "seven photo controls")
+	_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
+	var forward := InputMap.action_get_events(&"move_forward")
+	var custom := InputEventKey.new()
+	custom.physical_keycode = KEY_F4
+	InputMap.action_erase_events(&"move_forward")
+	InputMap.action_add_event(&"move_forward", custom)
+	var cues := preload("res://scenes/ui/photo_cues.gd").new()
+	root.add_child(cues)
+	_check(cues.get_child(1).get_child(0).text.begins_with("F4/"), "zoom cue follows the binding")
+	cues.free()
+	InputMap.action_erase_events(&"move_forward")
+	for event in forward:
+		InputMap.action_add_event(&"move_forward", event)
+	var signs := {}
+	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var material := part.material_override as StandardMaterial3D
+		if not material or not material.emission_texture:
+			continue
+		var path := material.emission_texture.resource_path
+		if path.begins_with("res://assets/textures/signs/"):
+			signs[path.get_file().get_basename()] = true
+	for face in ["route_12", "hotel", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
+		_check(signs.has(face), "mounted sign face: " + face)
+	var displays := get_nodes_in_group(&"street_signs")
+	_check(displays.size() == 5, "five displays registered for light spill")
+	for display in displays:
+		_check(display.get_meta(&"spill_color", null) is Color, "display supplies a light tint")
+		_check(display.find_children("*", "OmniLight3D", false, false).size() >= 2, "face and wall illumination")
+	var letters := 0
+	for part in scene.get_node("Hotel").get_children():
+		if part is MeshInstance3D and part.mesh is TextMesh:
+			letters += 1
+	_check(letters == 10, "five raised hotel letters with separate lit faces")
 
 
 func _test_streetscape(scene: Node) -> void:
@@ -316,6 +361,81 @@ func _test_photo_controls(scene: Node) -> void:
 	camera._process(0.5)
 	Input.action_release("move_back")
 	_check(is_equal_approx(camera.fov, 52.0), "zoom out")
+
+
+func _test_replay() -> void:
+	print("Test: Lab camera replay, threshold pairs and RGB regression metrics")
+	var route := preload("res://scripts/lab/replay_route.gd").new()
+	var street: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/street_replay.json"))
+	_check(route.compile(street) and ResourceLoader.exists(street.scene), "street replay example")
+	var plan := {
+		"scene": "res://room.tscn", "seed": 12, "exposure": 1.0, "fov": 55.0, "stride": 2,
+		"path": [
+			{"name": "start", "position": [0, 1, 3], "target": [0, 1, 0]},
+			{"name": "end", "position": [3, 1, 3], "target": [3, 1, 0], "frames": 3},
+		],
+		"probes": [{"name": "door", "position": [0, 1, 0], "direction": [0, 0, -2]}],
+	}
+	if not _check(route.compile(plan) and route.frames.size() == 12, "two passes and two pairs"):
+		return
+	var frames := route.frames.duplicate(true)
+	_check(frames[1].pose.origin.is_equal_approx(Vector3(1, 1, 3)), "linear motion")
+	_check(not frames[1].capture and frames[2].capture and frames[3].capture, "stride retains endpoints")
+	for i in 4:
+		var reverse: Dictionary = frames[7 - i]
+		_check(reverse.pose.origin == frames[i].pose.origin and reverse.capture == frames[i].capture, "reverse path")
+		_check(reverse.pose.basis.z.is_equal_approx(-frames[i].pose.basis.z), "reverse view")
+	var step: Vector3 = frames[9].pose.origin - frames[8].pose.origin
+	_check(absf(step.z + 0.00001) < 0.00000001, "10 micrometer gap")
+	_check(frames[8].pose.basis == frames[9].pose.basis, "paired orientation")
+	_check(frames[10].pose.origin == frames[9].pose.origin and frames[11].pose.origin == frames[8].pose.origin,
+			"cross back in reverse order")
+	_check(frames[10].pose.basis.z == -frames[9].pose.basis.z, "exit facing")
+	_check(route.compile(plan) and frames == route.frames, "deterministic recompile")
+	for bad in [{"stride": 0}, {"seed": 0.5}, {"path": [], "probes": []}, {"scene": "../other.tscn"}]:
+		_check(not route.compile(plan.merged(bad, true)), "invalid replay input")
+	plan.probes[0].position = [0, 1, 10000]
+	_check(not route.compile(plan), "reject threshold gap lost to float precision")
+	plan.probes[0].gap_m = 0.01
+	_check(route.compile(plan), "larger gap at district scale")
+	plan.path[1].target = [3, 1, 3]
+	_check(not route.compile(plan), "reject degenerate view")
+
+	var replay := preload("res://scripts/lab/replay.gd")
+	var rig := Node.new()
+	var child := Node.new()
+	rig.add_child(child)
+	for node in [rig, child]:
+		node.set_physics_process(true)
+		node.set_process(true)
+	replay.stop_physics(rig)
+	_check(not rig.is_physics_processing() and not child.is_physics_processing(), "pause probe physics")
+	_check(child.is_processing(), "keep view-dependent updates during probes")
+	rig.free()
+	var mirror := SubViewport.new()
+	root.add_child(mirror)
+	var camera := Camera3D.new()
+	camera.environment = Environment.new()
+	camera.environment.ssr_enabled = true
+	camera.environment.volumetric_fog_temporal_reprojection_enabled = true
+	mirror.add_child(camera)
+	camera.make_current()
+	replay.configure_view(mirror, ["ssr"], false)
+	_check(not camera.environment.ssr_enabled, "effect switch reaches mirror override")
+	_check(camera.environment.volumetric_fog_temporal_reprojection_enabled, "normal mirror history")
+	replay.configure_view(mirror, [], true)
+	_check(not camera.environment.volumetric_fog_temporal_reprojection_enabled, "freeze probe mirror history")
+	mirror.free()
+	var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	pixel.fill(Color.BLACK)
+	var other := pixel.duplicate() as Image
+	_check(replay.rgb_rmse(pixel, other) == 0.0, "matched RGB frames")
+	other.fill(Color.WHITE)
+	_check(is_equal_approx(replay.rgb_rmse(pixel, other), 255.0), "full-scale RGB change")
+	var sample := {"tick": 1, "exposure": 1.10000002384186}
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(sample, "", true, true))
+	_check(replay.matches(saved, sample), "manifest round trip")
+	_check(not replay.matches(saved, sample.merged({"tick": 2}, true)), "reject mismatched frame")
 
 
 func _test_assets() -> void:
