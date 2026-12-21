@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops]]
+## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|florece] [day]]
 const SITES := preload("res://scenes/world/districts/soma_mission/soma_mission.gd").SITES
 var failures := 0
 var walker := Walker.new()
@@ -120,6 +120,55 @@ func test_repair_counter(site: Node3D) -> void:
 	check(not luz.is_physics_processing() and luz.position.is_equal_approx(luz.DOCK),"Luz returns to charger")
 
 
+func test_florece(site: Node3D) -> void:
+	var mural := site.get_node("Florece")
+	var first: Vector3 = mural.to_global(Vector3(-10,0,1))
+	var pin: Vector2 = preload("res://scenes/world/activities/florece.tres").get_meta("position")
+	check(pin.distance_to(Vector2(first.x,first.z)) < 0.1,"Atlas puts you at DO")
+	walker.position = first
+	walker.velocity = Vector3.ZERO
+	await frames(24)
+	walker.set_meta("active_vehicle",walker)
+	await interact()
+	walker.remove_meta("active_vehicle")
+	check(mural.lit.is_empty(),"Vehicle cannot play mural")
+	for i in [0,0,2,1]:
+		walker.position = mural.keys[i].to_global(Vector3(0,-1.05,1.15))
+		await frames(22)
+		check(mural.keys[i].hint.visible,"Focus at flower %d" % i)
+		await interact()
+		check(mural.lit.count(i) == 1,"Unique flower %d" % i)
+	check(mural.lit == [0,2,1],"Accept a chord in any order")
+	await frames(300)
+	check(mural.bird.position.y > 7 and mural.bird.scale.x > 2,"Chord launches rooftop projection")
+	var stop := site.get_node("Aire")
+	walker.position = site.to_global(Vector3(20.3,0.15,-11))
+	await frames(24)
+	stop.phase = 4.0
+	await interact()
+	check(stop.can_interact(walker),"No travel before shuttle arrives")
+	await frames(132)
+	var rue := site.get_node("Rue")
+	rue.position = site.ground(20.45,-12.2)
+	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.2))
+	await frames(12)
+	check(nearby.can_talk(walker),"Pedestrian in range during boarding")
+	check(stop.boarding() and stop.prompt_label.visible,"Arrival and boarding prompt agree")
+	await interact()
+	await frames(60)
+	var district := world.get_node("Districts/soma_mission")
+	var park := district.get_node_or_null("Dolores/Aire")
+	check(park != null and park.can_interact(walker) and walker.is_on_floor(),"Land at Dolores bench")
+	check(district.has_node("Dolores/Rue"),"Rue catches the same shuttle")
+	if park == null:
+		return
+	await frames(320)
+	await interact()
+	await frames(60)
+	var restored := district.get_node_or_null("Sixteenth/Florece")
+	check(restored != null and restored.lit == [0,2,1] and walker.is_on_floor(),"Return to lit mural after streaming")
+
+
 func run() -> void:
 	world.focus = SITES.Sixteenth[0]
 	root.add_child(world)
@@ -141,12 +190,17 @@ func run() -> void:
 	if "walk" in OS.get_cmdline_user_args():
 		if "shops" in OS.get_cmdline_user_args():
 			walker.position = site.to_global(Vector3(14.1,0.3,3.7))
+		if "florece" in OS.get_cmdline_user_args():
+			walker.position = site.to_global(Vector3(18.5,0.3,-4.5))
+			walker.rotation.y += PI/2
 		var env := WorldEnvironment.new()
 		env.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
 		var sun := DirectionalLight3D.new()
 		root.add_child(env)
 		root.add_child(sun)
-		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_midnight_neon",sun)
+		var day := "day" in OS.get_cmdline_user_args()
+		world.clock.set_time(4,980 if day else 1330)
+		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_golden_optimism" if day else &"sf_midnight_neon",sun)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	await frames(30)
@@ -204,6 +258,7 @@ func run() -> void:
 	var ray := PhysicsRayQueryParameters3D.create(pad.global_position+Vector3.UP*20,pad.global_position-Vector3.UP,1)
 	var hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty() and hit.position.distance_to(pad.global_position)<0.1,"Unobstructed landing surface")
+	await test_florece(site)
 	walker.free()
 	world.focus = SITES.Tidal[0]
 	await frames(20)

@@ -132,6 +132,9 @@ func _nearest(player: Node3D) -> Node3D:
 	for staff in get_tree().get_nodes_in_group(&"counter_staff"):
 		if staff is Local and player.global_position.distance_to(staff.global_position) < distance and staff.can_talk(player):
 			return staff
+	for fixture: Node3D in get_tree().get_nodes_in_group(&"street_activity"):
+		if player.global_position.distance_to(fixture.global_position) < distance and fixture.can_interact(player):
+			return fixture
 	for npc in get_tree().get_nodes_in_group(&"npc"):
 		if npc is Local:
 			var d := player.global_position.distance_to(npc.global_position)
