@@ -14,6 +14,7 @@ var district := ""
 var level := 0
 var status := ""
 var objective := ""
+var cargo_hint := ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -29,6 +30,7 @@ func _process(delta: float) -> void:
 		return
 	var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
 	var riding := is_instance_valid(vehicle) and vehicle.is_inside_tree()
+	cargo_hint = player.cargo.hint if "cargo" in player and not riding else ""
 	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
 	map.track(world, vehicle if riding else player, riding, delta)
 	district = world.district_name_at(map.origin) if world else ""
@@ -56,6 +58,13 @@ func _distance(point: Vector2) -> String:
 
 
 func _draw() -> void:
+	if not cargo_hint.is_empty():
+		var font := get_theme_font("font", "LocationTitle")
+		var width := font.get_string_size(cargo_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		var origin := Vector2((size.x - width) * 0.5, size.y * 0.77)
+		draw_rect(Rect2(origin - Vector2(20, 34), Vector2(width + 40, 50)), DARK)
+		draw_rect(Rect2(origin - Vector2(20, 34), Vector2(4, 50)), Minimap.ICE)
+		_text(origin, cargo_hint, 24, Minimap.ICE, width + 2)
 	var at := Vector2(59, size.y - 56)
 	_text(at, district, 24, WHITE, 520)
 	if health >= 0:
