@@ -50,10 +50,12 @@ position = Vector3(-6924, 0, -1624)
 [node name="FerryBuilding" parent="Launches" index="0"]
 position = Vector3(370, -1.2, 212)
 gangway_length = 24.0
+light_gangway = false
 
 [node name="RinconPark" parent="Launches" index="1"]
 position = Vector3(370, -1.2, 180)
 gangway_length = 48.0
+light_gangway = false
 
 [node name="Sundog" parent="Launches" index="2"]
 position = Vector3(374.4, -2, 212)
@@ -61,6 +63,10 @@ rotation = Vector3(0, -0.39, 0)
 
 [node name="Pelican" parent="Launches" index="3"]
 position = Vector3(374, -2, 180)
+
+[node name="Panel" parent="Launches/Navigation" index="0"]
+offset_top = -280.0
+offset_bottom = -150.0
 
 [node name="Fog" type="FogVolume" parent="."]
 position = Vector3(-6558, 7, -1434)
