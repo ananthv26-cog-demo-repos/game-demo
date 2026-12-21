@@ -32,6 +32,8 @@ jobs:
           unzip -oq "$archive" -d "$RUNNER_TEMP/godot"
           sudo install -m 0755 "$RUNNER_TEMP/godot/$filename" /usr/local/bin/godot
           godot --version
+      - name: Check detection of zero-exit script errors
+        run: bash tools/test_run_tests.sh
       - name: Import and test
         run: bash tools/run_tests.sh
 
