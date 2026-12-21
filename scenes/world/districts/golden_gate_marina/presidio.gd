@@ -69,8 +69,7 @@ func _sync_launch_controls() -> void:
 		$Launches.panel.hide()
 
 
-func _process(delta: float) -> void:
-	super(delta)
+func _process(_delta: float) -> void:
 	var distance: float = world.focus.distance_to(Vector2(-6550, -1296))
 	if distance < 140 and locals.is_empty():
 		for i in RESIDENTS.size():
