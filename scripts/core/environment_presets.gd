@@ -86,5 +86,5 @@ static func apply(
 		sun.rotation = lighting[2]
 		sun.light_indirect_energy = 1.5 if golden_hour else 1.0
 		sun.light_volumetric_fog_energy = 0.65 if golden_hour else 0.36
-		sun.light_angular_distance = 0.45 if golden_hour else 0.0
+		sun.light_angular_distance = 0.12 if golden_hour else 0.0
 	return true
