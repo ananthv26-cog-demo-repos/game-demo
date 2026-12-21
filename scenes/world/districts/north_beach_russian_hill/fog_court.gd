@@ -70,7 +70,7 @@ func build(parent: Node3D, frontages: RefCounted) -> void:
 
 func _chestnut(parent: Node3D, kit: Fitout) -> void:
 	# The sidewalk falls nearly two metres across the width of the entrance.
-	for side in [-1, 1]:
+	for side: int in [-1, 1]:
 		var top := Vector3(108 + side * 2.66, 72.65 - side * 0.92, 98.2)
 		var caption := "←    FOG COURT" if side < 0 else "FOG COURT    →"
 		_sign(parent, kit, top, side * PI / 2, caption, 3.1, 4.2)
