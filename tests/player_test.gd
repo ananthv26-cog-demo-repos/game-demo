@@ -36,6 +36,19 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	var opponent := CharacterBody3D.new()
+	bay.add_child(opponent)
+	opponent.global_position = player.global_position + Vector3.FORWARD
+	var heading: float = camera.yaw
+	camera.frame_opponent(opponent, 75)
+	await _frames(20)
+	_check(absf(angle_difference(heading, camera.yaw)) > 0.5, "melee side angle")
+	Input.action_press("camera_look_back")
+	await _frames(10)
+	Input.action_release("camera_look_back")
+	await _frames(100)
+	_check(absf(angle_difference(heading, camera.yaw)) < 0.01, "rear view preserves orbit recovery")
+	opponent.free()
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
 		Engine.physics_ticks_per_second = rate

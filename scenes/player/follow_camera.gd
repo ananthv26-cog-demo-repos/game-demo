@@ -90,7 +90,7 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	var sprint := smoothstep(4.0, 7.5, speed)
 	# Walk in the displayed direction without snapping back to the pre-fight heading.
 	_fight_time = maxf(0, _fight_time - delta)
-	if speed > 0.01 or swimming or Input.is_action_pressed("camera_look_back"):
+	if speed > 0.01 or swimming:
 		_cancel_orbit()
 	var previous_bias := _orbit_bias
 	_orbit_bias = lerpf(_orbit_bias, _fight_angle if _fight_time > 0 else 0.0, blend)
