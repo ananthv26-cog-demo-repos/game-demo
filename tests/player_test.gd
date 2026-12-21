@@ -144,25 +144,36 @@ func _check_turn(player: CharacterBody3D) -> void:
 	var planted := 0
 	var clearance := INF
 	var lead_height := 0.0
+	var anchors := [Vector3.INF, Vector3.INF]
+	var slip := 0.0
 	Input.action_press("move_right")
 	for tick in 60:
 		if tick == 42:
 			Input.action_release("move_forward")
 		await physics_frame
 		var contact := false
+		var gap := 0.0
 		for i in 2:
 			var side := "Left" if i == 0 else "Right"
 			var foot := _joint(rig, side + "Foot")
 			var local := player.to_local(foot)
-			clearance = minf(clearance, local.x * (-1 if i == 0 else 1))
+			gap += local.x * (-1 if i == 0 else 1)
+			var step := wrapf(player.rig._phase / TAU - (0.25 if i == 0 else -0.25), 0, 1)
+			if step < 0.12 or step > 0.36:
+				anchors[i] = Vector3.INF
+			elif anchors[i].is_finite():
+				slip = maxf(slip, foot.distance_to(anchors[i]))
+			else:
+				anchors[i] = foot
 			if local.z < -0.22:
 				lead_height = maxf(lead_height, local.y)
 			if local.y < 0.17 and foot.distance_to(previous[i]) < 0.005:
 				contact = true
 			previous[i] = foot
+		clearance = minf(clearance, gap)
 		planted += int(contact)
-	_check(clearance > 0.055 and lead_height < 0.2, "low strides stay on their own side while turning")
-	_check(planted >= 35, "support foot holds through the turn")
+	_check(clearance > 0.12 and lead_height < 0.2, "low strides do not cross while turning")
+	_check(planted >= 35 and slip < 0.005, "support foot holds through the turn")
 	Input.action_release("move_right")
 	await _frames(15)
 	for side in ["Left", "Right"]:

@@ -69,10 +69,14 @@ func blend(target: Skeleton3D, phase: float, weight: float, punch: float) -> voi
 			if bone in _right_arm:
 				amount *= 1.0 - punch
 		target.set_bone_pose_rotation(bone, target.get_bone_pose_rotation(bone).slerp(rotation, amount))
-	# Keep both ankles within reach without locking the leading knee straight.
-	var drop := 0.0
 	for leg in _legs:
-		drop = maxf(drop, leg.place(target, phase / TAU, weight))
+		leg.place(target, phase / TAU, weight)
+	# Step around the supporting shoe instead of sliding it out of the way.
+	var moving := _legs[1] if _legs[0].supporting else _legs[0]
+	var clearance := _legs[0].goal.x - _legs[1].goal.x
+	moving.goal.x += moving.side * maxf(0, 0.13 - clearance)
+	# Keep both ankles within reach without locking the leading knee straight.
+	var drop := maxf(0, maxf(_legs[0].hip_drop(target), _legs[1].hip_drop(target)))
 	target.set_bone_pose_position(_hips, target.get_bone_pose_position(_hips) - Vector3.UP * drop * weight)
 	for leg in _legs:
 		leg.solve(target, weight)
@@ -85,6 +89,7 @@ class Leg:
 	var knee: int
 	var foot: int
 	var side: float
+	var supporting: bool
 	var upper: float
 	var lower: float
 	var anchor := Vector3.INF
@@ -100,10 +105,11 @@ class Leg:
 		upper = sk.get_bone_rest(knee).origin.length()
 		lower = sk.get_bone_rest(foot).origin.length()
 
-	func place(sk: Skeleton3D, cycle: float, weight: float) -> float:
+	func place(sk: Skeleton3D, cycle: float, weight: float) -> void:
 		# Heel strikes are a quarter cycle either side of the clip's first frame.
 		var step := wrapf(cycle - side * 0.25, 0, 1)
 		var swing := maxf(0, step * 2 - 1)
+		supporting = step < 0.5
 		var reach := STRIDE * (0.23 - step + smoothstep(0, 1, swing))
 		var rest := sk.get_bone_global_rest(foot)
 		goal = Vector3(side * 0.105, rest.origin.y, reach)
@@ -116,7 +122,7 @@ class Leg:
 		elif anchor.is_finite():
 			var planted := sk.to_local(anchor)
 			var hold := 1.0 - smoothstep(0.0, 0.5, swing)
-			goal.x = lerpf(goal.x, side * clampf(side * planted.x, 0.065, 0.24), hold)
+			goal.x = lerpf(goal.x, side * clampf(side * planted.x, -0.1, 0.36), hold)
 			goal.z = lerpf(goal.z, clampf(planted.z, -0.41, 0.34), hold)
 			pivot = pivot.slerp(sk.global_basis.inverse() * heading, hold)
 		var toe_off := smoothstep(0.36, 0.56, step) - smoothstep(0.62, 0.94, step)
@@ -124,6 +130,8 @@ class Leg:
 		var pitch := 0.4 * toe_off - 0.12 * heel_strike
 		orientation = pivot * Basis(Vector3.RIGHT, pitch) * rest.basis
 		goal.y += sin(PI * swing) * 0.048 + absf(sin(pitch)) * (0.16 if pitch > 0 else 0.08)
+
+	func hip_drop(sk: Skeleton3D) -> float:
 		var offset := sk.get_bone_global_pose(thigh).origin - goal
 		var span := upper + lower - 0.008
 		return offset.y - sqrt(maxf(0.0, span * span - offset.x * offset.x - offset.z * offset.z))
