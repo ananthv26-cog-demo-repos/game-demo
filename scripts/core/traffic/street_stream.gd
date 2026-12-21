@@ -5,6 +5,7 @@ const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
+const STOP_CENTER := 13.5 # Keep front bumpers behind the 10.9 m stop bar.
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}
@@ -59,7 +60,7 @@ func _physics_process(delta: float) -> void:
 		var remaining := car.stop_line - car.distance
 		var target := car.cruise
 		if remaining < 18 and (reservations.get(car.junction) != car or _yield_to_tram(car)):
-			target = minf(target, sqrt(10.0 * maxf(0, remaining - 4.5)))
+			target = minf(target, sqrt(10.0 * maxf(0, remaining - (STOP_CENTER - CORNER))))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
 		car.advance(world, delta, target)

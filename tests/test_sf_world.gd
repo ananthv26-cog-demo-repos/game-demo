@@ -165,6 +165,7 @@ func _test_traffic() -> void:
 		starts[car] = car.junction
 	var crossed := false
 	var stopped := false
+	var closest_stop := INF
 	for i in 360:
 		await physics_frame
 		for car in stream.cars:
@@ -172,7 +173,9 @@ func _test_traffic() -> void:
 				crossed = true
 			if car.speed < 0.1 and car.stop_line > car.distance and stream.reservations.get(car.junction, car) != car:
 				stopped = true
+				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
 	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
+	_check(closest_stop >= 13.3, "front bumper stays behind the crosswalk stop bar")
 	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
 	for i in 3:
 		await physics_frame
