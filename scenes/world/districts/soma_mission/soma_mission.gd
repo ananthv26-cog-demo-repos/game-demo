@@ -5,8 +5,10 @@ const Blocks := preload("blocks.gd")
 const Fronts := preload("mission_fronts.gd")
 const SITES := {
 	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
+	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
 	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
+	"Spool": [Vector2(-990.98, 1842.69), -3*PI/4, "spool.gd"],
 }
 var world: Node
 var finish := Blocks.Faces.material()
@@ -26,13 +28,6 @@ func _ready() -> void:
 		return
 	world.clock.minute_changed.connect(_time)
 	_time(world.clock.weekday, world.clock.minute)
-	var crowd := preload("res://scripts/npc/crowd.gd")
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if node.get_script() == crowd:
-			return
-	var service := crowd.new()
-	service.street_enabled = false
-	add_child(service)
 
 
 func _time(_day: int, minute: int) -> void:
@@ -90,7 +85,6 @@ func _stream_cell() -> void:
 				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
 			_cells[_working] = body
 			add_child(body)
-			_builder.paint_lanes(world.data, _working, body)
 		_builder = null
 	if _pending.is_empty():
 		return
