@@ -5,6 +5,7 @@ const SECTIONS := {
 	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
 	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 790],
+	"PacificHeights": [DISTRICT + "pacific_heights.tscn", Rect2(-4415, 108, 151, 130), 440],
 }
 var pending := {}
 @onready var world := get_tree().get_first_node_in_group(&"sf_world")

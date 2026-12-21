@@ -120,12 +120,15 @@ func points_of_interest() -> Array[Dictionary]:
 		points.append({"name": d.landmark, "position": d.position})
 	points.append({"name": "Transamerica Pyramid", "position": Vector2(-706.093, -72.454)})
 	points.append({"name": "Salesforce Tower", "position": Vector2(-186.181, 521.701)})
+	points.append({"name": "Pacific Heights · Bay Walk", "position": CityData.BAY_WALK})
 	if clock.market_open():
 		points.append({"name": "Farmers Market", "position": CityData.MARKET})
 	return points
 
 
 func district_name_at(xz: Vector2) -> String:
+	if xz.distance_squared_to(CityData.BAY_WALK) < 140.0 * 140.0:
+		return "Pacific Heights"
 	return data.district_at(xz).get("name", "San Francisco Bay")
 
 
