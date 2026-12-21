@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
@@ -14,7 +14,8 @@
 [ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="12_concrete"]
 [ext_resource type="Script" path="res://scenes/world/district_map.gd" id="13_map"]
 [ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="14_theme"]
-[ext_resource type="Script" path="res://scenes/world/curb_parking.gd" id="15_parking"]
+[ext_resource type="Script" path="res://scenes/props/billboards.gd" id="15_boards"]
+[ext_resource type="Script" path="res://scenes/world/curb_parking.gd" id="16_parking"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -65,7 +66,10 @@ shape = SubResource("Swim")
 [node name="Districts" type="Node3D" parent="."]
 
 [node name="CurbParking" type="Node3D" parent="."]
-script = ExtResource("15_parking")
+script = ExtResource("16_parking")
+
+[node name="Billboards" type="Node" parent="."]
+script = ExtResource("15_boards")
 
 [node name="DistrictMap" type="CanvasLayer" parent="."]
 layer = 80
@@ -80,3 +84,5 @@ grow_vertical = 2
 theme = ExtResource("14_theme")
 texture_filter = 5
 script = ExtResource("13_map")
+
+[connection signal="district_loaded" from="." to="Billboards" method="install"]
