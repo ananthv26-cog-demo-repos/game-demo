@@ -48,7 +48,8 @@ camera motion, **not** controller inputs, collisions or player-triggered streami
   each pair straddles the boundary by 10 µm total, then repeats facing out. Increase
   `gap_m` if world coordinates round the two positions together. Probes stop simulation
   time, TAA and fog reprojection. Disable any scene-specific grain or wall-clock motion.
-  Either list can be omitted; keep the total under or equal to 3,600 ticks including returns and probes.
+
+Either list can be omitted. Use at most 3,600 ticks including returns and probes.
 
 `manifest.json` records the route, renderer, actual dimensions, effect states, poses,
 zero-based ticks, one-based draw numbers and comparison results. Match hardware and
@@ -56,3 +57,19 @@ zero-based ticks, one-based draw numbers and comparison results. Match hardware 
 Each probe pair and each frame against a baseline must stay within `--max-rmse` (default
 2 on 8-bit RGB); larger differences exit nonzero but keep the evidence. Calibrate against
 an unchanged run first. A changed image is a review cue, not a verdict on realism.
+
+### Fog Line — standalone street patrol
+
+Run `godot --path . res://scripts/core/missions/patrol_demo.tscn`. Press **E**
+to take the alarmed drive. Use the mouse to look, **WASD** to move and **Shift**
+to sprint downhill. Lose the patrol, cross through traffic and press **E** at
+the cyan relay before time runs out. **Esc** resets the demo; **H** hides its HUD.
+
+In free roam, instance `scripts/core/traffic/street_director.gd` on one Node3D
+with the `sf_world` and `player` groups present. The director sets up the
+Embarcadero loop and Ferry Building run. Additional lanes use
+`add_route(points, car_count, drone_count)` with ordered world-space points.
+Report each incident once via
+`get_tree().call_group(&"wanted", &"report_crime", kind, position, witnessed)`.
+Kinds: `assault`, `killing`, `theft`, `vehicle_theft`. If not already witnessed,
+the director checks drone sight and calls `can_witness(position)` on NPCs.
