@@ -1,5 +1,9 @@
 extends "../survey_block.gd"
+const Tile := preload("res://scenes/world/street_face_tile.gd")
+const Faces := preload("res://scenes/world/street_faces.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378"]
+
+var frontages: Array[Faces.Lot] = []
 
 
 static func character(at: Vector2, area: float, key: int) -> int:
@@ -60,7 +64,13 @@ func build(data: CityData, lots: Array) -> void:
 			stories = 6 + (key >> 5) % 10
 		elif style in [CLASSICAL, DECO]:
 			stories = 4 + (key >> 5) % 5
-		building(plan, base - 1.5, grade, stories * (4.4 if style == MILL else 3.6), style, key)
+		var height := stories * (4.4 if style == MILL else 3.6)
+		var start := vertices.size()
+		building(plan, base - 1.5, grade, height, style, key)
+		if vertices.size() > start:
+			var face := Faces.Lot.new(plan, bounds, grade + height, paint_for(style, key), key)
+			face.shop_only = style != STUCCO
+			frontages.append(face)
 
 
 func extrude(plan: PackedVector2Array, low: float, high: float, tint: Color) -> void:

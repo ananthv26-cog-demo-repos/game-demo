@@ -37,9 +37,13 @@ static func material() -> ShaderMaterial:
 	return mat
 
 
-func building(plan: PackedVector2Array, bottom: float, grade: float, height: float, style: int, key: int) -> void:
+static func paint_for(style: int, key: int) -> Color:
 	var palette: Array = PAINT[style]
-	var color := Color(palette[(key >> 4) % palette.size()]).srgb_to_linear()
+	return Color(palette[(key >> 4) % palette.size()]).srgb_to_linear()
+
+
+func building(plan: PackedVector2Array, bottom: float, grade: float, height: float, style: int, key: int) -> void:
+	var color := paint_for(style, key)
 	var top := grade + height
 	var phase := key % 997
 	# Inset rather than scale: survey footprints can be concave or have narrow wings.
