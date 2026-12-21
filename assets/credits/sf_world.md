@@ -21,5 +21,9 @@ street centerlines and SFMTA's [On-Street Parking Census](https://data.sf.gov/d/
 2008–2014 inform game density; positions and occupancy are synthetic.
 
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
+The local traffic graph (`assets/city/traffic.sfdata`) uses the same Public Works
+streets and their one-way codes, matched to the baked road vertices. Rebuild
+with `uv run tools/bake_traffic.py` after changing the DataSF survey. Direction
+and class filters are not a complete model of posted traffic restrictions.
 An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
 [ODbL](https://www.openstreetmap.org/copyright); do not commit that bake.

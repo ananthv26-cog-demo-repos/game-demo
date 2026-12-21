@@ -5,6 +5,7 @@ const CurbParking := preload("res://scenes/world/curb_parking.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 
 var world: World
 var failures := 0
@@ -23,6 +24,8 @@ func _run() -> void:
 	_test_map()
 	await _test_streaming()
 	await _test_parking()
+	if not world.data.osm:
+		await _test_traffic()
 	world.free()
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
@@ -151,6 +154,54 @@ func _wait_for_district(id: String) -> bool:
 	while not districts.has_node(id) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	return districts.has_node(id)
+
+
+func _test_traffic() -> void:
+	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
+	await physics_frame
+	await physics_frame
+	var stream: Traffic = world.get_node("StreetTraffic")
+	_check(stream.cars.size() >= 12 and not stream.tram, "Polk traffic without cable cars")
+	var starts := {}
+	for car in stream.cars:
+		starts[car] = car.junction
+	var crossed := false
+	var stopped := false
+	var closest_stop := INF
+	for i in 360:
+		await physics_frame
+		for car in stream.cars:
+			if starts.has(car) and starts[car] != car.junction:
+				crossed = true
+			if car.speed < 0.1 and car.stop_line > car.distance and stream.reservations.get(car.junction, car) != car:
+				stopped = true
+				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
+	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
+	_check(closest_stop - 2.4 > 11.18, "front bumper stays behind the crosswalk stop bar")
+	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
+	for i in 3:
+		await physics_frame
+	_check(stream.cars.size() >= 10 and stream.cars.size() <= stream.LIMIT, "bounded hill fleet")
+	var tilted := false
+	for car in stream.cars:
+		_check(car.collision_layer == 8 and car.xz().distance_to(world.focus) < 245, "local NPC")
+		_check(absf(car.position.y - world.ground_height(car.xz())) < 0.05, "wheel contact on grade")
+		tilted = tilted or absf(car.basis.z.y) > 0.08
+	_check(tilted, "drivers pitch with the hill")
+	world.focus = Vector2(-2281.14, 447.33) # California & Polk
+	for i in 3:
+		await physics_frame
+	var tram := stream.tram
+	_check(tram != null, "California line in service")
+	if tram:
+		var before := tram.position
+		for i in 45:
+			await physics_frame
+		_check(tram.position.distance_to(before) > 0.5, "California line advances")
+	world.focus = Vector2(600, -2200)
+	for i in 3:
+		await physics_frame
+	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 
 
 func _test_streaming() -> void:

@@ -19,6 +19,8 @@ var _loading: Dictionary[String, String] = {}
 
 func _ready() -> void:
 	_process(0.0)
+	if not data.osm:
+		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
 
 
 func _process(_delta: float) -> void:
