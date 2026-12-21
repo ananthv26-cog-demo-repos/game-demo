@@ -24,6 +24,8 @@ The asphalt and concrete ARM maps store metallic in their blue channel.
 
 ## Street audio
 
+The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
+
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
   tracks 1 and 4 respectively from [Rain (loopable)](https://opengameart.org/content/rain-loopable)
   by Ylmir (2016), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

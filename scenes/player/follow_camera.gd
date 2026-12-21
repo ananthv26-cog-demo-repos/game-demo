@@ -73,11 +73,15 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
 	var shoulder := 0.48 if mode == "shoulder" else 0.0
 	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
+	var lift := is_instance_valid(get_parent().cargo.ride)
+	if lift:
+		height = 1.75
 	if get_parent().is_climbing():
 		height = 1.78
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
 	phantom.follow_offset = _offset
-	phantom.spring_length = lerpf(phantom.spring_length, distance + sprint * 0.55, blend)
+	var length := maxf(distance, 5.8) if not get_parent().cargo.hint.is_empty() or lift else distance
+	phantom.spring_length = lerpf(phantom.spring_length, length + sprint * 0.55, blend)
 	fov = lerpf(fov, minf(150, base_fov + sprint * 7), blend)
 	_time += delta
 	trauma = move_toward(trauma, 0, delta * 2.3)
