@@ -276,6 +276,16 @@ func _test_replay() -> void:
 	_check(not route.compile(plan), "reject degenerate view")
 
 	var replay := preload("res://scripts/lab/replay.gd")
+	var rig := Node.new()
+	var child := Node.new()
+	rig.add_child(child)
+	for node in [rig, child]:
+		node.set_physics_process(true)
+		node.set_process(true)
+	replay.stop_physics(rig)
+	_check(not rig.is_physics_processing() and not child.is_physics_processing(), "pause probe physics")
+	_check(child.is_processing(), "keep view-dependent updates during probes")
+	rig.free()
 	var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 	pixel.fill(Color.BLACK)
 	var other := pixel.duplicate() as Image

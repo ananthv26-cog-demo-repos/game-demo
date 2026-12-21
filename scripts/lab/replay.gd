@@ -78,6 +78,8 @@ func _play(route: Route, plan: Dictionary) -> bool:
 		var frame := route.frames[tick]
 		if frame.get("side") == -1:
 			# Stop shader time and simulation, but keep view-dependent reflections updating.
+			if Engine.time_scale != 0.0:
+				stop_physics(root)
 			Engine.time_scale = 0.0
 			if root.use_taa and RenderingServer.get_current_rendering_method() == "forward_plus":
 				root.use_taa = false
@@ -102,6 +104,13 @@ func _play(route: Route, plan: Dictionary) -> bool:
 		elif frame.get("side") == 1:
 			_compare("threshold", before, image)
 	return true
+
+
+static func stop_physics(node: Node) -> void:
+	# A zero time scale still calls _physics_process(0), invalidating velocity calculations.
+	node.set_physics_process(false)
+	for child in node.get_children(true):
+		stop_physics(child)
 
 
 func _load_scene(plan: Dictionary) -> bool:
