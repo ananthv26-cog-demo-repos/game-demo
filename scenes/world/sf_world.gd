@@ -6,6 +6,7 @@ signal district_unloading(id: String, district: Node3D)
 const CityData := preload("res://scenes/world/city_data.gd")
 const CityClock := preload("res://scenes/world/city_clock.gd")
 const Presets := preload("res://scripts/core/environment_presets.gd")
+const Sidewalks := preload("res://scenes/props/sidewalks.gd")
 const LOAD_RADIUS := 640.0
 const RELEASE_RADIUS := 900.0
 
@@ -30,7 +31,13 @@ func _ready() -> void:
 		_twilight.tonemap_exposure = exposure
 		clock.minute_changed.connect(_update_lighting)
 		_update_lighting(clock.weekday, clock.minute)
+	var sidewalks := Sidewalks.new()
+	sidewalks.name = "Sidewalks"
+	add_child(sidewalks)
 	_process(0.0)
+	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
+	pedestrians.name = "FootTraffic"
+	add_child(pedestrians)
 
 
 func _update_lighting(_day: int, _minute: int) -> void:
