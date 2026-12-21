@@ -19,6 +19,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	var world := SF.instantiate()
+	world.data.districts = world.data.districts.filter(func(d): return d.id == "downtown_embarcadero")
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(Clock.Day.SATURDAY, 719)
@@ -32,6 +33,7 @@ func _run() -> void:
 		return
 	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	await _check_conversation(plaza.get_node("SaturdayStalls").find_child("Ana", true, false))
 	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
 	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
@@ -85,6 +87,25 @@ func _run() -> void:
 	await process_frame
 	print("Downtown: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _check_conversation(vendor: Node3D) -> void:
+	var player := Node3D.new()
+	player.add_to_group(&"player")
+	player.position = vendor.global_position + vendor.get_parent().global_basis.z * 0.75
+	root.add_child(player)
+	for i in 10:
+		await physics_frame
+	var caption := vendor.find_children("*", "Label3D", false, false)[0] as Label3D
+	_check(caption.visible and "Talk to Ana" in caption.text, "Downtown alone shows the market prompt")
+	var action := InputEventAction.new()
+	action.action = &"interact"
+	action.pressed = true
+	root.push_input(action)
+	_check(caption.visible and "Golden pears" in caption.text, "Interact reaches the vendor once")
+	action.pressed = false
+	root.push_input(action)
+	player.free()
 
 
 func _advance_minute(clock: Clock) -> void:

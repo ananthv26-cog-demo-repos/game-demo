@@ -26,6 +26,7 @@ func _ready() -> void:
 	if not world:
 		set_process(false)
 		return
+	_ensure_conversations()
 	blocks = Blocks.new(world.data)
 	world.clock.minute_changed.connect(blocks.time_changed)
 	blocks.time_changed(world.clock.weekday, world.clock.minute)
@@ -42,6 +43,20 @@ func _ready() -> void:
 	Skyline.new(_anchor("MarketOffices", Vector2(-104, 126), -2.355, 0.212)).arcade()
 	await get_tree().process_frame
 	Boulevard.new(_anchor("Embarcadero", Vector2.ZERO, 0.0, 0.0)).build(world)
+
+
+func _ensure_conversations() -> void:
+	if not is_inside_tree():
+		return
+	for node in get_tree().root.find_children("*", "Node3D", true, false):
+		if node is Kit.Crowd:
+			# A neighboring district may own the current prompt handler.
+			node.tree_exited.connect(_ensure_conversations, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+			return
+	var conversations := Kit.Crowd.new()
+	conversations.name = "Conversations"
+	conversations.street_enabled = false
+	world.add_child(conversations)
 
 
 func _anchor(label: String, p: Vector2, yaw: float, y := INF) -> Node3D:
