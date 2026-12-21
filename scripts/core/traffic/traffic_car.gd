@@ -28,7 +28,7 @@ func _physics_process(delta: float) -> void:
 	var blocked := test_move(global_transform, -global_basis.z * (1.2 + speed * speed / 14.0))
 	var braking := blocked or speed > cruise
 	visuals.brake(braking)
-	brake.light_energy = 6.0 if braking else 1.6
+	brake.light_energy = 1.2 if braking else 0.18
 	speed = move_toward(speed, 0.0 if blocked else cruise, (8.0 if blocked else 3.2) * delta)
 	$Motor.pitch_scale = 0.65 + speed * 0.055
 	if speed == 0.0:

@@ -73,6 +73,7 @@ func setup(kind: int, paint: Color) -> void:
 	brake.omni_range = 3.2
 	if not tram:
 		brake.light_specular = 0.04
+		brake.light_energy = 0.18
 	brake.position = Vector3(0, 0.68, box.size.z * 0.5 + 0.08)
 	var lamps := SpotLight3D.new()
 	lamps.position = Vector3(0, 0.67, -brake.position.z)
@@ -122,7 +123,9 @@ func advance(world: World, delta: float, target: float) -> void:
 	var slowing := target < speed or speed < 0.1
 	if visuals:
 		visuals.brake(slowing)
-	brake.light_energy = 5.0 if slowing else 0.65
+		brake.light_energy = 1.2 if slowing else 0.18
+	else:
+		brake.light_energy = 5.0 if slowing else 0.65
 	speed = move_toward(speed, target, delta * (7.5 if target < speed else 2.6))
 	sound.pitch_scale = 0.6 + speed * 0.06
 	sound.volume_db = -15.0 + speed

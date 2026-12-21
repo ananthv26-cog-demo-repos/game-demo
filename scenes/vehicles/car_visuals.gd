@@ -13,6 +13,7 @@ var _radius: float
 var _wheelbase: float
 var _roll := 0.0
 var _braking := false
+var _running_energy: float
 
 
 func _init(model: Node3D) -> void:
@@ -27,6 +28,7 @@ func _init(model: Node3D) -> void:
 		match base.resource_name:
 			"Brakelight":
 				brake_light = base.duplicate()
+				_running_energy = brake_light.emission_energy_multiplier
 				shell.set_surface_override_material(index, brake_light)
 			"Registration":
 				# Four rows of four registrations in each model's atlas.
@@ -39,7 +41,7 @@ func _init(model: Node3D) -> void:
 func brake(active: bool) -> void:
 	if active != _braking:
 		_braking = active
-		brake_light.emission_energy_multiplier = 9.0 if active else 2.85
+		brake_light.emission_energy_multiplier = 4.5 if active else _running_energy
 
 
 func pose(i: int, steer: float, spin: float, height: float) -> void:

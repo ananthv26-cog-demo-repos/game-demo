@@ -83,4 +83,4 @@ func _process(_delta: float) -> void:
 	patch.rotation.z = atan((t[1] + t[3] - t[0] - t[2]) / 3.56)
 	var braking: bool = car.brake or car.handbrake
 	visuals.brake(braking)
-	$Tail.light_energy = 4.3 if braking else 1.6
+	$Tail.light_energy = 1.65 if braking else 0.32

@@ -65,6 +65,7 @@ func _visuals() -> void:
 		for wheel in parts.wheels:
 			_check(wheel.basis.x.is_equal_approx(Vector3.RIGHT) and not wheel.basis.is_equal_approx(Basis.IDENTITY),
 				"Straight rolling wheels on a grade")
+			_check_round_tire(wheel)
 		var bend := Transform3D(HILL * Basis(Vector3.UP, 0.08), Vector3.FORWARD * 2)
 		parts.travel(hill, bend)
 		_check(parts.wheels[0].basis.x.z < -0.1 and parts.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
@@ -76,8 +77,25 @@ func _visuals() -> void:
 		parts.brake(true)
 		_check(parts.brake_light.emission_energy_multiplier > second.visuals.brake_light.emission_energy_multiplier,
 			"Brake light is independent of paint and other cars")
+		parts.brake(false)
+		_check(is_equal_approx(parts.brake_light.emission_energy_multiplier, second.visuals.brake_light.emission_energy_multiplier),
+			"Brake release restores the running light")
 		first.free()
 		second.free()
+
+
+func _check_round_tire(wheel: MeshInstance3D) -> void:
+	var tread := PackedVector3Array()
+	for surface in wheel.mesh.get_surface_count():
+		for vertex in wheel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if Vector2(vertex.y, vertex.z).length() > wheel.position.y - 0.01:
+				tread.append(vertex)
+	for step in 24:
+		var down := Vector3.DOWN.rotated(Vector3.RIGHT, step * TAU / 24)
+		var radius := 0.0
+		for vertex in tread:
+			radius = maxf(radius, down.dot(vertex))
+		_check(absf(radius - wheel.position.y) < 0.005, "Tread stays within 5 mm of ground through rotation")
 
 
 # Drive the actual surveyed triangles as well as the synthetic crest fixtures.
