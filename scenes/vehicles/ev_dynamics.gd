@@ -22,8 +22,10 @@ var wetness := 1.0
 var water := PackedFloat32Array([0, 0, 0, 0])
 var loads := PackedFloat32Array([0, 0, 0, 0])
 var travel := PackedFloat32Array([0, 0, 0, 0])
+var clearance := PackedFloat32Array([0, 0, 0, 0])
 var spin := PackedFloat32Array([0, 0, 0, 0])
 var slip := 0.0
+var lateral_slip := PackedFloat32Array([0, 0, 0, 0])
 var _spring := 50000.0
 var _drift_grip := 1.0
 var _boost_force := 2500.0
@@ -38,7 +40,7 @@ func _ready() -> void:
 
 
 func _tune(state: Dictionary) -> void:
-	_spring = state.vehicle.suspension_stiffness * 1000.0
+	_spring = maxf(state.vehicle.suspension_stiffness * 1000.0, 10000.0)
 	_drift_grip = state.vehicle.drift_grip
 	_boost_force = state.vehicle.boost_force
 	wetness = 1.0 if state.environment.preset == "sf_dusk_rain" else 0.0
@@ -52,6 +54,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var force := -state.linear_velocity * (speed * 0.48 + 12.0)
 	var torque := Vector3.ZERO
 	var quarter := mass * 0.25
+	var damping := 1.32 * sqrt(_spring * quarter)
 	var up := pose.basis.y
 	slip = 0.0
 	for i in 4:
@@ -60,22 +63,31 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_ray.to = rest - up * DROOP
 		var hit := state.get_space_state().intersect_ray(_ray)
 		loads[i] = 0.0
+		lateral_slip[i] = 0.0
 		water[i] = 0.0
-		travel[i] = -DROOP
+		# A falling road can outrun the damper. Extend at the unloaded strut
+		# velocity until the tire reaches pavement again; never pull it down.
+		var extension := (quarter * 9.81 + _spring * travel[i]) / maxf(damping, 1.0)
+		travel[i] = maxf(-DROOP, travel[i] - maxf(0.0, extension) * state.step)
+		clearance[i] = INF
 		if hit.is_empty() or hit.normal.dot(up) < 0.55:
 			continue
 		var normal: Vector3 = hit.normal
 		var arm: Vector3 = hit.position - pose.origin - state.center_of_mass
 		var velocity := state.linear_velocity + state.angular_velocity.cross(arm)
 		var compression := up.dot(hit.position - rest)
+		clearance[i] = maxf(0.0, travel[i] - compression)
+		if clearance[i] > 0.0:
+			continue
 		travel[i] = minf(compression, 0.14)
 		# Preloaded magnetic struts with progressive bump stops and rebound damping.
 		var spring := quarter * 9.81 + _spring * compression
 		spring += 165000.0 * maxf(0.0, compression - 0.085)
-		var damping := 1.32 * sqrt(_spring * quarter)
 		var load_n := clampf(spring - damping * velocity.dot(normal), 0.0, quarter * 55.0)
 		loads[i] = load_n
-		if wetness > 0.0 and load_n > 0.0:
+		if load_n <= 0:
+			continue
+		if wetness > 0.0:
 			var surface: Node = hit.collider
 			water[i] = wetness * (surface.water_depth(hit.position) if surface.has_method("water_depth") else 0.5)
 		var forward := -pose.basis.z.slide(normal).normalized()
@@ -84,6 +96,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var right := forward.cross(normal)
 		var longitudinal := velocity.dot(forward)
 		var lateral := velocity.dot(right)
+		lateral_slip[i] = lateral
 		var locked := handbrake and i >= 2
 		if not locked:
 			spin[i] = wrapf(spin[i] - longitudinal * state.step / RADIUS, -PI, PI)

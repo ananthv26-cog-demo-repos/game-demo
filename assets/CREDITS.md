@@ -1,5 +1,11 @@
 # Lookdev asset credits
 
+`models/vehicles/apex_ev.glb` adapts [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept)
+by Eric Chadwick (model and textures), © 2024 Darmstadt Graphics Group GmbH,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reoriented and
+batched the mesh, replaced the original branded plate and tire graphics,
+reworked materials and lighting, and added a rear light bar.
+
 The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

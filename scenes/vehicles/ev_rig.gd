@@ -127,7 +127,7 @@ func _process(_delta: float) -> void:
 			mist.initial_velocity_max = minf(speed * 0.25 + car.slip * 0.2, 4.2) * (0.3 + car.water[i])
 			mist.initial_velocity_min = mist.initial_velocity_max * 0.35
 			mist.scale_amount_max = 0.4 + car.water[i] * 1.2
-	patch.visible = car.loads.count(0.0) == 0
+	patch.visible = car.freeze or car.loads.count(0.0) == 0
 	patch.position.y = (t[0] + t[1] + t[2] + t[3]) * 0.25 + 0.005
 	patch.rotation.x = atan((t[0] + t[1] - t[2] - t[3]) / 6.048)
 	patch.rotation.z = atan((t[1] + t[3] - t[0] - t[2]) / 3.56)

@@ -1,6 +1,6 @@
 extends Camera3D
 
-const VIEWS := [Vector3(0, 2.36, 6.5), Vector3(0, 1.35, -1.25), Vector3(3.9, 0.52, 2.75)]
+const VIEWS := [Vector3(0, 2.36, 6.5), Vector3(0, 1.35, -1.25), Vector3(-4.6, 0.52, 1.75)]
 var view := 0
 var _heading: Basis
 @onready var car := get_parent() as RigidBody3D

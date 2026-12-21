@@ -132,7 +132,7 @@ func _controls() -> void:
 	steer = Input.get_axis("vehicle_steer_right", "vehicle_steer_left")
 	throttle = Input.get_axis("vehicle_brake", "vehicle_accelerate")
 	var speed := -global_basis.z.dot(linear_velocity)
-	if is_zero_approx(throttle):
+	if is_zero_approx(throttle) or throttle * speed > 0.6:
 		_stopping = false
 	elif speed * throttle < -0.6:
 		_stopping = true

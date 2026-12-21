@@ -12,9 +12,9 @@ func _ready() -> void:
 	_box(road, Vector3(0, -0.2, 0), Vector3(15, 0.4, 158))
 	for side in [-1, 1]:
 		_box(road, Vector3(side * 7.64, 0.6, 0), Vector3(0.4, 1.2, 158))
-		_box(road, Vector3(0, 1, side * 40 - 29), Vector3(15, 2, 0.6))
-	if $Street.has_node("StreetFurniture/CableCar"):
-		_box(road, street.to_local($Street/StreetFurniture/CableCar.global_position) + Vector3.UP,
+		_box(road, Vector3(0, 1, side * 78), Vector3(15, 2, 0.6))
+	if $Street.has_node("StreetFixtures/CableCar"):
+		_box(road, street.to_local($Street/StreetFixtures/CableCar.global_position) + Vector3.UP,
 			Vector3(2.5, 2, 8))
 	var player: CharacterBody3D = load(PLAYER).instantiate() if ResourceLoader.exists(PLAYER) else _walker()
 	player.position = Vector3(3.4, 1.17, 8)
