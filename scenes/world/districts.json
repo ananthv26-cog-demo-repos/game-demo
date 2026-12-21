@@ -1,0 +1,22 @@
+[
+  {
+    "id": "golden_gate_marina", "name": "Golden Gate / Marina", "color": "46f4be",
+    "boundary": [[-8192,-4096],[-2750,-4096],[-2750,200],[-3700,1700],[-8192,1700]],
+    "label": [-5330,-390], "landmark": "Golden Gate Bridge", "position": [-7372,-2776]
+  },
+  {
+    "id": "north_beach_russian_hill", "name": "North Beach / Russian Hill", "color": "ffc068",
+    "boundary": [[-2750,-4096],[-780,-4096],[-780,-250],[-1500,200],[-2750,200]],
+    "label": [-1830,-1230], "landmark": "Lombard Street", "position": [-2194.49,-819.92]
+  },
+  {
+    "id": "downtown_embarcadero", "name": "Downtown / Embarcadero", "color": "6adbff",
+    "boundary": [[-780,-4096],[1024,-4096],[1024,580],[0,580],[-1600,1950],[-3700,1700],[-2750,200],[-1500,200],[-780,-250]],
+    "label": [-1500,550], "landmark": "Ferry Building", "position": [101.145,-106.867]
+  },
+  {
+    "id": "soma_mission", "name": "SoMa / Mission", "color": "ff85d9",
+    "boundary": [[-8192,1700],[-3700,1700],[-1600,1950],[0,580],[1024,580],[1024,5120],[-8192,5120]],
+    "label": [-1870,2800], "landmark": "16th & Mission", "position": [-2170,3260]
+  }
+]
