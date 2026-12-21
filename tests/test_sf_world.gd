@@ -4,6 +4,8 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const Terrain := preload("res://scenes/world/terrain.gd")
+const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 
 var world: World
 var failures := 0
@@ -15,13 +17,28 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var environment := WorldEnvironment.new()
+	environment.name = "Environment"
+	environment.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	root.add_child(environment)
+	root.add_child(sun)
 	world = SF.instantiate()
 	root.add_child(world)
+	_test_lighting(environment, sun)
+	environment.free()
+	sun.free()
 	_test_data()
 	_test_clock()
 	_test_map()
+	_test_air_patrol()
 	await _test_streaming()
+	if not world.data.osm:
+		await _test_traffic()
+	var data := world.data
 	world.free()
+	await _test_terrain(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -84,6 +101,32 @@ func _test_data() -> void:
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
 
 
+func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void:
+	var env := lighting.environment
+	var sky := env.sky.sky_material as ShaderMaterial
+	if not sky:
+		_check(false, "clock controls the shared city sky")
+		return
+	var exposure := env.tonemap_exposure
+	var dusk := sun.light_energy
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
+	world.clock.set_time(4, 19 * 60)
+	var halfway := sun.light_energy
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 0.5), "halfway to night")
+	world.clock.set_time(4, 22 * 60)
+	_check(is_equal_approx(sky.get_shader_parameter("night"), 1.0), "night sky at 22:00")
+	_check(dusk > halfway and halfway > sun.light_energy, "gradual moonlight")
+	_check(lighting.environment == env and env.tonemap_exposure == exposure, "fixed exposure, no resource churn")
+	world.clock.set_time(4, 1440)
+	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")
+	world.clock.set_time(5, 7 * 60)
+	_check(is_zero_approx(sky.get_shader_parameter("night")), "morning restores sky")
+	World.Presets.apply(lighting, &"sf_golden_optimism", sun)
+	world.clock.set_time(5, 22 * 60)
+	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk,
+		"explicit preset takes priority over clock")
+
+
 func _test_clock() -> void:
 	var clock := world.clock
 	var changes := []
@@ -143,12 +186,91 @@ func _test_map() -> void:
 	_check(not world.is_map_open(), "Esc closes")
 
 
+func _test_air_patrol() -> void:
+	const Patrol := preload("res://scripts/core/wanted/air_patrol.gd")
+	const Hull := preload("res://scripts/core/wanted/cruiser_hull.gd")
+	var patrol: Patrol = world.get_node("AirPatrol")
+	patrol._process(0)
+	var unit := patrol.get_node("FerryPlaza") as Patrol.Cruiser
+	_check(unit != null and patrol.get_child_count() == 1, "only local cruiser streams in")
+	if not unit:
+		return
+	_check(not unit.is_in_group("vehicle") and not unit.has_method("can_enter"), "ambient only")
+	var origin := unit.position
+	unit._process(0.5)
+	_check(unit.position.distance_to(origin) > 6.0, "flies without a wanted level")
+	unit.distance = unit.route.get_baked_length() - 0.5
+	unit._process(1.0 / unit.speed)
+	_check(unit.position.distance_to(origin) < 0.6 and unit.basis.is_finite(), "continuous lap wrap")
+	var coupe := Hull.Rig.COUPE.instantiate()
+	var source: MeshInstance3D = coupe.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(source.mesh.get_surface_count() - Hull.body().get_surface_count()
+		== Hull.Rig.WHEEL_PARTS.size(), "only police hull loses wheel surfaces")
+	coupe.free()
+	for id: String in Patrol.CIRCUITS:
+		var path := Patrol.circuit(Patrol.CIRCUITS[id])
+		var length := path.get_baked_length()
+		_check(path.sample_baked(0).distance_to(path.sample_baked(length)) < 0.01, id + " closed circuit")
+		var clearance := INF
+		for p in path.get_baked_points():
+			clearance = minf(clearance, p.y - maxf(-2, world.ground_height(Vector2(p.x, p.z))))
+		_check(clearance >= 10, id + " clears terrain and tide")
+
+
 func _wait_for_district(id: String) -> bool:
 	var districts := world.get_node("Districts")
 	var deadline := Time.get_ticks_msec() + 10000
 	while not districts.has_node(id) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	return districts.has_node(id)
+
+
+func _test_traffic() -> void:
+	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
+	await physics_frame
+	await physics_frame
+	var stream: Traffic = world.get_node("StreetTraffic")
+	_check(stream.cars.size() >= 12 and not stream.tram, "Polk traffic without cable cars")
+	var starts := {}
+	for car in stream.cars:
+		starts[car] = car.junction
+	var crossed := false
+	var stopped := false
+	var closest_stop := INF
+	for i in 360:
+		await physics_frame
+		for car in stream.cars:
+			if starts.has(car) and starts[car] != car.junction:
+				crossed = true
+			if car.speed < 0.1 and car.stop_line > car.distance and stream.reservations.get(car.junction, car) != car:
+				stopped = true
+				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
+	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
+	_check(closest_stop - 2.4 > 11.18, "front bumper stays behind the crosswalk stop bar")
+	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
+	for i in 3:
+		await physics_frame
+	_check(stream.cars.size() >= 10 and stream.cars.size() <= stream.LIMIT, "bounded hill fleet")
+	var tilted := false
+	for car in stream.cars:
+		_check(car.collision_layer == 8 and car.xz().distance_to(world.focus) < 245, "local NPC")
+		_check(absf(car.position.y - world.ground_height(car.xz())) < 0.05, "wheel contact on grade")
+		tilted = tilted or absf(car.basis.z.y) > 0.08
+	_check(tilted, "drivers pitch with the hill")
+	world.focus = Vector2(-2281.14, 447.33) # California & Polk
+	for i in 3:
+		await physics_frame
+	var tram := stream.tram
+	_check(tram != null, "California line in service")
+	if tram:
+		var before := tram.position
+		for i in 45:
+			await physics_frame
+		_check(tram.position.distance_to(before) > 0.5, "California line advances")
+	world.focus = Vector2(600, -2200)
+	for i in 3:
+		await physics_frame
+	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 
 
 func _test_streaming() -> void:
@@ -176,6 +298,7 @@ func _test_streaming() -> void:
 			hit = space.intersect_ray(ray)
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
 	slab.free()
+	_test_birds()
 	world.focus = Vector2(-2740, -800)
 	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")
 	_check(await _wait_for_district("north_beach_russian_hill"), "prefetch Russian Hill")
@@ -186,3 +309,90 @@ func _test_streaming() -> void:
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
+	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
+		"cruisers follow district streaming")
+
+
+func _test_terrain(data: CityData) -> void:
+	var terrain := Terrain.new()
+	root.add_child(terrain)
+	terrain.stream(data, Vector2.ZERO)
+	var outer: Vector2i = terrain._pending.back()
+	var tile := terrain._tiles[outer]
+	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	var corner := Vector2(outer * CityData.CELL)
+	terrain.stream(data, corner)
+	_check(tile.complete(), "teleport finishes a partial tile synchronously")
+	for z in range(-1, 2):
+		for x in range(-1, 2):
+			var cell := outer + Vector2i(x, z)
+			_check(terrain._tiles.has(cell) and terrain._tiles[cell].complete(), "safe ring at %s" % cell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for x in [-0.1, 0.1]:
+		for z in [-0.1, 0.1]:
+			_check_ground(space, data, corner + Vector2(x, z))
+
+	# Recenter while distant work is pending. Probe both halves of a nonplanar
+	# quad on Russian Hill and every collision strip boundary on that tile.
+	terrain.stream(data, Vector2(-2020, -800))
+	await physics_frame
+	for p in [Vector2(-2019, -799), Vector2(-2017, -797)]:
+		_check_ground(space, data, p)
+	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
+		for offset in [-0.01, 0.0, 0.01]:
+			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	terrain.free()
+
+
+func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
+	var p := Vector3(at.x, data.height_at(at), at.y)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP, p - Vector3.UP, 1))
+	_check(not hit.is_empty() and absf(hit.position.y - p.y) < 0.001, "survey contact at %s" % at)
+
+
+func _test_birds() -> void:
+	var birds := world.get_node("Birds")
+	var plaza := Vector2(21, -21)
+	var pier := Vector2(201, -178)
+	var walker := Node3D.new()
+	var car := Node3D.new()
+	world.add_child(walker)
+	world.add_child(car)
+	world.target = walker
+	walker.position = Vector3(21, 0.6, -15)
+	world._process(0)
+	birds._physics_process(0.02)
+	var flock = birds._active[plaza]
+	_check(flock.birds.size() >= 3, "Steuart plaza pigeons")
+	for bird in flock.birds:
+		var p: Vector3 = bird.position
+		_check(absf(p.y - world.ground_height(Vector2(p.x, p.z))) < 0.05, "Feet on grade")
+	walker.position.z = -19
+	for i in 20:
+		birds._physics_process(0.025)
+	for bird in flock.birds:
+		_check(bird.position.y > bird.home.y + 0.6 and bird.position.z < bird.home.z, "Flush away on foot")
+	for i in 180:
+		birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.position.y > b.home.y + 2), "Circle while occupied")
+	walker.position.z = -15
+	for i in 210:
+		birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.position == b.home), "Land when clear")
+	car.position = walker.position
+	walker.set_meta(&"active_vehicle", car)
+	world._process(0)
+	birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.airborne), "Wider reaction to current vehicle")
+	car.position = Vector3(pier.x, 1, pier.y)
+	world._process(0)
+	birds._physics_process(0.025)
+	_check(not birds._active.has(plaza) and flock.is_queued_for_deletion(), "Release plaza flock")
+	var gull = birds._active[pier].birds[0]
+	var before: Vector3 = gull.position
+	birds._physics_process(0.1)
+	_check(gull.position.y > 3 and before.distance_to(gull.position) > 0.7, "Gulls over ferry pier")
+	world.target = null
+	walker.free()
+	car.free()
