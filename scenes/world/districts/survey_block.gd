@@ -42,7 +42,8 @@ static func paint_for(style: int, key: int) -> Color:
 	return Color(palette[(key >> 4) % palette.size()]).srgb_to_linear()
 
 
-func building(plan: PackedVector2Array, bottom: float, grade: float, height: float, style: int, key: int) -> void:
+func building(plan: PackedVector2Array, bottom: float, grade: float, height: float, style: int, key: int,
+		shop_tops := PackedFloat32Array()) -> void:
 	var color := paint_for(style, key)
 	var top := grade + height
 	var phase := key % 997
@@ -54,11 +55,11 @@ func building(plan: PackedVector2Array, bottom: float, grade: float, height: flo
 			if inset.size() != 1 or inset[0].size() < 3:
 				break
 			var ledge := grade + (top - grade) * (0.44 if style == SOLAR else 0.66)
-			_extrude(plan, bottom, grade, ledge, color, style, phase)
+			_extrude(plan, bottom, grade, ledge, color, style, phase, shop_tops)
 			plan = inset[0]
 			bottom = ledge
 			grade = ledge
-	_extrude(plan, bottom, grade, top, color, style, phase)
+	_extrude(plan, bottom, grade, top, color, style, phase, shop_tops)
 	if style == SOLAR:
 		var lantern := Geometry2D.offset_polygon(plan, -1.1, Geometry2D.JOIN_MITER)
 		if lantern.size() == 1:
@@ -98,7 +99,8 @@ func surface(mat: Material) -> MeshInstance3D:
 	return view
 
 
-func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float, tint: Color, style: int, phase: int) -> void:
+func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float, tint: Color, style: int, phase: int,
+		shop_tops := PackedFloat32Array()) -> void:
 	if Geometry2D.is_polygon_clockwise(plan):
 		plan.reverse()
 	var cap := Geometry2D.triangulate_polygon(plan)
@@ -130,6 +132,8 @@ func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float,
 		var street := floors if bottom < grade else -floors
 		if terrain and street > 0 and length >= 2:
 			street = maxf(1, roundf((top - terrain.height_at((a + b) * 0.5)) / pitch))
+		if street > 0 and not shop_tops.is_empty():
+			shop_tops[i] = top - (street - 1) * pitch
 		var info := Vector2(phase + i * 3, street)
 		_wall(a, b, bottom, top, top, pitch, count, tint, info)
 		# Grip suit rays and Jolt see the building envelope, not individual fins or moldings.

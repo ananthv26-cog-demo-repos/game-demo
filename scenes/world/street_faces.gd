@@ -13,7 +13,7 @@ class Lot:
 	var top: float
 	var tint: Color
 	var key: int
-	var shop_only := false
+	var shop_tops := PackedFloat32Array()
 
 	func _init(plan: PackedVector2Array, area: Rect2, roof: float, color: Color, id: int):
 		ring = plan
@@ -81,10 +81,11 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			if lot.top - base < 4.9 or slope > 0.9:
 				continue
 			_origin = Vector3(start.x, base, start.y)
+			var ceiling := 0.0 if lot.shop_tops.is_empty() else maxf(0.1, lot.shop_tops[i] - base)
 			if width < 3.6:
-				_facet(width, slope, lot.key, i, north)
+				_facet(width, slope, lot.key, i, north, ceiling)
 				continue
-			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, lot.shop_only)
+			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, ceiling)
 
 
 func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2Array]) -> bool:
@@ -97,11 +98,11 @@ func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2A
 
 
 # Some surveys already trace individual bay windows. Keep their upper silhouette.
-func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
+func _facet(w: float, slope: float, key: int, edge: int, north: bool, ceiling: float) -> void:
 	var accent: Color = (_trim[key % 6] if north else _tile[key % 6]).srgb_to_linear()
 	var foot := -0.32 - slope
 	var sill := 0.53 + slope
-	_front(0, foot, w, 3.42 - foot, 0.03, PLASTER, accent)
+	_front(0, foot, w, maxf(3.42, ceiling) - foot, 0.03, PLASTER, accent)
 	if w >= 1.15 and (key + edge) % 5 == 0:
 		var x := (w - 1.06) * 0.5
 		_front(x, foot, 1.06, 2.67 - foot, 0.05, WOOD, accent)
@@ -115,7 +116,7 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
 	_box(0, 3.35, w, 0.14, 0.27, METAL, IVORY)
 
 
-func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool, shop_only: bool) -> void:
+func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool, ceiling: float) -> void:
 	var style := key % 7
 	var index := (key / 7) % 6
 	var accent: Color = (_trim[index] if north else _tile[index]).srgb_to_linear()
@@ -126,8 +127,8 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 	var wall := BRICK if stone else PLASTER
 	var paint := Color(0.78, 0.66, 0.51) if stone else tint.lerp(IVORY, 0.19)
 	var reveal := 0.28 if north else 0.41
-	# Don't cover the survey shell's bays or bridge across its setbacks.
-	_front(0, foot, w, (upper if shop_only else h) - foot, 0.026, wall, paint)
+	# Cover the shell's entire shop window without masking its upper bays and setbacks.
+	_front(0, foot, w, (maxf(upper, ceiling) if ceiling > 0 else h) - foot, 0.026, wall, paint)
 	# Raised piers frame the transom and a separate metre-wide entry.
 	_box(0, foot, reveal, upper - foot, 0.145, wall, paint)
 	_box(w - reveal, foot, reveal, upper - foot, 0.145, wall, paint)
@@ -155,7 +156,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 		_quad(Vector3(reveal, upper - 0.22, 0.94), Vector3.RIGHT * (w - reveal * 2), Vector3(0, 0.32, -0.88), canvas, accent)
 		_front(reveal, upper - 0.38, w - reveal * 2, 0.17, 0.94, canvas, accent)
 	_box(0, upper - 0.04, w, 0.16, 0.32, METAL, IVORY if north else accent)
-	if shop_only:
+	if ceiling > 0:
 		return
 	var height := h - upper - 0.12
 	if (north or style == 4) and style != 5:
