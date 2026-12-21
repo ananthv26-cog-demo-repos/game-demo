@@ -100,9 +100,10 @@ func _door_collision(s: int, floor_y: float, z: float, unit: int) -> void:
 	var latch := Vector3(s*8,floor_y,z)
 	match unit:
 		101,111,202: # Shoes
-			_belonging(latch,s,0.99,0.88,0.70,0.56)
+			_belonging(latch,s,0.99,0.88,0.70,0.85 if unit == 111 else 0.56)
 		103,110,201: # Parcels
-			_belonging(latch,s,0.99,0.74,0.78,0.4 if unit == 110 else 0.8)
+			var boxes := 3 if unit == 201 else (1 if unit == 110 else 2)
+			_belonging(latch,s,0.99,0.74,0.78,boxes*0.4)
 		105,114: # Suitcase and board
 			_belonging(latch,s,1.08,0.6,0.61,0.98)
 			_belonging(latch,s,0.69,0.24,0.83,1.0)

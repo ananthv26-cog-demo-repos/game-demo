@@ -147,6 +147,10 @@ func test_spool(site: Node3D) -> void:
 	ray.from = site.to_global(Vector3(7,0.5,-4.05))
 	ray.to = site.to_global(Vector3(7.5,0.5,-4.05))
 	check(space.intersect_ray(ray).is_empty(),"Clear beside the board")
+	for top in [Vector3(-7.45,0.85,-19.49),Vector3(-7.45,4.6,-11.39)]:
+		ray.from = site.to_global(top+Vector3.UP*0.15)
+		ray.to = site.to_global(top-Vector3.UP*0.05)
+		check(not space.intersect_ray(ray).is_empty(),"Solid three-tier stack at %s" % top)
 	for point in [Vector3(0,3.4,-11.5),Vector3(-5,3.4,-11.5),Vector3(-5,3.4,-19.5),
 			Vector3(5,3.4,-19.5),Vector3(5,3.4,-11.5),Vector3(0,3.4,-11.5),Vector3(0,0,1)]:
 		await walk_to(site,point)
