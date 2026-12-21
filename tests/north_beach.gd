@@ -76,6 +76,7 @@ func _test_street(district: Node3D) -> void:
 	if not tram.is_empty():
 		_check(before.distance_to(tram[0].position) > 0.5, "trolley advances on the grade")
 	var space := world.get_world_3d().direct_space_state
+	_test_hyde_junction(space)
 	var last := world.ground_height(Streets.TOP)
 	for i in ceili(length):
 		var p := path.sample_baked(i)
@@ -87,6 +88,19 @@ func _test_street(district: Node3D) -> void:
 			_check(absf(hit.position.y - last) < 0.52, "continuous grade at metre %d" % i)
 			last = hit.position.y
 	_check(world.ground_height(Streets.TOP) - last > 30, "drop into Leavenworth")
+
+
+func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
+	# Sweep the downhill wheel tracks, stripe and shoulder through Lombard.
+	for offset: float in [0.96, 2.74, 3.25, 5.5]:
+		var peak := 0.0
+		for i in range(-32, 17):
+			var p := Streets.TOP + Streets.EAST * offset + Streets.HYDE * (i * 0.25)
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			peak = maxf(peak, absf(hit.position.y - ground.y) if hit else INF)
+		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
 
 
 func _test_square(district: Node3D) -> void:
