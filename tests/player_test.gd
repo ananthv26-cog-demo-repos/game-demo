@@ -135,7 +135,40 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
 	await _check_turn(player)
 	player.rotation.y = 0
+	await _check_sprint(player)
 	player.position = start
+	await _frames(20)
+
+
+func _check_sprint(player: CharacterBody3D) -> void:
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for outfit in ["climbing-suit", "casual"]:
+		player.position.z = 12
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		await _frames(20)
+		var rig: Skeleton3D = player.rig.skeleton
+		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
+		_check(body.mesh.get_aabb().size.x < 1.72, outfit + " fingers curl in the imported T-pose")
+		var widest := 0.0
+		var lowest := INF
+		var drive := [0.0, 0.0]
+		var stance := 0.0
+		for tick in Engine.physics_ticks_per_second:
+			await physics_frame
+			var hips := _joint(rig, "Hips")
+			stance = maxf(stance, _joint(rig, "RightFoot").x - _joint(rig, "LeftFoot").x)
+			for i in 2:
+				var wrist := _joint(rig, "LeftHand" if i == 0 else "RightHand") - hips
+				widest = maxf(widest, absf(wrist.x))
+				lowest = minf(lowest, wrist.y)
+				drive[i] = maxf(drive[i], wrist.y)
+		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
+		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
+			outfit + " sprint wrists drive from waist to chest")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await _frames(20)
 
 
 func _check_turn(player: CharacterBody3D) -> void:
