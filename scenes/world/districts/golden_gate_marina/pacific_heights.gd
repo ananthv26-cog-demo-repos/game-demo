@@ -32,7 +32,6 @@ const FAMILIES := {
 
 var _finishes := {}
 var _neighbors: Array[Resident] = []
-var _memory := {}
 
 
 func build() -> void:
@@ -188,6 +187,9 @@ func _process(delta: float) -> void:
 
 
 func _welcome() -> void:
+	if not world.has_meta("broadway_regulars"):
+		world.set_meta("broadway_regulars", {})
+	var regulars: Dictionary = world.get_meta("broadway_regulars")
 	for house in FAMILIES:
 		var lot := $Broadway.get_node(house) as Node3D
 		for i in 2:
@@ -195,7 +197,7 @@ func _welcome() -> void:
 			profile[3] = load("res://assets/models/characters/resident_%s.glb" % profile[3])
 			var person := Resident.new()
 			person.configure(profile)
-			person.memory = _memory.get_or_add(person.name, {})
+			person.memory = regulars.get_or_add(person.name, {})
 			person.position = Vector3(1.36 if i else -1.36, 0.06, -17.3 - i * 3.5)
 			person.rotation.y = 1.15 if i else -1.15
 			lot.add_child(person)

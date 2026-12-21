@@ -67,11 +67,20 @@ func _run() -> void:
 		var family := home.get_children().filter(func(n): return n.is_in_group("npc"))
 		_check(family.size() >= 2, "Residents at " + name)
 		_check(family.any(func(person): return person.can_talk(player)), "Reach a resident at " + name)
+		if name == "Tidewood":
+			_check(not family[0].interact(player).is_empty(), "Meet Niko")
+	var player_id := player.get_instance_id()
 	player.free()
 	world.focus = WALK + Vector2(0, 750)
 	for i in 5:
 		await process_frame
 	_check(not world.has_node(PATH), "Release the block outside the streaming margin")
+	world.focus = WALK
+	deadline = Time.get_ticks_msec() + 30000
+	while not world.has_node(PATH + "/Broadway/Tidewood/Niko") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var niko := world.get_node_or_null(PATH + "/Broadway/Tidewood/Niko")
+	_check(niko != null and niko.memory.get(player_id) == "met", "Remember the player after reloading")
 	world.free()
 	print("Pacific Heights: %d failures" % failures)
 	quit(int(failures > 0))
