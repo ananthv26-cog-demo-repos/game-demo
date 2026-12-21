@@ -324,6 +324,12 @@ func _test_sound(scene: Node) -> void:
 	_check(sound.pavement.volume_linear < outside and sound.sheltered.volume_linear > 0.0, "cover crossfade")
 	sound._process(0.5)
 	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "rain on metal canopy")
+	camera.global_position.x += 1.5
+	sound._process(0.5)
+	_check(is_equal_approx(sound.pavement.volume_linear, outside), "beside shelter is exposed")
+	camera.apply_camera_preset(&"transit_shelter")
+	sound._process(0.5)
+	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "back under shelter")
 	camera.global_position.y += 2.0
 	sound._process(0.5)
 	_check(is_equal_approx(sound.pavement.volume_linear, outside), "above canopy is exposed")
@@ -333,6 +339,9 @@ func _test_sound(scene: Node) -> void:
 	sound._process(0.6)
 	_check(sound.pavement.volume_linear < 0.001 and sound.sheltered.volume_linear < 0.001, "both rain layers off")
 	_check(music.playing and bell.playing, "dry weather keeps spatial cues")
+	if patrol:
+		patrol.stop()
+		await physics_frame
 
 
 func _test_replay() -> void:

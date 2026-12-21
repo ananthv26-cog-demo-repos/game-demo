@@ -11,7 +11,7 @@ const SHOTS := {
 	&"wet_reflection": [Vector3(-1.7, 1.15, 6.5), Vector3(1.0, 0.9, -19), 49.0],
 	&"overhead_block": [Vector3(0, 18, 11), Vector3(0, 0, -6), 48.0],
 	&"transit_shelter": [Vector3(-8.88, -0.45, -19.6), Vector3(-0.6, 0.9, -10), 61.0],
-	&"rooftop": [Vector3(15.52, 36.75, -10.3), Vector3(-16, 20, -58), 58.0],
+	&"rooftop": [Vector3(13.3, 11.65, -10.3), Vector3(-10, 4, -36), 58.0],
 }
 
 @export var shake_decay := 1.8
