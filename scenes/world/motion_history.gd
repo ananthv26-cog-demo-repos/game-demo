@@ -35,6 +35,15 @@ void main() {
 	if (any(lessThan(now, ivec2(1))) || any(greaterThanEqual(now, size - 1))) return;
 	if (length(imageLoad(velocity, now).xy * size - motion) > 1.0) return;
 
+	// A trailing edge and newly uncovered pixels can both reproject to p.
+	// Preserve the old foreground sample if it still borders the background.
+	ivec2 ahead = clamp(p - ivec2(round(prior)), ivec2(0), size - 1);
+	vec2 front = imageLoad(velocity, ahead).xy * size;
+	if (delta > 0.75 && length(front - prior) < 1.0) {
+		ivec2 edge = clamp(ahead + ivec2(round(normalize(prior - motion))), ivec2(0), size - 1);
+		if (length(imageLoad(velocity, edge).xy * size - front) > 0.75) return;
+	}
+
 	// Only gather samples moving with the center, not across the silhouette.
 	vec3 total = vec3(0.0);
 	vec3 square = vec3(0.0);
@@ -54,8 +63,7 @@ void main() {
 
 	// Tighten to the local mean only at a motion boundary, not on camera
 	// acceleration alone. Elsewhere keep history inside the variance bounds.
-	ivec2 ahead = clamp(p - ivec2(round(prior)), ivec2(0), size - 1);
-	float change = min(delta, length(imageLoad(velocity, ahead).xy * size - motion));
+	float change = min(delta, length(front - motion));
 	float reject = smoothstep(0.75, 2.0, change);
 	vec3 margin = (1.0 - reject) * (0.003 + 0.02 * abs(mean) + 0.85 * dev);
 	vec4 old = imageLoad(history, p);

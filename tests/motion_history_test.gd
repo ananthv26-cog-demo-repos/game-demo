@@ -27,9 +27,11 @@ func _run() -> void:
 	panel.material_override = material
 	root.add_child(panel)
 	var residual: Array[float] = []
+	var bleed: Array[float] = []
 	for enabled in [false, true]:
 		motion.enabled = enabled
 		var trail := 0.0
+		var inside := 0.0
 		for frame in 48:
 			# Move a black edge six pixels per frame over a white background.
 			var offset := (frame - 47) * 6
@@ -39,8 +41,15 @@ func _run() -> void:
 				var image := root.get_texture().get_image()
 				var center := image.get_size() / 2
 				trail += 1.0 - image.get_pixel(center.x + offset - 1, center.y).r
+				inside += image.get_pixel(center.x + offset, center.y).r
 		residual.append(trail / 16)
+		bleed.append(inside / 16)
 	print("Mean darkness behind edge: stock %.3f, selective %.3f" % residual)
+	print("Mean brightness inside edge: stock %.3f, selective %.3f" % bleed)
+	if bleed[1] > bleed[0] + 0.05:
+		push_error("Background bled into the moving panel")
+		quit(1)
+		return
 	if residual[1] >= residual[0] * 0.85:
 		push_error("Expected less trailing behind the moving panel with TAA still enabled")
 		quit(1)
