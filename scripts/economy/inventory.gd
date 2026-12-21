@@ -96,8 +96,16 @@ func save(path: String) -> Error:
 
 func restore(path: String) -> void:
 	var data := ConfigFile.new()
-	if data.load(path) != OK:
+	# On Windows Godot removes the destination before moving its replacement.
+	var recovering := not FileAccess.file_exists(path)
+	var source := path + ".tmp" if recovering else path
+	if data.load(source) != OK:
 		return
+	if recovering:
+		for key in ["cash", "owned", "outfit", "footwear"]:
+			if not data.has_section_key("inventory", key):
+				return
+		DirAccess.rename_absolute(source, path)
 	var balance: Variant = data.get_value("inventory", "cash", cash)
 	var items: Variant = data.get_value("inventory", "owned", [])
 	if balance is not int or balance < 0 or items is not Array:

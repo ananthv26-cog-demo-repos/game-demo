@@ -87,6 +87,11 @@ func _run() -> void:
 	_click("Equip")
 	_check(player.outfit == "casual" and not player.get_meta("can_climb"), "remove grip")
 	_check(not FileAccess.file_exists(shop.save_path + ".tmp"), "next save replaces interrupted write")
+	DirAccess.rename_absolute(shop.save_path, shop.save_path + ".tmp")
+	var recovered := Inventory.new()
+	recovered.restore(shop.save_path)
+	_check(recovered.cash == 90 and recovered.owned.has("runners") and FileAccess.file_exists(shop.save_path),
+			"recover complete replacement if interrupted after destination removal")
 	_press("pause")
 	bag.use_item("runners", player)
 	_check(is_equal_approx(player.get_meta("sprint_multiplier"), 1.3), "stack streetwear and runners")
