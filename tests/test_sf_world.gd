@@ -178,6 +178,7 @@ func _test_streaming() -> void:
 			hit = space.intersect_ray(ray)
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
 	slab.free()
+	_test_birds()
 	world.focus = Vector2(-2740, -800)
 	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")
 	_check(await _wait_for_district("north_beach_russian_hill"), "prefetch Russian Hill")
@@ -266,3 +267,50 @@ func _test_parking() -> void:
 		await physics_frame
 		await physics_frame
 		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")
+
+
+func _test_birds() -> void:
+	var birds := world.get_node("Birds")
+	var plaza := Vector2(21, -21)
+	var pier := Vector2(201, -178)
+	var walker := Node3D.new()
+	var car := Node3D.new()
+	world.add_child(walker)
+	world.add_child(car)
+	world.target = walker
+	walker.position = Vector3(21, 0.6, -15)
+	world._process(0)
+	birds._physics_process(0.02)
+	var flock = birds._active[plaza]
+	_check(flock.birds.size() >= 3, "Steuart plaza pigeons")
+	for bird in flock.birds:
+		var p: Vector3 = bird.position
+		_check(absf(p.y - world.ground_height(Vector2(p.x, p.z))) < 0.05, "Feet on grade")
+	walker.position.z = -19
+	for i in 20:
+		birds._physics_process(0.025)
+	for bird in flock.birds:
+		_check(bird.position.y > bird.home.y + 0.6 and bird.position.z < bird.home.z, "Flush away on foot")
+	for i in 180:
+		birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.position.y > b.home.y + 2), "Circle while occupied")
+	walker.position.z = -15
+	for i in 210:
+		birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.position == b.home), "Land when clear")
+	car.position = walker.position
+	walker.set_meta(&"active_vehicle", car)
+	world._process(0)
+	birds._physics_process(0.025)
+	_check(flock.birds.all(func(b): return b.airborne), "Wider reaction to current vehicle")
+	car.position = Vector3(pier.x, 1, pier.y)
+	world._process(0)
+	birds._physics_process(0.025)
+	_check(not birds._active.has(plaza) and flock.is_queued_for_deletion(), "Release plaza flock")
+	var gull = birds._active[pier].birds[0]
+	var before: Vector3 = gull.position
+	birds._physics_process(0.1)
+	_check(gull.position.y > 3 and before.distance_to(gull.position) > 0.7, "Gulls over ferry pier")
+	world.target = null
+	walker.free()
+	car.free()
