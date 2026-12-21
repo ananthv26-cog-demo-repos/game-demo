@@ -16,6 +16,9 @@ var trauma := 0.0
 var _time := 0.0
 var _last_angle := Vector3.INF
 var _offset := Vector3(0, 1.35, 0)
+var _fight_time := 0.0
+var _fight_angle := 0.0
+var _orbit_bias := 0.0
 
 
 func _ready() -> void:
@@ -58,8 +61,18 @@ func impact(speed: float) -> void:
 	trauma = maxf(trauma, clampf(speed / 10, 0, 1))
 
 
+func frame_opponent(opponent: CharacterBody3D, _health: int) -> void:
+	var direction: Vector3 = opponent.global_position - get_parent().global_position
+	var bearing := angle_difference(yaw, atan2(-direction.x, -direction.z))
+	if absf(bearing) < 0.95 and _fight_time <= 0:
+		_fight_angle = bearing - (0.95 if bearing > -0.1 else -0.95)
+	_fight_time = 1.1 if absf(bearing) < 0.95 else 0.0
+
+
 func clear_effects() -> void:
 	blur.hide()
+	_fight_time = 0.0
+	_orbit_bias = 0.0
 	trauma = 0.0
 	_last_angle = Vector3.INF
 
@@ -70,7 +83,12 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 		return
 	var blend := 1.0 - exp(-8 * delta)
 	var sprint := smoothstep(4.0, 7.5, speed)
-	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
+	# Orbit only the view, never the movement axes. Give control back as soon as the player moves.
+	_fight_time = maxf(0, _fight_time - delta)
+	if speed > 0.5 or swimming or Input.is_action_pressed("camera_look_back"):
+		_fight_time = 0.0
+	_orbit_bias = lerpf(_orbit_bias, _fight_angle if _fight_time > 0 else 0.0, blend)
+	var angle := yaw + _orbit_bias + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
 	var shoulder := 0.48 if mode == "shoulder" else 0.0
 	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)

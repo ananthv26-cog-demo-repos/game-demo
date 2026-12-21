@@ -75,6 +75,11 @@ func _bar() -> void:
 	for i in 4:
 		_tap("melee_attack")
 		await _ticks(38)
+		if i == 1:
+			var lens: Camera3D = player.camera
+			var separation := absf(lens.unproject_position(mina.global_position).x
+					- lens.unproject_position(player.global_position).x)
+			_check(separation > root.get_visible_rect().size.x * 0.045, "fighters visible side by side")
 	_check(mina.get_meta("melee_defeated", false), "defeat after four hits")
 	_check(game.get_node("Melee").player_health < 100, "counterattack")
 	_check(police.level > 1, "witnesses escalate pursuit")
@@ -129,8 +134,9 @@ func _bay() -> void:
 func _walk(to: Vector2, tolerance := 0.32) -> void:
 	var delta := to - Vector2(player.position.x, player.position.z)
 	var angle := atan2(-delta.x, -delta.y)
-	for i in 24:
-		player.camera.yaw = lerp_angle(player.camera.yaw, angle, 0.18)
+	var start_yaw: float = player.camera.yaw
+	for i in 36:
+		player.camera.yaw = lerp_angle(start_yaw, angle, smoothstep(0, 35, i))
 		await physics_frame
 	Input.action_press("move_forward")
 	for i in 1500:

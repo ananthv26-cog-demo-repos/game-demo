@@ -15,10 +15,14 @@ upper-right search timer and break drone sightlines to avoid a fine.
 **B** looks back, **Esc** releases the mouse and click recaptures it.
 
 Cross the plaza toward the bay. Use **F** at a parked EV's side door.
-Drive with **WASD**, brake with **Space**, stop on clear ground and press **F**
+Drive with **WASD**, hold **S** to stop (**Space** handbrakes) and press **F** on clear ground
 to get out. Follow the trail north to the beach and swim to a marked launch.
 **F** boards, **W/S** throttle, **A/D** steer, **Shift** boosts and **Space**
 brakes. Stop and press **F** to dock or swim. No mission is required.
+
+Replay the route with an isolated save using `godot --path . --fixed-fps 60 --script res://tests/free_roam.gd`.
+Add `--write-movie /tmp/roam.avi` before `--script` for simulation-time footage,
+then optionally convert with `ffmpeg -i /tmp/roam.avi -c:v libx264 -pix_fmt yuv420p /tmp/roam.mp4`.
 
 ### Milestone 1: Street photo mode
 

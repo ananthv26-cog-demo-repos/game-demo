@@ -21,8 +21,10 @@ func _ready() -> void:
 	player.set_controls_enabled(false)
 	$Environment.set_meta(&"tuning_sun", $Sun)
 	get_node("/root/TuningLab").apply_tuning.call_deferred({
+		"camera": {"motion_blur": 0.05},
 		"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}
 	})
+	$Melee.npc_health_changed.connect(player.camera.frame_opponent)
 	atlas.visibility_changed.connect(_map_changed)
 	$StreetDirector.add_route(PackedVector3Array([
 		Vector3(-6562, 1, -1300), Vector3(-6530, 1, -1300),
