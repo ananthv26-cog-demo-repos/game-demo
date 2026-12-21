@@ -91,6 +91,13 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 		height = 2.25
 	elif get_parent().is_climbing():
 		height = 1.78
+	# Keep the spring arm on the same side during a swim handoff. A look-back
+	# flip would send the tween through the swimmer instead of around them.
+	if $PhantomCameraHost.get_trigger_pcam_tween() and get_parent().is_swimming():
+		if absf(angle_difference(phantom.get_third_person_rotation().y, angle)) > PI / 2:
+			angle = wrapf(angle + PI, -PI, PI)
+			if not Input.is_action_pressed("camera_look_back"):
+				yaw = angle
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
 	phantom.follow_offset = _offset
 	phantom.spring_length = lerpf(phantom.spring_length, length + sprint * 0.55, blend)

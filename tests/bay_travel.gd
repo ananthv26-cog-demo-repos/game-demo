@@ -53,12 +53,13 @@ func _run() -> void:
 	await process_frame
 	_check(not bay.active and bay._nearby() == boat, "Can reboard at the outer dock corner")
 	scene.free()
-	await _swim_exit()
+	await _swim_exit(false)
+	await _swim_exit(true)
 	print("Bay travel: %d failures" % failures)
 	quit(int(failures > 0))
 
 
-func _swim_exit() -> void:
+func _swim_exit(look_back: bool) -> void:
 	var shore := preload("res://scenes/player/bay_test.tscn").instantiate()
 	var bay := preload("res://scenes/water/bay_travel.tscn").instantiate()
 	shore.add_child(bay)
@@ -75,6 +76,8 @@ func _swim_exit() -> void:
 		await physics_frame
 	await _press_f()
 	_check(bay.active == boat, "Board from water")
+	if look_back:
+		Input.action_press("camera_look_back")
 	for i in 15:
 		await physics_frame
 	var previous := root.get_camera_3d().global_position
@@ -83,7 +86,9 @@ func _swim_exit() -> void:
 	var space := player.get_world_3d().direct_space_state
 	var largest_step := 0.0
 	var blocked := 0
-	for i in 60:
+	for i in 65:
+		if look_back and i == 12:
+			Input.action_release("camera_look_back")
 		var face := player.global_position + Vector3.UP * 1.6
 		var ray := PhysicsRayQueryParameters3D.create(camera.global_position, face, 4)
 		ray.hit_from_inside = true
