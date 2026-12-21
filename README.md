@@ -15,6 +15,13 @@ F9 toggles the readout only; it never opens a network port. Run
 to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
 
+### City framework
+
+Run `godot --path . scenes/world/atlas_preview.tscn` for the separate district atlas
+and base terrain. Click a district to zoom, drag to pan, scroll to zoom, click to
+pin, and right-click to clear. **M** toggles the map. This is the shared layer,
+not the populated free-roam scene. See the [district integration guide](scenes/world/README.md).
+
 ### Replay a visual regression
 
 Run these from an imported checkout with a display (or prefix with `xvfb-run -a` on Linux).

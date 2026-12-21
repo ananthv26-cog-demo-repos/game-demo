@@ -1,0 +1,126 @@
+extends RefCounted
+
+const FRAME := Rect2(-8192, -4096, 9216, 9216)
+const STEP := 4
+const SIDE := 2305
+const CELL := 256
+const CLOCK_TOWER := Vector2(101.145, -106.867)
+const FERRY_HALL := Vector2(115.313, -118.991)
+const MARKET := Vector2(46, -70)
+const DISTRICTS := preload("res://scenes/world/districts.json")
+
+var districts: Array[Dictionary] = []
+var transit: Array[PackedVector2Array] = []
+var osm := false
+var _heights: PackedByteArray
+var _streets: Dictionary[Vector2i, Array] = {}
+var _blocks: Dictionary[Vector2i, int] = {}
+var _file := FileAccess.open("res://assets/city/city.sfdata", FileAccess.READ)
+
+
+func _init() -> void:
+	for row: Dictionary in DISTRICTS.data:
+		var entry := row.duplicate()
+		entry.boundary = _path(row.boundary)
+		entry.position = Vector2(row.position[0], row.position[1])
+		entry.label = Vector2(row.label[0], row.label[1])
+		entry.color = Color(row.color)
+		districts.append(entry)
+	_heights = _unpack()
+	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
+	osm = network.osm
+	for route in network.transit:
+		transit.append(_path(route))
+	for line in network.roads:
+		var path := _path(line)
+		var bounds := Rect2(path[0], Vector2.ZERO)
+		for point in path:
+			bounds = bounds.expand(point)
+		for cell in _cells(bounds):
+			if not _streets.has(cell):
+				_streets[cell] = []
+			_streets[cell].append([bounds, path])
+	while _file.get_position() < _file.get_length():
+		var cell := Vector2i(_file.get_32(), _file.get_32())
+		_blocks[cell] = _file.get_position()
+		_file.get_32()
+		var length := _file.get_32()
+		_file.seek(_file.get_position() + length)
+
+
+func _unpack() -> PackedByteArray:
+	var size := _file.get_32()
+	return _file.get_buffer(_file.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
+
+
+static func _path(coords: Array) -> PackedVector2Array:
+	var path := PackedVector2Array()
+	for pair in coords:
+		path.append(Vector2(pair[0], pair[1]))
+	return path
+
+
+static func _cells(area: Rect2) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for x in range(floori(area.position.x / CELL), floori(area.end.x / CELL) + 1):
+		for z in range(floori(area.position.y / CELL), floori(area.end.y / CELL) + 1):
+			cells.append(Vector2i(x, z))
+	return cells
+
+
+func roads_in(area: Rect2) -> Array[PackedVector2Array]:
+	var roads: Array[PackedVector2Array] = []
+	var seen := {}
+	for cell in _cells(area):
+		for record in _streets.get(cell, []):
+			if record[0].intersects(area, true) and not seen.has(record[1]):
+				seen[record[1]] = true
+				roads.append(record[1])
+	return roads
+
+
+## Indexed by polygon centroid. First ring is the exterior, others are courtyards.
+func footprints_in_cell(cell: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if _blocks.has(cell):
+		_file.seek(_blocks[cell])
+		for record in JSON.parse_string(_unpack().get_string_from_utf8()):
+			result.append({"id": record[0], "rings": record[1].map(_path)})
+	return result
+
+
+func sample(x: int, z: int) -> float:
+	if x < 0 or z < 0 or x >= SIDE or z >= SIDE:
+		return -7.0
+	return _heights.decode_s16(2 * (x + z * SIDE)) * 0.01
+
+
+## Interpolate on the same diagonal as the visible mesh and Jolt triangles.
+func height_at(xz: Vector2) -> float:
+	var grid := (xz - FRAME.position) / STEP
+	var cell := Vector2i(grid.floor())
+	var weight := grid - Vector2(cell)
+	var a := sample(cell.x, cell.y)
+	var b := sample(cell.x + 1, cell.y)
+	var c := sample(cell.x, cell.y + 1)
+	var d := sample(cell.x + 1, cell.y + 1)
+	if weight.x + weight.y <= 1:
+		return a + (b - a) * weight.x + (c - a) * weight.y
+	return d + (c - d) * (1 - weight.x) + (b - d) * (1 - weight.y)
+
+
+func district_at(xz: Vector2) -> Dictionary:
+	for district in districts:
+		if Geometry2D.is_point_in_polygon(xz, district.boundary):
+			return district
+	return {}
+
+
+static func distance_to(xz: Vector2, boundary: PackedVector2Array) -> float:
+	if Geometry2D.is_point_in_polygon(xz, boundary):
+		return 0.0
+	var distance := INF
+	for i in boundary.size():
+		var edge := Geometry2D.get_closest_point_to_segment(xz, boundary[i - 1], boundary[i])
+		distance = minf(distance, edge.distance_to(xz))
+	return distance
