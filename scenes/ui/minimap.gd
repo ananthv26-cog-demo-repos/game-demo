@@ -42,7 +42,8 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 	if route:
 		var on_land: bool = actor is RigidBody3D if driving else not (actor.has_method("is_swimming") and actor.is_swimming())
 		var target := waypoint if on_land and not activity.is_empty() else Vector2.INF
-		route.update(origin, target, driving, Vector2.UP.rotated(heading), delta)
+		var speed := (actor as RigidBody3D).linear_velocity.length() if driving and on_land else 0.0
+		route.update(origin, target, driving, Vector2.UP.rotated(heading), delta, speed)
 		if target.is_finite():
 			radius = clampf(route.remaining * 1.5, 70 if driving else 42, 205 if driving else 105)
 	meters = lerpf(meters, radius, 1.0 - exp(-3.0 * delta))
@@ -118,7 +119,7 @@ func _draw() -> void:
 	draw_set_transform(CENTER, view_angle)
 	draw_colored_polygon([Vector2.ZERO, Vector2(-48, -70), Vector2(48, -70)], Color(ICE, 0.14))
 	_marker(goal, MISSION)
-	if activity.is_empty() or (route and route.final_leg and not route.arrived):
+	if activity.is_empty() or (route and not route.driving and route.final_leg and not route.arrived):
 		_marker(waypoint, PIN)
 	draw_set_transform(CENTER, heading)
 	var arrow := PackedVector2Array([Vector2(0, -14), Vector2(10, 10), Vector2(0, 6), Vector2(-10, 10), Vector2(0, -14)])

@@ -4,8 +4,17 @@ extends RefCounted
 
 const SIDEWALK := 13.0
 const CURB := 6.5
+# The marked curb is red for the first 16 m (ground.gdshader). Leave
+# room for the full EV and a few metres of stopping error either way.
+const STOP_MARGIN := 19.0
+const STOP_WINDOW := 5.5
+# The two atlas storefronts share 16th's marked parking lanes.
+const PARKING_OFFSET := 4.65
+const ROAD_HALF_WIDTH := 6.05
 const START := 0
 const END := 1
+
+enum Curb { NONE, PULL_OVER, ALIGN, BRAKE, EXIT }
 
 var path := PackedVector2Array()
 var destination := Vector2.INF
@@ -17,12 +26,14 @@ var course := Vector2.ZERO
 var rerouted := 0.0
 var arrived := false
 var final_leg := false
+var curb := Curb.NONE
 
 var _car := AStar2D.new()
 var _walk := AStar2D.new()
 var _ids: Dictionary[Vector2, int] = {}
 var _segments: Array[PackedVector2Array] = []
 var _last_search := Vector2.INF
+var _end := PackedVector2Array()
 
 
 func _init(exits: Dictionary) -> void:
@@ -61,7 +72,7 @@ func _nearest(point: Vector2, best: float) -> PackedVector2Array:
 
 func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 	var start := _nearest(origin, CURB if driving else SIDEWALK)
-	var end := _nearest(destination, SIDEWALK)
+	var end := _end
 	if start.is_empty() or end.is_empty():
 		return []
 	var graph := _car if driving else _walk
@@ -99,7 +110,41 @@ func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 	return points
 
 
-func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: float) -> void:
+func _destination_edge() -> PackedVector2Array:
+	var edge := _nearest(destination, SIDEWALK)
+	if driving and not edge.is_empty():
+		var inset := STOP_MARGIN + STOP_WINDOW
+		if edge[0].distance_to(edge[1]) < 2 * inset:
+			return []
+		edge[2] = Geometry2D.get_closest_point_to_segment(destination,
+				edge[0].move_toward(edge[1], inset), edge[1].move_toward(edge[0], inset))
+	return edge
+
+
+func _approach_curb(origin: Vector2, forward: Vector2, speed: float) -> void:
+	var axis := _end[0].direction_to(_end[1])
+	if axis.dot(forward) < 0:
+		axis = -axis
+	var along := axis.dot(_end[2] - origin)
+	var across := axis.cross(origin - _end[2])
+	if along < -STOP_WINDOW or along > 12 or absf(across) > ROAD_HALF_WIDTH or axis.dot(forward) < 0.7:
+		return
+	# Project the EV's box onto the road normal. A nose over the curb
+	# isn't a parking space, even if the vehicle centre is on asphalt.
+	var half_width := 1.07 * axis.dot(forward) + 2.63 * absf(axis.cross(forward))
+	if across < 4.35:
+		curb = Curb.PULL_OVER
+	elif across + half_width > ROAD_HALF_WIDTH:
+		curb = Curb.ALIGN
+	elif along <= STOP_WINDOW:
+		curb = Curb.EXIT if speed < 0.75 else Curb.BRAKE
+	else:
+		return
+	remaining = Vector2(maxf(0, along), PARKING_OFFSET - across).length()
+	final_leg = curb == Curb.EXIT
+
+
+func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: float, speed := 0.0) -> void:
 	var changed := destination != pin or driving != car
 	destination = pin
 	driving = car
@@ -109,8 +154,13 @@ func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: f
 	course = Vector2.ZERO
 	remaining = origin.distance_to(pin)
 	arrived = not car and remaining <= (4.5 if arrived and not changed else 3.0)
-	final_leg = remaining <= (15.0 if car else 17.0)
-	if final_leg or not pin.is_finite():
+	final_leg = not car and remaining <= 17.0
+	curb = Curb.NONE
+	if changed:
+		_end = _destination_edge() if pin.is_finite() else PackedVector2Array()
+	if car and not _end.is_empty():
+		_approach_curb(origin, forward, speed)
+	if final_leg or curb != Curb.NONE or not pin.is_finite():
 		path.clear()
 		_last_search = Vector2.INF
 		if final_leg and not car and not arrived:

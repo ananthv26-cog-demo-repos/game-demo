@@ -346,8 +346,26 @@ func _test_route(atlas: Control) -> void:
 		for step in ceili(a.distance_to(b) / 4.0):
 			dry = dry and world.ground_height(a.move_toward(b, step * 4)) > -2
 	_check(dry, "road route stays on land")
-	route.update(pin + Vector2.UP * 10, pin, true, Vector2.RIGHT, 0.1)
-	_check(route.final_leg and not route.arrived and route.path.is_empty(), "stop at the curb")
+	var mission := Vector2(-2173.89, 3278.97)
+	var east := mission.direction_to(Vector2(-2088.45, 3271.94))
+	var south := Vector2(-east.y, east.x)
+	var stop := mission + east * 24.5
+	_check(route.path[-1].distance_to(stop) < 0.1, "driving endpoint stays clear of the red curb")
+	route.update(Vector2(-2149.657, 3286.083), pin, true, -east, 0.1)
+	_check(not route.final_leg and route.remaining == INF, "no exit prompt on the Luna sidewalk")
+	route.update(mission + east * 15 + south * 4.65, pin, true, east, 0.1)
+	_check(not route.final_leg, "no exit at the hydrant or red curb")
+	route.update(stop + south * 1.85, pin, true, east, 0.1)
+	_check(route.curb == Route.Curb.PULL_OVER and not route.final_leg, "leave the travel lane before exiting")
+	route.update(stop + south * 4.65, pin, true, -east, 0.1)
+	_check(not route.final_leg, "no exit parked against traffic")
+	route.update(stop + south * 4.65, pin, true, east.rotated(0.3), 0.1)
+	_check(not route.final_leg, "no exit prompt with the nose across the curb")
+	route.update(stop + south * 4.65, pin, true, east, 0.1, 3.0)
+	_check(route.curb == Route.Curb.BRAKE and not route.final_leg, "brake before offering F")
+	for sign in [-1.0, 1.0]:
+		route.update(stop + south * 4.65 * sign, pin, true, east * sign, 0.1)
+		_check(route.final_leg and not route.arrived and route.path.is_empty(), "stop at the right curb")
 	route.update(pin + Vector2.UP * 8, pin, false, Vector2.RIGHT, 0.1)
 	_check(not route.arrived and route.course == Vector2.DOWN, "walk from the car to the sidewalk")
 	route.update(pin, pin, false, Vector2.RIGHT, 0.1)
