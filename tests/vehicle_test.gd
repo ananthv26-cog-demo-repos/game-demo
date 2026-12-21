@@ -207,10 +207,17 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	var neighbor = CAR.instantiate()
+	neighbor.position = car.position + Vector3.RIGHT * 3.58
+	root.add_child(neighbor)
+	await physics_frame
+	await physics_frame
+	_check(car.prompt.visible and not neighbor.prompt.visible, "Re-entry beats theft between two doors")
 	await _press_f()
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
+	neighbor.free()
 	car.free()
 	player.free()
 	witness.free()
@@ -334,6 +341,7 @@ func _curb_theft() -> void:
 	for i in 3:
 		await physics_frame
 	await _press_f()
-	_check(player.has_meta("active_vehicle") and cars._drivable.has(models[3]) and wanted.level == 0,
+	var van := player.get_meta("active_vehicle", null) as RigidBody3D
+	_check(van and van.vehicle_label == "van" and wanted.level == 0,
 		"Unseen van theft does not summon police")
 	block.free()

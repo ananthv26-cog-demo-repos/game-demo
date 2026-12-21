@@ -59,6 +59,10 @@ func can_enter(player: CharacterBody3D) -> bool:
 	var at := to_local(player.global_position)
 	if absf(at.x) < 1.0 or Vector3(absf(at.x), at.y, at.z).distance_to(Vector3(1.08, 0, 0)) > 1.28:
 		return false
+	if not owned:
+		for other in get_tree().get_nodes_in_group(&"vehicle"):
+			if other.get_script() == get_script() and other.owned and other.can_enter(player):
+				return false
 	var side := signf(at.x)
 	return _landing(side, player).is_finite() and _clear(player.global_position, side, player)
 
