@@ -126,7 +126,26 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_rain(scene)
 	return scene
+
+
+func _test_rain(scene: Node) -> void:
+	var rain := scene.get_node_or_null("CoastalRain") as GPUParticles3D
+	var road := scene.get_node_or_null("RussianHillGrade/Asphalt") as MeshInstance3D
+	if not _check(road != null and rain != null, "rain and road are present"):
+		return
+	_check(rain.global_transform.is_equal_approx(road.global_transform), "rain targets the road grade")
+	_check(rain.amount == 44 * 148 and rain.local_coords, "one particle per road rain cell")
+	_check(road.layers == 2 and rain.layers == 2, "road and rain excluded from mirror camera")
+	var surface := road.material_override as ShaderMaterial
+	if not _check(surface != null, "asphalt uses a shader material"):
+		return
+	_check(surface.get_shader_parameter("wetness") == 1.0, "dusk starts with wet asphalt")
+	rain.hide()
+	_check(surface.get_shader_parameter("wetness") == 0.0, "dry weather disables road water")
+	rain.show()
+	_check(surface.get_shader_parameter("wetness") == 1.0, "rain restores road water")
 
 
 func _test_tuning(scene: Node) -> void:
