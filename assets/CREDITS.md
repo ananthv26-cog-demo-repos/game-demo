@@ -1,4 +1,10 @@
-# Lookdev asset credits
+# Asset credits
+
+See [feature credits](credits/) for additional assets and license notices.
+Add new attributions there, not to this page. To read the complete set
+from the repository root: `cat assets/CREDITS.md assets/credits/*.md`.
+
+## Lookdev
 
 The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

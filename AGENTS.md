@@ -39,7 +39,7 @@ Use these Input Map action names; do not read raw gameplay keycodes. Movement an
 - Read `MESHY_API_KEY` or `TRIPO_API_KEY` from the environment when generating hero assets; never commit or log them.
 - **Hard QA gate after Milestone 1:** no visible untextured primitives or grey boxes. Every rendered surface uses albedo, normal, roughness and metallic PBR maps; use a zero-metalness map for dielectrics. Invisible collision shapes are not rendered surfaces.
 
-Reuse open-source code and assets when they fit. Allowed licenses are MIT, Apache-2.0, BSD, CC0, and CC-BY. Preserve applicable license text, copyright and notices, and CC-BY attribution. Record each copied asset in `assets/CREDITS.md` and each copied addon or code dependency in `addons/LICENSES.md`, with source URL, version or revision where available, license, and required attribution. Do not import material whose license cannot be verified.
+Reuse open-source code and assets when they fit. Allowed licenses are MIT, Apache-2.0, BSD, CC0, and CC-BY. Preserve applicable license text, copyright and notices, and CC-BY attribution. Record each copied asset in a feature-owned [`assets/credits/<feature>.md`](assets/credits/) (not the shared index) and each copied addon or code dependency in `addons/LICENSES.md`, with source URL, version or revision where available, license, and required attribution. Do not import material whose license cannot be verified.
 
 ## Game feel and inspection
 
@@ -83,4 +83,5 @@ Place scene-specific scripts beside their scenes. Use lower_snake_case names and
 ## Verification
 
 - Run `bash tools/run_tests.sh` to import and run the headless suite. Headless CI should fail on test errors; macOS and Windows export jobs should publish downloadable artifacts.
+- Add a standalone `tests/<feature>.gd` extending `SceneTree`, its `.gd.uid`, and a matching `tests/<feature>.headless` containing just `default` or `fixed-60` (for `--fixed-fps 60`). Call `quit(1)` on failure and `quit(0)` on success. Each marker runs once in filename order in a separate process. Leave helpers and rendered probes unmarked. Do not register features in `tools/run_tests.sh` or `tests/run_tests.gd`.
 - Every milestone requires a T4 GPU QA child session: boot the rendered game and exercise controls, driving and camera as soon as present. Record gameplay and screenshots, grade realism and feel against this guide, and fix blocking issues before the next milestone. Headless tests do not verify rendered behavior.

@@ -14,3 +14,7 @@ F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
 to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
+
+For independent additions, follow the [headless test convention](AGENTS.md#verification)
+and add [feature credits](assets/credits/) without editing shared lists.
+See [asset credits](assets/CREDITS.md) for the complete attribution set.
