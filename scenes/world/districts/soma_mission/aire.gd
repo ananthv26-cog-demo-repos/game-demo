@@ -66,7 +66,7 @@ func _ready() -> void:
 	countdown.font_size = 54
 	countdown.pixel_size = 0.00355
 	panel.add_child(countdown)
-	prompt_label.position = Vector3.UP*1.05
+	prompt_label.position = Vector3.UP*1.36
 	prompt_label.text = "E  ·  Travel to " + destination
 	prompt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	prompt_label.pixel_size = 0.0026
