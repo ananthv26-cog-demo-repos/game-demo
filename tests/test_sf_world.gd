@@ -158,6 +158,7 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 		return
 	var exposure := env.tonemap_exposure
 	var dusk := sun.light_energy
+	var dusk_fog := env.volumetric_fog_density
 	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
 	world.clock.set_time(4, 19 * 60)
 	var halfway := sun.light_energy
@@ -170,10 +171,36 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")
 	world.clock.set_time(5, 7 * 60)
 	_check(is_zero_approx(sky.get_shader_parameter("night")), "morning restores sky")
-	World.Presets.apply(lighting, &"sf_golden_optimism", sun)
+	world.clock.set_time(5, 8 * 60)
+	var morning := sun.light_energy
+	for minute in [9 * 60, 16 * 60 + 20]:
+		world.clock.set_time(5, minute)
+		_check(sun.light_energy > morning and morning > dusk, "daylight after dawn at minute %d" % minute)
+		_check(env.volumetric_fog_density < dusk_fog, "daytime fog lifts at minute %d" % minute)
+		_check(sky.get_shader_parameter("daylight") == 1.0, "day sky at minute %d" % minute)
+	var afternoon := sun.light_energy
+	world.clock.set_time(5, 17 * 60)
+	_check(afternoon > sun.light_energy and sun.light_energy > dusk, "gradual sunset before 18:00")
+	world.clock.set_time(5, 18 * 60)
+	_check(is_equal_approx(sun.light_energy, dusk) and is_equal_approx(env.volumetric_fog_density, dusk_fog),
+		"returns to rainy dusk")
+	_check(lighting.environment == env and env.sky.sky_material == sky and env.tonemap_exposure == exposure,
+		"day cycle keeps sky and exposure")
+
+	current_scene = lighting
+	var lab := root.get_node("TuningLab")
+	for preset in [&"sf_coastal_fog", &"sf_midnight_neon", &"sf_dusk_rain"]:
+		_check(lab.apply_tuning({"environment": {"preset": String(preset)}}), "select " + preset)
+		world.clock.set_time(5, 9 * 60)
+		_check(is_equal_approx(sun.light_energy, World.Presets.SUNLIGHT[preset][1])
+			and is_equal_approx(lighting.environment.volumetric_fog_density,
+				World.Presets.PRESETS[preset].volumetric_fog_density), "clock respects " + preset)
+	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}}),
+		"select golden sky with custom fog")
 	world.clock.set_time(5, 22 * 60)
-	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk,
-		"explicit preset takes priority over clock")
+	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk
+		and is_equal_approx(lighting.environment.volumetric_fog_density, 0.0012), "explicit golden override at night")
+	current_scene = null
 
 
 func _test_clock() -> void:

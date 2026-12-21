@@ -21,10 +21,13 @@ var _loading: Dictionary[String, String] = {}
 @onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
 var _twilight: Environment
 var _night := -1.0
+var _daylight := -1.0
 
 
 func _ready() -> void:
 	if _lighting and _sun and _lighting.environment == preload("res://scenes/world/sf_cyberpunk_environment.tres"):
+		if not _lighting.has_meta(&"tuning_sun"):
+			_lighting.set_meta(&"tuning_sun", _sun)
 		var exposure := _lighting.environment.tonemap_exposure
 		Presets.apply(_lighting, &"sf_midnight_neon", _sun)
 		_twilight = _lighting.environment
@@ -60,9 +63,11 @@ func _update_lighting(_day: int, _minute: int) -> void:
 		_twilight = null
 		return
 	var night := clock.night_fraction()
-	if not is_equal_approx(night, _night):
+	var daylight := clock.daylight_fraction()
+	if not is_equal_approx(night, _night) or not is_equal_approx(daylight, _daylight):
 		_night = night
-		Presets.twilight(_twilight, _sun, night)
+		_daylight = daylight
+		Presets.twilight(_twilight, _sun, night, daylight)
 
 
 func _process(_delta: float) -> void:

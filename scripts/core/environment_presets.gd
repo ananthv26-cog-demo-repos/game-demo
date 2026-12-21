@@ -3,6 +3,16 @@ extends RefCounted
 
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
+const DAY_SUN := [Color("#ffe7c4"), 3.1, Vector3(-0.88, -0.35, 0.0)]
+const DAYLIGHT := {
+	"ambient_light_energy": 0.84,
+	"ambient_light_color": Color("#b4d2ff"),
+	"glow_bloom": 0.045,
+	"volumetric_fog_density": 0.0026,
+	"volumetric_fog_emission_energy": 0.045,
+	"volumetric_fog_emission": Color("#a1c6f0"),
+	"volumetric_fog_albedo": Color("#edf3ff"),
+}
 const SUNLIGHT := {
 	&"sf_dusk_rain": [Color("#99b8ff"), 0.58, Vector3(-0.47, -0.78, -0.13)],
 	&"sf_midnight_neon": [Color("#a2bce4"), 0.24, Vector3(-0.47, -0.78, -0.13)],
@@ -104,16 +114,19 @@ static func _replace_sky(environment: Environment, material: Material) -> void:
 	environment.sky = sky
 
 
-## Interpolate a private midnight environment in place. Exposure belongs to the camera.
-static func twilight(environment: Environment, sun: DirectionalLight3D, night: float) -> void:
+## Dawn and dusk share an endpoint. Neither blend changes camera exposure.
+static func twilight(environment: Environment, sun: DirectionalLight3D, night: float, daylight: float) -> void:
 	var material := environment.sky.sky_material as ShaderMaterial
 	material.set_shader_parameter("night", night)
+	material.set_shader_parameter("daylight", daylight)
 	var dusk: Dictionary = PRESETS[&"sf_dusk_rain"]
-	var midnight: Dictionary = PRESETS[&"sf_midnight_neon"]
+	var target: Dictionary = DAYLIGHT if daylight > 0.0 else PRESETS[&"sf_midnight_neon"]
+	var weight := maxf(daylight, night)
 	for property in dusk:
 		if property != "tonemap_exposure":
-			environment.set(property, lerp(dusk[property], midnight[property], night))
+			environment.set(property, lerp(dusk[property], target[property], weight))
 	var sunset: Array = SUNLIGHT[&"sf_dusk_rain"]
-	var moon: Array = SUNLIGHT[&"sf_midnight_neon"]
-	sun.light_color = sunset[0].lerp(moon[0], night)
-	sun.light_energy = lerpf(sunset[1], moon[1], night)
+	var light: Array = DAY_SUN if daylight > 0.0 else SUNLIGHT[&"sf_midnight_neon"]
+	sun.light_color = sunset[0].lerp(light[0], weight)
+	sun.light_energy = lerpf(sunset[1], light[1], weight)
+	sun.rotation = sunset[2].lerp(light[2], weight)
