@@ -494,6 +494,18 @@ func _test_stop_offsets(stream: Traffic) -> void:
 	var incoming := lane[-2].direction_to(lane[-1])
 	_check((car.junction - stop).dot(incoming) - Vector2(2.4, 1.025).length() > 11.18,
 		"angled bumper clears the stop stripe")
+	const CHESTNUT := Vector2(-3660.34, -679.94)
+	for ends in [[lane[0], lane[-1]], [lane[-1], lane[0]],
+			[Vector2(-3698.48, -881.02), CHESTNUT], [Vector2(-3639.64, -572.31), CHESTNUT]]:
+		var matched := false
+		for approach: PackedVector2Array in stream.exits[ends[0]]:
+			if approach[-1] != ends[1]:
+				continue
+			stream._route(car, approach, 0)
+			var axis := approach[0].direction_to(car.junction)
+			var setback := (car.junction - car.path.sample_baked(car.yield_at)).dot(axis)
+			matched = setback - Vector2(2.4, 1.025).length() > 11.18 and setback < 14.4
+		_check(matched, "yield just behind the chord-frame stop bar from %s" % ends[0])
 	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
 	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
 	car.free()

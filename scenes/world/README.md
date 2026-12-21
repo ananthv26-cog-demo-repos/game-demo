@@ -47,6 +47,9 @@ Short blocks, unreviewed curves, Market and The Embarcadero retain the mask.
 The corridor groups in `bake_markings.py` pair surveyed carriageways by CNN
 so a tunnel or ramp sharing a junction cannot become a second paint pass.
 Missing members or incompatible geometry leave the group masked.
+Keep the endpoint pairs in `street_stream.gd`'s `SHAPED_BLOCKS` in sync
+with those groups: traffic must clear the crosswalk along the shared block
+axis, not just along the last segment of a splayed carriageway.
 
 Each 256 m tile stores a 64 × 64 grid of 1-based block indices. A square
 holds four indices inline or a negative texel offset and count into a packed
