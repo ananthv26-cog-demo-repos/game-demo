@@ -41,7 +41,10 @@ func build(world: World, hall: Node3D) -> void:
 				pos.z = -10.8
 			var p := parent.to_global(pos)
 			pos.y = world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y
-			_tree(pos, i * 2.4 + side, 1.85 + sin(i * 9.0 + side) * 0.42)
+			# Turn the longer limbs away from the sightline beneath the canopy.
+			var profile := &"Compact" if i == 2 else (&"Vase" if i % 2 else &"Spreading")
+			var yaw := signf(pos.z) * PI / 2 + 0.3 * sin(i * 2.4 + side)
+			street_tree(profile, pos, yaw, 1.07 + sin(i * 9.0 + side) * 0.13)
 			block(pos + Vector3.UP * 0.72, Vector3(0.56, 1.44, 0.56))
 			for j in range(-7, 8):
 				part(METAL, pos + Vector3(0.093 * j, 0.022, 0), Vector3(0.074, 0.045, 1.42), "574e3d")
@@ -61,7 +64,7 @@ func build(world: World, hall: Node3D) -> void:
 	for x in [-21, -26]:
 		var p := parent.to_global(Vector3(x, 0, -10.8))
 		var spot := Vector3(x, world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y, -10.8)
-		_tree(spot, x, 2.32)
+		street_tree(&"Windswept", spot, x, 1.18)
 		prop("coastal_pocket_planter", spot)
 		block(spot + Vector3.UP * 0.4, Vector3(1.2, 0.8, 1.2))
 	finish()
@@ -160,19 +163,6 @@ func _banner(center: Vector3, yaw: float, row: int) -> void:
 	sign.position = center + Basis(Vector3.UP, yaw).z * 0.012
 	sign.rotation.y = yaw
 	parent.add_child(sign, true)
-
-
-func _tree(pos: Vector3, yaw: float, height: float) -> void:
-	var tree := prop("street_tree", pos, yaw, 190)
-	tree.scale *= height
-	for mesh: MeshInstance3D in tree.find_children("*", "MeshInstance3D"):
-		for s in mesh.mesh.get_surface_count():
-			var mat: StandardMaterial3D = mesh.get_active_material(s)
-			if mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
-				var leaves := mat.duplicate() as StandardMaterial3D
-				leaves.albedo_color = Color("e1c9b1").darkened(0.1 + 0.09 * sin(yaw))
-				leaves.emission_energy_multiplier *= 0.14
-				mesh.set_surface_override_material(s, leaves)
 
 
 # Match terrain's four-metre grid and diagonal so the pavers stay flush on the grade.
