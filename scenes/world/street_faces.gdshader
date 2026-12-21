@@ -38,7 +38,7 @@ void fragment() {
 	float shine = 0.0;
 	float slot = 0.0;
 	vec2 local = p;
-	bool retail = kind >= 16 && kind < 24;
+	bool retail = kind == 7 || (kind >= 16 && kind < 24);
 	float aa = clamp(max(fwidth(UV.x), fwidth(UV.y))*0.48, 0.002, 0.06);
 	vec2 edge = min(UV,UV2-UV);
 	if (kind >= 32) {
