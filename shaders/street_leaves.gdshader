@@ -24,8 +24,5 @@ void fragment() {
 	METALLIC = arm.b;
 	NORMAL_MAP = texture(normal_map, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.55;
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
 	BACKLIGHT = ALBEDO * vec3(1.15, 0.85, 0.42);
 }
