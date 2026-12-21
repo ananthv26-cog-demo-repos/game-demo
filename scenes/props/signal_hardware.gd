@@ -3,7 +3,7 @@ extends Node3D
 const MAST := preload("res://assets/models/props/broadway_mast.glb")
 const CROSSING := preload("res://assets/models/props/broadway_crossing.glb")
 const LENSES := ["Red", "Amber", "Green", "Stop", "Walk"]
-const COLORS := ["ff1005", "ff9c04", "00ff86", "ff5805", "e2fff7"]
+const COLORS := ["ff1005", "ff9c04", "00ff53", "ff5805", "e2fff7"]
 const METAL := preload("res://assets/textures/metal/metal.jpg")
 const DIFF := preload("res://assets/textures/metal/diff.jpg")
 const NORMAL := preload("res://assets/textures/metal/nor_gl.png")
