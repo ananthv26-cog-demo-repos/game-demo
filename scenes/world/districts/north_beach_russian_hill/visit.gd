@@ -27,12 +27,15 @@ func _ready() -> void:
 	var roads := Streets.new($SFWorld.data)
 	var square := "--square" in args
 	var start := Blocks.SQUARE - Streets.HYDE * 2 if square else Streets.TOP - Streets.EAST * 15
+	var court := "--court" in args
+	if court:
+		start = Streets.TOP + Streets.EAST * 143 - Streets.HYDE * 34.5
 	$SFWorld.focus = start
 	# Wait for the layer-1 collision before releasing the player.
 	while not $SFWorld/Districts.has_node("north_beach_russian_hill/Neighborhood"):
 		await get_tree().process_frame
 	await get_tree().physics_frame
-	if not square:
+	if not square and not court:
 		var car := CAR.instantiate() as RigidBody3D
 		var grade := roads.at(start + Streets.EAST * 2) - roads.at(start - Streets.EAST * 2)
 		car.transform = Transform3D(Basis.looking_at(grade), roads.at(start, 0.06))
@@ -41,6 +44,9 @@ func _ready() -> void:
 	var player := PLAYER.instantiate() as CharacterBody3D
 	player.position = roads.at(start - Streets.HYDE * 1.83, 0.2)
 	player.rotation.y = 0.164 - (PI if square else PI / 2)
+	if court:
+		player.position = roads.at(start, 0.2)
+		player.rotation.y = PI / 2 - Streets.EAST.angle()
 	add_child(player)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

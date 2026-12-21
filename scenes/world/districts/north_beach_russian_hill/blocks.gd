@@ -7,6 +7,11 @@ const COIT := Vector2(-981, -875)
 const SQUARE := Vector2(-1337, -643.4)
 const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
 enum Style { CLAPBOARD, ITALIANATE, LODGING, DECO, SOLAR, BAY, SHOPHOUSE }
+# Survey parcels replaced by the Fog Court shop, bridge piers and terraced roof.
+const FOG_COURT := [
+	"201006.0025902", "201006.0143466", "201006.0045687", "201006.0027966",
+	"201006.0027691", "201006.0144262", "201006.0166843"
+]
 const PITCH := [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
 var finish := Faces.material()
 var frontages: Array[Faces.Lot] = []
@@ -44,6 +49,8 @@ func build(records: Array[Dictionary]) -> Array:
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	frontages = []
 	for record in records:
+		if record.id in FOG_COURT:
+			continue
 		var ring: PackedVector2Array = record.rings[0].duplicate()
 		if ring.size() < 4:
 			continue
