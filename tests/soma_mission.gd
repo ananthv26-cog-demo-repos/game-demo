@@ -140,6 +140,13 @@ func test_spool(site: Node3D) -> void:
 	walker.position = site.to_global(Vector3(0,0.2,3))
 	walker.velocity = Vector3.ZERO
 	await frames(24)
+	var space := walker.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(site.to_global(Vector3(7,0.5,-4.42)),
+		site.to_global(Vector3(7.5,0.5,-4.42)),1)
+	check(not space.intersect_ray(ray).is_empty(),"Unit 104 board is solid")
+	ray.from = site.to_global(Vector3(7,0.5,-4.05))
+	ray.to = site.to_global(Vector3(7.5,0.5,-4.05))
+	check(space.intersect_ray(ray).is_empty(),"Clear beside the board")
 	for point in [Vector3(0,3.4,-11.5),Vector3(-5,3.4,-11.5),Vector3(-5,3.4,-19.5),
 			Vector3(5,3.4,-19.5),Vector3(5,3.4,-11.5),Vector3(0,3.4,-11.5),Vector3(0,0,1)]:
 		await walk_to(site,point)

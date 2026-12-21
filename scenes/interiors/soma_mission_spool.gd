@@ -77,10 +77,10 @@ func _gallery(s: int) -> void:
 			trim.part(Fitout.OAK,Vector3(s*6.91,0.009,z-s*0.32),Vector3(0.82,0.018,1.51),
 				["876954","36727b","75404c"][i%3])
 		kit.place("Hatch%d" % ((i+index*3)%6),Vector3(s*8,0,z),yaw)
-		_door_collision(s,0,z,s == 1 and i == 2)
+		_door_collision(s,0,z,101+i*2+index)
 	for z in [-10.4,-20.6]:
 		kit.place("Hatch%d" % (index + (2 if z<-15 else 4)),Vector3(s*8,DECK,z),yaw)
-		_door_collision(s,DECK,z)
+		_door_collision(s,DECK,z,(201 if z>-15 else 203)+index)
 	kit.place("Kitchen%d" % index,Vector3(s*8,DECK,-15.5),yaw)
 	trim.block(Vector3(s*4.2,DECK+0.57,-15.5),Vector3(0.6,1.14,3.46))
 	trim.block(Vector3(s*7.57,DECK+0.49,-15.5),Vector3(0.86,0.98,5.32))
@@ -94,11 +94,33 @@ func _gallery(s: int) -> void:
 		trim.part(LIGHT,Vector3(s*5.4,3.16,z),Vector3(1.9,0.04,0.07),"ffcf8a")
 
 
-func _door_collision(s: int, floor_y: float, z: float, wall_art_only := false) -> void:
+func _door_collision(s: int, floor_y: float, z: float, unit: int) -> void:
 	trim.block(Vector3(s*7.8,floor_y+1.48,z),Vector3(0.4,2.96,3.2))
-	# Shoe racks, crates and luggage sit on the latch side of the door.
-	if not wall_art_only:
-		trim.block(Vector3(s*7.38,floor_y+0.34,z+s),Vector3(0.44,0.68,0.92))
+	# UnitTags includes the possessions beside each hatch. Only block their footprints.
+	var latch := Vector3(s*8,floor_y,z)
+	match unit:
+		101,111,202: # Shoes
+			_belonging(latch,s,0.99,0.88,0.70,0.56)
+		103,110,201: # Parcels
+			_belonging(latch,s,0.99,0.74,0.78,0.4 if unit == 110 else 0.8)
+		105,114: # Suitcase and board
+			_belonging(latch,s,1.08,0.6,0.61,0.98)
+			_belonging(latch,s,0.69,0.24,0.83,1.0)
+		104:
+			_belonging(latch,s,0.88,0.24,0.83,1.0)
+		107,203,204: # Herb shelves and pot
+			_belonging(latch,s,1.06,0.78,0.58,0.97)
+			_belonging(latch,s,0.69,0.37,0.88,0.32)
+		109,108: # Laundry
+			_belonging(latch,s,0.99,0.61,0.80,0.61)
+		102,112,113: # Tool chests
+			_belonging(latch,s,1.0,0.86,0.64,0.72)
+
+
+func _belonging(latch: Vector3, s: int, offset: float, width: float, depth: float, height: float) -> void:
+	var front := 0.4 # Hatch face relative to the brickwork
+	var center := latch + Vector3(-s*(depth+front)*0.5,height*0.5,s*offset)
+	trim.block(center,Vector3(depth-front,height,width))
 
 
 func _sleepers() -> void:
