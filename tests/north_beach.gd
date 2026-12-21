@@ -1,0 +1,105 @@
+extends SceneTree
+
+const SF := preload("res://scenes/world/sf_world.tscn")
+const World := preload("res://scenes/world/sf_world.gd")
+const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+const Blocks := preload("res://scenes/world/districts/north_beach_russian_hill/blocks.gd")
+const ID := "north_beach_russian_hill"
+
+var world: World
+var failures := 0
+var checks := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, label: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		push_error("FAIL: " + label)
+
+
+func _run() -> void:
+	world = SF.instantiate()
+	world.focus = Streets.TOP
+	root.add_child(world)
+	var district: Node3D
+	var resources: Script = load("res://scenes/world/districts/north_beach_russian_hill/district.gd")
+	_check(resources.can_instantiate(), "district content available")
+	for i in 240:
+		await process_frame
+		district = world.get_node_or_null("Districts/" + ID + "/Neighborhood")
+		if district:
+			break
+	_check(district != null, "district loads over Hyde")
+	if district:
+		_check(district.has_node("CoitTower"), "landmark retained across cells")
+		await _test_street(district)
+		await _test_square(district)
+		world.focus = Vector2(0, 1400)
+		for i in 5:
+			await process_frame
+		_check(not is_instance_valid(district), "release in SoMa")
+	world.free()
+	print("North Beach: %d checks, %d failures" % [checks, failures])
+	quit(int(failures > 0))
+
+
+func _test_street(district: Node3D) -> void:
+	var path := Streets.new(world.data).crooked()
+	var length := path.get_baked_length()
+	_check(length > 166 and length < 230, "surveyed switchbacks, not the straight 147 m chord")
+	var tram := district.find_children("*", "AnimatableBody3D", true, false)
+	_check(not tram.is_empty(), "Hyde car loaded")
+	var before: Vector3 = tram[0].position if not tram.is_empty() else Vector3.ZERO
+	for i in 12:
+		await physics_frame
+	if not tram.is_empty():
+		_check(before.distance_to(tram[0].position) > 0.5, "trolley advances on the grade")
+	var space := world.get_world_3d().direct_space_state
+	var last := world.ground_height(Streets.TOP)
+	for i in ceili(length):
+		var p := path.sample_baked(i)
+		var at := Vector3(p.x, world.ground_height(p), p.y)
+		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 5, at - Vector3.UP, 1)
+		var hit := space.intersect_ray(query)
+		_check(not hit.is_empty() and hit.normal.y > 0.80, "driveable road at metre %d" % i)
+		if not hit.is_empty():
+			_check(absf(hit.position.y - last) < 0.52, "continuous grade at metre %d" % i)
+			last = hit.position.y
+	_check(world.ground_height(Streets.TOP) - last > 30, "drop into Leavenworth")
+
+
+func _test_square(district: Node3D) -> void:
+	world.focus = Blocks.SQUARE
+	for i in 12:
+		await process_frame
+	var walker := CharacterBody3D.new()
+	walker.collision_layer = 2
+	walker.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.shape.radius = 0.34
+	shape.shape.height = 1.8
+	shape.position.y = 0.9
+	walker.add_child(shape)
+	root.add_child(walker)
+	for id in ["bar", "shop", "office"]:
+		var door := district.find_child(ID + "_" + id, true, false) as Node3D
+		_check(door != null, "walk-in " + id)
+		if not door:
+			continue
+		walker.global_position = door.get_node("Return").global_position
+		for i in 56:
+			await physics_frame
+		_check(door.get_node_or_null("Room") != null, "furnished " + id)
+		var motion: Vector3 = door.get_node("Arrival").global_position - walker.global_position
+		_check(not walker.test_move(walker.global_transform, motion), "clear threshold " + id)
+		walker.global_position += motion
+		for i in 4:
+			await physics_frame
+		_check(door.get_node("Inside").overlaps_body(walker), "inside " + id)
+	walker.free()
