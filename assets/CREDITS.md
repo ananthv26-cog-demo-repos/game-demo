@@ -48,7 +48,7 @@ are perspective crops of 2K panoramas under the same license.
 | `models/props/lantern.glb` | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) |
 | `models/props/hydrant.glb` | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) |
 | `models/props/fire_escape.glb` | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) |
-| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) bark and leaf PBR maps on four original street-tree meshes |
+| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) bark and leaf PBR maps on four original street-tree profiles and four sign-clearance variants |
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
 

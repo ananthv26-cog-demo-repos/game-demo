@@ -584,8 +584,8 @@ func _build_street_furniture() -> void:
 	var fixtures := _group(self, "StreetFixtures")
 	var trees := StreetTrees.new()
 	const ROWS := [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]
-	const WEST := [&"Spreading", &"Vase", &"Compact", &"Spreading", &"Windswept", &"Vase"]
-	const EAST := [&"Windswept", &"Compact", &"Vase", &"Windswept", &"Compact", &"Spreading"]
+	const WEST := [&"TransitSpreading", &"TransitVase", &"DinerCompact", &"Spreading", &"Windswept", &"Vase"]
+	const EAST := [&"HotelWindswept", &"Compact", &"Vase", &"Windswept", &"Compact", &"Spreading"]
 	_build_overhead_lines(fixtures)
 	for side in [-1.0, 1.0]:
 		var warm: bool = side < 0

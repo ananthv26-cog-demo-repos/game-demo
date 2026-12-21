@@ -243,7 +243,7 @@ func _test_street_trees(scene: Node) -> void:
 		_check(leaves.get_shader_parameter("metallic_factor") == 0.0, "leaves are nonmetallic")
 		_check(mesh.surface_get_array_index_len(1) >= 30000, "at least 10,000 close foliage triangles")
 		variants[mesh] = true
-	_check(variants.size() >= 4, "different crown silhouettes share the street")
+	_check(variants.size() >= 8, "four crown profiles plus four sign-clearance variants")
 
 
 func _test_tire_contact(car: Node3D, street: Node3D) -> void:
