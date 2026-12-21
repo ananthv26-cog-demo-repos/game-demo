@@ -15,6 +15,7 @@ const CELL := 64
 const RADIUS := 3
 const STRIDE := 8
 
+var draw_distance := 175.0
 var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
 var _index: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[Vector2i, StaticBody3D] = {}
@@ -122,7 +123,7 @@ func _install(key: Vector2i) -> void:
 		row.multimesh = batch
 		row.material_override = _materials[model]
 		row.lod_bias = 0.25
-		row.visibility_range_end = 175
+		row.visibility_range_end = draw_distance
 		row.visibility_range_end_margin = 8
 		tile.add_child(row)
 	add_child(tile)
