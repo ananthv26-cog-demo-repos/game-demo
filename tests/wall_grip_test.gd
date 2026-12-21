@@ -34,6 +34,10 @@ func _inspection() -> void:
 	var base := -11 * grade + 0.15
 	_solid(Vector3(-16.85, base + 7.93, -11), Vector3(12.54, 19.86, 9))
 	_solid(Vector3(-11.02, base + 18.0, -11), Vector3(0.88, 0.28, 9))
+	for side in [-1, 1]:
+		_solid(Vector3(-17.12, base + 18.055, -11 + side * 4.36), Vector3(12, 0.39, 0.22))
+	_solid(Vector3(-17.12, base + 18.33, -9), Vector3(1.63, 1.03, 1.82))
+	_solid(Vector3(-19.12, base + 18.33, -12.25), Vector3(1.63, 1.03, 1.82))
 	player.position = Vector3(-9.15, -14 * grade + 0.25, -14.15)
 	player.rotation.y = PI / 2
 	var counter := Marker3D.new()
