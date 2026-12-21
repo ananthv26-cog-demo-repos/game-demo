@@ -182,6 +182,7 @@ func _plaza() -> void:
 		for side in [-1, 1]:
 			var roof := solid(building.position + Vector3(side * 2.75, 5.22, 4.5), Vector3(5.8, 0.2, 10.6))
 			roof.rotation.z = -side * 0.31
+		solid(building.position + Vector3(2, 6.1, 6), Vector3(1.06, 1.38, 0.88))
 		var p: Vector3 = building.position + Vector3(6, 0, -2.2)
 		furnishing(BENCH, p, PI, Vector3(1.9, 0.84, 0.59))
 		furnishing(LAMP, p + Vector3.LEFT * 2, PI, Vector3(0.3, 5, 0.3))

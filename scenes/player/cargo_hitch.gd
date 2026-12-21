@@ -4,16 +4,19 @@ const Drone := preload("res://scripts/core/traffic/cargo_drone.gd")
 var ride: Drone
 var hint := ""
 var latched := false
+var approaching := false
 
 
 func release() -> void:
 	ride = null
 	latched = false
+	approaching = false
 	hint = ""
 
 
 func step(body: CharacterBody3D, delta: float, available: bool) -> bool:
 	hint = ""
+	approaching = false
 	var grab := Input.is_action_just_pressed(&"cargo_grab")
 	if is_instance_valid(ride):
 		if grab or Input.is_action_just_pressed(&"jump"):
@@ -25,6 +28,8 @@ func step(body: CharacterBody3D, delta: float, available: bool) -> bool:
 		latched = false
 		for drone: Drone in body.get_tree().get_nodes_in_group(&"cargo_drone"):
 			var gap := drone.global_position - body.global_position
+			if gap.y > 0 and gap.y < 4.5 and gap.length_squared() < 64:
+				approaching = true
 			if gap.y > 0.25 and gap.y < 3.6 and gap.length() < 5.5 and not body.test_move(body.global_transform, gap):
 				hint = "[ G ]    Catch cargo drone"
 				if grab:

@@ -13,13 +13,27 @@ func _ready() -> void:
 	var frame := Parts.new(self)
 	frame.part(Parts.METAL, Vector3(0, 0.88, 0), Vector3(1.04, 0.42, 1.88), "e1e4d9", "oval")
 	frame.part(Parts.METAL, Vector3(0, 0.75, 0), Vector3(0.88, 0.25, 1.49), INK)
-	frame.part(Parts.METAL, Vector3(0, 0.45, 0), Vector3(0.81, 0.45, 1.27), ENAMEL)
+	var case_mesh := BoxMesh.new()
+	case_mesh.size = Vector3(0.81, 0.45, 1.27)
+	var enamel := Finish.finish(Color(ENAMEL), true)
+	enamel.emission_energy_multiplier = 0.55
+	case_mesh.material = enamel
+	var cargo := MeshInstance3D.new()
+	cargo.mesh = case_mesh
+	cargo.position.y = 0.45
+	add_child(cargo)
 	frame.part(Parts.METAL, Vector3(0, 0.21, 0), Vector3(0.86, 0.07, 1.32), INK)
-	frame.part(Parts.LIGHT, Vector3.ZERO, Vector3(0.88, 0.052, 0.052), ICE, "round", Vector3(0, 0, PI / 2))
+	frame.part(Parts.LIGHT, Vector3.ZERO, Vector3(0.052, 0.88, 0.052), ICE, "round", Vector3(0, 0, PI / 2))
+	var rail_light := OmniLight3D.new()
+	rail_light.light_color = Color(ICE)
+	rail_light.light_energy = 0.6
+	rail_light.omni_range = 1.55
+	rail_light.position = Vector3(0, -0.12, -0.32)
+	add_child(rail_light)
 	for side in [-1.0, 1.0]:
 		frame.part(Parts.METAL, Vector3(side * 0.4, 0.09, 0), Vector3(0.075, 0.26, 0.08), INK)
 		for i in 3:
-			frame.part(Parts.METAL, Vector3(side * 0.41, 0.46, 0.12 * (i - 1)),
+			frame.part(Parts.LIGHT, Vector3(side * 0.41, 0.46, 0.12 * (i - 1)),
 				Vector3(0.016, 0.19, 0.065), "fff5ca", "box", Vector3(-0.42, 0, 0))
 		frame.part(Parts.METAL, Vector3(0, 0.46, side * 0.47), Vector3(0.84, 0.49, 0.085), INK)
 		frame.part(Parts.METAL, Vector3(0, 0.87, side * 0.62), Vector3(2.16, 0.12, 0.21), INK)

@@ -33,7 +33,9 @@ func build() -> void:
 				style = (style + 1) % 9
 			place("Flat%d" % style, door, PI + GRID)
 			previous = style
-			solid(door + south * 6 + Vector3.UP * 4.7, Vector3(10, 11.6, 12), GRID)
+			var height := 9.8 + 0.27 * (style % 3)
+			solid(door + south * 6 + Vector3.UP * (height * 0.5 - 1), Vector3(10, height + 2, 12), GRID)
+			solid(door + south * 7 + east * 3.3 + Vector3.UP * (height + 0.72), Vector3(0.74, 1.44, 0.72), GRID)
 			var curb := corner + south * 12
 			place("Scrub", site(curb.x, curb.z), GRID, 0.97, 120)
 			if i % 3 == 0:

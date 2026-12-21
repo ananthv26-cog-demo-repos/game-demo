@@ -29,6 +29,7 @@ func _press(action: StringName) -> void:
 
 func _run() -> void:
 	player.position = Vector3(-6548, 1.14, -1294)
+	player.rotation.y = PI
 	root.add_child(player)
 	root.add_child(world)
 	await _visit("Presidio", 5.5)
@@ -60,6 +61,9 @@ func _visit(section: String, drop: float) -> void:
 	player.set_controls_enabled(true)
 	await _ticks(32)
 	_check("Catch" in player.cargo.hint, "Visible catch window in " + section)
+	if section == "Presidio":
+		_check(player.camera.is_position_in_frustum(drone.frame.to_global(Vector3(1.1, 1.1, 0))),
+			"Spawn camera includes the upper fan")
 	await _press("cargo_grab")
 	await _ticks(40)
 	_check(player.cargo.latched and player.position.is_equal_approx(drone.position), "Catch in " + section)
