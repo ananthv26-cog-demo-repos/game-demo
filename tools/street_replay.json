@@ -1,0 +1,17 @@
+{
+  "scene": "res://scenes/test/lookdev_sf_dusk.tscn",
+  "seed": 2084,
+  "preset": "sf_dusk_rain",
+  "exposure": 1.1,
+  "fov": 60,
+  "stride": 6,
+  "path": [
+    {"name": "street", "position": [-1.7, 2.35, 6.5], "target": [-2, 0, -16]},
+    {"name": "wet curb", "position": [-5, 1.95, 3], "target": [-6.6, 0, -0.6], "frames": 48},
+    {"name": "sign approach", "position": [-5, 1.65, 0], "target": [-9.4, 7, -5.2], "frames": 48},
+    {"name": "lettering", "position": [-6, 1.4, -2.4], "target": [-9.4, 7, -5.2], "frames": 36}
+  ],
+  "probes": [
+    {"name": "grade crossing", "position": [-4, 1.65, 0], "direction": [0, -0.115, -1]}
+  ]
+}
