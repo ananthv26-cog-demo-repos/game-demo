@@ -17,7 +17,7 @@ const MODELS := [
 ]
 # Collision follows the solid cores, not leaves, lamp heads or foliage.
 const SIZES := [
-	Vector3(0.25, 2.5, 0.25), Vector3(0.38, 4.4, 0.38),
+	Vector3(0.31, 2.25, 0.37), Vector3(0.38, 4.4, 0.38),
 	Vector3(0.4, 0.82, 0.35), Vector3(0.53, 1.13, 0.35),
 	Vector3(1.87, 0.78, 0.63), Vector3(0.74, 0.91, 0.16),
 	Vector3(1.35, 1.15, 0.45), Vector3(1.3, 0.76, 0.59),
@@ -102,7 +102,8 @@ func _install(cell: Vector2i) -> void:
 		if kind >= RACK:
 			at.basis = _grade(p) * at.basis
 		at.origin.y -= 0.025
-		_solid(tile, at, _boxes[kind])
+		if kind != TREE:
+			_solid(tile, at, _boxes[kind])
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = _meshes[kind]
 		mesh.lod_bias = 0.18
@@ -114,7 +115,12 @@ func _install(cell: Vector2i) -> void:
 			grate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tile.add_child(grate)
 			var variation := sin(p.x + p.y)
-			at.basis = at.basis.rotated(Vector3.UP, variation * 0.48).scaled(Vector3.ONE * (1.15 + variation * 0.18))
+			at.basis = at.basis.rotated(Vector3.UP, variation * 0.48)
+			# The trunk center at 1.5 m in the unscaled model leans 20 cm in both axes.
+			var trunk := at
+			trunk.basis *= Basis(Quaternion(Vector3.UP, Vector3(0.2, 1.5, 0.21).normalized()))
+			_solid(tile, trunk, _boxes[TREE])
+			at.basis = at.basis.scaled(Vector3.ONE * (1.15 + variation * 0.18))
 			mesh.lod_bias = 0.13
 		elif kind == LAMP:
 			# The pole sits off centre under the cantilever.

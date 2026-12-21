@@ -35,11 +35,17 @@ func _run() -> void:
 		_check(stream.get_child_count() <= 45, "bounded cache")
 		var positions := []
 		var kinds := {}
+		var probe := PhysicsPointQueryParameters3D.new()
+		probe.collision_mask = 1
 		var roads: Array = world.roads_in(Rect2(location - Vector2(110, 110), Vector2(220, 220)))
 		for body in stream.find_children("*", "StaticBody3D", true, false):
 			_check(body.collision_layer == 1 and body.collision_mask == 0, "world collision")
 		for tile in stream.get_children():
 			for node in tile.get_children():
+				if node is MeshInstance3D and node.mesh == stream._meshes[stream.TREE]:
+					probe.position = node.global_transform * Vector3(0.2, 1.5, 0.21)
+					var hits := root.world_3d.direct_space_state.intersect_point(probe)
+					_check(hits.any(func(hit): return hit.collider == tile), "leaning trunk solid at torso height")
 				if not node is CollisionShape3D:
 					continue
 				var foot: Vector3 = node.transform * (Vector3.DOWN * node.shape.size.y * 0.5)
