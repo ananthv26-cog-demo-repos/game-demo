@@ -110,6 +110,8 @@ func _test_theme() -> void:
 	_check(theme.has_stylebox("panel", "PanelContainer"), "panel style")
 	_check(theme.has_stylebox("normal", "Button"), "button style")
 	_check(theme.has_color("font_color", "Label"), "label style")
+	_check(theme.default_font is FontFile, "bundled HUD typeface")
+	_check(theme.has_font("font", "LocationTitle"), "location display typeface")
 	_check(theme.has_stylebox("background", "ProgressBar") and theme.has_stylebox("fill", "ProgressBar"), "progress bar styles")
 
 
@@ -128,7 +130,28 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_wayfinding(scene)
 	return scene
+
+
+func _test_wayfinding(scene: Node) -> void:
+	print("Test: street signs and photo overlay")
+	var readout := scene.get_node_or_null("%LookdevReadout") as Label
+	_check(readout != null and not readout.text.is_empty(), "camera populates the live HUD")
+	var camera := scene.get_node("LookdevCamera") as Camera3D
+	var controls := scene.get_node("LookdevHUD/Overlay/Controls") as PanelContainer
+	_check(controls.visible == ("hud" in camera), "only advertise available photo controls")
+	if controls.visible:
+		_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
+	var signs := {}
+	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var material := part.material_override as StandardMaterial3D
+		if not material or not material.emission_texture:
+			continue
+		var path := material.emission_texture.resource_path
+		if path.begins_with("res://assets/textures/signs/"):
+			signs[path] = true
+	_check(signs.size() == 8, "five displays and three distinct street plates")
 
 
 func _test_tuning(scene: Node) -> void:

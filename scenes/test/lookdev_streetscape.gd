@@ -197,16 +197,17 @@ func _build_architecture() -> void:
 		var data: Array = towers[index]
 		_tower(skyline, data[0], data[1], data[2], data[3], index)
 	_build_spire(skyline)
-	_sign(Vector3(-9.4, 7.0, -5.2), PI * 0.37, Vector2(8.2, 3.4),
-		"NIGHT SHIFT", "01 / EMBARCADERO TRANSIT", CYAN)
-	_sign(Vector3(11.24, 7.5, -15.8), -PI * 0.36, Vector2(8.6, 3.8),
-		"NEXUS", "SYNTHETICS   //   2084", MAGENTA)
-	_sign(Vector3(-9.0, 2.8, -28.1), PI * 0.38, Vector2(7.6, 2.95),
-		"FOG LINE", "RUSSIAN HILL  /  TERMINAL", AMBER)
-	_sign(Vector3(10.65, 3.65, -49), -PI * 0.29, Vector2(7.8, 3.1),
-		"SECTOR 09", "CIVIC WIRE / FIDI", CYAN)
-	_sign(Vector3(-4.0, 1.15, -73), 0.0, Vector2(4.8, 1.45),
-		"F I D I", "FINANCIAL DISTRICT", ICE)
+	_sign(Vector3(-8.5, 7.0, -7.4), PI * 0.38, 6.9, -12.0,
+		preload("res://assets/textures/signs/route_12.png"), CYAN)
+	_sign(Vector3(8.75, 6.3, -6.6), -PI * 0.29, 3.6, 12.5,
+		preload("res://assets/textures/signs/nexus.png"), MAGENTA)
+	_sign(Vector3(-8.45, 4.95, -27.0), PI * 0.36, 6.0, -11.0,
+		preload("res://assets/textures/signs/fog_line.png"), AMBER)
+	_sign(Vector3(8.6, 6.8, -48), -PI * 0.35, 5.8, 12.5,
+		preload("res://assets/textures/signs/pier_41.png"), CYAN)
+	_sign(Vector3(-4.0, 1.15, -73), 0.0, 4.8, -12.0,
+		preload("res://assets/textures/signs/fidi.png"), Color("#40cfc0"))
+	_build_street_blades()
 
 
 func _tower(parent: Node3D, at: Vector3, size: Vector3, tint: Color, accent: Color, index: int) -> void:
@@ -262,20 +263,57 @@ func _build_spire(parent: Node3D) -> void:
 	_sphere(spire, Vector3(0, 48.7, 0), Vector3.ONE * 0.8, headlight)
 
 
-func _sign(at: Vector3, angle: float, size: Vector2, title: String, subtitle: String, color: Color) -> void:
-	var sign := _group(self, title.validate_node_name(), at)
+func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2D, color: Color) -> void:
+	var sign := _group(self, art.resource_path.get_file().get_basename().to_pascal_case(), at)
 	sign.rotation.y = angle
-	var frame := _emissive(color, 2.85)
-	_box(sign, Vector3.ZERO, Vector3(size.x, size.y, 0.32), dark_metal)
-	_box(sign, Vector3(0, 0, 0.167), Vector3(size.x - 0.12, size.y - 0.12, 0.035), glass)
+	var face := QuadMesh.new()
+	face.size = art.get_size() * (width / art.get_width())
+	var height := face.size.y
+	_box(sign, Vector3.ZERO, Vector3(width + 0.16, height + 0.16, 0.32), dark_metal)
+	var mount := sign.basis.inverse() * Vector3(wall_x - at.x, 0, 0)
 	for side in [-1.0, 1.0]:
-		_box(sign, Vector3(0, side * (size.y / 2 - 0.05), 0.2), Vector3(size.x, 0.07, 0.13), frame)
-		_box(sign, Vector3(side * (size.x / 2 - 0.05), 0, 0.2), Vector3(0.07, size.y, 0.13), frame)
-		_box(sign, Vector3(side * (size.x / 2 - 0.42), size.y * 0.27, 0.22),
-			Vector3(0.32, 0.06, 0.11), frame)
-	_label_3d(sign, title, Vector3(0, size.y * 0.10, 0.21), color.lightened(0.35), size.x * 0.00225)
-	_label_3d(sign, subtitle, Vector3(0, -size.y * 0.30, 0.21), ICE, size.x * 0.00096)
+		var bracket := Vector3(0, side * height * 0.32, -0.2)
+		_link(sign, bracket, bracket + mount, 0.105, dark_metal)
+	var screen := _pbr(true, Color("#324559"), 0.76, 0.08)
+	screen.normal_scale = 0.06
+	screen.metallic_specular = 0.16
+	screen.emission_enabled = true
+	screen.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	screen.emission = Color.WHITE
+	screen.emission_texture = art
+	screen.emission_energy_multiplier = 1.65
+	screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_part(sign, face, Vector3(0, 0, 0.17), screen)
 	_omni(sign, Vector3(0, -0.2, 1.25), color, 1.65, 10.0, 0.42)
+
+
+func _build_street_blades() -> void:
+	var post := _group(self, "HydeAndPacific", Vector3(7.9, 3.24, 5.2))
+	_cylinder(post, Vector3.ZERO, 0.12, 0.17, dark_metal)
+	_street_blade(post, Vector3(0.62, 0, 0), 0, 1.03,
+		preload("res://assets/textures/signs/hyde.png"))
+	_street_blade(post, Vector3(0.62, 0.16, 0), 0, 0.39,
+		preload("res://assets/textures/signs/1500.png"))
+	_cylinder(post, Vector3(0, -0.31, 0), 0.12, 0.17, dark_metal)
+	_street_blade(post, Vector3(0, -0.31, 0.67), PI / 2, 1.13,
+		preload("res://assets/textures/signs/pacific.png"))
+
+
+func _street_blade(post: Node3D, center: Vector3, yaw: float, width: float, art: Texture2D) -> void:
+	var blade := _group(post, art.resource_path.get_file().get_basename(), center)
+	blade.rotation.y = yaw
+	var plate := QuadMesh.new()
+	plate.size = art.get_size() * (width / art.get_width())
+	_box(blade, Vector3.ZERO, Vector3(width, plate.size.y, 0.025), silver)
+	var enamel := _pbr(true, Color.WHITE, 0.86, 0.05)
+	enamel.albedo_texture = art
+	enamel.normal_scale = 0.08
+	enamel.emission_enabled = true
+	enamel.emission_texture = art
+	enamel.emission_energy_multiplier = 0.32
+	enamel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_part(blade, plate, Vector3(0, 0, 0.014), enamel)
+	_part(blade, plate, Vector3(0, 0, -0.014), enamel).rotation.y = PI
 
 
 func _label_3d(parent: Node3D, text: String, at: Vector3, color: Color, pixel_size: float) -> void:

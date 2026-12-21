@@ -12,3 +12,11 @@ The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 
 Run `python3 tools/fetch_cc0_assets.py` to fetch the same resolutions and maps.
 The asphalt and concrete ARM maps store metallic in their blue channel.
+
+## Street graphics and HUD
+
+Original sign artwork in `textures/signs/` uses Roboto Black, Medium and
+Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
+`fonts/roboto/`. [Roboto 2.001047, hinted fonts](https://github.com/googlefonts/roboto/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted)
+— Copyright 2015 Google Inc. All Rights Reserved.
+[Apache License 2.0](fonts/roboto/LICENSE.txt).
