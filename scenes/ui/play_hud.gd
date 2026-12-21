@@ -69,9 +69,7 @@ func _guidance(at: Vector2) -> void:
 		if route.arrived:
 			cue = "Arrived"
 		elif route.remaining < INF:
-			title += "   /   " + _format_distance(route.remaining)
-			if route.rerouted > 0:
-				title += "   /   Rerouted"
+			title += "   /   " + ("Rerouted" if route.rerouted > 0 else _format_distance(route.remaining))
 			var driving := route.driving
 			arrow = route.course.rotated(-map.heading if driving else -map.view_angle)
 			cue = "Continue"
