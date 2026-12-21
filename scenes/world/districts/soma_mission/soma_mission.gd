@@ -9,6 +9,7 @@ const SITES := {
 	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
 	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
+	"Spool": [Vector2(-990.98, 1842.69), -3*PI/4, "spool.gd"],
 }
 var world: Node
 var finish := Blocks.Faces.material()
