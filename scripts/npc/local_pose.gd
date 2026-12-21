@@ -35,6 +35,20 @@ func punch() -> void:
 	_strike = 0.36
 
 
+func relax() -> void:
+	_strike = 0.0
+	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_turn("Spine", Vector3.ZERO, fall)
+	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
+	for sign_x in [-1.0, 1.0]:
+		var side := "Right" if sign_x < 0 else "Left"
+		var drop := 0.87 if sign_x < 0 else 1.18
+		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
+		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.06, 0), fall)
+		_turn(side + "UpLeg", Vector3(0, 0, sign_x * 0.1), fall)
+		_turn(side + "Leg", Vector3.ZERO, fall)
+
+
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 	_phase += delta * (1.8 + speed * 3.5)
 	_strike = maxf(0, _strike - delta)
@@ -53,9 +67,14 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		_turn(side + "Leg", Vector3(maxf(0, -swing), 0, 0))
 
 
-func _turn(joint: String, angles: Vector3) -> void:
+func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:
 	var id := _rig.find_bone("mixamorig_" + joint)
 	var rest := _rig.get_bone_rest(id).basis.get_rotation_quaternion()
 	var bind := _rig.get_bone_global_rest(id).basis.get_rotation_quaternion()
 	var turn := Quaternion.from_euler(angles)
-	_rig.set_bone_pose_rotation(id, (rest * bind.inverse() * turn * bind).normalized())
+	var pose := (rest * bind.inverse() * turn * bind).normalized()
+	if transition:
+		var apply := func(q: Quaternion): _rig.set_bone_pose_rotation(id, q)
+		transition.tween_method(apply, _rig.get_bone_pose_rotation(id), pose, 0.52)
+	else:
+		_rig.set_bone_pose_rotation(id, pose)

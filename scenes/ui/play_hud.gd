@@ -1,0 +1,90 @@
+extends Control
+
+const DARK := Color("#071324e6")
+const WHITE := Color("#f2faff")
+const RED := Color("#ff766d")
+const Minimap := preload("res://scenes/ui/minimap.gd")
+
+@onready var map: Minimap = $Minimap
+
+var enabled := true
+var health := -1
+var mph := -1
+var district := ""
+var level := 0
+var status := ""
+var objective := ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_hud"):
+		enabled = not enabled
+
+
+func _process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	var world := get_tree().get_first_node_in_group(&"sf_world")
+	visible = enabled and player != null and not (world and world.is_map_open())
+	if not visible:
+		return
+	var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
+	var riding := is_instance_valid(vehicle) and vehicle.is_inside_tree()
+	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
+	map.track(world, vehicle if riding else player, riding, delta)
+	district = world.district_name_at(map.origin) if world else ""
+	var combat := get_tree().get_first_node_in_group(&"melee_combat")
+	health = clampi(combat.player_health, 0, 100) if combat else -1
+	var wanted := get_tree().get_first_node_in_group(&"wanted")
+	level = wanted.level if wanted else 0
+	status = wanted.status_text() if wanted else ""
+	var mission := get_tree().get_first_node_in_group(&"mission")
+	objective = mission.objective_text() if mission else ""
+	var target: Vector3 = mission.target_position() if mission else Vector3.INF
+	map.goal = Vector2(target.x, target.z) if target.is_finite() else Vector2.INF
+	queue_redraw()
+
+
+func _text(at: Vector2, value: String, height: int, tint: Color, width: float, style := "LocationTitle") -> void:
+	var font := get_theme_font("font", style)
+	draw_string_outline(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, width, height, 5, DARK)
+	draw_string(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, width, height, tint)
+
+
+func _distance(point: Vector2) -> String:
+	var distance := map.origin.distance_to(point)
+	return "%.1f km" % (distance / 1000.0) if distance >= 1000.0 else "%d m" % roundi(distance)
+
+
+func _draw() -> void:
+	var at := Vector2(59, size.y - 56)
+	_text(at, district, 24, WHITE, 520)
+	if health >= 0:
+		var color := Minimap.ICE if health > 25 else RED
+		var cross := at + Vector2(7, 21)
+		draw_circle(cross, 11, DARK)
+		draw_line(cross - Vector2(0, 6), cross + Vector2(0, 6), color, 4)
+		draw_line(cross - Vector2(6, 0), cross + Vector2(6, 0), color, 4)
+		var bar := Rect2(at + Vector2(25, 17), Vector2(198, 8))
+		draw_rect(bar.grow(3), DARK)
+		bar.size.x *= health / 100.0
+		draw_rect(bar, color)
+	if mph >= 0:
+		_text(size - Vector2(263, 55), "%03d" % mph, 78, WHITE, 160)
+		_text(size - Vector2(98, 56), "MPH", 18, Minimap.ICE, 80, "LocationCaption")
+	if map.waypoint.is_finite():
+		_text(at + Vector2(275, -119), "PIN", 16, Minimap.PIN, 120, "LocationCaption")
+		_text(at + Vector2(275, -91), _distance(map.waypoint), 24, WHITE, 160)
+	if level > 0 or not status.is_empty():
+		var pos := Vector2(size.x - 433, 48)
+		for i in 3:
+			draw_rect(Rect2(pos + Vector2(i * 26, 0), Vector2(22, 16)), RED if i < level else DARK)
+		_text(pos + Vector2(88, 16), status, 22, WHITE, 335)
+	if not objective.is_empty():
+		var font := get_theme_font("font", "Label")
+		var extent := font.get_multiline_string_size(objective, HORIZONTAL_ALIGNMENT_LEFT, 410, 22)
+		draw_rect(Rect2(42, 39, 451, extent.y + 61), DARK)
+		draw_rect(Rect2(42, 39, 4, extent.y + 61), Minimap.MISSION)
+		_text(Vector2(63, 70), "OBJECTIVE", 16, Minimap.MISSION, 220, "LocationCaption")
+		if map.goal.is_finite():
+			_text(Vector2(364, 70), _distance(map.goal), 18, WHITE, 120)
+		draw_multiline_string(font, Vector2(63, 101), objective, HORIZONTAL_ALIGNMENT_LEFT, 410, 22, -1, WHITE)
