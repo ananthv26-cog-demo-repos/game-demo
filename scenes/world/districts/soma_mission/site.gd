@@ -94,13 +94,13 @@ func prop(id: String, p: Vector3, scale_factor: float, yaw := 0.0) -> Node3D:
 		var part := (frame.affine_inverse()*mesh.global_transform)*mesh.get_aabb()
 		bounds = bounds.merge(part) if bounds.has_volume() else part
 	model.position.y -= bounds.position.y
+	# The lamp's off-center shaft and the shelter's open canopy aren't solid boxes.
+	if id in ["coastal_wayfinder_lamp","coastal_transit_shelter"]:
+		for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D"):
+			mesh.create_trimesh_collision()
+		return model
 	var center := model.position + bounds.get_center().rotated(Vector3.UP,yaw)
 	var size := bounds.size*Vector3(0.84,1,0.8)
-	if id == "coastal_wayfinder_lamp":
-		size.x = 0.3
-		size.z = 0.3
-		center.x = p.x
-		center.z = p.z
 	trim.block(center,size)
 	trim.solids.get_child(-1).rotation.y = yaw
 	return model
