@@ -11,10 +11,13 @@ var portal: WeakRef
 var model_index: int
 var pose_interval := 0.0
 var motion_phase := 0
+var ground_height: Callable
+var route_motion := false
 var _elapsed := 0.0
 var _distance := 0.0
 var _distant := false
 var _pending_motion := 0.0
+var _ground_offset := 0.0
 var _shadows: Dictionary[MeshInstance3D, int] = {}
 var _waiting := false
 
@@ -59,7 +62,8 @@ func update_distance(distance_sq: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not _distant or state != State.ROUTINE or portal or path.size() != 2 or _waiting:
+	if not _can_follow_route() or (not route_motion and not _anchor_route()):
+		route_motion = false
 		_pending_motion = 0.0
 		super._physics_process(delta)
 		return
@@ -67,12 +71,48 @@ func _physics_process(delta: float) -> void:
 	if Engine.get_physics_frames() % MOTION_TICKS != motion_phase:
 		motion_step_delta = 0.0
 		return
-	_step_motion(_pending_motion, _pending_motion / delta)
+	_follow_route(_pending_motion)
 	_pending_motion = 0.0
+
+
+func _can_follow_route() -> bool:
+	if not _distant or state != State.ROUTINE or portal or path.size() != 2 or _waiting or not _shove.is_zero_approx() or not ground_height.is_valid():
+		return false
+	return _limp <= 0 and _stagger <= 0
+
+
+func _anchor_route() -> bool:
+	if not is_on_floor():
+		return false
+	var here := Vector2(global_position.x, global_position.z)
+	var closest := Geometry2D.get_closest_point_to_segment(here, path[0], path[1])
+	if here.distance_squared_to(closest) >= 0.36:
+		return false
+	_ground_offset = global_position.y - float(ground_height.call(here))
+	route_motion = absf(_ground_offset) < 0.25
+	return route_motion
+
+
+func route_floor(xz: Vector2) -> float:
+	return float(ground_height.call(xz)) + _ground_offset
+
+
+func _follow_route(delta: float) -> void:
+	motion_step_delta = delta
+	velocity = _routine(delta)
+	if not velocity.is_zero_approx():
+		_face(velocity)
+		var here := Vector2(global_position.x, global_position.z)
+		var next := here.move_toward(path[waypoint], pace * delta)
+		global_position = Vector3(next.x, route_floor(next), next.y)
+	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
+	_animate(delta, velocity.length())
+
+
 func _animate(delta: float, speed: float) -> void:
 	_elapsed += delta
 	_distance += speed * delta
-	if state == State.ROUTINE and _elapsed < pose_interval:
+	if state == State.ROUTINE and _elapsed < (maxf(pose_interval, 0.12) if route_motion else pose_interval):
 		return
 	_visual.animate(_elapsed, _distance / _elapsed, speaking(), state == State.WARN)
 	_elapsed = 0.0

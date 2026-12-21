@@ -96,6 +96,7 @@ func _run() -> void:
 func _distant_routine(city: Node3D) -> void:
 	var person := Walker.new()
 	person.path = PackedVector2Array([HYDE, HYDE + Vector2.RIGHT * 8])
+	person.ground_height = city.ground_height
 	person.position = Vector3(HYDE.x, city.ground_height(HYDE) + 0.03, HYDE.y)
 	person.configure(Cast.STREET[0])
 	person.add_to_group(&"dog_walker")
@@ -103,6 +104,8 @@ func _distant_routine(city: Node3D) -> void:
 	var meshes := person.find_children("*", "MeshInstance3D", true, false)
 	var shadows := meshes.map(func(mesh): return mesh.cast_shadow)
 	person.update_distance(50.0 * 50.0)
+	await _ticks(Walker.MOTION_TICKS * 2)
+	_check(person.route_motion, "distant grounded block walker uses route placement")
 	await _ticks(Walker.MOTION_TICKS)
 	var total := 0.0
 	var skipped := 0
@@ -110,13 +113,31 @@ func _distant_routine(city: Node3D) -> void:
 		await physics_frame
 		total += person.motion_step_delta
 		skipped += int(person.motion_step_delta == 0.0)
-	_check(skipped == Walker.MOTION_TICKS - 1 and absf(total - Walker.MOTION_TICKS / 60.0) < 0.0001, "distant routine steps accumulate time")
+	_check(skipped == Walker.MOTION_TICKS - 1 and absf(total - Walker.MOTION_TICKS / 60.0) < 0.0001, "distant routine steps accumulate time (skipped %d, dt %.5f)" % [skipped, total])
+	var start := person.global_position
+	person._pause = 0.0
+	await _ticks(12)
+	var travel := person.global_position.x - start.x
+	_check(absf(travel - person.pace * 12.0 / 60.0) < 0.002, "distant route preserves walking pace (travel %.4f)" % travel)
+	var dog := person.get_node("Dog") as Node3D
+	var dog_xz := Vector2(dog.global_position.x, dog.global_position.z)
+	_check(is_equal_approx(dog.global_position.y, person.route_floor(dog_xz)), "distant dog follows route grade")
 	_check(not meshes.is_empty() and meshes.all(func(mesh): return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "distant walker and dog shadows off")
+	person.shot_reaction(&"leg", 1.0)
+	await _ticks(2)
+	_check(not person.route_motion and person._limp < 5.0, "distant injured walker stays on full physics")
+	person._limp = 0.0
 	person._say(Walker.State.WARN, "", 1.0)
 	await _ticks(2)
 	_check(is_equal_approx(person.motion_step_delta, 1.0 / 60.0), "distant non-routine walker stays on full physics")
+	_check(not person.route_motion and dog.get_node("Leash").visible, "full physics restores dog leash")
 	person.update_distance(0.0)
 	_check(meshes.map(func(mesh): return mesh.cast_shadow) == shadows, "near walker and dog shadows restored")
+	person.state = Walker.State.ROUTINE
+	person.ground_height = Callable()
+	person.update_distance(50.0 * 50.0)
+	await _ticks(2)
+	_check(not person.route_motion and is_equal_approx(person.motion_step_delta, 1.0 / 60.0), "missing route height keeps full physics")
 	person.free()
 
 

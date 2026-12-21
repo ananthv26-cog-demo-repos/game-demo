@@ -67,31 +67,38 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var origin := _walker.global_position
+	var route_motion := false
 	if _walker.is_physics_processing():
 		delta = _walker.get("motion_step_delta")
 		if delta == 0.0:
 			return
-		_phase += _walker.get_position_delta().length()
+		route_motion = _walker.get("route_motion") == true
+		_phase += _walker.velocity.length() * delta if route_motion else _walker.get_position_delta().length()
+	if _leash.visible == route_motion:
+		_leash.visible = not route_motion
+		_loop.visible = not route_motion
 	# Follow an arc through a U-turn instead of cutting through the walker's legs.
 	_orbit = rotate_toward(_orbit, _walker.global_rotation.y, 4.0 * delta)
 	var side := Basis(Vector3.UP, _orbit)
 	var offset := Vector3(-0.65, 0, -0.18 - 0.18 * sin(_phase))
 	var goal := origin + side * offset
-	var space := get_world_3d().direct_space_state
-	var chest := Vector3.UP * 0.38
-	var obstacle := PhysicsRayQueryParameters3D.create(
-		origin + chest, goal + chest - side.x * 0.2, 1 | 2 | 4 | 8)
-	obstacle.exclude = [_walker.get_rid()]
-	if not space.intersect_ray(obstacle).is_empty():
-		goal = origin + side * Vector3(-0.34, 0, 0.7)
+	if not route_motion:
+		var obstacle := PhysicsRayQueryParameters3D.create(
+			origin + Vector3.UP * 0.38, goal + Vector3.UP * 0.38 - side.x * 0.2, 1 | 2 | 4 | 8)
+		obstacle.exclude = [_walker.get_rid()]
+		if not get_world_3d().direct_space_state.intersect_ray(obstacle).is_empty():
+			goal = origin + side * Vector3(-0.34, 0, 0.7)
 	var next := global_position.lerp(goal, 1.0 - exp(-10.0 * delta))
-	next.y = origin.y
-	var floor_ray := PhysicsRayQueryParameters3D.create(next + chest, next + Vector3.DOWN * 0.6, 1)
-	var hit := space.intersect_ray(floor_ray)
 	var up := Vector3.UP
-	if not hit.is_empty() and hit.normal.y > 0.8:
-		next.y = hit.position.y
-		up = hit.normal
+	if route_motion:
+		next.y = _walker.call(&"route_floor", Vector2(next.x, next.z))
+	else:
+		next.y = origin.y
+		var floor_ray := PhysicsRayQueryParameters3D.create(next + Vector3.UP * 0.38, next + Vector3.DOWN * 0.6, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(floor_ray)
+		if not hit.is_empty() and hit.normal.y > 0.8:
+			next.y = hit.position.y
+			up = hit.normal
 	var step := next - global_position
 	step.y = 0
 	var speed := step.length() / delta
@@ -100,7 +107,8 @@ func _physics_process(delta: float) -> void:
 	var forward := Vector3.FORWARD.rotated(Vector3.UP, _heading).slide(up)
 	global_transform = Transform3D(Basis.looking_at(forward, up), next)
 	_animate(delta, speed)
-	_update_leash()
+	if not route_motion:
+		_update_leash()
 
 
 func _animate(delta: float, speed: float) -> void:
