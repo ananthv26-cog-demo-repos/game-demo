@@ -1,7 +1,7 @@
 extends "../survey_block.gd"
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
-const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378"]
+const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 
 var frontages: Array[Faces.Lot] = []
 

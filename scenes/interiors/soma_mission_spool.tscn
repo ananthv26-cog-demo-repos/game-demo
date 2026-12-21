@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/interiors/soma_mission_spool.gd" id="1"]
+
+[sub_resource type="BoxShape3D" id="hall"]
+size = Vector3(16, 6.9, 25)
+
+[node name="MillHall" type="Node3D" groups=["enterable_interior"]]
+script = ExtResource("1")
+
+[node name="Arrival" type="Marker3D" parent="."]
+position = Vector3(0, 0.03, -1.5)
+
+[node name="Return" type="Marker3D" parent="."]
+position = Vector3(0, 0.03, 1.5)
+rotation = Vector3(0, 3.141593, 0)
+
+[node name="Inside" type="Area3D" parent="." groups=["indoor_volume"]]
+collision_layer = 64
+collision_mask = 2
+position = Vector3(0, 3.45, -12.5)
+
+[node name="Bounds" type="CollisionShape3D" parent="Inside"]
+shape = SubResource("hall")
