@@ -36,6 +36,20 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	await process_frame
+	lab.apply_tuning({"camera": {"yaw": 10, "motion_blur": 1.0}})
+	var saw_blur := false
+	for i in 5:
+		await process_frame
+		if camera.blur.visible:
+			var smear: Vector2 = camera.blur.material.get_shader_parameter("smear")
+			saw_blur = saw_blur or absf(smear.x) > 0.01
+	_check(saw_blur, "yaw change produces blur on a rendered frame")
+	_check(not camera.blur.visible, "blur settles when stationary")
+	lab.apply_tuning({"camera": {"yaw": 0, "motion_blur": 0.0}})
+	for i in 5:
+		await process_frame
+		_check(not camera.blur.visible, "zero blur disables effect during turn")
 	_check(lab.get_state().environment.preset == "sf_golden_optimism", "shoreline lighting state")
 	lab.apply_tuning({"environment": {"preset": "sf_dusk_rain"}})
 	var sun := bay.get_node("Sun") as DirectionalLight3D

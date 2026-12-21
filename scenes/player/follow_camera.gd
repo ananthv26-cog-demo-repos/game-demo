@@ -14,8 +14,12 @@ var motion_blur := 0.2
 var base_fov := 60.0
 var trauma := 0.0
 var _time := 0.0
-var _last_angle := Vector3.ZERO
+var _last_angle := Vector3.INF
 var _offset := Vector3(0, 1.35, 0)
+
+
+func _ready() -> void:
+	process_priority = $PhantomCameraHost.process_priority + 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -57,6 +61,7 @@ func impact(speed: float) -> void:
 func clear_effects() -> void:
 	blur.hide()
 	trauma = 0.0
+	_last_angle = Vector3.INF
 
 
 func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
@@ -78,8 +83,18 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
 	phantom.set_third_person_rotation(orbit)
-	var motion := Vector2(angle_difference(orbit.y, _last_angle.y), orbit.x - _last_angle.x)
-	_last_angle = orbit
+
+
+func _process(_delta: float) -> void:
+	# Several physics ticks can occur between draws. Sample the final camera pose once.
+	if not current or not get_parent().controls_enabled:
+		clear_effects()
+		return
+	var angle := global_rotation
+	if not _last_angle.is_finite():
+		_last_angle = angle
+	var motion := Vector2(angle_difference(angle.y, _last_angle.y), angle.x - _last_angle.x)
+	_last_angle = angle
 	var smear := (motion * motion_blur / deg_to_rad(fov)).limit_length(0.055)
 	blur.visible = not smear.is_zero_approx()
 	if blur.visible:
