@@ -14,3 +14,45 @@ F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
 to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
+
+### Replay a visual regression
+
+Run these from an imported checkout with a display (or prefix with `xvfb-run -a` on Linux).
+Replay launches its own Godot 4.4.1 process at a fixed 60 Hz; it doesn't need the HTTP
+server or change your running game. Use a **new** output directory for each run.
+
+```sh
+python3 tools/tuning_lab_cli.py replay tools/street_replay.json ../before
+# Change a material or lighting implementation, then repeat:
+python3 tools/tuning_lab_cli.py replay tools/street_replay.json ../after --baseline ../before
+```
+
+The street route looks down at wet asphalt, approaches a sign at eye height, then retraces
+the path facing back. Review matching numbered PNGs **in sequence**: do reflections move
+across the curb, is lettering readable before and after the approach, do shadows and
+color spill stay attached to surfaces? For a controlled A/B, add `--without ssil`,
+`--without sdfgi`, `--without ssao` or `--without ssr` to one run. These only disable the
+named environment effects, not baked light, custom shaders or planar mirrors.
+
+Copy the JSON to inspect another scene. Set `scene` to its `res://` path, a process RNG
+`seed`, fixed `exposure` and vertical `fov` (degrees with the default keep-height camera).
+Omit `preset` to keep the scene lighting. The Lab reuses the scene camera for reflections
+and supplies a perspective camera or the shared environment if missing. This replays
+camera motion, **not** controller inputs, collisions or player-triggered streaming.
+
+- `path`: named world-space `position` and `target` in meters. After the first view,
+  `frames` sets ticks to reach the next pose (default 1). `stride` samples every N ticks
+  (default 1) plus endpoints. The return pass uses the same samples with yaw turned 180°.
+- `probes`: put `position` on a doorway or visibility seam and `direction` along the crossing.
+  As in [Afterlight](https://developers.openai.com/blog/building-afterlight-with-astra),
+  each pair straddles the boundary by 10 µm total, then repeats facing out. Increase
+  `gap_m` if world coordinates round the two positions together. Probes stop simulation
+  time, TAA and fog reprojection. Disable any scene-specific grain or wall-clock motion.
+  Either list can be omitted; keep the total under or equal to 3,600 ticks including returns and probes.
+
+`manifest.json` records the route, renderer, actual dimensions, effect states, poses,
+zero-based ticks, one-based draw numbers and comparison results. Match hardware and
+`--resolution` (default `1920x1080`). Missing or mismatched baseline samples fail the run.
+Each probe pair and each frame against a baseline must stay within `--max-rmse` (default
+2 on 8-bit RGB); larger differences exit nonzero but keep the evidence. Calibrate against
+an unchanged run first. A changed image is a review cue, not a verdict on realism.

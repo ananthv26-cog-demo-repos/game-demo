@@ -47,6 +47,7 @@ func _run() -> void:
 	_test_project()
 	_test_environment()
 	_test_theme()
+	_test_replay()
 	var scene := _test_scene()
 	_test_tuning(scene)
 	if is_instance_valid(scene):
@@ -229,6 +230,57 @@ func _test_photo_controls(scene: Node) -> void:
 	camera._process(0.5)
 	Input.action_release("move_back")
 	_check(is_equal_approx(camera.fov, 52.0), "zoom out")
+
+
+func _test_replay() -> void:
+	print("Test: Lab camera replay, threshold pairs and RGB regression metrics")
+	var route := preload("res://scripts/lab/replay_route.gd").new()
+	var street: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/street_replay.json"))
+	_check(route.compile(street) and ResourceLoader.exists(street.scene), "street replay example")
+	var plan := {
+		"scene": "res://room.tscn", "seed": 12, "exposure": 1.0, "fov": 55.0, "stride": 2,
+		"path": [
+			{"name": "start", "position": [0, 1, 3], "target": [0, 1, 0]},
+			{"name": "end", "position": [3, 1, 3], "target": [3, 1, 0], "frames": 3},
+		],
+		"probes": [{"name": "door", "position": [0, 1, 0], "direction": [0, 0, -2]}],
+	}
+	if not _check(route.compile(plan) and route.frames.size() == 12, "two passes and two pairs"):
+		return
+	var frames := route.frames.duplicate(true)
+	_check(frames[1].pose.origin.is_equal_approx(Vector3(1, 1, 3)), "linear motion")
+	_check(not frames[1].capture and frames[2].capture and frames[3].capture, "stride retains endpoints")
+	for i in 4:
+		var reverse: Dictionary = frames[7 - i]
+		_check(reverse.pose.origin == frames[i].pose.origin and reverse.capture == frames[i].capture, "reverse path")
+		_check(reverse.pose.basis.z.is_equal_approx(-frames[i].pose.basis.z), "reverse view")
+	var step: Vector3 = frames[9].pose.origin - frames[8].pose.origin
+	_check(absf(step.z + 0.00001) < 0.00000001, "10 micrometer gap")
+	_check(frames[8].pose.basis == frames[9].pose.basis, "paired orientation")
+	_check(frames[10].pose.origin == frames[9].pose.origin and frames[11].pose.origin == frames[8].pose.origin,
+			"cross back in reverse order")
+	_check(frames[10].pose.basis.z == -frames[9].pose.basis.z, "exit facing")
+	_check(route.compile(plan) and frames == route.frames, "deterministic recompile")
+	for bad in [{"stride": 0}, {"seed": 0.5}, {"path": [], "probes": []}, {"scene": "../other.tscn"}]:
+		_check(not route.compile(plan.merged(bad, true)), "invalid replay input")
+	plan.probes[0].position = [0, 1, 10000]
+	_check(not route.compile(plan), "reject threshold gap lost to float precision")
+	plan.probes[0].gap_m = 0.01
+	_check(route.compile(plan), "larger gap at district scale")
+	plan.path[1].target = [3, 1, 3]
+	_check(not route.compile(plan), "reject degenerate view")
+
+	var replay := preload("res://scripts/lab/replay.gd")
+	var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	pixel.fill(Color.BLACK)
+	var other := pixel.duplicate() as Image
+	_check(replay.rgb_rmse(pixel, other) == 0.0, "matched RGB frames")
+	other.fill(Color.WHITE)
+	_check(is_equal_approx(replay.rgb_rmse(pixel, other), 255.0), "full-scale RGB change")
+	var sample := {"tick": 1, "exposure": 1.10000002384186}
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(sample, "", true, true))
+	_check(replay.matches(saved, sample), "manifest round trip")
+	_check(not replay.matches(saved, sample.merged({"tick": 2}, true)), "reject mismatched frame")
 
 
 func _test_assets() -> void:
