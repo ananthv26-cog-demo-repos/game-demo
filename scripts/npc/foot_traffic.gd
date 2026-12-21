@@ -26,6 +26,7 @@ var _queue: Array[Dictionary] = []
 var _memory := {}
 var _last := Vector2.INF
 var _refresh := 0.0
+var _portal_count := 0
 var _models := Cast.STREET + Cast.BAR.values()
 @onready var world := get_parent()
 
@@ -40,7 +41,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var focus: Vector2 = world.focus
 	_refresh -= delta
-	if _refresh <= 0 or _last.distance_squared_to(focus) > 100:
+	# Storefronts bring raised pavement with them. Recheck before walkers move.
+	var portals := get_tree().get_node_count_in_group(&"enterable_interior")
+	if portals != _portal_count or _refresh <= 0 or _last.distance_squared_to(focus) > 100:
+		_portal_count = portals
 		_refresh = 1.0
 		_last = focus
 		_plan(focus)
