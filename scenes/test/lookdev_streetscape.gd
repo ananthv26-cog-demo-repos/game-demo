@@ -48,6 +48,14 @@ var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
 var loft_shop: PackedScene
+var _unit_box := BoxMesh.new()
+var _cylinders: Dictionary[int, CylinderMesh] = {}
+var _sphere_mesh := SphereMesh.new()
+
+
+func _init() -> void:
+	_sphere_mesh.radial_segments = 24
+	_sphere_mesh.rings = 12
 
 
 func _ready() -> void:
@@ -125,6 +133,12 @@ func _part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshI
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	# Forward+ can instance shared meshes in the street, mirror and shadow passes.
+	# Triplanar concrete and custom shaders need the original local coordinates.
+	if material is StandardMaterial3D and not material.uv1_triplanar:
+		var instance := _part(parent, _unit_box, at, material)
+		instance.scale = size
+		return instance
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return _part(parent, mesh, at, material)
@@ -133,20 +147,21 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> Mes
 func _cylinder(
 	parent: Node3D, at: Vector3, radius: float, height: float, material: Material, sides := 18
 ) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = sides
-	mesh.rings = 0
-	return _part(parent, mesh, at, material)
+	if not _cylinders.has(sides):
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 1.0
+		mesh.bottom_radius = 1.0
+		mesh.height = 1.0
+		mesh.radial_segments = sides
+		mesh.rings = 0
+		_cylinders[sides] = mesh
+	var instance := _part(parent, _cylinders[sides], at, material)
+	instance.scale = Vector3(radius, height, radius)
+	return instance
 
 
 func _sphere(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 24
-	mesh.rings = 12
-	var instance := _part(parent, mesh, at, material)
+	var instance := _part(parent, _sphere_mesh, at, material)
 	instance.scale = size
 	return instance
 

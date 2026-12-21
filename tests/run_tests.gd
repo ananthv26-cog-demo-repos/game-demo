@@ -197,6 +197,7 @@ func _test_wayfinding(scene: Node) -> void:
 
 
 func _test_streetscape(scene: Node) -> void:
+	_test_street_instancing(scene)
 	var car := scene.get_node_or_null("ApexEV") as Node3D
 	var shelter := scene.get_node_or_null("StreetFixtures/TransitShelter") as Node3D
 	var street := scene.get_node_or_null("RussianHillGrade") as Node3D
@@ -234,6 +235,34 @@ func _test_streetscape(scene: Node) -> void:
 			"window spill projects down and out toward the sidewalk")
 	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
 		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
+
+
+func _test_street_instancing(scene: Node) -> void:
+	var parts := Node3D.new()
+	var size := Vector3(0.25, 4.0, 0.1)
+	var trim: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, scene.silver)
+	var rail: MeshInstance3D = scene._box(parts, Vector3.ZERO, Vector3.ONE, scene.dark_metal)
+	_check(trim.mesh == rail.mesh and trim.material_override != rail.material_override,
+		"trim shares geometry but keeps its own finish")
+	_check((trim.transform * trim.get_aabb()).size.is_equal_approx(size), "trim dimensions in metres")
+	var base: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, scene.concrete)
+	_check(base.mesh.size == size and base.scale == Vector3.ONE, "triplanar mapping keeps local dimensions")
+	var shader_box: MeshInstance3D = scene._box(parts, Vector3.ZERO, size, ShaderMaterial.new())
+	_check(shader_box.mesh.size == size and shader_box.scale == Vector3.ONE, "shader keeps local vertices")
+	var post: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.3, 4.0, scene.silver, 12)
+	var bolt: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.03, 0.02, scene.silver, 12)
+	var pin: MeshInstance3D = scene._cylinder(parts, Vector3.ZERO, 0.03, 0.02, scene.silver, 6)
+	_check(post.mesh == bolt.mesh and bolt.mesh != pin.mesh, "cylinder batches respect tessellation")
+	_check((post.transform * post.get_aabb()).size.is_equal_approx(Vector3(0.6, 4.0, 0.6)),
+		"post dimensions survive reuse")
+	var end := Vector3(4.0, 0.82, -0.4)
+	scene._link(parts, Vector3.ZERO, end, 0.024, scene.dark_metal)
+	var wire := parts.get_child(-1) as MeshInstance3D
+	_check((wire.transform * (Vector3.UP * 0.5)).is_equal_approx(end), "rotated cable reaches its anchor")
+	var lamp: MeshInstance3D = scene._sphere(parts, Vector3.ZERO, size, scene.red_light)
+	var lens: MeshInstance3D = scene._sphere(parts, Vector3.ZERO, Vector3.ONE, scene.glass)
+	_check(lamp.mesh == lens.mesh and lamp.scale == size, "shared spheres retain separate dimensions")
+	parts.free()
 
 
 func _test_frontage_materials(building: Node) -> void:
