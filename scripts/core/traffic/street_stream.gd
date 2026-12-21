@@ -5,7 +5,10 @@ const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
-const STOP_CENTER := 13.8 # Clear the 11.18 m outer edge with a 2.4 m front overhang.
+const STOP_HALF_WIDTH := 3.7
+const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approaches.
+const STOP_CENTER := 11.18 + CAR_RADIUS
+const BRAKING_DISTANCE := 11.2
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}
@@ -50,7 +53,7 @@ func _physics_process(delta: float) -> void:
 	# Resolve contenders before moving anyone. A follower must never own a
 	# crossing while the car ahead waits for that same crossing.
 	for car in cars:
-		if car.stop_line - car.distance < 18 and not reservations.has(car.junction):
+		if car.yield_at - car.distance < BRAKING_DISTANCE and not reservations.has(car.junction):
 			var first := car
 			for other in cars:
 				if other.junction == car.junction and other.stop_line - other.distance < first.stop_line - first.distance:
@@ -58,9 +61,10 @@ func _physics_process(delta: float) -> void:
 			reservations[car.junction] = first
 	for car in cars:
 		var remaining := car.stop_line - car.distance
+		var to_stop := car.yield_at - car.distance
 		var target := car.cruise
-		if remaining < 18 and (reservations.get(car.junction) != car or _yield_to_tram(car)):
-			target = minf(target, sqrt(10.0 * maxf(0, remaining - (STOP_CENTER - CORNER))))
+		if to_stop < BRAKING_DISTANCE and (reservations.get(car.junction) != car or _yield_to_tram(car)):
+			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
 		car.advance(world, delta, target)
@@ -195,4 +199,19 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	var handle := start.distance_to(end) * 0.38
 	car.path.add_point(start, Vector2.ZERO, incoming * handle)
 	car.stop_line = car.path.get_baked_length()
+	car.yield_at = _yield_offset(car, incoming)
 	car.path.add_point(end, -outgoing * handle)
+
+
+func _yield_offset(car: Driver, incoming: Vector2) -> float:
+	# Arc length overstates clearance on bends. Walk back to the outside of
+	# the stripe, without extending it across the previous block on doglegs.
+	var offset := car.stop_line - (STOP_CENTER - CORNER)
+	while offset > 0:
+		var delta := car.junction - car.path.sample_baked(offset)
+		var outside := absf(delta.cross(incoming)) > STOP_HALF_WIDTH + CAR_RADIUS
+		var clearance := delta.length() if outside else delta.dot(incoming)
+		if clearance >= STOP_CENTER - 0.002: # Allow millimeter rounding on straight roads.
+			return offset
+		offset -= car.path.bake_interval
+	return 0.0
