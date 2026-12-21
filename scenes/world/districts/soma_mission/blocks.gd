@@ -3,7 +3,7 @@ extends RefCounted
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
-const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378"]
+const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
 
 var frontages: Array[Faces.Lot] = []

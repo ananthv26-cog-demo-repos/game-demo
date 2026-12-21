@@ -2,6 +2,14 @@ extends SceneTree
 ## Render-only probe: godot --fixed-fps 60 --script res://tests/soma_views.gd -- /tmp
 const PRESETS := preload("res://scripts/core/environment_presets.gd")
 const VIEWS := [
+	["spool","Spool",Vector3(-25,1.7,19),Vector3(1,11,-2)],
+	["stack","Spool",Vector3(-25,1.7,19),Vector3(1,11,-2)],
+	["door","Spool",Vector3(5,1.65,8),Vector3(0,2.45,0)],
+	["hall","Spool",Vector3(0,1.65,-0.6),Vector3(-1,3,-11)],
+	["bridge","Spool",Vector3(-5.2,5.05,-10.9),Vector3(4,4.4,-14)],
+	["cook","Spool",Vector3(-4.6,5.05,-12.5),Vector3(-7.7,4.8,-15.8)],
+	["nest","Spool",Vector3(-1.1,1.6,-19.9),Vector3(-2.3,1.51,-23)],
+	["gate","Spool",Vector3(0,5.05,-11.4),Vector3(0,2.2,0)],
 	["mission","Sixteenth",Vector3(19,1.75,16),Vector3(-2,4,0)],
 	["chispa","Sixteenth",Vector3(14.25,1.58,3.55),Vector3(14.55,1.76,-0.55)],
 	["bench","Sixteenth",Vector3(14.12,1.55,1.06),Vector3(14.48,1.54,-0.98)],
@@ -33,7 +41,7 @@ func run() -> void:
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	for view in VIEWS:
-		var day: bool = view[0] in ["dolores","mural","corner"]
+		var day: bool = view[0] in ["dolores","mural","corner","stack"]
 		PRESETS.apply(env,&"sf_golden_optimism" if day else &"sf_midnight_neon",sun)
 		env.environment.volumetric_fog_density = 0.001 if day else 0.005
 		world.clock.set_time(4,980 if day else 1330)
