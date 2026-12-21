@@ -56,7 +56,7 @@ func _process(_delta: float) -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(pending)
 		pending = -1
-		tiles[loading_cell] = blocks.install(baked)
+		tiles[loading_cell] = blocks.install(baked, loading_cell)
 		add_child(tiles[loading_cell])
 		baked = []
 	var center := Vector2i((world.focus / CELL).floor())

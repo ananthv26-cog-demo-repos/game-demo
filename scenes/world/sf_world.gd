@@ -26,6 +26,8 @@ func _ready() -> void:
 	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
 	pedestrians.name = "FootTraffic"
 	add_child(pedestrians)
+	if not data.osm:
+		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
 	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "forward_plus":
 		# Keep the resolve with the city across camera swaps, independent of lighting presets.
 		var motion := WorldEnvironment.new()
