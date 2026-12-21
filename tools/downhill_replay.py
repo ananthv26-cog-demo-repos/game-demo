@@ -115,17 +115,19 @@ def main():
     args = parser.parse_args()
     out = args.output.resolve() / args.mode
     out.mkdir(parents=True, exist_ok=True)
+    summary_path = out / "summary.json"
+    summary_path.unlink(missing_ok=True)
     dry, a = run(args.mode, out, "dry")
     wet, b = run(args.mode, out, "wet")
     require(all(x[k] == y[k] for x, y in zip(dry, wet)
                 for k in ("phase", "steer", "throttle", "brake")), "Input mismatch")
     summary = json.dumps({"dry": a, "wet": b}, indent=2)
     print(summary)
-    (out / "summary.json").write_text(summary + "\n")
     require(not a["unloaded_ticks"] and not b["unloaded_ticks"], "Lost tire support")
     require(abs(a["brake_entry_mps"] - b["brake_entry_mps"]) < 0.5,
             "Brake-entry speeds too different to compare")
     require(b["stop_m"] > a["stop_m"], "Expected a longer wet stop")
+    summary_path.write_text(summary + "\n")
 
 
 if __name__ == "__main__":
