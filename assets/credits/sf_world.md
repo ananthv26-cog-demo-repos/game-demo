@@ -1,5 +1,10 @@
 ## City data
 
+`city/walks.sfdata` uses the same DataSF streets and building footprints
+below. Rebuild with `uv run tools/bake_walks.py /path/to/external/cache`
+after the city bake. Sidewalk setbacks and crossing placements are inferred,
+not surveyed pedestrian rights of way or signal timings.
+
 `city/{chart.png,cover.png,city.sfdata}` are derived locally with
 `tools/bake_city.py` (2026-12-21 snapshot):
 
@@ -19,6 +24,10 @@
 street centerlines and SFMTA's [On-Street Parking Census](https://data.sf.gov/d/9ivs-nf5y)
 ([ODC PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)). Counts from
 2008–2014 inform game density; positions and occupancy are synthetic.
+
+`city/sidewalks.sfdata` is a local placement layer derived from the same
+DataSF streets and footprints, not a survey of individual objects.
+Regenerate with `uv run tools/bake_sidewalks.py` after updating the city bake.
 
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
