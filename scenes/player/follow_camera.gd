@@ -54,6 +54,14 @@ func apply_camera_tuning(changes: Dictionary) -> void:
 		trauma = 1.0
 
 
+func follow_from_launch(chase: Camera3D, heading: float) -> void:
+	# Showing the rider starts Phantom's tween from this pose. Stay parallel to the hull.
+	global_transform = chase.global_transform
+	phantom.set_third_person_rotation(chase.global_rotation)
+	yaw = heading
+	fov = chase.fov
+
+
 func impact(speed: float) -> void:
 	trauma = maxf(trauma, clampf(speed / 10, 0, 1))
 
