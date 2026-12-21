@@ -56,6 +56,7 @@ func run(check: Callable) -> bool:
 	witness = true
 	heat.report_crime(&"assault", remote)
 	check.call(heat.level == 1, "civilian reports assault")
+	check.call(heat.patrols.front() == director.backup, "standalone patrol dispatches distant backup")
 	witness = false
 	heat.report_crime(&"vehicle_theft", mission.pickup)
 	check.call(heat.level == 3, "patrol sees stolen vehicle")

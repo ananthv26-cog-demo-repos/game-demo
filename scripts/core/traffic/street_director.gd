@@ -35,7 +35,6 @@ func _setup_waterfront() -> void:
 	for point in WATERFRONT:
 		points.append(_ground(world, point))
 	add_route(points, 10, 2)
-	wanted.dispatch_requested.connect(_dispatch)
 	start_mission(_ground(world, Vector2(11, -10)), _ground(world, Vector2(91, -92)))
 
 
@@ -86,3 +85,5 @@ func add_route(points: PackedVector3Array, cars: int, patrols: int) -> void:
 		fleet.fit(drone, true)
 		drone.start(curve, curve.get_baked_length() * i / patrols)
 		wanted.patrols.append(drone)
+	if patrols > 0 and not wanted.dispatch_requested.is_connected(_dispatch):
+		wanted.dispatch_requested.connect(_dispatch)
