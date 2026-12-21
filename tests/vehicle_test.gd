@@ -332,6 +332,7 @@ func _curb_theft() -> void:
 	car = cars._drivable.get(spot)
 	_check(car and car.position.is_equal_approx(parked) and car.prompt.text == "F   Enter sedan",
 		"Recover same car at new position")
+	_check(car and not car.freeze and car.brake, "Restored car brakes but can move on impact")
 	await _press_f()
 	_check(car and car.driver == player and not car.has_node("Alarm") and wanted.level == 2,
 		"Return to car without another report")

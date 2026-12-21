@@ -62,7 +62,11 @@ func _stream(feet: Vector3) -> void:
 		var space := _away[i]
 		if feet.distance_squared_to(space.pose.origin) < 190 * 190:
 			_away.remove_at(i)
-			_activate(space, _make_car(space, true))
+			var car := _make_car(space, true)
+			_activate(space, car)
+			car.brake = true
+			car.freeze = false
+			car.sleeping = true
 
 
 func _make_car(space: Parking.Space, owned: bool) -> Car:
