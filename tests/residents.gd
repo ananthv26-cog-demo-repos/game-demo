@@ -118,6 +118,7 @@ func _check_cast(world: Node3D) -> void:
 		var bounds := body.get_aabb()
 		_check(absf(bounds.position.y) < 0.01 and bounds.size.y > 1.5 and bounds.size.y < 2.0,
 			label + "feet at origin and life size")
+		_check(_separate_feet(body.mesh), label + "no triangles joining the lower legs")
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
 		for speed in [1.05, 3.8]:
@@ -136,6 +137,16 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _separate_feet(mesh: Mesh) -> bool:
+	# In bind pose, fused shoes stretch into a sheet when the feet stride apart.
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
+			return false
+	return not faces.is_empty()
 
 
 func _bar(world: Node3D) -> Node3D:
