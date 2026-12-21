@@ -1,0 +1,163 @@
+extends SceneTree
+
+const SF := preload("res://scenes/world/sf_world.tscn")
+const Clock := preload("res://scenes/world/city_clock.gd")
+const DISTRICT := "Districts/downtown_embarcadero"
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		push_error(message)
+		failures += 1
+
+
+func _run() -> void:
+	var world := SF.instantiate()
+	root.add_child(world)
+	world.clock.seconds_per_second = 0
+	world.clock.set_time(Clock.Day.SATURDAY, 719)
+	var deadline := Time.get_ticks_msec() + 30000
+	while not world.has_node(DISTRICT + "/Embarcadero") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var plaza := world.get_node_or_null(DISTRICT + "/MarketHours")
+	if not plaza:
+		push_error("Downtown failed to stream")
+		quit(1)
+		return
+	var district := world.get_node(DISTRICT)
+	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
+	_advance_minute(world.clock)
+	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
+	_check(not get_nodes_in_group("npc").filter(district.is_ancestor_of).any(
+		func(n): return n.role in ["farmer", "shopper"]),
+		"No active market interactions at noon")
+	await _check_packing(plaza)
+	world.focus = Vector2.ZERO
+	var signs := 0
+	for node in plaza.get_children():
+		if node is MeshInstance3D and node.mesh is TextMesh and "8 AM – NOON" in node.mesh.text:
+			signs += 1
+	_check(signs == 2, "Hours remain on both faces at noon")
+	world.clock.set_time(Clock.Day.SUNDAY, 540)
+	_check(not plaza.has_node("SaturdayStalls") and not plaza.has_node("PackingUp"), "No Sunday market or cleanup")
+	world.clock.set_time(Clock.Day.SATURDAY, 479)
+	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
+	_advance_minute(world.clock)
+	var market := plaza.get_node("SaturdayStalls")
+	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
+	var sections := {"front": 0, "driveway": 0, "bay": 0}
+	for booth: Node3D in market.get_children():
+		var pos := booth.position
+		if pos.x > 105:
+			sections.driveway += 1
+		elif pos.z < -40:
+			sections.bay += 1
+		else:
+			sections.front += 1
+			_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
+	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
+	var goodbyes := {"commuter": "See you on the boat.", "farmer": "We'll be here next Saturday too.",
+		"shopper": "I'll grab one for the ride home."}
+	for person in get_nodes_in_group("npc").filter(district.is_ancestor_of):
+		if person.role not in roles:
+			continue
+		roles[person.role] += 1
+		var visual: Node = person.get_node_or_null("Visual")
+		_check(visual != null and visual.find_child("Skeleton3D", true, false) != null,
+			"%s has a rigged model" % person.name)
+		_check(person._lines.size() == 2 and person._lines[1] == goodbyes[person.role], "District dialogue for %s" % person.name)
+	_check(roles == {"commuter": 16, "farmer": 6, "shopper": 6}, "Street and market crowds spawned")
+	var venues := get_nodes_in_group("enterable_interior").filter(world.get_node(DISTRICT).is_ancestor_of)
+	_check(venues.size() == 4, "Four walk-in venues")
+	for venue in venues:
+		await _walk_through(venue)
+	world.free()
+	await process_frame
+	await process_frame
+	print("Downtown: %d failures." % failures)
+	quit(int(failures > 0))
+
+
+func _advance_minute(clock: Clock) -> void:
+	clock.seconds_per_second = 60.0
+	clock._process(1.0)
+	clock.seconds_per_second = 0.0
+
+
+func _check_packing(plaza: Node3D) -> void:
+	var packing := plaza.get_node("PackingUp")
+	_check(packing.get_child_count() == 120, "No one-frame disappearance at closing")
+	var people := packing.find_children("*", "CharacterBody3D", true, false)
+	_check(people.size() > 12, "The active pier crowd and orchard crew stay for teardown")
+	var starts := people.map(func(n): return n.global_position)
+	for i in 120:
+		await process_frame
+	var moving := 0
+	for i in people.size():
+		if people[i].global_position.distance_to(starts[i]) > 0.6:
+			moving += 1
+	_check(moving > 3, "Shoppers disperse under their own power")
+	var folding := packing.get_children().filter(func(n): return n.get_node("Counter").scale.y < 1.0)
+	_check(not folding.is_empty() and folding.size() < 120, "Staggered packing")
+	# Fast-forward the remaining pack-up without changing the city's clock.
+	Engine.time_scale = 4.0
+	await create_timer(12.0).timeout
+	_check(packing.find_children("*", "StaticBody3D", true, false).is_empty(), "All stalls release collision")
+	_check(people.any(func(n): return is_instance_valid(n) and n.has_node("HandTruck")),
+		"Farmers take their loads with them")
+	await create_timer(17.0).timeout
+	Engine.time_scale = 1.0
+	_check(not plaza.has_node("PackingUp") and not people.any(is_instance_valid),
+		"No market subtree or actors remain after packing")
+
+
+func _check_streaming(world: Node3D, market: Node3D) -> void:
+	var previous: Node3D
+	for zone in ["North", "Driveway", "Pier"]:
+		var booth := market.find_child(zone + "*", false, false) as Node3D
+		world.focus = Vector2(booth.global_position.x, booth.global_position.z)
+		# At most three booths populate per frame.
+		for i in 42:
+			await process_frame
+		var farmers := get_nodes_in_group("npc").filter(func(n): return n.role == "farmer")
+		_check(farmers.filter(booth.is_ancestor_of).size() == 1, zone + " has exactly one vendor")
+		_check(get_nodes_in_group("npc").filter(booth.is_ancestor_of).any(
+			func(n): return n.role == "shopper"), zone + " attracts shoppers")
+		if previous:
+			_check(get_nodes_in_group("npc").filter(previous.is_ancestor_of).is_empty(),
+				"Faraway crowds despawn")
+		previous = booth
+
+
+func _walk_through(venue: Node3D) -> void:
+	var body := CharacterBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 1
+	var collider := CollisionShape3D.new()
+	collider.shape = CapsuleShape3D.new()
+	collider.shape.radius = 0.3
+	collider.shape.height = 1.8
+	body.add_child(collider)
+	root.add_child(body)
+	var start: Vector3 = venue.get_node("Return").global_position + Vector3.UP * 0.94
+	body.position = start
+	for i in 28:
+		await physics_frame
+	_check(venue.room and venue.room.visible, "Approach opens " + venue.name)
+	var travel: Vector3 = venue.get_node("Arrival").global_position + Vector3.UP * 0.94 - start
+	for direction in [1, -1]:
+		var hit := body.move_and_collide(travel * direction)
+		if hit:
+			push_error("%s doorway obstructed at %s by %s" % [venue.name, hit.get_position(), hit.get_collider().get_path()])
+			failures += 1
+			break
+		await physics_frame
+	body.free()
