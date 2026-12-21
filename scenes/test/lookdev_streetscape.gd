@@ -56,9 +56,15 @@ func _ready() -> void:
 	_setup_materials()
 	_build_road()
 	_build_architecture()
+	_light_street_signs()
 	_build_street_furniture()
 	_build_vehicle()
 	_build_drone()
+	$SFPDPatrolDrone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
+	var sound := preload("res://scenes/audio/street_sound.tscn").instantiate()
+	sound.rain = $CoastalRain
+	sound.shelter = $StreetFixtures/TransitShelter
+	add_child(sound)
 
 
 func _setup_materials() -> void:
@@ -263,7 +269,45 @@ func _frontages(parent: Node3D) -> void:
 					var escape := _model(house, FIRE_ESCAPE, platform)
 					escape.scale.y = 0.85
 			if row < 7:
-				_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 2.15, 5.8, 0.17)
+				_shop_lights(house, index)
+
+
+func _light_street_signs() -> void:
+	for sign in get_tree().get_nodes_in_group(&"street_signs"):
+		if not is_ancestor_of(sign):
+			continue
+		# Cast out from the face, separate from the sign's wall wash.
+		var tint: Color = sign.get_meta(&"spill_color")
+		var spill := _spot(sign, Vector3(0, -0.5, 0.45), Vector3(0, -6.2, 5.8),
+			tint, 27.0, 18.0, 63.0, 0.055)
+		spill.name = "StreetSpill"
+		spill.spot_attenuation = 1.5
+		spill.light_specular = 0.55
+		_near_shadows(spill)
+
+
+func _near_shadows(light: SpotLight3D) -> void:
+	light.shadow_enabled = true
+	light.shadow_blur = 2.0
+	light.distance_fade_enabled = true
+	light.distance_fade_shadow = 19.0
+	light.distance_fade_begin = 55.0
+	light.distance_fade_length = 9.0
+
+
+func _shop_lights(house: Node3D, index: int) -> void:
+	# Match the two panes to the room indices in the shop atlas.
+	const TINTS := [Color("#ffac58"), Color("#ffb867"), Color("#dceaff"), Color("#fff0d7"),
+		Color("#ffcb83"), Color("#aedbff"), Color("#ffb45a"), Color("#ffa45a")]
+	for pane in 2:
+		var shade: Color = TINTS[(index * 3 + pane) % TINTS.size()]
+		var x := -2.05 if pane == 0 else 2.05
+		var spill := _spot(house, Vector3(x, 2.24, 0.34), Vector3(x, 0.0, 4.4),
+			shade, 6.5, 12.5, 62, 0.09)
+		spill.spot_attenuation = 1.2
+		spill.light_specular = 0.32
+		_near_shadows(spill)
+	_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 1.6, 5.8, 0.17)
 
 
 func _finish_facade(model: Node3D, finishes: Dictionary) -> void:
@@ -580,6 +624,13 @@ func _build_overhead_lines(parent: Node3D) -> void:
 		_link(parent, start, start + Vector3(0, -54.0 * GRADE, -54.0), 0.024, dark_metal)
 
 
+func _light_lantern(lamp: Node3D, side: float) -> void:
+	_omni(lamp, Vector3(0, 3.34, 0), Color("#ffb468"), 2.2, 6.0, 0.45)
+	var beam := _spot(lamp, Vector3(-side * 0.24, 3.14, 0), Vector3(-side * 3.7, 0, 0.3),
+		Color("#ffbc73"), 12.0, 12, 59, 0.24)
+	_near_shadows(beam)
+
+
 func _build_street_furniture() -> void:
 	var fixtures := _group(self, "StreetFixtures")
 	_build_overhead_lines(fixtures)
@@ -589,9 +640,7 @@ func _build_street_furniture() -> void:
 			var z: float = row + (0.0 if warm else 3.2)
 			var foot := Vector3(side * 7.9, z * GRADE + 0.15, z)
 			var lamp := _model(fixtures, LANTERN, foot)
-			_omni(lamp, Vector3(0, 3.34, 0), Color("#ffb468"), 2.2, 6.0, 0.45)
-			_spot(lamp, Vector3(0, 3.14, 0), Vector3(-side * 2.4, 0, 0.3),
-				Color("#ffc287") if warm else Color("#68dfff"), 3.5, 10, 58, 0.62)
+			_light_lantern(lamp, side)
 		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
 			var z: float = row + (0.0 if warm else -0.9)
 			if not warm and row == -2.5:
@@ -678,9 +727,8 @@ func _build_vehicle() -> void:
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1.0, 1.0]:
 		_spot(car, Vector3(side * 0.62, 0.68, -2.52), Vector3(side * 1.7, -0.95, -19),
-			ICE, 4.8, 27.0, 22.0, 1.45)
-	_omni(car, Vector3(0, 0.72, 2.31), RED, 2.6, 5.4, 0.72)
-	_omni(car, Vector3(1.9, 3.5, 1.8), Color("#ffe5ce"), 2.2, 6.2, 0.0)
+			ICE, 18.0, 27.0, 22.0, 0.52)
+	_omni(car, Vector3(0, 0.72, 2.31), RED, 1.8, 4.8, 0.52)
 
 
 func _build_drone() -> void:
@@ -709,7 +757,7 @@ func _build_drone() -> void:
 func _spot(
 	parent: Node3D, at: Vector3, target: Vector3, tint: Color, energy: float,
 	reach: float, angle: float, fog: float
-) -> void:
+) -> SpotLight3D:
 	var light := SpotLight3D.new()
 	light.light_color = tint
 	light.light_energy = energy
@@ -720,6 +768,7 @@ func _spot(
 	parent.add_child(light)
 	light.position = at
 	light.look_at(parent.to_global(target))
+	return light
 
 
 func _omni(

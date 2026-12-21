@@ -1,0 +1,48 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scenes/audio/street_sound.gd" id="1_sound"]
+[ext_resource type="AudioStream" path="res://assets/audio/bay.ogg" id="2_bay"]
+[ext_resource type="AudioStream" path="res://assets/audio/pavement.ogg" id="3_pavement"]
+[ext_resource type="AudioStream" path="res://assets/audio/canopy.ogg" id="4_canopy"]
+[ext_resource type="AudioStream" path="res://assets/audio/grip_bell.ogg" id="5_bell"]
+[ext_resource type="AudioStream" path="res://assets/audio/rooftop.ogg" id="6_roof"]
+
+[node name="StreetSound" type="Node3D"]
+script = ExtResource("1_sound")
+
+[node name="Bay" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_bay")
+volume_db = -8.0
+autoplay = true
+
+[node name="Pavement" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_pavement")
+volume_db = -80.0
+autoplay = true
+
+[node name="Canopy" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_canopy")
+volume_db = -80.0
+autoplay = true
+
+[node name="CableCar" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(-10, 5, 30)
+stream = ExtResource("5_bell")
+unit_size = 17.0
+max_db = -4.0
+autoplay = true
+max_distance = 135.0
+attenuation_filter_cutoff_hz = 2800.0
+attenuation_filter_db = -9.0
+panning_strength = 0.48
+
+[node name="Rooftop" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(15, 10.85, -12.6)
+stream = ExtResource("6_roof")
+unit_size = 6.5
+max_db = -1.5
+autoplay = true
+max_distance = 105.0
+attenuation_filter_cutoff_hz = 420.0
+attenuation_filter_db = -17.0
+panning_strength = 0.65

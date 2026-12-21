@@ -33,6 +33,8 @@ func run(check: Callable) -> bool:
 	var mission := director.mission
 	var heat := director.wanted
 	var drone := heat.patrols[0]
+	check.call(drone.has_node("Motor") and not drone.has_node("SFPDPatrolDrone/PatrolSound"),
+		"fleet drone uses only the gameplay motor")
 	var car: Car
 	for child in director.get_children():
 		if child is Car:
