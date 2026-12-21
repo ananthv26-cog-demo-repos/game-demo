@@ -53,6 +53,19 @@ func _run() -> void:
 
 
 func _visuals() -> void:
+	var car = CAR.instantiate()
+	root.add_child(car)
+	var rig = car.get_node("Rig")
+	var rim: MeshInstance3D = rig.steering_wheel
+	var grip := Vector3(0.15, 0, 0)
+	var rest := rim.basis * grip
+	_check(rim.position.is_equal_approx(Vector3(0, 0.70, -1.005)), "Steering column centered on driver")
+	for angle: float in [-0.5, 0.0, 0.5]:
+		car.steering_angle = angle
+		rig._process(0)
+		var expected := rest.rotated(Vector3(0, 0.39, 1).normalized(), angle)
+		_check((rim.basis * grip).is_equal_approx(expected), "Grip turns rigidly about the steering column")
+	car.free()
 	const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 	for kind in [0, 1]:
 		var first := Driver.new()

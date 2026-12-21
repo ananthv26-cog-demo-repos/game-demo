@@ -2,17 +2,25 @@ extends Node3D
 
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const SCALE := Vector3(0.91, 1.08, 1.08)
+const COLUMN := Vector3(0, 0.39, 1)
 const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
 
 @onready var car := get_parent() as RigidBody3D
 var visuals: Visuals
 var spray: Array[CPUParticles3D] = []
 var patch: Decal
+var steering_wheel: MeshInstance3D
 
 
 func _ready() -> void:
 	var model := COUPE.instantiate() as Node3D
 	model.scale = SCALE
+	# Rotate in car space so the nonuniform body scale doesn't distort the rim.
+	steering_wheel = model.get_node("SteeringWheel")
+	steering_wheel.owner = null
+	model.remove_child(steering_wheel)
+	steering_wheel.position *= SCALE
+	add_child(steering_wheel)
 	add_child(model)
 	visuals = Visuals.new(model)
 	for i in 4:
@@ -63,6 +71,7 @@ func _sprayer() -> CPUParticles3D:
 
 
 func _process(_delta: float) -> void:
+	steering_wheel.basis = Basis(COLUMN.normalized(), car.steering_angle) * Basis.from_scale(SCALE)
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()
 	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))
