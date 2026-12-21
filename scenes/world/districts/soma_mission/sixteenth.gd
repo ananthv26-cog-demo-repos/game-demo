@@ -73,14 +73,17 @@ func _access() -> void:
 	for y in [0,ROOF]:
 		var pos := Vector3(-1,y+1.43,0.08 if y == 0 else -1.4)
 		trim.solid(STEEL,pos,Vector3(2.4,2.85,0.16),INK)
+		var face := 1.0 if y == 0 else -1.0
 		for side in [-1,1]:
-			trim.part(LIGHT,pos+Vector3(side*1.12,0,0.09),Vector3(0.05,2.7,0.03),"6cffe8")
-			trim.part("wood_floor",pos+Vector3(side*0.53,0,0.09),Vector3(1.02,2.64,0.045),"bc926e")
+			trim.part(LIGHT,pos+Vector3(side*1.12,0,0.09*face),Vector3(0.05,2.7,0.03),"6cffe8")
+			trim.part("wood_floor",pos+Vector3(side*0.53,0,0.09*face),Vector3(1.02,2.64,0.045),"bc926e")
 		if y == 0:
 			poster("lift",pos+Vector3(0,1.85,0.12),2.76,0.92,1.3)
 		else:
 			trim.solid(STEEL,pos+Vector3(0,0,0.64),Vector3(2.4,2.85,1.12),INK)
-			trim.part(LIGHT,pos+Vector3.FORWARD*0.1,Vector3(2.2,0.05,0.04),"ff55b0")
+			poster("street",pos+Vector3(0,0.7,-0.12),2,0.67,1.5,Vector3(0,PI,0))
+			poster("street",pos+Vector3(1.21,0.7,0.61),1.19,0.4,1.5,Vector3(0,PI/2,0))
+			lamp(pos+Vector3(0,1,-1),"44ffe3",4,2)
 	poster("climb",Vector3(-11,4.56,0.06),3,1,1.6)
 	for x in [-12.2,-9.8]:
 		for y in 16:
@@ -252,7 +255,7 @@ func _physics_process(_delta: float) -> void:
 	var down := p.distance_to(LIFT)<1.6 and p.z < -1.4
 	if not up and not down:
 		return
-	_hint.position = (ASCENT if up else LIFT)+Vector3.UP*2.3
+	_hint.position = ASCENT+Vector3.UP*2.3 if up else Vector3(-1,ROOF+1.42,-1.65)
 	_hint.text = "E  ·  Lift to street" if down else ("E  ·  Climb" if grip else "Equip a grip suit at Headlands Supply")
 	_hint.show()
 

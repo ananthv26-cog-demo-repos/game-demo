@@ -94,6 +94,15 @@ func run() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	await frames(30)
+	var space := walker.get_world_3d().direct_space_state
+	var dock: Vector3 = site.ground(-25,4.6)
+	var side := site.to_global(dock+Vector3(0.58,0.63,0))
+	var query := PhysicsRayQueryParameters3D.create(side,side+Vector3.UP,1)
+	check(space.intersect_ray(query).is_empty(),"Bike dock collision ends at the scaled mesh")
+	query.from = site.to_global(dock+Vector3.UP*3)
+	query.to = site.to_global(dock+Vector3.UP*0.2)
+	var dock_hit := space.intersect_ray(query)
+	check(not dock_hit.is_empty() and absf(site.to_local(dock_hit.position).y-dock.y-1.05)<0.06,"Bike dock collides at seat height")
 	var bag := preload("res://scripts/economy/inventory.gd").new()
 	bag.use_item("casual",walker)
 	await interact()
