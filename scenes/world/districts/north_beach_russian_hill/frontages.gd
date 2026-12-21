@@ -163,7 +163,7 @@ func _stoop(kit: Fitout, style: int) -> void:
 	kit.part("metal", entrance + Vector3(0.49, 1.26, 0.32), Vector3(0.09, 0.29, 0.15), "ffd792")
 	kit.part("diffuser", entrance + Vector3(0, 2.73, 0.25), Vector3(1.22, 0.32, 0.04), "ffe5b9")
 	for i in 5:
-		kit.part("concrete", entrance + Vector3(0, -0.1 - i * 0.19, 0.31 + i * 0.27), Vector3(1.92, 0.22, 0.31), "cab8a0")
+		kit.solid("concrete", entrance + Vector3(0, -0.1 - i * 0.19, 0.31 + i * 0.27), Vector3(1.92, 0.22, 0.31), "cab8a0")
 	for edge in [-1, 1]:
 		kit.part("metal", entrance + Vector3(edge * 0.93, 0.52, 0.8), Vector3(0.06, 0.06, 1.64), "383744", "box", Vector3(0.61, 0, 0))
 		for j in 7:
