@@ -36,6 +36,7 @@ func _run() -> void:
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
+	await _response()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -59,11 +60,12 @@ func _survey_contact() -> void:
 	var north := Vector2(-0.164, -0.986).normalized()
 	var market := Vector2(-1, 1).normalized()
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
-	# peak travel (m), peak slip (m/s) and exit speed (m/s).
+	# peak travel (m), peak dry and wet slip (m/s) and exit speed (m/s). Wet slip
+	# is lower because steer-by-wire limits lock to the available grip.
 	for route in [
-		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
-		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
-		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+		[Vector2(-1849, -534), north, 26, 0.057, Vector2(0.348, 0.230), 21.32],
+		[Vector2(-1992, -510), north, 12, 0.043, Vector2(0.407, 0.283), 19.50],
+		[Vector2(-748, 748), market, 0, 0.017, Vector2(0.434, 0.319), 16.61],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]
@@ -97,7 +99,7 @@ func _survey_contact() -> void:
 				" travel=", travel, " slip=", slip, " speed=", car.linear_velocity.length())
 			_check(misses == 0 and unloaded <= route[2], "Survey wheel contact")
 			_check(absf(travel - route[3]) < 0.002, "Survey suspension travel")
-			_check(absf(slip - route[4]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
+			_check(absf(slip - route[4][int(wet)]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
 				"Survey steering and grip")
 			car.free()
 	terrain.free()
@@ -235,7 +237,45 @@ func _impact_recovery() -> void:
 	Input.action_press("vehicle_accelerate")
 	for tick in 90:
 		await physics_frame
-	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
+	_check(not car.brake and car.linear_velocity.z < -2.0, "Held accelerator stops a reversing EV, then drives off")
+	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
+
+
+# Keys act on the physics tick that reads them, and full lock at 100 km/h stays
+# within grip so a steering reversal turns the car back promptly.
+func _response() -> void:
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 150)
+	root.add_child(car)
+	car.wetness = 0.0
+	car._enter(pilot)
+	for tick in 30:
+		await physics_frame
+	# Window input lands between frames, before the next physics step.
+	await process_frame
+	Input.action_press("vehicle_accelerate")
+	await physics_frame
+	await physics_frame
+	_check(-car.linear_velocity.z > 0.05, "Throttle moves the EV on the next physics step")
+	car.linear_velocity = Vector3.FORWARD * 28.0
+	Input.action_press("vehicle_steer_left")
+	for tick in 60:
+		await physics_frame
+	Input.action_release("vehicle_steer_left")
+	Input.action_press("vehicle_steer_right")
+	var reversal := INF
+	for tick in 60:
+		await physics_frame
+		if car.angular_velocity.y < 0:
+			reversal = (tick + 1) / 60.0
+			break
+	print("Steering reversal at 100 km/h: ", reversal, " s, slip ", car.slip)
+	_check(reversal < 0.5, "Steering reversal at 100 km/h")
+	Input.action_release("vehicle_steer_right")
 	Input.action_release("vehicle_accelerate")
 	car.free()
 	pilot.free()

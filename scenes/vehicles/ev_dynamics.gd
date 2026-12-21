@@ -7,6 +7,7 @@ const FRONT := -1.604
 const REAR := 1.42
 const RADIUS := 0.414
 const DROOP := 0.145
+const WHEELBASE := REAR - FRONT
 const REST := [
 	Vector3(-TRACK, 0, FRONT), Vector3(TRACK, 0, FRONT),
 	Vector3(-TRACK, 0, REAR), Vector3(TRACK, 0, REAR),
@@ -49,8 +50,11 @@ func _tune(state: Dictionary) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var pose := state.transform
 	var speed := state.linear_velocity.length()
-	var lock := 0.55 / (1.0 + speed * speed * 0.009)
-	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 3.2 + 0.18))
+	# Speed-sensitive steer-by-wire: full lock asks for about the tires' grip, so
+	# the car follows the wheel instead of sliding past it and resisting a reversal.
+	var grip_lock := 11.0 * lerpf(1.09, 0.72, wetness) * WHEELBASE / maxf(speed * speed, 1.0)
+	var lock := minf(0.55 / (1.0 + speed * speed * 0.009), grip_lock)
+	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 5.0 + 0.18))
 	var force := -state.linear_velocity * (speed * 0.48 + 12.0)
 	var torque := Vector3.ZERO
 	var quarter := mass * 0.25

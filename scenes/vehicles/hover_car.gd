@@ -25,7 +25,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if is_instance_valid(driver):
 		driver.global_position = global_position
-		_controls()
 		if _use and linear_velocity.length() < 0.75 and global_basis.y.y > 0.7:
 			for side in [-1.0, 1.0]:
 				var landing := _landing(side, driver)
@@ -128,15 +127,26 @@ func _exit_tree() -> void:
 		_release(global_position + Vector3.UP * 0.2)
 
 
-func _controls() -> void:
+# Jolt calls this before the scene's _physics_process callbacks, so keys read
+# here move the car on this physics tick instead of the next one.
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if is_instance_valid(driver):
+		_controls(state)
+	super(state)
+
+
+func _controls(state: PhysicsDirectBodyState3D) -> void:
 	steer = Input.get_axis("vehicle_steer_right", "vehicle_steer_left")
 	var previous_direction := signf(throttle)
 	throttle = Input.get_axis("vehicle_brake", "vehicle_accelerate")
 	var direction := signf(throttle)
-	var speed := -global_basis.z.dot(linear_velocity)
+	var speed := -state.transform.basis.z.dot(state.linear_velocity)
 	# A rebound can reverse velocity without the driver asking to stop.
 	if direction != previous_direction:
 		_stopping = speed * direction < -0.6
+	elif direction > 0 and speed > -0.6:
+		# Holding the accelerator while rolling back brakes, then drives off.
+		_stopping = false
 	brake = _stopping or (is_zero_approx(throttle) and absf(speed) < 0.65)
 	handbrake = Input.is_action_pressed("vehicle_handbrake")
 	boost = Input.is_action_pressed("vehicle_boost") and throttle > 0
