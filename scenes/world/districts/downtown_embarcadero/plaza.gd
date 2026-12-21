@@ -25,8 +25,10 @@ func build(world: World) -> void:
 					"oval", Vector3(0.08, rng.randf() * TAU, 0.04))
 			if i % 2 == 0:
 				prop("bay_transit_bench", pos + Vector3(-2.3, 0, 0), PI if side > 0 else 0.0)
+				block(pos + Vector3(-2.3, 0.39, 0), Vector3(1.87, 0.78, 0.63))
 			else:
 				prop("coastal_pocket_planter", pos + Vector3(-1.9, 0, 0))
+				block(pos + Vector3(-1.9, 0.38, 0), Vector3(1.3, 0.76, 0.59))
 	for x in [-21, -26]:
 		var p := parent.to_global(Vector3(x, 0, -6))
 		var spot := Vector3(x, world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y, -6)
