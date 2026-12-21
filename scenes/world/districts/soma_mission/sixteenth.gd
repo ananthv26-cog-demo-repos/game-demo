@@ -40,7 +40,16 @@ func _ready() -> void:
 	trim.part(STEEL,Vector3(-6,3.91,0.16),Vector3(46,0.22,0.68),INK)
 	trim.part(LIGHT,Vector3(-6,3.8,0.44),Vector3(46,0.036,0.06),"ffae67")
 	poster("mural",Vector3(17.02,3.96,-14.5),23.6,7.85,0.23,Vector3(0,PI/2,0))
-	poster("mural",Vector3(-10.8,1.9,0.02),9.9,3.7,0.21)
+	poster("mural",Vector3(-12.72,2.1,0.02),6.4,2.86,0.21)
+	trim.part(STEEL,Vector3(-12.72,0.66,0.06),Vector3(6.4,0.07,0.12),INK)
+	for i in 32:
+		for j in 3:
+			var color := "267068" if (i+j)%2 else "ffc960"
+			trim.part(STONE,Vector3(-15.82+i*0.2,0.119+0.2*j,0.027),Vector3(0.194,0.194,0.04),color)
+	var press := preload("print_shop.gd").new()
+	press.name = "PrintShop"
+	press.position.x = -7.45
+	add_child(press)
 	poster("party",Vector3(7,5.86,0.06),9.6,3.2,1.35)
 	for y in [4.42,7.75]:
 		trim.part(STEEL,Vector3(12.6,y,1.05),Vector3(0.12,0.13,2.1),INK)
@@ -62,7 +71,7 @@ func _ready() -> void:
 	trim.part(STEEL,ground(18,3)+Vector3.UP*1.8,Vector3(0.1,3.8,0.1),INK,"round")
 	poster("mission",ground(18,3)+Vector3(0,3.2,0.1),2,0.65,0.25)
 	person(["Alba","courier","restless",4,"Follow the bass. Roof's open.","I'm here for the last set."],Vector3(4,0,2),Vector3(8,0,0))
-	person(["Dev","unhoused","steady",2,"Lost my room last spring. Still paint here.","Look for my flowers on the corner."],ground(19,-7))
+	person(["Dev","unhoused","steady",2,"Lost my room last spring. Still paint here.","Try the press by my mural. Three inks, one print."],ground(19,-7))
 	person(["Rue","unhoused","restless",1,"Did I miss the bus? Need to get to the shelter.","Hold on, I can hear it."],ground(19,-22),Vector3(0,0,4))
 	trim.finish()
 

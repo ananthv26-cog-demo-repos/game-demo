@@ -42,6 +42,7 @@ func _run() -> void:
 		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
+	await _check_walk(player)
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
@@ -105,6 +106,130 @@ func _run() -> void:
 	bay.free()
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _joint(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.to_global(rig.get_bone_global_pose(rig.find_bone("mixamorig_" + joint)).origin)
+
+
+func _check_walk(player: CharacterBody3D) -> void:
+	var start := player.position
+	player.position.z = 12
+	Input.action_press("move_forward")
+	await _frames(15)
+	for outfit in ["climbing-suit", "casual"]:
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		var rig: Skeleton3D = player.rig.skeleton
+		var from := player.position
+		var widest := 0.0
+		var forward := [false, false]
+		var behind := [false, false]
+		var plants := [0, 0]
+		var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
+		for tick in Engine.physics_ticks_per_second:
+			await physics_frame
+			for i in 2:
+				var side := "Left" if i == 0 else "Right"
+				var foot := _joint(rig, side + "Foot")
+				var hand := _joint(rig, side + "Hand") - player.position
+				widest = maxf(widest, absf(hand.x))
+				if hand.z < -0.2 and foot.z > player.position.z + 0.15:
+					forward[i] = true
+				if hand.z > 0.1 and foot.z < player.position.z - 0.2:
+					behind[i] = true
+				if foot.y - player.position.y < 0.19 and absf(foot.z - previous[i].z) < 0.005:
+					plants[i] += 1
+				previous[i] = foot
+		_check(from.z - player.position.z > 1.3 and from.z - player.position.z < 1.9, "walking pace")
+		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
+			outfit + " wrists stay near the hips and swing opposite the legs")
+		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
+	await _check_turn(player)
+	player.rotation.y = 0
+	await _check_sprint(player)
+	player.position = start
+	await _frames(20)
+
+
+func _check_sprint(player: CharacterBody3D) -> void:
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for outfit in ["climbing-suit", "casual"]:
+		player.position.z = 12
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		await _frames(20)
+		var rig: Skeleton3D = player.rig.skeleton
+		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
+		_check(body.mesh.get_aabb().size.x < 1.72, outfit + " fingers curl in the imported T-pose")
+		var widest := 0.0
+		var lowest := INF
+		var drive := [0.0, 0.0]
+		var stance := 0.0
+		for tick in Engine.physics_ticks_per_second:
+			await physics_frame
+			var hips := _joint(rig, "Hips")
+			stance = maxf(stance, _joint(rig, "RightFoot").x - _joint(rig, "LeftFoot").x)
+			for i in 2:
+				var wrist := _joint(rig, "LeftHand" if i == 0 else "RightHand") - hips
+				widest = maxf(widest, absf(wrist.x))
+				lowest = minf(lowest, wrist.y)
+				drive[i] = maxf(drive[i], wrist.y)
+		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
+		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
+			outfit + " sprint wrists drive from waist to chest")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await _frames(20)
+
+
+func _check_turn(player: CharacterBody3D) -> void:
+	var rig: Skeleton3D = player.rig.skeleton
+	var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
+	var planted := 0
+	var clearance := INF
+	var lead_height := 0.0
+	var anchors := [Vector3.INF, Vector3.INF]
+	var slip := 0.0
+	var handoff := 0.0
+	Input.action_press("move_right")
+	for tick in 60:
+		if tick == 42:
+			Input.action_release("move_forward")
+		await physics_frame
+		var contact := false
+		var gap := 0.0
+		for i in 2:
+			var side := "Left" if i == 0 else "Right"
+			var foot := _joint(rig, side + "Foot")
+			var local := player.to_local(foot)
+			gap += local.x * (-1 if i == 0 else 1)
+			var step := wrapf(player.rig._phase / TAU - (0.25 if i == 0 else -0.25), 0, 1)
+			if step < 0.02 or (step >= 0.5 and step < 0.52):
+				handoff = maxf(handoff, foot.distance_to(previous[i]))
+			if step < 0.12 or step > 0.36:
+				anchors[i] = Vector3.INF
+			elif anchors[i].is_finite():
+				slip = maxf(slip, foot.distance_to(anchors[i]))
+			else:
+				anchors[i] = foot
+			if local.z < -0.22:
+				lead_height = maxf(lead_height, local.y)
+			if local.y < 0.17 and foot.distance_to(previous[i]) < 0.005:
+				contact = true
+			previous[i] = foot
+		clearance = minf(clearance, gap)
+		planted += int(contact)
+	_check(clearance > 0.12 and lead_height < 0.2, "low strides do not cross while turning")
+	_check(planted >= 35 and slip < 0.005, "support foot holds through the turn")
+	_check(handoff < 0.04, "neither foot snaps sideways at heel strike")
+	Input.action_release("move_right")
+	await _frames(15)
+	for side in ["Left", "Right"]:
+		var shoulder := _joint(rig, side + "Arm")
+		var elbow := _joint(rig, side + "ForeArm")
+		var hand := _joint(rig, side + "Hand")
+		_check(absf(player.to_local(hand).x) < 0.3, "hands relax at rest")
+		_check((elbow - shoulder).angle_to(hand - elbow) > deg_to_rad(12), "elbows stay bent at rest")
 
 
 func _check_blur(camera: Camera3D, lab: Node) -> void:

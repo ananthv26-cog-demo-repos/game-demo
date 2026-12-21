@@ -32,9 +32,17 @@ var _pending: Array[Vector2i] = []
 var _indices := PackedInt32Array()
 var _tangents := PackedFloat32Array()
 var _center := Vector2i.MAX
+var _markings := FileAccess.open("res://assets/city/markings.sfdata", FileAccess.READ)
+var _offsets: Dictionary[Vector2i, int] = {}
 
 
 func _ready() -> void:
+	while _markings.get_position() < _markings.get_length():
+		var key := Vector2i(_markings.get_32(), _markings.get_32())
+		_offsets[key] = _markings.get_position()
+		_markings.get_32()
+		var size := _markings.get_32()
+		_markings.seek(_markings.get_position() + size)
 	for row in SIDE:
 		for column in SIDE:
 			_tangents.append_array(PackedFloat32Array([1, 0, 0, -1]))
@@ -71,7 +79,7 @@ func stream(data: CityData, focus: Vector2) -> void:
 		var tile := _tiles[cell]
 		_build_strip(data, cell, tile)
 		if tile.complete():
-			_finish_mesh(tile)
+			_finish_mesh(tile, material if data.osm or not material else _street_material(cell))
 			_pending.pop_back()
 		if _distance(cell) > 1:
 			return
@@ -80,6 +88,25 @@ func stream(data: CityData, focus: Vector2) -> void:
 func _distance(cell: Vector2i) -> int:
 	var d := (cell - _center).abs()
 	return maxi(d.x, d.y)
+
+
+func street_lookup(cell: Vector2i) -> Image:
+	if not _offsets.has(cell):
+		return null
+	_markings.seek(_offsets[cell])
+	var size := _markings.get_32()
+	var bytes := _markings.get_buffer(_markings.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
+	var width := CELL / STEP
+	return Image.create_from_data(width, size / (width * 16), false, Image.FORMAT_RGBAF, bytes)
+
+
+func _street_material(cell: Vector2i) -> Material:
+	var image := street_lookup(cell)
+	if not image:
+		return material
+	var ground := material.duplicate() as ShaderMaterial
+	ground.set_shader_parameter("streets", ImageTexture.create_from_image(image))
+	return ground
 
 
 func _build_strip(data: CityData, cell: Vector2i, tile: Tile) -> void:
@@ -109,7 +136,7 @@ func _build_strip(data: CityData, cell: Vector2i, tile: Tile) -> void:
 	tile.rows = end
 
 
-func _finish_mesh(tile: Tile) -> void:
+func _finish_mesh(tile: Tile, ground: Material) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = tile.vertices
@@ -122,5 +149,5 @@ func _finish_mesh(tile: Tile) -> void:
 	tile.normals = PackedVector3Array()
 	var surface := MeshInstance3D.new()
 	surface.mesh = mesh
-	surface.material_override = material
+	surface.material_override = ground
 	tile.add_child(surface)
