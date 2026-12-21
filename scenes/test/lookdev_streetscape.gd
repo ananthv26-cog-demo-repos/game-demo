@@ -20,6 +20,8 @@ const TREE := preload("res://assets/models/props/street_tree.glb")
 const FIRE_ESCAPE := preload("res://assets/models/props/fire_escape.glb")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
+const LOFT_FRONT := preload("res://assets/models/landmarks/loft_storefront.glb")
+const SHOP_SCENE := "res://scenes/interiors/loft_shop.tscn"
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 const SHOPS := preload("res://assets/textures/interiors/shops.jpg")
 const ROOMS := preload("res://assets/textures/interiors/rooms.jpg")
@@ -28,6 +30,8 @@ const SIDEWALK_SHADER := preload("res://shaders/lookdev_sidewalk.gdshader")
 const FACADE_SHADER := preload("res://shaders/lookdev_curtain_wall.gdshader")
 
 const GRADE := 0.115
+const SHOP_Z := -2.0
+const SHOP_HEIGHT := SHOP_Z * GRADE + 0.15
 const CYAN := Color("#00cbe8")
 const MAGENTA := Color("#ed3b9c")
 const AMBER := Color("#ff923e")
@@ -43,9 +47,12 @@ var cyan_light: StandardMaterial3D
 var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
+var loft_shop: PackedScene
 
 
 func _ready() -> void:
+	if ResourceLoader.exists(SHOP_SCENE):
+		loft_shop = load(SHOP_SCENE)
 	_setup_materials()
 	_build_road()
 	_build_architecture()
@@ -158,7 +165,11 @@ func _build_road() -> void:
 	surface.layers = 2
 	var sidewalk := _sidewalk()
 	for side in [-1.0, 1.0]:
-		var paving := _box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), sidewalk)
+		var paving := _box(street, Vector3(side * 9.315, 0.06, 0), Vector3(3.63, 0.24, 158), sidewalk)
+		if side > 0 and loft_shop:
+			var slab := paving.mesh as BoxMesh
+			slab.subdivide_width = 11
+			slab.subdivide_depth = 631
 		paving.name = "WestWalk" if side < 0 else "EastWalk"
 		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), sidewalk)
 		for z in range(-72, 72, 12):
@@ -176,6 +187,8 @@ func _sidewalk() -> ShaderMaterial:
 	material.set_shader_parameter("rough_map", CONCRETE_ROUGH)
 	material.set_shader_parameter("arm_map", CONCRETE_ARM)
 	material.set_shader_parameter("shops", SHOPS)
+	material.set_shader_parameter("has_shop", loft_shop != null)
+	material.set_shader_parameter("threshold", Vector2(SHOP_Z, SHOP_HEIGHT))
 	material.set_shader_parameter("grade", GRADE)
 	var rain := $CoastalRain as GPUParticles3D
 	var update := func(): material.set_shader_parameter("wet", rain.visible)
@@ -239,17 +252,25 @@ func _frontages(parent: Node3D) -> void:
 				"Brass": gold, "Awning": _pbr(false, paint.darkened(0.39), 0.82, 0),
 				"Shop": _window(index, true), "Room": _window(index, false), "Light": warm,
 			}
-			var facade := house.get_child(0) as MeshInstance3D
-			for surface in facade.mesh.get_surface_count():
-				var slot := facade.mesh.surface_get_material(surface).resource_name
-				facade.set_surface_override_material(surface, finishes[slot])
+			_finish_facade(house, finishes)
 			if building == LOFT:
+				if side > 0 and z == SHOP_Z and loft_shop:
+					house.add_child(loft_shop.instantiate())
+				else:
+					_finish_facade(_model(house, LOFT_FRONT, Vector3.ZERO), finishes)
 				for floor_index in 3:
 					var platform := Vector3(0, 4.3 + 3.4 * floor_index, 0.34)
 					var escape := _model(house, FIRE_ESCAPE, platform)
 					escape.scale.y = 0.85
 			if row < 7:
 				_omni(house, Vector3(0, 2.9, 1.9), Color("#ffb675"), 2.15, 5.8, 0.17)
+
+
+func _finish_facade(model: Node3D, finishes: Dictionary) -> void:
+	var facade := model.get_child(0) as MeshInstance3D
+	for surface in facade.mesh.get_surface_count():
+		var slot := facade.mesh.surface_get_material(surface).resource_name
+		facade.set_surface_override_material(surface, finishes[slot])
 
 
 func _mounting_channel(parent: Node3D, label: String, face: Vector3, height: float) -> void:
@@ -287,7 +308,7 @@ func _build_architecture() -> void:
 	_mounting_channel(mounts, "Diner", Vector3(-10, 4.45, -27), 2.52)
 	_mounting_channel(mounts, "Pier", Vector3(10.6, 6.8, -48), 2.66)
 	for side in [-1, 1]:
-		var ground := _box(skyline, Vector3(side * 60, -6.55, -51), Vector3(98, 1, 164), concrete)
+		var ground := _box(skyline, Vector3(side * 60, -7.1, -51), Vector3(98, 1, 164), concrete)
 		ground.rotation.x = -atan(GRADE)
 		ground.layers = 2
 	_box(skyline, Vector3(0, -16.1, -175), Vector3(250, 1, 110), concrete).layers = 2
@@ -476,6 +497,8 @@ func _build_street_furniture() -> void:
 				Color("#ffc287") if warm else Color("#68dfff"), 3.5, 10, 58, 0.62)
 		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
 			var z: float = row + (0.0 if warm else -0.9)
+			if not warm and row == -2.5:
+				z = SHOP_Z - 2.8
 			var tree := _model(fixtures, TREE, Vector3(side * 8.74, z * GRADE + 0.14, z),
 				(PI if warm else 0.0) + 0.55 * sin(z))
 			tree.scale = Vector3.ONE * (1.11 + 0.18 * sin(row))

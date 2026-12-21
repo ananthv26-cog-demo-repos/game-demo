@@ -145,13 +145,34 @@ func _test_streetscape(scene: Node) -> void:
 	var shops := scene.get_node_or_null("RussianHillShops")
 	if not _check(shops != null and shops.get_child_count() > 0, "street frontages loaded"):
 		return
-	for building in shops.get_children():
-		var facade := building.get_child(0) as MeshInstance3D
-		if not _check(facade != null, "frontage mesh loaded"):
+	var live_shop := ResourceLoader.exists("res://scenes/interiors/loft_shop.tscn")
+	var loft_count := 0
+	for building: Node3D in shops.get_children():
+		_test_frontage_materials(building)
+		if not building.scene_file_path.ends_with("/warehouse_loft.glb"):
 			continue
-		for surface in facade.mesh.get_surface_count():
-			_check(facade.get_surface_override_material(surface) != null,
-				"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
+		loft_count += 1
+		var entrance := building.get_child(1) as Node3D
+		var real_shop := live_shop and building.position.is_equal_approx(Vector3(11.12, -0.08, -2))
+		if real_shop:
+			_check(entrance.scene_file_path.ends_with("/loft_shop.tscn"), "east loft has live shop")
+			_check(entrance.global_basis.z.is_equal_approx(Vector3.LEFT), "shop faces sidewalk")
+			_check(entrance.position.is_zero_approx(), "shop sits at threshold")
+		else:
+			_check(entrance.scene_file_path.ends_with("/loft_storefront.glb"), "loft has display windows")
+			_test_frontage_materials(entrance)
+	_check(loft_count > 0, "loft storefronts populated")
+	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
+		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
+
+
+func _test_frontage_materials(building: Node) -> void:
+	var facade := building.get_child(0) as MeshInstance3D
+	if not _check(facade != null, "frontage mesh loaded"):
+		return
+	for surface in facade.mesh.get_surface_count():
+		_check(facade.get_surface_override_material(surface) != null,
+			"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
 
 
 func _test_tire_contact(car: Node3D, street: Node3D) -> void:

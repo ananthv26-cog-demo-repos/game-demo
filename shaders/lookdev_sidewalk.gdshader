@@ -7,10 +7,21 @@ uniform sampler2D arm_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D shops : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float grade;
 uniform bool wet;
+uniform bool has_shop;
+uniform vec2 threshold;
 varying vec3 position;
 
 void vertex() {
 	position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (has_shop && position.x > 9.0) {
+		// Ease into a level landing across the 2.4 m door, leaving the curb untouched.
+		float offset = position.z - threshold.x;
+		float span = 1.0 - smoothstep(1.5, 3.6, abs(offset));
+		float weight = span * smoothstep(9.0, 10.65, position.x);
+		float delta = (threshold.y - position.z * grade - 0.18 * sqrt(1.0 + grade * grade)) * weight;
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(0.0, delta, 0.0, 0.0)).xyz;
+		position.y += delta;
+	}
 }
 
 // Intersect the wet slab's reflected ray with the stepped shopfronts.
