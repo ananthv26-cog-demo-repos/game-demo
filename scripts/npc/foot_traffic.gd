@@ -78,6 +78,7 @@ func _plan(focus: Vector2) -> void:
 		if distance > RANGE + 28 or p.y < -8 or (person.portal and not person.portal.get_ref()):
 			_remove(id)
 			continue
+		person.check_pavement()
 		person.pose_interval = 0.0 if distance < 22 else 0.06 if distance < 50 else 0.11
 		if distance > farthest:
 			farthest = distance

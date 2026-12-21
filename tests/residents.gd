@@ -131,6 +131,13 @@ func _check_reversal(world: Node3D) -> void:
 	_check(peak > 1.2 and approach < 0.65, "accelerates and brakes at the sidewalk endpoint")
 	_check(walker.direction == -1 and walker.position.z > 1.3, "reaches the endpoint and pauses")
 	_check(walker._visual.floor_normal == Vector3.UP, "settles exactly on flat pavement after a hill")
+	var pavement := _box(world, walker.position + Vector3.UP * 0.45, Vector3(4, 0.2, 4))
+	await physics_frame
+	walker.check_pavement()
+	for i in 12:
+		await physics_frame
+	_check(absf(walker.position.y - 0.55) < 0.02, "stands on late-streamed sidewalk")
+	pavement.free()
 	walker.free()
 
 
