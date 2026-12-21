@@ -14,3 +14,19 @@ F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
 to record settings and a PNG. Capture reports the one-based rendered frame number.
 Run `bash tools/run_tests.sh` for the headless suite.
+
+### Fog Line — standalone street patrol
+
+Run `godot --path . res://scripts/core/missions/patrol_demo.tscn`. Press **E**
+to take the alarmed drive. Use the mouse to look, **WASD** to move and **Shift**
+to sprint downhill. Lose the patrol, cross through traffic and press **E** at
+the cyan relay before time runs out. **Esc** resets the demo; **H** hides its HUD.
+
+In free roam, instance `scripts/core/traffic/street_director.gd` on one Node3D
+with the `sf_world` and `player` groups present. The director sets up the
+Embarcadero loop and Ferry Building run. Additional lanes use
+`add_route(points, car_count, drone_count)` with ordered world-space points.
+Report each incident once via
+`get_tree().call_group(&"wanted", &"report_crime", kind, position, witnessed)`.
+Kinds: `assault`, `killing`, `theft`, `vehicle_theft`. If not already witnessed,
+the director checks drone sight and calls `can_witness(position)` on NPCs.

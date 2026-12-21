@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/water/bay_travel.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/water/launch.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/water/landing.gd" id="3"]
+[ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="4"]
+
+[node name="BayTravel" type="Node3D"]
+script = ExtResource("1")
+
+[node name="FerryBuilding" type="StaticBody3D" parent="."]
+position = Vector3(370, -1.2, -100)
+script = ExtResource("3")
+gangway_length = 120.0
+
+[node name="RinconPark" type="StaticBody3D" parent="."]
+position = Vector3(370, -1.2, 188)
+script = ExtResource("3")
+
+[node name="Sundog" type="CharacterBody3D" parent="."]
+position = Vector3(374, -2, -100)
+rotation = Vector3(0, 3.14159265, 0)
+script = ExtResource("2")
+
+[node name="Pelican" type="CharacterBody3D" parent="."]
+position = Vector3(374, -2, 188)
+script = ExtResource("2")
+livery = Color(0.1, 0.77, 0.77, 1)
+
+[node name="Chase" type="Camera3D" parent="."]
+fov = 66.0
+
+[node name="Navigation" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="Navigation"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_top = -130.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme = ExtResource("4")
+
+[node name="Hint" type="Label" parent="Navigation/Panel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
