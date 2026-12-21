@@ -36,7 +36,10 @@ func _follow(car: RigidBody3D) -> void:
 	var traffic: Node = game.world.get_node("StreetTraffic")
 	var walkers: Node = game.world.get_node("FootTraffic")
 	var camera := car.get_node("Chase") as Camera3D
-	_check(traffic.exits.get(Drive.MARINA, []).size() > 1, "park lanes join city traffic")
+	var exits: Array = traffic.exits.get(Drive.MARINA, [])
+	var park := exits.filter(func(lane): return traffic.park_lanes.has(lane))
+	_check(exits.size() > 1 and park.size() == 1 and park[0][-1].x < Drive.MARINA.x,
+			"only the westbound park lane uses park spacing at Marina")
 	var seen := 0
 	var plaza := 0
 	var distance := 0.0

@@ -18,7 +18,7 @@ var tram: Driver
 var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
-var park_starts: Dictionary[Vector2, bool] = {}
+var park_lanes: Dictionary[PackedVector2Array, bool] = {}
 
 
 func _init(city: World) -> void:
@@ -40,7 +40,7 @@ func _init(city: World) -> void:
 
 func add_lane(lane: PackedVector2Array, park := true) -> void:
 	if park:
-		park_starts[lane[0]] = true
+		park_lanes[lane] = true
 	if not exits.has(lane[0]):
 		exits[lane[0]] = []
 	exits[lane[0]].append(lane)
@@ -136,7 +136,7 @@ func _stream(focus: Vector2) -> void:
 	for entry in nearby:
 		var lane: PackedVector2Array = entry[1]
 		var length := lane[0].distance_to(lane[-1])
-		var park := park_starts.has(lane[0])
+		var park := park_lanes.has(lane)
 		if length < 44 and not (park and arrival and length >= 36):
 			continue
 		var offset := rng.randf_range(12, length - 32) if length >= 44 else length / 2 - CORNER
