@@ -14,9 +14,6 @@ func _initialize() -> void:
 func _run() -> void:
 	var mission := "breakwater" not in OS.get_cmdline_user_args()
 	var site := "soma_mission/Sixteenth" if mission else "golden_gate_marina/Presidio"
-	var crowd := preload("res://scripts/npc/crowd.gd").new()
-	crowd.street_enabled = false
-	world.add_child(crowd)
 	world.focus = Vector2(-2144, 3288) if mission else Vector2(-6548, -1294)
 	var env := WorldEnvironment.new()
 	env.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
@@ -85,6 +82,18 @@ func _run() -> void:
 		for side in 3:
 			deck.interact(player)
 			_check(deck._side == side, "cycle to side %d" % side)
+		var doorstep: Vector3 = player.position
+		player.position = Vector3(12000, 5, 12000)
+		await _ticks(8)
+		var departed := not is_instance_valid(bar)
+		player.position = doorstep
+		deadline = Time.get_ticks_msec() + 90000
+		while not is_instance_valid(bar) and Time.get_ticks_msec() < deadline:
+			await process_frame
+			bar = world.get_node_or_null("Districts/" + site + "/Bar")
+		await _ticks(20)
+		_check(departed and is_instance_valid(bar) and bar.get_node("Room/Jukebox")._side == 2,
+			"record survives district travel")
 	player.queue_free()
 	world.queue_free()
 	await process_frame
@@ -133,7 +142,7 @@ func _press() -> void:
 
 
 func _check(ok: bool, label: String) -> void:
-	print(label, ": ", ok, " ", bar.to_local(player.global_position))
+	print(label, ": ", ok)
 	if not ok:
 		push_error(label)
 		failed = true

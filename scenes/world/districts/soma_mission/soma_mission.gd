@@ -24,13 +24,6 @@ func _ready() -> void:
 		return
 	world.clock.minute_changed.connect(_time)
 	_time(world.clock.weekday, world.clock.minute)
-	var crowd := preload("res://scripts/npc/crowd.gd")
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if node.get_script() == crowd:
-			return
-	var service := crowd.new()
-	service.street_enabled = false
-	add_child(service)
 
 
 func _time(_day: int, minute: int) -> void:
