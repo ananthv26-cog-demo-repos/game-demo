@@ -58,7 +58,8 @@ func _walker() -> CharacterBody3D:
 	walker.add_child(shape)
 	var eye := Camera3D.new()
 	eye.position.y = 1.62
-	eye.rotation = Vector3(-0.48, -1.05, 0)
+	walker.rotation.y = -1.05
+	eye.rotation.x = -0.48
 	eye.current = true
 	walker.add_child(eye)
 	return walker
@@ -71,5 +72,5 @@ class WalkIn extends CharacterBody3D:
 
 	func _physics_process(delta: float) -> void:
 		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		velocity = Vector3(move.x * 4, velocity.y - 9.81 * delta, move.y * 4)
+		velocity = global_basis * Vector3(move.x * 4, velocity.y - 9.81 * delta, move.y * 4)
 		move_and_slide()
