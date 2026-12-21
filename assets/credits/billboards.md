@@ -1,9 +1,15 @@
 ## Roadside advertising
 
-The eight illustrated campaigns and West Span operator plates in
+The eight neighborhood campaigns and West Span operator plates in
 `textures/billboards/` are original artwork using the bundled Roboto typefaces
-([Apache 2.0](../fonts/roboto/LICENSE.txt)). No photos or existing ad creative
-are included. The frames and panels reuse the project's metal and concrete maps.
+([Apache 2.0](../fonts/roboto/LICENSE.txt)).
+
+The ten additional SF 2100 campaigns (AuditOwl, Chorus OS, Heartware, Kindred AI,
+Lucidcast, Meatspace Robotics, Microclimate, Pacific Orbital, Parcel AI and
+Second Self) were created for the game with OpenAI image generation and cropped
+for the two roadside formats. All are fictional ads. No reference photos or
+existing ad creative are included. The frames and panels reuse the project's
+metal and concrete maps.
 
 The sites are fictional placements, not surveyed sign coordinates. Cross streets
 are based on the [DataSF streets and lots](sf_world.md). References for corridor
