@@ -9,9 +9,7 @@ const FINISH := preload("res://scripts/water/launch_model.gd")
 var meshes := {}
 var batches := {}
 var rng := RandomNumberGenerator.new()
-var flock: Array[MeshInstance3D] = []
 var lamps: Array[OmniLight3D] = []
-var age := 0.0
 @onready var world: Node = get_tree().get_first_node_in_group(&"sf_world")
 
 
@@ -42,25 +40,10 @@ func _ready() -> void:
 			field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(field)
 	batches.clear()
-	for i in 12:
-		var gull := MeshInstance3D.new()
-		gull.mesh = meshes["Gull"]
-		gull.visibility_range_end = 300
-		add_child(gull)
-		flock.append(gull)
 
 
 func build() -> void:
 	pass
-
-
-func _process(delta: float) -> void:
-	age += delta
-	for i in flock.size():
-		var angle := age * 0.24 + i * 0.64
-		var gull := flock[i]
-		gull.position = $Fog.position + Vector3(cos(angle) * (28 + i), 2 + sin(angle * 3 + i) * 3, sin(angle) * 36)
-		gull.rotation = Vector3(0, PI - angle, 0.36 * sin(angle))
 
 
 func site(x: float, z: float) -> Vector3:

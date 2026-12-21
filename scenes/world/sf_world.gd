@@ -54,10 +54,13 @@ func _update_lighting(_day: int, _minute: int) -> void:
 
 func _process(_delta: float) -> void:
 	var player := target if is_instance_valid(target) else get_tree().get_first_node_in_group(&"player") as Node3D
+	var vehicle: Node3D
 	if is_instance_valid(player):
-		var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
+		vehicle = player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
 		var pos := vehicle.global_position if is_instance_valid(vehicle) else player.global_position
 		focus = Vector2(pos.x, pos.z)
+	$Birds.observer = vehicle if is_instance_valid(vehicle) else player
+	$Birds.in_vehicle = is_instance_valid(vehicle)
 	$Terrain.stream(data, focus)
 	for district in data.districts:
 		_stream_district(district.id, CityData.distance_to(focus, district.boundary))
