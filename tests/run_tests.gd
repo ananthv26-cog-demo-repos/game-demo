@@ -141,6 +141,18 @@ func _test_wayfinding(scene: Node) -> void:
 	var controls := scene.get_node("LookdevHUD/Overlay/Controls") as PanelContainer
 	_check(controls.get_node("Cues").get_child_count() == 7, "seven photo controls")
 	_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
+	var forward := InputMap.action_get_events(&"move_forward")
+	var custom := InputEventKey.new()
+	custom.physical_keycode = KEY_F4
+	InputMap.action_erase_events(&"move_forward")
+	InputMap.action_add_event(&"move_forward", custom)
+	var cues := preload("res://scenes/ui/photo_cues.gd").new()
+	root.add_child(cues)
+	_check(cues.get_child(1).get_child(0).text.begins_with("F4/"), "zoom cue follows the binding")
+	cues.free()
+	InputMap.action_erase_events(&"move_forward")
+	for event in forward:
+		InputMap.action_add_event(&"move_forward", event)
 	var signs := {}
 	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var material := part.material_override as StandardMaterial3D
