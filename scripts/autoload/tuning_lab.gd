@@ -155,7 +155,8 @@ func _apply_scene(camera_changes: Dictionary, environment_changes: Dictionary) -
 		if camera is Lookdev:
 			camera.apply_environment_preset(preset)
 		else:
-			Presets.apply(world, preset)
+			var sun: DirectionalLight3D = world.get_meta(&"tuning_sun") if world.has_meta(&"tuning_sun") else null
+			Presets.apply(world, preset, sun)
 	else:
 		world.environment = world.environment.duplicate() as Environment
 	world.environment.tonemap_exposure = _state.environment.exposure

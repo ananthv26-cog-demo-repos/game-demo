@@ -36,6 +36,10 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	_check(lab.get_state().environment.preset == "sf_golden_optimism", "shoreline lighting state")
+	lab.apply_tuning({"environment": {"preset": "sf_dusk_rain"}})
+	var sun := bay.get_node("Sun") as DirectionalLight3D
+	_check(sun.light_color.b > sun.light_color.r, "dusk changes shoreline sun")
 	Input.action_press("jump")
 	await _frames(12)
 	Input.action_release("jump")

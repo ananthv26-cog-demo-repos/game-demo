@@ -2,7 +2,8 @@ extends Node3D
 
 
 func _ready() -> void:
-	EnvironmentPresets.apply($WorldEnvironment, &"sf_golden_optimism", $Sun)
+	$WorldEnvironment.set_meta(&"tuning_sun", $Sun)
+	get_node("/root/TuningLab").apply_tuning.call_deferred({"environment": {"preset": "sf_golden_optimism"}})
 	_slab(Vector3(0, -2.2, 10), Vector3(40, 2, 20))
 	_slab(Vector3(6, -2.2, -6), Vector3(4, 2, 12))
 	_slab(Vector3(0, -3.23, -4.75), Vector3(8, 1, 10.4), -0.31)
