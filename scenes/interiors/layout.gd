@@ -207,7 +207,7 @@ func _bar_details() -> void:
 	parent.add_child(deck)
 	for side in [-1, 1]:
 		for z in ([-4.55, -6.74] if side == -1 else [-6.74]):
-			var art := "art/vinyl"
+			var art := "art/luna_xan" if luna else "art/vinyl"
 			if side == -1 and z == -6.74:
 				art = "art/luna_menu" if luna else "art/menu"
 			part(METAL, Vector3(side * 4.75, 2.22, z), Vector3(0.095, 1.75, 1.3), BRASS)

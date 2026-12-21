@@ -64,7 +64,7 @@ func _finish_material(key: String) -> StandardMaterial3D:
 		mat.emission_enabled = true
 		mat.emission_texture = mat.albedo_texture
 		mat.emission_energy_multiplier = 0.42 if key in [
-			"art/strait", "art/contours", "art/menu", "art/vinyl", "art/luna_menu", "art/dolores"
+			"art/strait", "art/contours", "art/menu", "art/vinyl", "art/luna_menu", "art/luna_xan", "art/dolores"
 		] else 1.8
 	elif diffuser:
 		mat.emission_enabled = true
@@ -151,7 +151,7 @@ func enclosure(kind: String, loft := false, venue := "") -> void:
 	if kind in ["bar", "apartment", "lobby"]:
 		finishes.append("art/kilim")
 	if kind == "bar":
-		finishes.append_array(["art/vinyl", "art/luna_menu" if luna else "art/menu"])
+		finishes.append_array(["art/luna_xan", "art/luna_menu"] if luna else ["art/vinyl", "art/menu"])
 	for key in finishes:
 		if not materials.has(key):
 			materials[key] = _finish_material(key)
