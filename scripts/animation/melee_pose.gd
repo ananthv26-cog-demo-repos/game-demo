@@ -60,7 +60,7 @@ func apply(rig: Skeleton3D, delta: float, remaining: float, defending := false) 
 		elbow *= Quaternion(Vector3.BACK, -side * lerpf(0.41, 0.12, jab))
 		_pose(rig, hand + "Arm", shoulder)
 		_pose(rig, hand + "ForeArm", elbow)
-		_pose(rig, hand + "Hand", Quaternion(Vector3.RIGHT, 1.15 * jab))
+		_pose(rig, hand + "Hand", Quaternion(Vector3.RIGHT, 0.45 * jab))
 
 
 func _pose(rig: Skeleton3D, joint: String, turn: Quaternion) -> void:

@@ -8,7 +8,7 @@ signal npc_health_changed(npc: CharacterBody3D, health: int)
 const Feedback := preload("res://scripts/npc/melee_feedback.gd")
 const MAX_HEALTH := 100
 const STEP_RANGE := 1.35
-const STANCE_DISTANCE := 0.73
+const STANCE_DISTANCE := 0.68
 const REACH := 0.90
 const HIT_WIDTH := 0.32
 const PLAYER_WINDUP := preload("res://scripts/animation/melee_pose.gd").CONTACT
