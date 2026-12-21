@@ -116,6 +116,8 @@ func _test_theme() -> void:
 	_check(theme.has_stylebox("panel", "PanelContainer"), "panel style")
 	_check(theme.has_stylebox("normal", "Button"), "button style")
 	_check(theme.has_color("font_color", "Label"), "label style")
+	_check(theme.default_font is FontFile, "bundled HUD typeface")
+	_check(theme.has_font("font", "LocationTitle"), "location display typeface")
 	_check(theme.has_stylebox("background", "ProgressBar") and theme.has_stylebox("fill", "ProgressBar"), "progress bar styles")
 
 
@@ -134,9 +136,51 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_wayfinding(scene)
 	_test_streetscape(scene)
 	_test_rain(scene)
 	return scene
+
+
+func _test_wayfinding(scene: Node) -> void:
+	print("Test: street signs and photo overlay")
+	var readout := scene.get_node_or_null("%LookdevReadout") as Label
+	_check(readout != null and not readout.text.is_empty(), "camera populates the live HUD")
+	var controls := scene.get_node("LookdevHUD/Overlay/Controls") as PanelContainer
+	_check(controls.get_node("Cues").get_child_count() == 7, "seven photo controls")
+	_check(controls.get_combined_minimum_size().x < 1920, "shortcuts fit the reference viewport")
+	var forward := InputMap.action_get_events(&"move_forward")
+	var custom := InputEventKey.new()
+	custom.physical_keycode = KEY_F4
+	InputMap.action_erase_events(&"move_forward")
+	InputMap.action_add_event(&"move_forward", custom)
+	var cues := preload("res://scenes/ui/photo_cues.gd").new()
+	root.add_child(cues)
+	_check(cues.get_child(1).get_child(0).text.begins_with("F4/"), "zoom cue follows the binding")
+	cues.free()
+	InputMap.action_erase_events(&"move_forward")
+	for event in forward:
+		InputMap.action_add_event(&"move_forward", event)
+	var signs := {}
+	for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var material := part.material_override as StandardMaterial3D
+		if not material or not material.emission_texture:
+			continue
+		var path := material.emission_texture.resource_path
+		if path.begins_with("res://assets/textures/signs/"):
+			signs[path.get_file().get_basename()] = true
+	for face in ["route_12", "hotel", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
+		_check(signs.has(face), "mounted sign face: " + face)
+	var displays := get_nodes_in_group(&"street_signs")
+	_check(displays.size() == 5, "five displays registered for light spill")
+	for display in displays:
+		_check(display.get_meta(&"spill_color", null) is Color, "display supplies a light tint")
+		_check(display.find_children("*", "OmniLight3D", false, false).size() >= 2, "face and wall illumination")
+	var letters := 0
+	for part in scene.get_node("Hotel").get_children():
+		if part is MeshInstance3D and part.mesh is TextMesh:
+			letters += 1
+	_check(letters == 10, "five raised hotel letters with separate lit faces")
 
 
 func _test_streetscape(scene: Node) -> void:
