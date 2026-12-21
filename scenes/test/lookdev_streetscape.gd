@@ -191,13 +191,14 @@ func _build_architecture() -> void:
 		var data: Array = towers[index]
 		_tower(skyline, data[0], data[1], data[2], data[3], index)
 	_build_spire(skyline)
-	_sign(Vector3(-8.65, 5.97, -7.4), PI * 0.38, 5.0, -12.0,
+	_sign(Vector3(-8.65, 5.97, -7.4), PI * 0.38, 5.0, -10.6,
 		preload("res://assets/textures/signs/route_12.png"), CYAN)
-	_sign(Vector3(9.15, 6.86, -6.6), -PI * 0.18, 1.28, 12.5,
-		preload("res://assets/textures/signs/hotel.png"), Color("#ff5634"))
-	_sign(Vector3(-8.45, 4.45, -27.0), PI * 0.36, 5.1, -11.0,
+	var hotel := _sign(Vector3(8.92, 6.86, -6.6), -PI * 0.18, 1.28, 10.6,
+		preload("res://assets/textures/signs/hotel.png"), Color("#ff4225"))
+	_hotel_letters(hotel)
+	_sign(Vector3(-8.45, 4.45, -27.0), PI * 0.36, 5.1, -10.0,
 		preload("res://assets/textures/signs/fog_line.png"), AMBER)
-	_sign(Vector3(8.6, 6.8, -48), -PI * 0.35, 5.8, 12.5,
+	_sign(Vector3(8.6, 6.8, -48), -PI * 0.35, 5.8, 10.6,
 		preload("res://assets/textures/signs/pier_41.png"), CYAN)
 	_sign(Vector3(-4.0, 1.15, -73), 0.0, 4.8, -12.0,
 		preload("res://assets/textures/signs/fidi.png"), Color("#40cfc0"))
@@ -257,18 +258,17 @@ func _build_spire(parent: Node3D) -> void:
 	_sphere(spire, Vector3(0, 48.7, 0), Vector3.ONE * 0.8, headlight)
 
 
-func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2D, color: Color) -> void:
+func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2D, color: Color) -> Node3D:
 	var sign := _group(self, art.resource_path.get_file().get_basename().to_pascal_case(), at)
+	sign.add_to_group(&"street_signs")
+	sign.set_meta(&"spill_color", color)
 	sign.rotation.y = angle
 	var face := QuadMesh.new()
 	face.size = art.get_size() * (width / art.get_width())
 	var height := face.size.y
 	_box(sign, Vector3.ZERO, Vector3(width + 0.13, height + 0.13, 0.32), dark_metal)
 	_box(sign, Vector3(0, 0, 0.16), Vector3(width + 0.045, height + 0.045, 0.01), silver)
-	var mount := sign.basis.inverse() * Vector3(wall_x - at.x, 0, 0)
-	for side in [-1.0, 1.0]:
-		var bracket := Vector3(0, side * height * 0.32, -0.2)
-		_link(sign, bracket, bracket + mount, 0.105, dark_metal)
+	_sign_mount(sign, face.size, wall_x)
 	var screen := _pbr(true, Color("#324559"), 0.76, 0.08)
 	screen.normal_scale = 0.06
 	screen.metallic_specular = 0.16
@@ -279,7 +279,65 @@ func _sign(at: Vector3, angle: float, width: float, wall_x: float, art: Texture2
 	screen.emission_energy_multiplier = 1.18
 	screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_part(sign, face, Vector3(0, 0, 0.17), screen)
-	_omni(sign, Vector3(0, -0.2, 1.25), color, 1.65, 10.0, 0.42)
+	_omni(sign, Vector3(0, -0.2, 1.25), color, 1.4, 7.0, 0.26)
+	var wash := sign.basis.inverse() * Vector3(0, 0, 0.95)
+	_omni(sign, wash, color, 3.2, 5.0, 0.08)
+	return sign
+
+
+func _sign_mount(sign: Node3D, size: Vector2, wall_x: float) -> void:
+	var anchor := sign.basis.inverse() * Vector3(wall_x - sign.position.x, 0, 0)
+	var socket := Vector3(0, 0, -0.18)
+	if size.y > size.x:
+		socket = Vector3(signf(wall_x) * (size.x * 0.5 + 0.08), 0, 0)
+	var arm := (anchor - socket).normalized()
+	for side in [-1.0, 1.0]:
+		var offset: Vector3 = Vector3.UP * side * size.y * 0.32
+		var start := socket + offset
+		var end := anchor + offset
+		_link(sign, start, end, 0.065, dark_metal)
+		_link(sign, start - arm * 0.055, start + arm * 0.1, 0.097, silver)
+		_link(sign, end - arm * 0.1, end, 0.095, silver)
+		_link(sign, start.lerp(end, 0.34), end - offset * 0.45, 0.034, dark_metal)
+	# Service loop suspended from the lower brace.
+	var lower := Vector3.DOWN * size.y * 0.32
+	var last := socket + lower
+	for i in range(1, 9):
+		var t := i / 8.0
+		var point := socket.lerp(anchor, t) + lower + Vector3.DOWN * sin(PI * t) * 0.29
+		_link(sign, last, point, 0.016, rubber)
+		last = point
+	var underside := Vector3.DOWN * (size.y * 0.5 + 0.067)
+	_box(sign, underside, Vector3(size.x * 0.75, 0.03, 0.23), silver)
+	for x in [-0.33, 0.33]:
+		for z in [-0.078, 0.078]:
+			_cylinder(sign, underside + Vector3(x * size.x, -0.02, z), 0.019, 0.02, gold, 6)
+
+
+func _hotel_letters(sign: Node3D) -> void:
+	var returns := _emissive(Color("#ff2811"), 0.66)
+	var face := _emissive(Color("#ffcc93"), 2.4)
+	var tube := _emissive(Color("#ff401f"), 5.5)
+	for i in 5:
+		var glyph := TextMesh.new()
+		glyph.font = preload("res://assets/fonts/roboto/Roboto-Black.ttf")
+		glyph.text = "HOTEL"[i]
+		glyph.font_size = 128
+		glyph.depth = 0.105
+		var bounds := glyph.get_aabb()
+		var scale_xy := Vector3((0.57 if i < 2 else 0.51) / bounds.size.x, 0.62 / bounds.size.y, 1)
+		var center := Vector3(0, 1.385 - 0.7625 * i, 0.226)
+		_part(sign, glyph, center - bounds.get_center() * scale_xy, returns).scale = scale_xy
+		var inset := scale_xy * Vector3(0.92, 0.93, 0.12)
+		center.z = 0.282
+		_part(sign, glyph, center - bounds.get_center() * inset, face).scale = inset
+	for side in [-1.0, 1.0]:
+		var base := Vector3(side * 0.57, 0, 0.232)
+		_link(sign, base + Vector3.DOWN * 2.46, base + Vector3.UP * 2.46, 0.014, tube)
+		for y in [-2.4, -0.8, 0.8, 2.4]:
+			var clip: Vector3 = base + Vector3.UP * y
+			_link(sign, clip + Vector3.FORWARD * 0.07, clip, 0.022, silver)
+		_omni(sign, Vector3(0.46, side * 1.4, 0.48), Color("#ff3417"), 2.8, 4.7, 0.12)
 
 
 func _build_street_blades() -> void:

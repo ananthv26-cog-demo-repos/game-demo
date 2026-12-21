@@ -164,6 +164,16 @@ func _test_wayfinding(scene: Node) -> void:
 			signs[path.get_file().get_basename()] = true
 	for face in ["route_12", "hotel", "fog_line", "pier_41", "fidi", "hyde", "pacific", "1500"]:
 		_check(signs.has(face), "mounted sign face: " + face)
+	var displays := get_nodes_in_group(&"street_signs")
+	_check(displays.size() == 5, "five displays registered for light spill")
+	for display in displays:
+		_check(display.get_meta(&"spill_color", null) is Color, "display supplies a light tint")
+		_check(display.find_children("*", "OmniLight3D", false, false).size() >= 2, "face and wall illumination")
+	var letters := 0
+	for part in scene.get_node("Hotel").get_children():
+		if part is MeshInstance3D and part.mesh is TextMesh:
+			letters += 1
+	_check(letters == 10, "five raised hotel letters with separate lit faces")
 
 
 func _test_rain(scene: Node) -> void:
