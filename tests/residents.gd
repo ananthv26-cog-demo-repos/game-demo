@@ -52,8 +52,15 @@ func _run() -> void:
 	await physics_frame
 	june.notice(&"theft", player.position, player)
 	_check(june.state == Local.State.WARN, "visible theft")
-	for i in 650:
+	var reached_end := false
+	var lee_reached_end := false
+	var dez: Local = crowd.get_node("Dez")
+	var lee: Local = crowd.get_node("Lee")
+	for i in 1100:
 		await physics_frame
+		reached_end = reached_end or absf(dez.position.x - dez.destination.x) < 0.2
+		lee_reached_end = lee_reached_end or absf(lee.position.x - lee.destination.x) < 0.2
+	_check(reached_end and lee_reached_end, "overlapping walks pass without turning back")
 	player.position = june.position + Vector3.FORWARD
 	_check("take that" in june.interact(player), "remembers after recovery")
 	_check(not june.begin_fight(player) and june.state == Local.State.FLEE, "retreat")

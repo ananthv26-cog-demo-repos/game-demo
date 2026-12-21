@@ -37,7 +37,8 @@ func spawn_street() -> void:
 	for i in STREET.size():
 		var person := Local.new()
 		var x := (i - 2) * 4.0
-		person.position = Vector3(x, 0.08, 0.65 if i < 3 else -0.65)
+		var lane: float = [0.72, 0.72, 0.72, 0.0, -0.72][i]
+		person.position = Vector3(x, 0.08, lane)
 		person.rotation.y = PI if i >= 3 else 0.0
 		person.configure(STREET[i])
 		add_child(person)
