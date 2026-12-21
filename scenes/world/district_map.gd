@@ -8,6 +8,7 @@ const CYAN := Color("#5bfff3")
 const MUTED := Color("#9eb9d1")
 const AMBER := Color("#ffb662")
 const PANEL := 470.0
+const ACTIVITIES := "res://scenes/world/activities/"
 const OVERVIEW := Vector2(-3584, 790)
 const DAYS := ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
@@ -18,11 +19,18 @@ var _dragging := false
 var _pressed := Vector2.ZERO
 var _hover := -1
 var _last_focus := Vector2.INF
+var activities: Array[Resource] = []
 @onready var world := get_node("../..")
 @onready var layer := get_parent() as CanvasLayer
 
 
 func _ready() -> void:
+	# The atlas must work before the destination district streams in.
+	var files := ResourceLoader.list_directory(ACTIVITIES)
+	files.sort()
+	for file in files:
+		if file.ends_with(".tres"):
+			activities.append(load(ACTIVITIES + file))
 	world.get_node("Clock").minute_changed.connect(func(_day, _minute): queue_redraw())
 
 
@@ -63,7 +71,11 @@ func _unproject(pixel: Vector2) -> Vector2:
 
 
 func _row(i: int) -> Rect2:
-	return Rect2(38, 255 + i * 118, PANEL - 76, 102)
+	return Rect2(38, 210 + i * 100, PANEL - 76, 90)
+
+
+func _activity_row(i: int) -> Rect2:
+	return Rect2(38, 662 + i * 90, PANEL - 76, 80)
 
 
 func _input(event: InputEvent) -> void:
@@ -78,6 +90,9 @@ func _input(event: InputEvent) -> void:
 		for i in world.data.districts.size():
 			if _row(i).has_point(event.position):
 				_hover = i
+		for i in activities.size():
+			if _activity_row(i).has_point(event.position):
+				_hover = world.data.districts.size() + i
 		if _dragging:
 			center -= event.relative / _scale()
 			center = center.clamp(CityData.FRAME.position, CityData.FRAME.end)
@@ -103,11 +118,24 @@ func _click(event: InputEventMouseButton) -> void:
 						if distance < nearest:
 							world.waypoint = poi.position
 							nearest = distance
+					if zoom >= 9:
+						for activity in activities:
+							var pos: Vector2 = activity.get_meta("position")
+							var distance := _project(pos).distance_to(p)
+							if distance < nearest:
+								world.waypoint = pos
+								nearest = distance
 			_dragging = false
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		world.waypoint = Vector2.INF
 	elif event.button_index == MOUSE_BUTTON_LEFT:
+		for i in activities.size():
+			if _activity_row(i).has_point(p):
+				world.waypoint = activities[i].get_meta("position")
+				center = world.waypoint
+				zoom = 18
+				return
 		for i in world.data.districts.size():
 			if _row(i).has_point(p):
 				center = world.data.districts[i].position
@@ -163,6 +191,13 @@ func _draw() -> void:
 			elif poi.name == "Golden Gate Bridge":
 				offset = Vector2(130, 0)
 			_tag(point + offset, poi.name, TEXT)
+	for activity in activities:
+		var pos: Vector2 = activity.get_meta("position")
+		var point := _project(pos)
+		if zoom >= 9:
+			_marker(point, AMBER, 7)
+		if world.waypoint == pos:
+			_tag(point + Vector2(0, 52), activity.get_meta("title"), AMBER)
 	if world.waypoint != Vector2.INF:
 		_marker(_project(world.waypoint), AMBER, 16)
 	_marker(_project(world.focus), CYAN, 12)
@@ -218,7 +253,19 @@ func _draw_sidebar() -> void:
 		_text(box.position + Vector2(65, 75), d.landmark, 18, d.color)
 		if active == d.name:
 			_marker(box.position + Vector2(32, 69), d.color, 6)
-	var y := size.y - 259
+	if not activities.is_empty():
+		_text(Vector2(44, 640), "ACTIVITIES    /    CLICK TO PIN", 19, AMBER)
+	for i in activities.size():
+		var activity := activities[i]
+		var box := _activity_row(i)
+		var pinned: bool = world.waypoint == activity.get_meta("position")
+		var hovered: bool = _hover == world.data.districts.size() + i
+		draw_rect(box, Color(AMBER, 0.2 if pinned or hovered else 0.08))
+		draw_line(box.position, box.position + Vector2(0, box.size.y), AMBER, 4)
+		_marker(box.position + Vector2(28, 38), AMBER, 12 if pinned else 6)
+		_text(box.position + Vector2(53, 32), activity.get_meta("title"), 22)
+		_text(box.position + Vector2(53, 61), activity.get_meta("detail"), 18, AMBER)
+	var y := size.y - 198
 	var clock: Node = world.clock
 	_text(Vector2(44, y), "%s   %02d:%02d" % [DAYS[clock.weekday], clock.minute / 60, clock.minute % 60], 22, CYAN)
 	_text(Vector2(44, y + 40), active, 24)
