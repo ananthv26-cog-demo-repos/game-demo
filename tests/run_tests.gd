@@ -169,6 +169,17 @@ func _test_streetscape(scene: Node) -> void:
 			_check(entrance.scene_file_path.ends_with("/loft_storefront.glb"), "loft has display windows")
 			_test_frontage_materials(entrance)
 	_check(loft_count > 0, "loft storefronts populated")
+	var panes := shops.get_child(0).find_children("*", "SpotLight3D", false, false)
+	_check(panes.size() == 2, "near storefront casts light from both panes")
+	for pane: SpotLight3D in panes:
+		_check(pane.shadow_enabled and pane.distance_fade_enabled, "shop shadows fade with distance")
+		var direction := -pane.basis.z
+		_check(direction.y < 0.0 and direction.z > 0.0,
+			"window spill projects down and out toward the sidewalk")
+	for sign in get_nodes_in_group(&"street_signs"):
+		var spill := sign.get_node_or_null("StreetSpill") as SpotLight3D
+		if _check(spill != null, "sign lights the street"):
+			_check(spill.light_color == sign.get_meta(&"spill_color"), "spill matches sign tint")
 	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
 		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
 
