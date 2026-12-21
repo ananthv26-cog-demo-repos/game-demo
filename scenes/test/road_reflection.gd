@@ -13,6 +13,7 @@ func bind(asphalt: ShaderMaterial, camera: Camera3D, rain: GPUParticles3D) -> vo
 	process_priority = 10
 	use_hdr_2d = true
 	mirror = Camera3D.new()
+	mirror.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	mirror.set_cull_mask_value(2, false)
 	add_child(mirror)
 	source.get_world_3d().changed.connect(_sync_environment, CONNECT_DEFERRED)
@@ -47,7 +48,7 @@ func _process(_delta: float) -> void:
 	var road := get_parent() as Node3D
 	var normal := road.global_basis.y
 	var plane := Plane(normal, road.global_position)
-	var view := source.global_transform
+	var view := source.get_global_transform_interpolated()
 	# Flip one reflected axis to keep a right-handed camera, undo in the shader.
 	mirror.global_transform = Transform3D(Basis(
 		-view.basis.x.bounce(normal), view.basis.y.bounce(normal), view.basis.z.bounce(normal)

@@ -89,6 +89,7 @@ func _physics_process(delta: float) -> void:
 		_respawn_time -= delta
 		if _respawn_time <= 0.0:
 			_player.global_transform = _spawn
+			_player.reset_physics_interpolation()
 			_player.velocity = Vector3.ZERO
 			_player.set_controls_enabled(true)
 			_set_health(MAX_HEALTH)

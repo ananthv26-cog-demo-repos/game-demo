@@ -13,6 +13,7 @@ func start(path: Curve3D, offset: float) -> void:
 	distance = offset
 	phase = offset
 	global_position = path.sample_baked(offset) + ALTITUDE
+	reset_physics_interpolation()
 	beam = find_children("*", "SpotLight3D", true, false)[0]
 	beam.spot_range = 27.0
 	beam.light_volumetric_fog_energy = 2.5

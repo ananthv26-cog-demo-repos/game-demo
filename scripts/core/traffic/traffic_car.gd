@@ -11,6 +11,7 @@ func start(path: Curve3D, offset: float) -> void:
 	distance = offset
 	global_position = path.sample_baked(offset)
 	look_at(_ahead(1))
+	reset_physics_interpolation()
 	brake = find_children("*", "OmniLight3D", true, false)[0]
 
 

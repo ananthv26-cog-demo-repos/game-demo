@@ -49,6 +49,7 @@ func _dispatch(at: Vector3) -> void:
 	else:
 		wanted.patrols.erase(backup)
 	backup.global_position = at + Vector3.UP * 30
+	backup.reset_physics_interpolation()
 	wanted.patrols.push_front(backup)
 
 

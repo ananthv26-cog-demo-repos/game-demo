@@ -15,6 +15,8 @@ var _time := 0.0
 
 
 func _ready() -> void:
+	# This moves every rendered frame, so it needs no smoothing between physics ticks.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	var shell := MeshInstance3D.new()
 	shell.mesh = Hull.body()
 	shell.scale = Hull.SCALE

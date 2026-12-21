@@ -107,6 +107,7 @@ func _enter(player: CharacterBody3D) -> void:
 
 func _release(feet: Vector3) -> void:
 	driver.global_position = feet
+	driver.reset_physics_interpolation()
 	driver.collision_layer = _layers.x
 	driver.collision_mask = _layers.y
 	driver.remove_meta("active_vehicle")

@@ -109,6 +109,7 @@ func _stream(focus: Vector2) -> void:
 			tram.setup(2, Color.WHITE)
 			add_child(tram)
 			tram.place(world)
+			tram.reset_physics_interpolation()
 			if tram.test_move(tram.global_transform, Vector3.ZERO, null, 0.01, true):
 				tram.free()
 				tram = null
@@ -149,6 +150,7 @@ func _stream(focus: Vector2) -> void:
 		car.setup(rng.randi_range(0, 1), Driver.PAINT[rng.randi() % Driver.PAINT.size()])
 		add_child(car)
 		car.place(world)
+		car.reset_physics_interpolation()
 		if car.test_move(car.global_transform, Vector3.ZERO, null, 0.01, true):
 			car.free()
 			continue

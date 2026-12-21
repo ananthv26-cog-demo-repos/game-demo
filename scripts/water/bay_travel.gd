@@ -76,9 +76,6 @@ func _physics_process(delta: float) -> void:
 		toggle = false
 	active.pilot(delta)
 	rider.global_position = active.global_position + Vector3.UP * 0.8
-	var rear := Input.is_action_pressed("camera_look_back")
-	$Chase.global_position = active.to_global(Vector3(0, 4.2, -10 if rear else 10))
-	$Chase.look_at(active.to_global(Vector3(0, 0.4, 3 if rear else -3)))
 	var exit := _landing()
 	if toggle and exit.is_finite():
 		_leave(exit)
@@ -91,6 +88,15 @@ func _physics_process(delta: float) -> void:
 		action = "Return alongside a dock"
 	hint.text = "%s    /    %02d kn    /    %s    /    %s\nW S   Throttle     A D   Steer     Shift   Boost     %s" % [
 		active.name, absf(active.speed) * 1.944, _bearing(docks[0]), _bearing(docks[1]), action]
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(active):
+		return
+	var pose := active.get_global_transform_interpolated()
+	var rear := Input.is_action_pressed("camera_look_back")
+	$Chase.look_at_from_position(pose * Vector3(0, 4.2, -10 if rear else 10),
+		pose * Vector3(0, 0.4, 3 if rear else -3))
 
 
 func _bearing(target: Landing) -> String:
@@ -113,6 +119,7 @@ func _board(boat: Launch) -> void:
 	rider.velocity = Vector3.ZERO
 	rider.collision_layer = 0
 	rider.collision_mask = 0
+	_process(0.0)
 	$Chase.make_current()
 
 
@@ -153,6 +160,7 @@ func _leave(feet: Vector3) -> void:
 	active.helm = 0
 	active = null
 	rider.global_position = feet
+	rider.reset_physics_interpolation()
 	rider.collision_layer = saved_layer
 	rider.collision_mask = saved_mask
 	rider.remove_meta("active_vehicle")

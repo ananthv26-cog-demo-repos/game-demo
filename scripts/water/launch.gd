@@ -60,7 +60,7 @@ func _ready() -> void:
 	wake.mesh = foam
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	clock += delta
 	hull.position.y = 0.053 * sin(clock * 2.7 + position.z * 0.13)
 	hull.rotation.x = 0.017 * cos(clock * 2.7) + speed * 0.003

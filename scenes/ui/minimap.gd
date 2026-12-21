@@ -22,12 +22,13 @@ var _poi_timer := 0.0
 
 
 func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
-	var pos := actor.global_position
+	var pose := actor.get_global_transform_interpolated()
+	var pos := pose.origin
 	origin = Vector2(pos.x, pos.z)
 	meters = lerpf(meters, 300.0 if driving else 160.0, 1.0 - exp(-3.0 * delta))
-	heading = -actor.global_rotation.y
+	heading = -pose.basis.get_euler().y
 	var camera := get_viewport().get_camera_3d()
-	view_angle = -camera.global_rotation.y if camera else heading
+	view_angle = -camera.get_global_transform_interpolated().basis.get_euler().y if camera else heading
 	waypoint = world.waypoint if world else Vector2.INF
 	# Fetch an oversized area only when approaching the edge of the last query.
 	var window := Rect2(origin, Vector2.ZERO).grow(meters)

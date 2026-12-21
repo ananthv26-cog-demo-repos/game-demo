@@ -70,7 +70,7 @@ func _ready() -> void:
 	patch.texture_albedo = contact_mask
 	patch.normal_fade = 0.6
 	add_child(patch)
-	_process(0)
+	_physics_process(0)
 
 
 func _contact_mask() -> ImageTexture:
@@ -127,7 +127,7 @@ func _sprayer() -> CPUParticles3D:
 	return mist
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()
 	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))

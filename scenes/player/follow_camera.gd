@@ -14,12 +14,17 @@ var motion_blur := 0.2
 var base_fov := 60.0
 var trauma := 0.0
 var _time := 0.0
-var _last_angle := Vector3.INF
+var _last_angle := Vector2.INF
+var _smear := Vector2.ZERO
+var _speed := 0.0
+var _swimming := false
+var _crouched := false
 var _offset := Vector3(0, 1.35, 0)
 
 
 func _ready() -> void:
-	process_priority = $PhantomCameraHost.process_priority + 1
+	# Aim the phantom before its host copies it to this camera on the same frame.
+	process_priority = $PhantomCameraHost.process_priority - 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -61,18 +66,35 @@ func impact(speed: float) -> void:
 func clear_effects() -> void:
 	blur.hide()
 	trauma = 0.0
-	_last_angle = Vector3.INF
+	_last_angle = Vector2.INF
+	_smear = Vector2.ZERO
 
 
-func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
-	if not current:
+## Player state from the last physics tick. The view itself moves every rendered frame.
+func track(_delta: float, speed: float, swimming: bool, crouch: bool) -> void:
+	_speed = speed
+	_swimming = swimming
+	_crouched = crouch
+
+
+func _process(delta: float) -> void:
+	# The host restores inherited interpolation whenever its phantom changes.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	if current and get_parent().controls_enabled:
+		_aim(delta)
+	else:
 		clear_effects()
-		return
+	# The phantom adds this to the player's tick position, so carry it to the displayed one.
+	var player := get_parent() as Node3D
+	phantom.follow_offset = _offset + player.get_global_transform_interpolated().origin - player.global_position
+
+
+func _aim(delta: float) -> void:
 	var blend := 1.0 - exp(-8 * delta)
-	var sprint := smoothstep(4.0, 7.5, speed)
+	var sprint := smoothstep(4.0, 7.5, _speed)
 	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
 	var shoulder := 0.48 if mode == "shoulder" else 0.0
-	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
+	var height := 1.64 if _swimming else (0.97 if _crouched else 1.35)
 	var cargo = get_parent().cargo
 	var length := distance
 	if is_instance_valid(cargo.ride):
@@ -84,30 +106,25 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	elif get_parent().is_climbing():
 		height = 1.78
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
-	phantom.follow_offset = _offset
 	phantom.spring_length = lerpf(phantom.spring_length, length + sprint * 0.55, blend)
 	fov = lerpf(fov, minf(150, base_fov + sprint * 7), blend)
 	_time += delta
 	trauma = move_toward(trauma, 0, delta * 2.3)
 	var noise := Vector3(sin(_time * 47), cos(_time * 41), sin(_time * 31))
-	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
+	var tilt := minf(-5, pitch) if _swimming else pitch + 3 * sprint
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
 	phantom.set_third_person_rotation(orbit)
-	set_process(true)
+	_blur(delta, Vector2(orbit.y, orbit.x))
 
 
-func _process(_delta: float) -> void:
-	# Sample once after the last physics tick. Repeated draws keep the same blur.
-	set_process(false)
-	if not current or not get_parent().controls_enabled:
-		clear_effects()
-		return
-	var angle := global_rotation
+func _blur(delta: float, angle: Vector2) -> void:
 	if not _last_angle.is_finite():
 		_last_angle = angle
-	var motion := Vector2(angle_difference(angle.y, _last_angle.y), angle.x - _last_angle.x)
+	var motion := Vector2(angle_difference(angle.x, _last_angle.x), angle.y - _last_angle.y)
 	_last_angle = angle
-	var smear := (motion * motion_blur / deg_to_rad(fov)).limit_length(0.055)
-	blur.visible = not smear.is_zero_approx()
+	# Expose for 1/60 s at any frame rate, and ride over frames between mouse reports.
+	var target := (motion / maxf(delta * 60.0, 0.001) * motion_blur / deg_to_rad(fov)).limit_length(0.055)
+	_smear = _smear.lerp(target, 1.0 - exp(-60.0 * delta))
+	blur.visible = _smear.length_squared() > 0.0000001
 	if blur.visible:
-		blur.material.set_shader_parameter("smear", smear)
+		blur.material.set_shader_parameter("smear", _smear)
