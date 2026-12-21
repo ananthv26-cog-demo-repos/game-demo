@@ -97,10 +97,12 @@ func _click(event: InputEventMouseButton) -> void:
 				var xz := _unproject(p)
 				if CityData.FRAME.has_point(xz):
 					world.waypoint = xz
+					var nearest := 16.0
 					for poi in world.points_of_interest():
-						if _project(poi.position).distance_to(p) < 16:
+						var distance := _project(poi.position).distance_to(p)
+						if distance < nearest:
 							world.waypoint = poi.position
-							break
+							nearest = distance
 			_dragging = false
 		return
 	if event.button_index == MOUSE_BUTTON_RIGHT:

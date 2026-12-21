@@ -132,6 +132,13 @@ func _test_map() -> void:
 	click.pressed = false
 	root.push_input(click, true)
 	_check(world.waypoint == p, "click snaps to landmark")
+	world.clock.set_time(Clock.Day.SATURDAY, 540)
+	click.position = atlas._project(CityData.MARKET)
+	click.pressed = true
+	root.push_input(click, true)
+	click.pressed = false
+	root.push_input(click, true)
+	_check(world.waypoint == CityData.MARKET, "Saturday market wins over nearby Ferry Building")
 	_press(&"pause")
 	_check(not world.is_map_open(), "Esc closes")
 
