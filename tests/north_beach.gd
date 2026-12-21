@@ -102,6 +102,22 @@ func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
 			var hit := space.intersect_ray(ray)
 			peak = maxf(peak, absf(hit.position.y - ground.y) if hit else INF)
 		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
+	# Eastbound tires cross both the mouth and the inside edge of the first bend.
+	for north: float in [-0.9, -0.5, -0.3]:
+		var last := 0.0
+		var step := 0.0
+		for i in range(250, 526):
+			var p := Streets.TOP + Streets.EAST * (i * 0.02) + Streets.HYDE * north
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				step = INF
+				break
+			if i > 250:
+				step = maxf(step, absf(hit.position.y - last))
+			last = hit.position.y
+		_check(step < 0.01, "Lombard eastbound at %.2f m north, max step %.3f m" % [north, step])
 
 
 func _test_square(district: Node3D) -> void:
