@@ -5,7 +5,7 @@ const EV := preload("res://scenes/vehicles/hover_car.tscn")
 const PARKING := {
 	"WestBeach": Vector3(-6555, -1301, PI / 2),
 	"PresidioDrive": Vector3(-6521, -1237, 0.22),
-	"Marina": Vector3(-4480, -1177, -1.40),
+	"Marina": Vector3(-4463.78, -1176.34, -1.405),
 	"UnionStreet": Vector3(-1337, -643, 1.74),
 	"Market": Vector3(-64, 73, -2.35),
 	"Mission": Vector3(-2153, 3279, 1.65),
