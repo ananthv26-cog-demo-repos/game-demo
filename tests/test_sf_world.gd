@@ -4,6 +4,7 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const AirUnit := preload("res://scripts/core/wanted/air_unit.gd")
 
 var world: World
 var failures := 0
@@ -20,6 +21,7 @@ func _run() -> void:
 	_test_data()
 	_test_clock()
 	_test_map()
+	_test_air_patrols()
 	await _test_streaming()
 	world.free()
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
@@ -82,6 +84,37 @@ func _test_data() -> void:
 	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
 	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+
+
+func _test_air_patrols() -> void:
+	var patrols := world.get_node("AirPatrols") as Node3D
+	var origin := world.focus
+	var previous: Node
+	# Step just the patrols so fast travel doesn't launch unrelated district loads.
+	for focus in [Vector2(-2170, 3260), Vector2.ZERO, Vector2(-6555, -1301), Vector2(-2194, -820)]:
+		world.focus = focus
+		patrols._physics_process(1.0 / 60)
+		_check(previous == null or previous.is_queued_for_deletion(), "retire distant patrols")
+		var count := patrols.get_child_count()
+		_check(count > 0 and count <= 5, "bounded patrols without a crime at %s" % focus)
+		if count == 0:
+			break
+		var unit := patrols.get_child(0) as AirUnit
+		previous = unit
+		_check(unit.motor.playing and unit.motor.stream.loop, "spatial motor follows patrol")
+		_check(unit.beam.shadow_enabled and unit.beam.light_volumetric_fog_energy > 0, "searchlight")
+		var from := unit.global_position
+		var aim := unit.beam.global_basis.z
+		for i in 60:
+			unit._physics_process(1.0 / 60)
+		_check(from.distance_to(unit.global_position) > 1.0, "patrol flies")
+		_check(aim.angle_to(unit.beam.global_basis.z) > 0.001, "searchlight sweeps")
+		var xz := Vector2(unit.position.x, unit.position.z)
+		_check(xz.distance_to(focus) < 85, "local street patrol")
+		_check(unit.position.y - world.ground_height(xz) > 8, "clear hills and overhead wires")
+		_check(unit.route.sample_baked(0).is_equal_approx(unit.route.sample_baked(unit.route.get_baked_length())),
+			"loop closes without teleporting")
+	world.focus = origin
 
 
 func _test_clock() -> void:
