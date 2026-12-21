@@ -42,6 +42,18 @@ func _run() -> void:
 	if "walk" in OS.get_cmdline_user_args():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
+	await _visit(mission, site)
+	player.queue_free()
+	world.queue_free()
+	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# Let the real-time mixer release the plaza birds' last flutter.
+		OS.delay_msec(120)
+	await process_frame
+	quit(int(failed))
+
+
+func _visit(mission: bool, site: String) -> void:
 	var deck := bar.get_node("Room/Jukebox")
 	_check(bar.venue_name == ("Luna" if mission else "Breakwater"), "local branding")
 	_check(deck.luna == mission and deck._sleeves.size() == 2, "local catalogue")
@@ -87,7 +99,7 @@ func _run() -> void:
 		await _ticks(8)
 		var departed := not is_instance_valid(bar)
 		player.position = doorstep
-		deadline = Time.get_ticks_msec() + 90000
+		var deadline := Time.get_ticks_msec() + 90000
 		while not is_instance_valid(bar) and Time.get_ticks_msec() < deadline:
 			await process_frame
 			bar = world.get_node_or_null("Districts/" + site + "/Bar")
@@ -99,14 +111,6 @@ func _run() -> void:
 			var coast := world.get_node("Districts/golden_gate_marina")
 			while not coast.pending.is_empty() and Time.get_ticks_msec() < deadline:
 				await process_frame
-	player.queue_free()
-	world.queue_free()
-	await process_frame
-	if DisplayServer.get_name() == "headless":
-		# Let the real-time mixer release the plaza birds' last flutter.
-		OS.delay_msec(120)
-	await process_frame
-	quit(int(failed))
 
 
 func _ticks(n: int) -> void:
