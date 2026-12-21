@@ -49,9 +49,16 @@ func sidewalk(left: int, right: int, depth := 4.0) -> void:
 		trim.solids.get_child(-1).rotation = rot
 
 
-func poster(id: String, p: Vector3, width: float, height: float, glow: float, angles := Vector3.ZERO) -> void:
+func poster(id: String, p: Vector3, width: float, height: float, glow: float,
+		angles := Vector3.ZERO, region := Rect2()) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load(TEXTURES+id+".jpg")
+	if region.has_area():
+		var size := mat.albedo_texture.get_size()
+		var crop := region.grow(-6)
+		mat.uv1_offset = Vector3(crop.position.x / size.x, crop.position.y / size.y, 0)
+		mat.uv1_scale = Vector3(crop.size.x / size.x, crop.size.y / size.y, 1)
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.normal_enabled = true
 	mat.normal_texture = preload("res://assets/textures/concrete/nor_gl.png")
 	mat.normal_scale = 0.38
