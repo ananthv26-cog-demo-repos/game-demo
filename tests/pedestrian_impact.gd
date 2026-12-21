@@ -1,5 +1,7 @@
 extends SceneTree
 
+enum Obstacle { WALL, POST, SIDE_WALL }
+
 const EV := preload("res://scenes/vehicles/hover_car.tscn")
 const Walker := preload("res://scripts/npc/pedestrian.gd")
 const Cast := preload("res://scripts/npc/crowd.gd")
@@ -63,7 +65,8 @@ func _run() -> void:
 	await _reverse(data, driver, wanted, origin, forward, across)
 	await _barrier(data, driver, origin, forward, across, 2.77, 0.0)
 	await _barrier(data, driver, origin, forward, across, 2.705, 2.0)
-	await _barrier(data, driver, origin, forward, across, 2.77, 2.0, true)
+	await _barrier(data, driver, origin, forward, across, 2.77, 2.0, Obstacle.POST)
+	await _barrier(data, driver, origin, forward, across, 1.16, 2.0, Obstacle.SIDE_WALL)
 	# Let the last vehicle audio mix finish, as in vehicle_test.gd.
 	OS.delay_msec(120)
 	await process_frame
@@ -102,7 +105,8 @@ func _reverse(data: City, driver: CharacterBody3D, wanted: Wanted,
 
 
 func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
-		forward: Vector3, across: Vector3, distance: float, yaw: float, post := false) -> void:
+		forward: Vector3, across: Vector3, distance: float, yaw: float,
+		obstacle := Obstacle.WALL) -> void:
 	var car := EV.instantiate()
 	car.position = origin
 	car.basis = Basis.looking_at(forward)
@@ -113,10 +117,13 @@ func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(5, 4, 0.1)
-	if post:
+	if obstacle == Obstacle.POST:
 		# With yaw the right corner clears the post, unlike a straight sweep.
 		wall.position += across * 1.09
 		box.size.x = 0.1
+	elif obstacle == Obstacle.SIDE_WALL:
+		wall.position = origin + across * distance
+		box.size = Vector3(0.1, 4, 9)
 	shape.shape = box
 	wall.add_child(shape)
 	root.add_child(wall)
@@ -126,12 +133,14 @@ func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
 	car.driver = driver
 	car.freeze = false
 	car.linear_velocity = forward * 24
+	if obstacle == Obstacle.SIDE_WALL:
+		car.linear_velocity -= across * 0.3
 	car.angular_velocity = Vector3.UP * yaw
 	for tick in 5:
 		await physics_frame
-	if post:
+	if obstacle != Obstacle.WALL:
 		_check(car.linear_velocity.dot(forward) > 15 and person.state == Walker.State.FLEE,
-				"turning clear of a post still resolves pedestrian contact")
+				"turning clear of an obstacle still resolves pedestrian contact")
 	else:
 		_check(car.linear_velocity.dot(forward) < 1, "solid barrier stops EV")
 		_check(person.state == Walker.State.ROUTINE and person.memory.is_empty(),

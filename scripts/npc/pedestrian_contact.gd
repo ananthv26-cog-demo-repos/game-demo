@@ -34,29 +34,16 @@ func _physics_process(delta: float) -> void:
 	_query.transform = start.translated(motion * delta)
 	var space := car.get_world_3d().direct_space_state
 	var hits := space.intersect_shape(_query)
-	if hits.is_empty():
+	if hits.is_empty() or not hits.any(_new_contact):
 		return
-	# A barrier can stop the chassis before it reaches the predicted contact.
-	var sweep := PhysicsShapeQueryParameters3D.new()
-	sweep.shape = body.shape
-	sweep.transform = start
-	sweep.collision_mask = car.collision_mask & ~8
-	sweep.exclude = [car.get_rid()]
-	# cast_motion ignores initial overlaps, including a corner rotated into a wall.
-	var contacts := space.collide_shape(sweep)
-	sweep.motion = motion * delta
-	var travel := space.cast_motion(sweep)[0]
-	for i in range(0, contacts.size(), 2):
-		if sweep.motion.dot(contacts[i + 1] - contacts[i]) < 0:
-			travel = 0.0
-			break
+	var travel := _reachable_fraction(space, start, motion * delta)
 	if travel < 1.0:
-		_query.transform = start.translated(sweep.motion * travel)
+		_query.transform = start.translated(motion * delta * travel)
 		hits = space.intersect_shape(_query)
 	for hit in hits:
-		var person := hit.collider as Resident
-		if not person or person in _passing:
+		if not _new_contact(hit):
 			continue
+		var person := hit.collider as Resident
 		car.add_collision_exception_with(person)
 		_passing.append(person)
 		person.tree_exiting.connect(_release.bind(person))
@@ -65,6 +52,31 @@ func _physics_process(delta: float) -> void:
 			side = -side
 		car.apply_central_impulse(-push * PERSON_MASS)
 		person.vehicle_impact(side, push, car.driver)
+
+
+func _new_contact(hit: Dictionary) -> bool:
+	return hit.collider is Resident and hit.collider not in _passing
+
+
+func _reachable_fraction(space: PhysicsDirectSpaceState3D, start: Transform3D, step: Vector3) -> float:
+	var sweep := PhysicsShapeQueryParameters3D.new()
+	sweep.shape = body.shape
+	sweep.transform = start
+	sweep.collision_mask = car.collision_mask & ~8
+	var exclude: Array[RID] = [car.get_rid()]
+	sweep.exclude = exclude
+	# cast_motion skips initial overlaps. Check each obstacle's own normal:
+	# contact point pairs can follow the angled chassis instead of the wall.
+	var overlap := space.get_rest_info(sweep)
+	while not overlap.is_empty():
+		if step.dot(overlap.normal) < 0:
+			return 0.0
+		exclude.append(overlap.rid)
+		sweep.exclude = exclude
+		overlap = space.get_rest_info(sweep)
+	sweep.exclude = [car.get_rid()]
+	sweep.motion = step
+	return space.cast_motion(sweep)[0]
 
 
 func _release_clear_pairs() -> void:
