@@ -94,6 +94,11 @@ func _run() -> void:
 		await _ticks(20)
 		_check(departed and is_instance_valid(bar) and bar.get_node("Room/Jukebox")._side == 2,
 			"record survives district travel")
+		if not mission and is_instance_valid(bar):
+			# Let the coast collect its threaded loads before tearing down the world.
+			var coast := world.get_node("Districts/golden_gate_marina")
+			while not coast.pending.is_empty() and Time.get_ticks_msec() < deadline:
+				await process_frame
 	player.queue_free()
 	world.queue_free()
 	await process_frame
