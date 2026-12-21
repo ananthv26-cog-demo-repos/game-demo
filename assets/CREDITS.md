@@ -33,3 +33,9 @@ The asphalt and concrete ARM maps store metallic in their blue channel.
 No reference photos, third-party tiles or OpenStreetMap database are bundled.
 An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
 [ODbL](https://www.openstreetmap.org/copyright); do not commit that bake.
+
+## Residents
+
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
