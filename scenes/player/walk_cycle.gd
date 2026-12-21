@@ -124,7 +124,7 @@ class Leg:
 		elif anchor.is_finite():
 			var planted := sk.to_local(anchor)
 			var hold := 1.0 - smoothstep(0.0, 0.5, swing)
-			goal.x = lerpf(goal.x, side * clampf(side * planted.x, -0.1, 0.36), hold)
+			goal.x = lerpf(goal.x, side * clampf(side * planted.x, -0.13, 0.36), hold)
 			goal.z = lerpf(goal.z, clampf(planted.z, -0.41, 0.34), hold)
 			pivot = pivot.slerp(sk.global_basis.inverse() * heading, hold)
 		var toe_off := smoothstep(0.36, 0.56, step) - smoothstep(0.62, 0.94, step)

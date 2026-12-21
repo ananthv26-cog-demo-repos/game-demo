@@ -96,9 +96,13 @@ func _physics_process(delta: float) -> void:
 	if is_climbing():
 		_grip.release()
 		velocity = Vector3.ZERO
-	if input.length_squared() > 0.01:
-		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 	var fast := Input.is_action_pressed("sprint")
+	if input.length_squared() > 0.01:
+		var heading := lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
+		# Limit the heel's sideways sweep without delaying the movement input.
+		if is_on_floor() and not (fast or _crouched or _swimming):
+			heading = rotate_toward(rotation.y, heading, 4.2 * delta)
+		rotation.y = heading
 	var speed := 1.05 if _crouched else 1.65
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
