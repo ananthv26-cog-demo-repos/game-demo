@@ -19,7 +19,6 @@ var objective := ""
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_hud"):
 		enabled = not enabled
-		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -28,9 +27,10 @@ func _process(delta: float) -> void:
 	visible = enabled and player != null and not (world and world.is_map_open())
 	if not visible:
 		return
-	var car := player.get_meta(&"active_vehicle") as RigidBody3D if player.has_meta(&"active_vehicle") else null
-	mph = roundi(car.linear_velocity.length() * 2.236936) if car else -1
-	map.track(world, car if car else player, car != null, delta)
+	var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
+	var riding := is_instance_valid(vehicle) and vehicle.is_inside_tree()
+	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
+	map.track(world, vehicle if riding else player, riding, delta)
 	district = world.district_name_at(map.origin) if world else ""
 	var combat := get_tree().get_first_node_in_group(&"melee_combat")
 	health = clampi(combat.player_health, 0, 100) if combat else -1
@@ -69,7 +69,7 @@ func _draw() -> void:
 		bar.size.x *= health / 100.0
 		draw_rect(bar, color)
 	if mph >= 0:
-		_text(size - Vector2(234, 55), "%03d" % mph, 78, WHITE, 170)
+		_text(size - Vector2(263, 55), "%03d" % mph, 78, WHITE, 160)
 		_text(size - Vector2(98, 56), "MPH", 18, Minimap.ICE, 80, "LocationCaption")
 	if map.waypoint.is_finite():
 		_text(at + Vector2(275, -119), "PIN", 16, Minimap.PIN, 120, "LocationCaption")

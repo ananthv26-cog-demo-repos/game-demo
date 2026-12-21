@@ -19,6 +19,7 @@ func _ready() -> void:
 	camera.fov = 56.0
 	$Curb.position = Vector3(7.5, goal.z * GRADE + 0.18, goal.z)
 	$Curb.basis = Basis(Vector3.RIGHT, -atan(GRADE)) * Basis(Vector3.UP, -PI / 2)
+	goal = $Curb/neighborhood_newsrack.global_position
 	_process(0)
 
 

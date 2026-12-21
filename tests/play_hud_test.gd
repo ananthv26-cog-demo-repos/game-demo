@@ -19,6 +19,8 @@ func _run() -> void:
 	_check(through.size() == 2 and through[0].x == -Map.RADIUS and through[1].x == Map.RADIUS, "clip crossing street")
 	_check(Map.clip_road(Vector2(0, 200), Vector2(100, 300)).is_empty(), "skip outside street")
 	_check(Map.clip_road(Vector2.ZERO, Vector2.ZERO).is_empty(), "skip duplicate point")
+	var nearby := Map.marker_offset(Vector2(3, 4))
+	_check(nearby.length() >= 30 and nearby.is_equal_approx(Vector2(3, 4).normalized() * 31), "nearby objective clears arrow and retains bearing")
 	var scene := load("res://scenes/test/curb_walk.tscn") as PackedScene
 	if scene == null or not scene.can_instantiate():
 		quit(1)
@@ -54,7 +56,14 @@ func _run() -> void:
 	hud._process(0.5)
 	_check(hud.map.origin.x == 800 and hud.mph == 22 and hud.map.meters > 160, "drive")
 	_check(fixture.queries == 2, "refresh distant roads")
+	var boat := CharacterBody3D.new()
+	fixture.add_child(boat)
+	boat.position.z = 100
+	observer.set_meta(&"active_vehicle", boat)
+	hud._process(0.5)
+	_check(hud.map.origin.y == 100 and hud.mph == -1, "follow boat without car readout")
 	observer.remove_meta(&"active_vehicle")
+	boat.free()
 	car.free()
 	fixture.map_open = true
 	await process_frame
@@ -73,11 +82,16 @@ func _run() -> void:
 		_check(decal.texture_albedo != null and decal.texture_normal != null and decal.texture_orm != null, "PBR decals")
 		_check(is_equal_approx(decal.get_parent().position.y, -curb.curb_height), "street height")
 	for model in ["bay_transit_bench", "neighborhood_newsrack", "coastal_pocket_planter"]:
-		var present := ResourceLoader.exists("res://assets/models/props/%s.glb" % model)
-		_check(curb.has_node(model) == present, "no invisible collisions for " + model)
-		if present and curb.has_node(model):
+		_check(curb.has_node(model), "fixture " + model)
+		if curb.has_node(model):
 			var body := curb.get_node(model) as StaticBody3D
 			_check(body.collision_layer == 1 and body.get_child(1) is CollisionShape3D, "solid fixture")
+			for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+				for index in mesh.mesh.get_surface_count():
+					var mat := mesh.get_active_material(index) as BaseMaterial3D
+					_check(mat != null and mat.albedo_texture != null and mat.normal_enabled
+						and mat.normal_texture != null and mat.roughness_texture != null
+						and mat.metallic_texture != null, "complete PBR on " + model)
 	fixture.free()
 	print("Gameplay HUD and curb: %d failures." % failures)
 	quit(int(failures != 0))

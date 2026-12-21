@@ -1,5 +1,9 @@
 extends Node3D
 
+const BENCH := preload("res://assets/models/props/bay_transit_bench.glb")
+const NEWSRACK := preload("res://assets/models/props/neighborhood_newsrack.glb")
+const PLANTER := preload("res://assets/models/props/coastal_pocket_planter.glb")
+
 ## Origin on sidewalk edge, +Z into street. Align the root with the street grade.
 @export_range(0, 0.4, 0.01) var curb_height := 0.18
 @export var shared_lane := true
@@ -8,23 +12,20 @@ extends Node3D
 func _ready() -> void:
 	$Markings.position.y = -curb_height
 	$Markings/Sharrow.visible = shared_lane
-	_fixture("bay_transit_bench", 0.0, Vector3(1.87, 0.78, 0.63))
-	_fixture("neighborhood_newsrack", 1.65, Vector3(0.53, 1.13, 0.35))
-	_fixture("coastal_pocket_planter", -1.97, Vector3(1.30, 0.76, 0.59))
+	_fixture(BENCH, 0.0, Vector3(1.87, 0.78, 0.63))
+	_fixture(NEWSRACK, 1.65, Vector3(0.53, 1.13, 0.35))
+	_fixture(PLANTER, -1.97, Vector3(1.30, 0.76, 0.59))
 
 
-func _fixture(model: String, x: float, bounds: Vector3) -> void:
-	var path := "res://assets/models/props/%s.glb" % model
-	# A district can ship before the prop pack. Never leave an invisible obstacle.
-	if not ResourceLoader.exists(path):
-		return
+func _fixture(model: PackedScene, x: float, bounds: Vector3) -> void:
 	var body := StaticBody3D.new()
-	body.name = model
-	body.position = Vector3(x, 0, -0.63)
+	body.name = model.resource_path.get_file().get_basename()
+	body.position = Vector3(x, 0, -1.02)
+	body.rotation.y = PI
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)
-	var prop := (load(path) as PackedScene).instantiate()
+	var prop := model.instantiate()
 	body.add_child(prop)
 	for part: MeshInstance3D in prop.find_children("*", "MeshInstance3D", true, false):
 		part.visibility_range_end = 85.0

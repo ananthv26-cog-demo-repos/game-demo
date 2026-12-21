@@ -18,6 +18,7 @@ var _world: Node
 var _area := Rect2()
 var _roads: Array[PackedVector2Array] = []
 var _places: Array = []
+var _poi_timer := 0.0
 
 
 func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
@@ -35,10 +36,15 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 		_area = window.grow(160.0)
 		if world:
 			_roads = world.roads_in(_area)
-			_places = world.points_of_interest()
+			_poi_timer = 0.0
 		else:
 			_roads = []
 			_places = []
+	# Time-limited locations (the Ferry Plaza market) change even at rest.
+	_poi_timer -= delta
+	if world and _poi_timer <= 0.0:
+		_places = world.points_of_interest()
+		_poi_timer = 1.0
 	queue_redraw()
 
 
@@ -110,14 +116,25 @@ func _draw_bezel() -> void:
 	draw_string(get_theme_font("font", "LocationTitle"), Vector2(-14, -118), "N", HORIZONTAL_ALIGNMENT_CENTER, 28, 18, ICE)
 
 
+static func marker_offset(p: Vector2) -> Vector2:
+	return p.normalized() * clampf(p.length(), 31.0, RADIUS - 8)
+
+
 func _marker(point: Vector2, tint: Color) -> void:
 	if not point.is_finite():
 		return
 	var p := project(point)
-	draw_set_transform(CENTER + p.limit_length(RADIUS - 8), p.angle() + PI / 2)
+	draw_set_transform(CENTER)
+	if p.length() < 1:
+		draw_arc(Vector2.ZERO, 21, 0, TAU, 40, tint, 4, true)
+		return
+	var offset := marker_offset(p)
+	if p.length() < offset.length():
+		draw_line(Vector2.ZERO, offset, tint, 3, true)
+	draw_set_transform(CENTER + offset, p.angle() + PI / 2)
 	draw_circle(Vector2.ZERO, 12, INK, true, -1, true)
 	if p.length() > RADIUS - 8:
 		draw_colored_polygon([Vector2(-7, 4), Vector2(0, -7), Vector2(7, 4)], tint)
 	else:
-		draw_set_transform(CENTER + p, PI / 4)
+		draw_set_transform(CENTER + offset, PI / 4)
 		draw_rect(Rect2(-6, -6, 12, 12), tint)
