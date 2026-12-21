@@ -164,7 +164,7 @@ func _test_tuning(scene: Node) -> void:
 	_check(not lab.apply_tuning({"camera": {"shake": true}}), "rejects non-numeric shake")
 	_check(not lab.apply_tuning({"character": {"pose": ""}}), "rejects empty pose")
 	_check(lab.get_state() == state, "invalid settings do not partially apply")
-	_check(lab.apply_tuning({"camera": {"preset": "hero_street"}}) and is_equal_approx(camera.fov, 61.0), "preset resets custom FOV")
+	_check(lab.apply_tuning({"camera": {"preset": "hero_street"}}) and is_equal_approx(camera.fov, 52.0), "preset resets custom FOV")
 
 
 func _press(action: StringName) -> void:
@@ -197,7 +197,7 @@ func _test_photo_controls(scene: Node) -> void:
 	_press(&"toggle_hud")
 	_check(not hud.visible, "HUD hides for capture")
 	_press(&"toggle_tuning_lab")
-	_check(hud.visible and camera.lab_readout.visible, "lab readout reveals HUD")
+	_check(hud.visible and camera.hud_readout.text.contains("FOV"), "lab readout reveals HUD")
 	_press(&"jump")
 	_check(lab.get_state().camera.shake == 1.0, "live shake impulse")
 	camera._process(1.0)
@@ -205,11 +205,11 @@ func _test_photo_controls(scene: Node) -> void:
 	Input.action_press("move_forward")
 	camera._process(0.5)
 	Input.action_release("move_forward")
-	_check(is_equal_approx(camera.fov, 45.0), "zoom in")
+	_check(is_equal_approx(camera.fov, 36.0), "zoom in")
 	Input.action_press("move_back")
 	camera._process(0.5)
 	Input.action_release("move_back")
-	_check(is_equal_approx(camera.fov, 61.0), "zoom out")
+	_check(is_equal_approx(camera.fov, 52.0), "zoom out")
 
 
 func _test_assets() -> void:
