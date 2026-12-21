@@ -3,10 +3,12 @@ extends "res://scenes/interiors/fitout.gd"
 const ACCENTS := {"bar": "ff5784", "shop": "91fbd4", "lobby": "54dae2", "office": "75baff", "apartment": "ff9a58"}
 
 var accent: String
+var luna: bool
 
 
 func furnish(kind: String, venue: String, loft: bool) -> void:
-	accent = ACCENTS[kind]
+	luna = venue == "Luna"
+	accent = "b36bff" if luna else ACCENTS[kind]
 	var service := kind in ["bar", "shop"]
 	_architecture(kind, service, loft)
 	if kind in ["bar", "apartment", "lobby"]:
@@ -45,7 +47,7 @@ func _architecture(kind: String, service: bool, loft: bool) -> void:
 	var gallery_y := 2.58 if service else 2.05
 	var height := 1.52 if service else 2.42
 	part(METAL, Vector3(0, gallery_y, -8.73), Vector3(6.58, height + 0.12, 0.12), BRASS)
-	var print_key := "art/contours" if kind == "shop" else "art/strait"
+	var print_key := gallery(kind, luna)
 	part(print_key, Vector3(0, gallery_y, -8.65), Vector3(6.45, height, 1), "ffffff", "quad")
 	for side in [-1, 1]:
 		var x: float = side * (4.21 if loft else 4.75)
@@ -57,6 +59,8 @@ func _architecture(kind: String, service: bool, loft: bool) -> void:
 		for i in (5 if loft else 7):
 			part(OAK, Vector3(side * (2.8 + i * 0.29), 3.49, -4.5), Vector3(0.17, 0.22, 8.6))
 		for z in [-2, -4.4, -6.8]:
+			if kind == "bar" and side == 1 and z == -4.4:
+				continue
 			_pendant(side * 2.9, z)
 		_plant(Vector3(side * (3.74 if loft else 3.96), 0, -7.75))
 		_plant(Vector3(side * (3.58 if loft else 2.76), 0, -0.98))
@@ -195,12 +199,19 @@ func _bottle(p: Vector3, variant: int) -> void:
 
 
 func _bar_details() -> void:
+	var deck := preload("res://scenes/interiors/jukebox.gd").new()
+	deck.name = "Jukebox"
+	deck.luna = luna
+	deck.position = Vector3(4.38, 0, -4.84)
+	deck.rotation.y = -PI / 2
+	parent.add_child(deck)
 	for side in [-1, 1]:
-		var art := "art/menu" if side == 1 else "art/vinyl"
-		for z in [-4.55, -6.74]:
+		for z in ([-4.55, -6.74] if side == -1 else [-6.74]):
+			var art := "art/luna_xan" if luna else "art/vinyl"
+			if side == -1 and z == -6.74:
+				art = "art/luna_menu" if luna else "art/menu"
 			part(METAL, Vector3(side * 4.75, 2.22, z), Vector3(0.095, 1.75, 1.3), BRASS)
 			part(art, Vector3(side * 4.69, 2.22, z), Vector3(1.19, 1.62, 1), "ffffff", "quad", Vector3(0, -side * PI / 2, 0))
-			art = "art/menu" if art == "art/vinyl" else "art/vinyl"
 	for i in 4:
 		_bottle(Vector3(-1.65 + i * 0.176, 1.1, -6.42 + 0.13 * sin(i * 2)), [2, 8, 5, 9][i])
 	for p in [Vector3(-0.7, 1.1, -5.86), Vector3(1.27, 1.1, -6.03), Vector3(2.75, 0.533, -2.2)]:
