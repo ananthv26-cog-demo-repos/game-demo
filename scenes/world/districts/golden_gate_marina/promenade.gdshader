@@ -23,11 +23,13 @@ void fragment() {
 	float stain = 1. - smoothstep(.0, .16 + .23 * wear, gap);
 	// Salt and sand settle at the joints. The sloped apron stays damp.
 	float damp = smoothstep(4.6, 10., -p.z + 2. * wear);
+	float spray = smoothstep(.22, .44, wear * .67 + texture(stone, st * .61).r * .33);
+	damp = max(damp, spray * .74);
 	vec3 dry = base * mix(vec3(.72, .66, .58), vec3(1.05, 1.03, .98), variation);
 	ALBEDO = dry * (1. - .27 * stain - .53 * seam) * (1. - damp * .47);
 	NORMAL_MAP = texture(relief, uv).rgb;
 	NORMAL_MAP_DEPTH = .52;
 	AO = orm.r * (1. - .5 * seam);
-	ROUGHNESS = mix(orm.g, .27 + .15 * wear, damp * (1. - seam));
+	ROUGHNESS = mix(orm.g, .18 + .15 * wear, damp * (1. - seam));
 	METALLIC = orm.b;
 }
