@@ -35,10 +35,13 @@ func set_up(index: int, roof: ArrayMesh) -> void:
 	shade.distance_fade_begin = 38
 	parent.add_child(shade)
 	_sign(label, Vector3(0, 2.28, 1.57), false)
-	_sign(label, Vector3(0.8 if index % 2 else -0.8, 1.14, 1.47), true)
-	_counter(index, kind)
+	var stock := new(parent.get_node("../Counter"))
+	stock.rng = rng
+	stock._sign(label, Vector3(0.8 if index % 2 else -0.8, 1.14, 1.47), true)
+	stock._counter(index, kind)
+	stock.finish()
 	finish()
-	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", false, false):
+	for batch: MultiMeshInstance3D in parent.get_parent().find_children("*", "MultiMeshInstance3D", true, false):
 		batch.visibility_range_end = 310 if batch.multimesh.mesh is BoxMesh else 32
 		batch.visibility_range_end_margin = 4
 
@@ -99,6 +102,7 @@ static func canopy() -> ArrayMesh:
 
 func _sign(label: int, pos: Vector3, card: bool) -> void:
 	var sign := MeshInstance3D.new()
+	sign.name = "Price" if card else "Banner"
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.33, 0.25) if card else Vector2(2.65, 0.745)
 	var mat := _finish_material(HIDE)

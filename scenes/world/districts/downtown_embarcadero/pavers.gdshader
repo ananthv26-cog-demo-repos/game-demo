@@ -35,6 +35,7 @@ void fragment() {
 	normal.xy += sign(fract(block) - 0.5) * vec2(1.0, -1.0) * (1.0 - smoothstep(vec2(0.0), vec2(0.052), bevel)) * 0.19;
 	NORMAL_MAP = normal;
 	AO = wear.r * mix(0.5, 1.0, amount);
-	ROUGHNESS = clamp(wear.g * mix(0.44, 1.0, damp), 0.28, 0.94);
+	SPECULAR = 0.23;
+	ROUGHNESS = clamp(wear.g * mix(0.71, 1.0, damp), 0.51, 0.94);
 	METALLIC = wear.b;
 }

@@ -1,6 +1,7 @@
 extends "res://scenes/interiors/fitout.gd"
 
 const Resident := preload("res://scripts/npc/resident.gd")
+const MarketLocal := preload("market_local.gd")
 const Crowd := preload("res://scripts/npc/crowd.gd")
 const CAST := [
 	Crowd.STREET[3], Crowd.BAR["Patron1"], Crowd.STREET[4], Crowd.BAR["Staff"],
@@ -83,7 +84,7 @@ func resident(index: int, who: String, role: String, greeting: String, follow_up
 	profile[2] = "steady"
 	profile[-2] = greeting
 	profile[-1] = follow_up
-	var person := Resident.new()
+	var person := MarketLocal.new() if role in ["farmer", "shopper"] else Resident.new()
 	person.configure(profile)
 	person.position = pos
 	person.rotation.y = yaw

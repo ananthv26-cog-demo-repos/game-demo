@@ -18,7 +18,7 @@ func fit(actor: Resident, model: int, variant: int) -> void:
 	phase = variant * 2.4
 	tempo = 1.18 + 0.16 * (variant % 6)
 	var rig := actor.find_child("Skeleton3D", true, false) as Skeleton3D
-	for joint in ["Spine", "Head", "RightForeArm", "LeftForeArm"]:
+	for joint in ["Spine", "Head", "RightForeArm", "LeftForeArm", "RightArm", "LeftArm"]:
 		var id := rig.find_bone("mixamorig_" + joint)
 		joints.append(id)
 		rests.append(rig.get_bone_global_rest(id).basis.get_rotation_quaternion())
@@ -37,6 +37,12 @@ func fit(actor: Resident, model: int, variant: int) -> void:
 
 # Overlay small gestures only at rest; walking and reactions stay with the shared rig.
 func _process_modification() -> void:
+	if person.has_node("HandTruck") and person.state == Resident.State.ROUTINE:
+		for i in 2:
+			var side := -1 if i == 0 else 1
+			_hold(4 + i, Vector3(-0.82, 0, -1.39 * side))
+			_hold(2 + i, Vector3(0, -0.35 * side, -0.21 * side))
+		return
 	var delta := get_process_delta_time()
 	var idle := person.state == Resident.State.ROUTINE and person.get_real_velocity().length() < 0.15
 	weight = move_toward(weight, float(idle), delta * 4)
@@ -56,3 +62,10 @@ func _adjust(i: int, angle: Vector3) -> void:
 	var rig := get_skeleton()
 	var turn := rests[i].inverse() * Quaternion.from_euler(angle * weight) * rests[i]
 	rig.set_bone_pose_rotation(joints[i], (rig.get_bone_pose_rotation(joints[i]) * turn).normalized())
+
+
+func _hold(i: int, angle: Vector3) -> void:
+	var rig := get_skeleton()
+	var rest := rig.get_bone_rest(joints[i]).basis.get_rotation_quaternion()
+	var turn := rests[i].inverse() * Quaternion.from_euler(angle) * rests[i]
+	rig.set_bone_pose_rotation(joints[i], (rest * turn).normalized())

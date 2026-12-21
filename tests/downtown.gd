@@ -33,19 +33,20 @@ func _run() -> void:
 	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
 	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
-	world.focus = Vector2.ZERO
 	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
 	_check(not get_nodes_in_group("npc").filter(district.is_ancestor_of).any(
 		func(n): return n.role in ["farmer", "shopper"]),
-		"Vendors and shoppers leave at noon")
+		"No active market interactions at noon")
+	await _check_packing(plaza)
+	world.focus = Vector2.ZERO
 	var signs := 0
 	for node in plaza.get_children():
 		if node is MeshInstance3D and node.mesh is TextMesh and "8 AM – NOON" in node.mesh.text:
 			signs += 1
 	_check(signs == 2, "Hours remain on both faces at noon")
 	world.clock.set_time(Clock.Day.SUNDAY, 540)
-	_check(not plaza.has_node("SaturdayStalls"), "No Sunday market")
+	_check(not plaza.has_node("SaturdayStalls") and not plaza.has_node("PackingUp"), "No Sunday market or cleanup")
 	world.clock.set_time(Clock.Day.SATURDAY, 479)
 	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
 	_advance_minute(world.clock)
@@ -89,6 +90,33 @@ func _advance_minute(clock: Clock) -> void:
 	clock.seconds_per_second = 60.0
 	clock._process(1.0)
 	clock.seconds_per_second = 0.0
+
+
+func _check_packing(plaza: Node3D) -> void:
+	var packing := plaza.get_node("PackingUp")
+	_check(packing.get_child_count() == 120, "No one-frame disappearance at closing")
+	var people := packing.find_children("*", "CharacterBody3D", true, false)
+	_check(people.size() > 12, "The active pier crowd and orchard crew stay for teardown")
+	var starts := people.map(func(n): return n.global_position)
+	for i in 120:
+		await process_frame
+	var moving := 0
+	for i in people.size():
+		if people[i].global_position.distance_to(starts[i]) > 0.6:
+			moving += 1
+	_check(moving > 3, "Shoppers disperse under their own power")
+	var folding := packing.get_children().filter(func(n): return n.get_node("Counter").scale.y < 1.0)
+	_check(not folding.is_empty() and folding.size() < 120, "Staggered packing")
+	# Fast-forward the remaining pack-up without changing the city's clock.
+	Engine.time_scale = 4.0
+	await create_timer(12.0).timeout
+	_check(packing.find_children("*", "StaticBody3D", true, false).is_empty(), "All stalls release collision")
+	_check(people.any(func(n): return is_instance_valid(n) and n.has_node("HandTruck")),
+		"Farmers take their loads with them")
+	await create_timer(17.0).timeout
+	Engine.time_scale = 1.0
+	_check(not plaza.has_node("PackingUp") and not people.any(is_instance_valid),
+		"No market subtree or actors remain after packing")
 
 
 func _check_streaming(world: Node3D, market: Node3D) -> void:

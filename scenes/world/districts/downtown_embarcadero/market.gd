@@ -2,7 +2,9 @@ extends "kit.gd"
 
 const Stand := preload("stand.gd")
 const Tent := preload("tent.gd")
+const Pack := preload("pack_up.gd")
 const World := preload("res://scenes/world/sf_world.gd")
+const NOON := 12 * 60
 const PRODUCE := [
 	["Ana", "DELTA  PEARS", "add645", "Golden pears. Picked yesterday in the Delta."],
 	["Omar", "BLOOD  ORANGE", "ff6925", "Take a slice. The juice stains, though."],
@@ -13,6 +15,7 @@ const PRODUCE := [
 ]
 
 var stalls: Node3D
+var packing: Node3D
 var world: World
 var hall: Node3D
 var vendors: Array[Node3D] = []
@@ -38,10 +41,22 @@ func install(city: World, building: Node3D) -> void:
 	directions.material_override.emission_energy_multiplier = 0.6
 	finish()
 	clock.market_changed.connect(_toggle)
+	clock.minute_changed.connect(_check_cleanup)
 	_toggle(clock.market_open())
 
 
 const PATINA_BLUE := "126071"
+
+
+func _check_cleanup(day: int, minute: int) -> void:
+	if packing and (day != world.clock.Day.SATURDAY or minute < NOON or minute > NOON + Pack.DURATION):
+		_clear()
+
+
+func _clear() -> void:
+	parent.remove_child(packing)
+	packing.queue_free()
+	packing = null
 
 
 func _toggle(open: bool) -> void:
@@ -49,9 +64,17 @@ func _toggle(open: bool) -> void:
 		if stalls:
 			occupied.clear()
 			vendors.clear()
-			parent.remove_child(stalls)
-			stalls.queue_free()
+			packing = stalls
 			stalls = null
+			packing.name = "PackingUp"
+			if world.clock.weekday != world.clock.Day.SATURDAY or world.clock.minute != NOON:
+				_clear()
+				return
+			for booth in packing.get_children():
+				Pack.new(booth).close(world.focus)
+			var timer := packing.create_tween()
+			timer.tween_interval(Pack.DURATION)
+			timer.tween_callback(_clear)
 		return
 	if stalls:
 		return
@@ -63,7 +86,7 @@ func _toggle(open: bool) -> void:
 	# Leave the central arcade, doors and the road at Z=32 open.
 	for i in PRODUCE.size():
 		var stand := _place("Orchard", -20.5 - 4.6 * (i % 3), 23.6 if i < 3 else 17.6, PI if i < 3 else 0.0)
-		Stand.new(stand).build(i, PRODUCE[i])
+		Stand.new(stand.get_node("Frame")).build(i, PRODUCE[i])
 	_pair("South", Vector2(20.5, 20.9), 3)
 	for side in [-1, 1]:
 		for start in [35, 56, 77]:
@@ -91,7 +114,7 @@ func _pair(zone: String, center: Vector2, count: int, direction := 1, along_pier
 
 func _tent(zone: String, x: float, z: float, yaw: float) -> void:
 	var stand := _place(zone, x, z, yaw)
-	Tent.new(stand).set_up(vendors.size() - 1, canopy)
+	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy)
 
 
 func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
@@ -100,6 +123,10 @@ func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
 	stand.position = Vector3(x, 0, z)
 	stand.rotation.y = yaw
 	stalls.add_child(stand)
+	for label in ["Frame", "Counter"]:
+		var group := Node3D.new()
+		group.name = label
+		stand.add_child(group)
 	var at := stand.global_position
 	if absf(x) > 105 or z > 4 or z < -52:
 		stand.global_position.y = world.ground_height(Vector2(at.x, at.z))

@@ -30,8 +30,13 @@ func build(i: int, item: Array) -> void:
 	parent.add_child(shade)
 	_banner(i)
 	_garland(i)
-	_display(i, Color(item[2]))
-	_flowers(Vector3(-1.56, 0, 0.94), i)
+	var stock := new(parent.get_node("../Counter"))
+	stock.rng = rng
+	stock._display(i, Color(item[2]))
+	stock._flowers(Vector3(-1.56, 0, 0.94), i)
+	stock.finish()
+	finish()
+	parent = parent.get_parent()
 	var farmer := resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
 		Vector3(1.83, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
 	Browsing.new().fit(farmer, i + 3, i * 7)
@@ -40,8 +45,7 @@ func build(i: int, item: Array) -> void:
 		"I'll grab one for the ride home.", Vector3(browse, 0.1, rng.randf_range(2.0, 2.17)),
 		Vector3(-browse * rng.randf_range(0.77, 1.64), 0, 0.04), 0.0)
 	Browsing.new().fit(shopper, BROWSERS[i], i * 7 + 5)
-	finish()
-	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", false, false):
+	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", true, false):
 		batch.visibility_range_end = 68
 
 
@@ -72,6 +76,7 @@ func _banner(i: int) -> void:
 
 func _print(i: int, pos: Vector3, yaw: float, price: bool) -> void:
 	var board := MeshInstance3D.new()
+	board.name = "Price" if price else "Banner"
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.32, 0.24) if price else Vector2(2.38, 0.595)
 	var mat := _finish_material(HIDE)

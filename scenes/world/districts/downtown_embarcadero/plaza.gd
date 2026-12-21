@@ -11,6 +11,15 @@ func build(world: World, hall: Node3D) -> void:
 	_paving(world, clock + Vector2(0, 20.9), Vector2(104, 4.9))
 	_paving(world, clock + Vector2(111.2, -12), Vector2(6.15, 37.8))
 	_paving(world, clock + Vector2(83, -67), Vector2(28, 14.9))
+	for x in [52, 79, 104]:
+		var base := offset + Vector3(x, 0, -47)
+		block(base + Vector3.UP * 1.2, Vector3(0.25, 2.4, 0.25))
+		beam(base, base + Vector3.UP * 5.2, 0.14)
+		var hood := base + Vector3(0, 5.2, -3.5)
+		beam(base + Vector3.UP * 5.2, hood, 0.1)
+		part(METAL, hood, Vector3(0.75, 0.12, 0.48), INK)
+		part(LIGHT, hood - Vector3.UP * 0.075, Vector3(0.65, 0.04, 0.38), IVORY)
+		lamp(hood - Vector3.UP * 0.3, 16, IVORY, 85)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 516
 	for i in 6:
