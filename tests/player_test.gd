@@ -30,6 +30,11 @@ func _run() -> void:
 	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
 		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
 	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	var skeleton: Skeleton3D = player.rig.skeleton
+	if skeleton:
+		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
+		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
+		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
 	Input.action_press("jump")
 	await _frames(12)
