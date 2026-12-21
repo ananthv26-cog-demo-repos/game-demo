@@ -64,8 +64,13 @@ func _populate(ref: WeakRef) -> void:
 		for child in room.get_children():
 			if child is Local:
 				return
-		cast = {"Staff": ["Val", "clerk", "steady", STREET[2][3],
-			"Heading out to the launches? We've got fins.", "How's the water?"]}
+		var clerk: Array = STREET[2].duplicate()
+		clerk[0] = "Val"
+		clerk[1] = "clerk"
+		clerk[2] = "steady"
+		clerk[-2] = "Heading out to the launches? We've got fins."
+		clerk[-1] = "How's the water?"
+		cast = {"Staff": clerk}
 	for marker in cast:
 		var spot := room.get_node_or_null(marker) as Node3D
 		if not spot or room.has_node(cast[marker][0]):
