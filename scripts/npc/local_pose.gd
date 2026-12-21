@@ -8,6 +8,7 @@ var _player: AnimationPlayer
 var _from: Array[Transform3D] = []
 var _blend := 0.0
 var _phase := 0.0
+var _strike := 0.0
 var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var _talk := 0.0
 var holding_leash := false
@@ -37,12 +38,13 @@ func left_grip() -> Transform3D:
 
 
 func punch() -> void:
-	_melee.punch(false)
+	_strike = 0.36
 
 
 func relax() -> void:
-	_melee.reset()
+	_strike = 0.0
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_melee.reset()
 	_turn("Spine", Vector3.ZERO, fall)
 	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
 	for sign_x in [-1.0, 1.0]:
@@ -57,9 +59,10 @@ func relax() -> void:
 
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 	_phase += delta * 1.8
+	_strike = maxf(0, _strike - delta)
 	_talk = move_toward(_talk, float(talking), delta / BLEND_TIME)
 	var gait := &""
-	if speed > 0.15 and not (talking or guarding or _melee.striking()):
+	if speed > 0.15 and not (talking or guarding) and _strike == 0:
 		gait = &"Running" if speed > 2.4 else &"Walking"
 	if gait != _player.current_animation:
 		_from.clear()
@@ -83,10 +86,10 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		for bone in _from.size():
 			var target := _rig.get_bone_pose(bone)
 			_rig.set_bone_pose(bone, target.interpolate_with(_from[bone], _blend / BLEND_TIME))
-	_melee.apply(_rig, delta, guarding)
-	if holding_leash and not guarding and not _melee.striking():
+	if holding_leash and not guarding and _strike == 0:
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
+	_melee.apply(_rig, delta, _strike, guarding)
 
 
 func _stance() -> void:

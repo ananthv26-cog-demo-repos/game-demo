@@ -160,4 +160,4 @@ func _physics_process(delta: float) -> void:
 	if _swimming or not rig.visible:
 		_lower_guard()
 	else:
-		_melee.apply(rig.skeleton, delta)
+		_melee.apply(rig.skeleton, delta, rig.punch_time)
