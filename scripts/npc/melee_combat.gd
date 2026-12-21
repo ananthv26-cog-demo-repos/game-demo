@@ -110,7 +110,9 @@ func _physics_process(delta: float) -> void:
 		_feedback.swing(_player)
 	if _windup > 0.0:
 		if not _step.is_zero_approx():
-			_player.move_and_collide(_step * (minf(delta, _windup) / PLAYER_WINDUP))
+			var collision := _player.move_and_collide(_step * (minf(delta, _windup) / PLAYER_WINDUP))
+			if collision and collision.get_angle() <= _player.floor_max_angle:
+				_player.move_and_collide(collision.get_remainder().slide(collision.get_normal()))
 		_windup -= delta
 		if _windup <= 0.0:
 			var target := _select_target(REACH)

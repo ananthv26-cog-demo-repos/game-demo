@@ -160,6 +160,14 @@ func _run() -> void:
 	await _frames(126)
 	_check(player.controls_enabled and combat.player_health == 100 and player.position == Vector3.ZERO,
 		"respawn restores spawn transform, controls and health")
+	var hill := _box(Vector3(20, 1.5, 0), Vector3(5, 1, 6))
+	hill.rotation.x = atan(0.18)
+	player.position = Vector3(20, 2.055, 0)
+	var uphill := _actor(Vector3(20, 2.253, -1.1), &"npc")
+	await _frames(3)
+	_strike()
+	await _frames(32)
+	_check(player.position.y > 2.10 and uphill.fighting, "step into reach on an 18% grade")
 	print("Melee suite: %d failures." % failures)
 	quit(int(failures != 0))
 
