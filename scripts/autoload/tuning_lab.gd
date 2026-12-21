@@ -7,7 +7,7 @@ const Lookdev := preload("res://scripts/core/lookdev_camera.gd")
 const Presets := preload("res://scripts/core/environment_presets.gd")
 const DEFAULT_PORT := 18484
 const DEFAULTS := {
-	"camera": {"preset": "hero_street", "fov": 52.0, "shake": 0.0, "motion_blur": 0.0},
+	"camera": {"preset": "hero_street", "fov": Lookdev.SHOTS[Lookdev.DEFAULT_CAMERA][2], "shake": 0.0, "motion_blur": 0.0},
 	"environment": {"preset": "sf_dusk_rain", "exposure": 1.1, "fog_density": 0.021, "bloom": 0.07},
 	"vehicle": {"suspension_stiffness": 50.0, "drift_grip": 1.0, "boost_force": 2500.0},
 	"character": {"pose": "idle", "speed": 5.0},
@@ -54,6 +54,7 @@ func get_state() -> Dictionary:
 		state.camera.fov = camera.fov
 	if camera is Lookdev:
 		state.camera.preset = String(camera.active_shot)
+		state.camera.shake = camera.trauma
 		state.camera.motion_blur = camera.motion_blur
 		state.environment.preset = String(camera.active_environment)
 	var world := _active_world(camera)
@@ -191,6 +192,8 @@ func _capture(peer: StreamPeerTCP, path: Variant) -> void:
 		Http.respond(peer, 409, {"error": "A capture is already in progress."})
 		return
 	_capture_in_progress = true
+	# Godot counts the current draw only after frame_post_draw returns.
+	var capture_frame := Engine.get_frames_drawn() + 1
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	_capture_in_progress = false
@@ -201,4 +204,6 @@ func _capture(peer: StreamPeerTCP, path: Variant) -> void:
 	if file == null:
 		Http.respond(peer, 500, {"error": "Could not read saved PNG size."})
 		return
-	Http.respond(peer, 200, {"ok": true, "path": path, "bytes": file.get_length()})
+	Http.respond(peer, 200, {
+		"ok": true, "path": path, "bytes": file.get_length(), "frame": capture_frame,
+	})
