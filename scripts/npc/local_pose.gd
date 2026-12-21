@@ -11,6 +11,7 @@ var _phase := 0.0
 var _strike := 0.0
 var _talk := 0.0
 var _guard := 0.0
+var holding_leash := false
 
 
 func dress(scene: PackedScene) -> void:
@@ -29,6 +30,11 @@ func dress(scene: PackedScene) -> void:
 
 func _ready() -> void:
 	animate(0, 0, false, false)
+
+
+func left_grip() -> Transform3D:
+	var hand := _rig.get_bone_global_pose(_rig.find_bone("mixamorig_LeftHand"))
+	return _rig.global_transform * hand.translated_local(Vector3(0, 0.04, 0))
 
 
 func punch() -> void:
@@ -79,6 +85,9 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		for bone in _from.size():
 			var target := _rig.get_bone_pose(bone)
 			_rig.set_bone_pose(bone, target.interpolate_with(_from[bone], _blend / BLEND_TIME))
+	if holding_leash and not guarding and _strike == 0:
+		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
+		_turn("LeftForeArm", Vector3(0, -0.84, 0))
 
 
 func _stance() -> void:
