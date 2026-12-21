@@ -11,6 +11,7 @@ uniform float wetness : hint_range(0, 1) = 1.0;
 uniform sampler2D reflection_map : source_color, filter_linear, repeat_disable, hint_default_black;
 
 varying vec2 ground_position;
+const float UV_PER_METER = 0.28;
 
 void vertex() {
 	ground_position = VERTEX.xz;
@@ -44,9 +45,7 @@ float curb_current(vec2 p, float time) {
 	vec2 flow = vec2(p.x, along - bend);
 	float swell = noise2(flow * vec2(6.0, 3.0));
 	float edge = noise2(flow * vec2(11.0, 16.0));
-	float bubbles = noise2(flow * vec2(59.0, 29.0));
-	float breaking = smoothstep(0.52, 0.8, swell + edge * 0.21);
-	return breaking * smoothstep(0.42, 0.78, edge * 0.42 + bubbles * 0.58);
+	return (edge - 0.5) * smoothstep(0.25, 0.8, swell);
 }
 
 float stripe(float d, float half_width) {
@@ -69,9 +68,8 @@ vec2 road_paint(vec2 p) {
 
 void fragment() {
 	vec2 p = ground_position;
-	vec2 uv = p * vec2(0.28, -0.28);
+	vec2 uv = vec2(p.x, -p.y) * UV_PER_METER;
 	uv.x += 0.08 * noise2(p * 0.22);
-	vec3 base = texture(base_map, uv).rgb;
 	vec3 arm = texture(arm_map, uv).rgb;
 	float rough = texture(rough_map, uv).r;
 	vec2 stone = texture(normal_map, uv).rg * 2.0 - 1.0;
@@ -87,8 +85,6 @@ void fragment() {
 	vec2 paint = road_paint(p) * wear;
 	vec3 pigment = paint.x * vec3(0.59, 0.57, 0.51) + paint.y * vec3(0.92, 0.48, 0.045);
 	float coverage = paint.x + paint.y;
-	vec3 asphalt = base * (0.93 - tire * 0.27 - patches * 0.28);
-	ALBEDO = (asphalt * (1.0 - coverage) + pigment) * (1.0 - wetness * 0.44 - water * 0.2);
 	vec2 slope = stone * mix(0.66, 0.055, water);
 	// Sample two speeds separately so the curb flow doesn't stretch over time.
 	vec2 stream = p * vec2(0.58, 0.12);
@@ -100,12 +96,20 @@ void fragment() {
 	float channel = noise2(vec2(p.x * 14.0, (p.y + TIME * 1.38) * 4.5));
 	float crest = mix(sheet, channel, gutter) - 0.5;
 	vec2 wave = wave_slope(p, TIME) * water;
-	float current = 0.0;
-	if (abs(p.x) > 6.65 && wetness > 0.0) {
-		current = curb_current(p, TIME) * gutter * water;
-	}
 	slope += water * runoff * vec2(0.14, 0.055) + wave * 0.19;
-	slope.y += water * crest * (0.036 + 0.08 * gutter) + 0.06 * current;
+	slope.y += water * crest * (0.036 + 0.04 * gutter);
+	// A shallow current bends the view of the aggregate, without emitting light.
+	vec2 bed_uv = uv;
+	if (gutter * water > 0.0) {
+		slope.y += 0.06 * curb_current(p, TIME) * gutter * water;
+		vec3 eye = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
+		vec3 ray = refract(-eye, normalize(vec3(slope, 1.0)), 1.0 / 1.333);
+		float film_depth = 0.015 * gutter * water;
+		bed_uv += ray.xy / max(-ray.z, 0.1) * film_depth * UV_PER_METER;
+	}
+	vec3 base = texture(base_map, bed_uv).rgb;
+	vec3 asphalt = base * (0.93 - tire * 0.27 - patches * 0.28);
+	ALBEDO = (asphalt * (1.0 - coverage) + pigment) * (1.0 - wetness * 0.44 - water * 0.2);
 	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);
 	ROUGHNESS = mix(rough * 0.93, 0.16 + rough * 0.23 - coverage * 0.04, wetness);
 	ROUGHNESS = mix(ROUGHNESS, 0.075 + 0.08 * rough, water);
@@ -121,5 +125,4 @@ void fragment() {
 		+ texture(reflection_map, reflected_uv - blur).rgb) * 0.25;
 	EMISSION = reflection * wetness * (0.12 + 0.92 * fresnel) * mix(0.38, 1.0, water);
 	EMISSION += (reflection + vec3(0.09, 0.13, 0.17)) * length(wave) * 0.64;
-	EMISSION += (reflection * 0.42 + vec3(0.13, 0.175, 0.2)) * current;
 }
