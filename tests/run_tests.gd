@@ -181,7 +181,9 @@ func _test_streetscape(scene: Node) -> void:
 		var direction := -pane.basis.z
 		_check(direction.y < 0.0 and direction.z > 0.0,
 			"window spill projects down and out toward the sidewalk")
-	for sign in get_nodes_in_group(&"street_signs"):
+	var street_signs := get_nodes_in_group(&"street_signs")
+	_check(street_signs.size() == 5, "each street sign provides a spill source")
+	for sign in street_signs:
 		var spill := sign.get_node_or_null("StreetSpill") as SpotLight3D
 		if _check(spill != null, "sign lights the street"):
 			_check(spill.light_color == sign.get_meta(&"spill_color"), "spill matches sign tint")

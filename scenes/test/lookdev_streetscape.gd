@@ -467,6 +467,8 @@ func _build_spire(parent: Node3D) -> void:
 
 func _sign(at: Vector3, angle: float, size: Vector2, title: String, subtitle: String, color: Color) -> void:
 	var sign := _group(self, title.validate_node_name(), at)
+	sign.add_to_group(&"street_signs")
+	sign.set_meta(&"spill_color", color)
 	sign.rotation.y = angle
 	var frame := _emissive(color, 2.85)
 	_box(sign, Vector3.ZERO, Vector3(size.x, size.y, 0.32), dark_metal)
