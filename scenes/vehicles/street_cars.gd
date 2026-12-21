@@ -13,6 +13,30 @@ var _drivable: Dictionary[Parking.Space, Car] = {}
 var _away: Array[Parking.Space] = []
 
 
+class WheelSet extends Node3D:
+	var wheels: Array[Node3D] = []
+	var radius: float
+
+	func _init(model: Node3D) -> void:
+		name = "Wheels"
+		transform = model.transform
+		for i in 4:
+			var wheel: Node3D = model.get_node("Wheel%d" % i)
+			wheel.owner = null
+			model.remove_child(wheel)
+			add_child(wheel)
+			wheels.append(wheel)
+		radius = wheels[0].position.y
+		model.free()
+
+	func _physics_process(_delta: float) -> void:
+		var car := get_parent() as Car
+		for i in 4:
+			var steer := car.steering_angle if i < 2 else 0.0
+			wheels[i].basis = Basis(Vector3.UP, steer) * Basis(Vector3.RIGHT, car.spin[i])
+			wheels[i].position.y = radius + car.travel[i]
+
+
 func _physics_process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
 	if not player or not player.has_method("set_controls_enabled") or not get_tree().has_group(&"wanted"):
@@ -46,6 +70,10 @@ func _activate(space: Parking.Space, car: Car) -> void:
 	car.get_node("Body").disabled = false
 	car.get_node("Rig").show()
 	car.add_child(parking.body_mesh(space))
+	if parking.has_split_wheels(space):
+		var wheels := WheelSet.new(Parking.MODELS[space.model].instantiate())
+		car.wheel_radius = wheels.radius
+		car.add_child(wheels)
 
 
 func _stream(feet: Vector3) -> void:

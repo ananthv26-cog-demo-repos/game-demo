@@ -454,4 +454,34 @@ func _curb_theft() -> void:
 	var van := player.get_meta("active_vehicle", null) as RigidBody3D
 	_check(van and van.vehicle_label == "van" and wanted.level == 0,
 		"Unseen van theft does not summon police")
+	await _press_f()
+	var hatch := parking.closest(Vector3(-2397.948, 42.0921, -228.202))
+	if not hatch or hatch.model != 0:
+		_check(false, "Polk hatchback loaded")
+		block.free()
+		return
+	player.position = hatch.pose * Vector3(-1.75, 0.05, 0)
+	for i in 3:
+		await physics_frame
+	var batch := hatch.row.multimesh
+	var parked_mesh := batch.mesh
+	var occupied := hatch.row.spaces.size()
+	await _press_f()
+	var stolen := player.get_meta("active_vehicle", null) as RigidBody3D
+	_check(stolen and stolen.vehicle_label == "hatchback" and batch.visible_instance_count == occupied - 1,
+		"Taking a hatchback clears its entire parked instance")
+	var source := parking.MODELS[0].instantiate()
+	if stolen and source.has_node("Wheel0"):
+		var body: MeshInstance3D = source.get_node("Coachwork")
+		var vertices: int = body.mesh.surface_get_array_len(0)
+		for i in 4:
+			var original: MeshInstance3D = source.get_node("Wheel%d" % i)
+			vertices += original.mesh.surface_get_array_len(0)
+			var wheel := stolen.get_node_or_null("Wheels/Wheel%d" % i) as MeshInstance3D
+			_check(wheel and wheel.mesh == original.mesh and wheel.position.distance_to(original.position) < 0.03,
+				"Drivable hatch retains wheel %d at the axle" % i)
+		_check(parked_mesh.surface_get_array_len(0) == vertices, "Parked atlas includes all wheel geometry")
+		for i in range(1, body.mesh.get_surface_count()):
+			_check(parked_mesh.surface_get_material(i) == body.get_active_material(i), "Preserve hatch trim")
+	source.free()
 	block.free()

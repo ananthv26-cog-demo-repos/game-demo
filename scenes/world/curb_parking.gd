@@ -27,7 +27,7 @@ var _active: Dictionary[Vector2i, StaticBody3D] = {}
 var _pending: Array[Vector2i] = []
 var _center := Vector2i.MAX
 var _meshes: Array[Mesh] = []
-var _materials: Array[ShaderMaterial] = []
+var _shells: Array[Mesh] = []
 var _offsets: Array[Transform3D] = []
 var _shapes: Array[BoxShape3D] = []
 var _vacancies: Dictionary[int, bool] = {}
@@ -69,7 +69,9 @@ func _ready() -> void:
 		cursor += 6 + _bytes.decode_u16(cursor + 4) * STRIDE
 	for scene: PackedScene in MODELS:
 		var car := scene.instantiate() as Node3D
-		var part := car.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var part := car.get_node_or_null("Coachwork") as MeshInstance3D
+		if not part:
+			part = car.find_children("*", "MeshInstance3D", true, false)[0]
 		var offset := part.get_parent().transform * part.transform as Transform3D
 		var finish := part.get_active_material(0) as StandardMaterial3D
 		var paint := ShaderMaterial.new()
@@ -78,13 +80,35 @@ func _ready() -> void:
 		paint.set_shader_parameter("bump", finish.normal_texture)
 		paint.set_shader_parameter("metal_rough", finish.roughness_texture)
 		paint.set_shader_parameter("vermilion", scene == MODELS[0])
+		# Only the enamel uses per-instance paint. Leave lamps, plates and trim intact.
+		var shell := part.mesh.duplicate() as Mesh
+		shell.surface_set_material(0, paint)
+		var parked := shell
+		if car.has_node("Wheel0"):
+			parked = _with_wheels(car, part, paint)
 		var box := BoxShape3D.new()
-		box.size = (offset * part.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
+		box.size = (offset * parked.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
 		_shapes.append(box)
-		_meshes.append(part.mesh)
+		_meshes.append(parked)
+		_shells.append(shell)
 		_offsets.append(offset)
-		_materials.append(paint)
 		car.free()
+
+
+# The split export shares its enamel atlas with four axle-local wheels.
+# Bake their parked poses once so taking a car removes every part of it.
+static func _with_wheels(car: Node3D, body: MeshInstance3D, paint: ShaderMaterial) -> Mesh:
+	var atlas := SurfaceTool.new()
+	atlas.append_from(body.mesh, 0, Transform3D.IDENTITY)
+	for i in 4:
+		var wheel: MeshInstance3D = car.get_node("Wheel%d" % i)
+		atlas.append_from(wheel.mesh, 0, body.transform.affine_inverse() * wheel.transform)
+	atlas.set_material(paint)
+	var result := atlas.commit()
+	for i in range(1, body.mesh.get_surface_count()):
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body.mesh.surface_get_arrays(i))
+		result.surface_set_material(i, body.get_active_material(i))
+	return result
 
 
 func closest(feet: Vector3) -> Space:
@@ -117,17 +141,20 @@ func body_shape(space: Space) -> BoxShape3D:
 	return _shapes[space.model]
 
 
+func has_split_wheels(space: Space) -> bool:
+	return _shells[space.model] != _meshes[space.model]
+
+
 func body_mesh(space: Space) -> MultiMeshInstance3D:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_custom_data = true
-	batch.mesh = _meshes[space.model]
+	batch.mesh = _shells[space.model]
 	batch.instance_count = 1
 	batch.set_instance_transform(0, _offsets[space.model])
 	batch.set_instance_custom_data(0, space.color)
 	var shell := MultiMeshInstance3D.new()
 	shell.multimesh = batch
-	shell.material_override = _materials[space.model]
 	return shell
 
 
@@ -207,7 +234,6 @@ func _install(key: Vector2i) -> void:
 			batch.set_instance_transform(i, row.spaces[i].pose * _offsets[model])
 			batch.set_instance_custom_data(i, row.spaces[i].color)
 		row.multimesh = batch
-		row.material_override = _materials[model]
 		row.lod_bias = 0.25
 		row.visibility_range_end = draw_distance
 		row.visibility_range_end_margin = 8

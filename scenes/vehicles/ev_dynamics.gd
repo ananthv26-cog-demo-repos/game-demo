@@ -13,6 +13,7 @@ const REST := [
 ]
 
 var wheel_contacts := REST
+var wheel_radius := RADIUS
 var throttle := 0.0
 var brake := false
 var boost := false
@@ -100,7 +101,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		lateral_slip[i] = lateral
 		var locked := handbrake and i >= 2
 		if not locked:
-			spin[i] = wrapf(spin[i] - longitudinal * state.step / RADIUS, -PI, PI)
+			spin[i] = wrapf(spin[i] - longitudinal * state.step / wheel_radius, -PI, PI)
 		var lateral_force := -quarter * lateral * minf(23.0, 145.0 / maxf(absf(longitudinal), 1.0))
 		if brake and speed < 1.0:
 			lateral_force -= quarter * state.total_gravity.dot(right)
