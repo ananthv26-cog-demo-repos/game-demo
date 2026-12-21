@@ -1,6 +1,7 @@
 extends Node3D
 ## Local entry point for inspecting the district without changing the game's spawn.
 
+const World := preload("res://scenes/world/sf_world.gd")
 const Presets := preload("res://scripts/core/environment_presets.gd")
 const Streets := preload("streets.gd")
 const Blocks := preload("blocks.gd")
@@ -62,6 +63,8 @@ func _ready() -> void:
 
 
 class Walker extends CharacterBody3D:
+	@onready var world := get_tree().get_first_node_in_group(&"sf_world") as World
+
 	func set_controls_enabled(enabled: bool) -> void:
 		set_physics_process(enabled)
 		set_process_unhandled_input(enabled)
@@ -70,6 +73,8 @@ class Walker extends CharacterBody3D:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	func _unhandled_input(event: InputEvent) -> void:
+		if world.is_map_open():
+			return
 		if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			rotate_y(-event.relative.x * 0.002)
 			get_child(1).rotation.x = clampf(get_child(1).rotation.x - event.relative.y * 0.002, -1.4, 1.4)
@@ -80,6 +85,8 @@ class Walker extends CharacterBody3D:
 
 	func _physics_process(delta: float) -> void:
 		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if world.is_map_open():
+			move = Vector2.ZERO
 		var speed := 3.0
 		if Input.is_action_pressed("sprint"):
 			speed = 6.0 * float(get_meta(&"sprint_multiplier", 1.0))
