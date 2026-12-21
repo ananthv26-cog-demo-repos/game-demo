@@ -526,8 +526,18 @@ func _test_terrain(data: CityData) -> void:
 	root.add_child(terrain)
 	terrain.stream(data, Vector2.ZERO)
 	var outer: Vector2i = terrain._pending.back()
+	_check(not terrain._tiles.has(outer), "distant geometry does not block the caller")
+	var deadline := Time.get_ticks_msec() + 5000
+	while not WorkerThreadPool.is_task_completed(terrain._job) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	terrain.stream(data, Vector2.ZERO)
+	_check(terrain._tiles.has(outer), "distant geometry becomes ready")
+	if not terrain._tiles.has(outer):
+		terrain.free()
+		return
 	var tile := terrain._tiles[outer]
-	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	_check(not tile.complete() and tile.get_child_count() == 2, "one distant strip and a mesh before collision completion")
+	_check(tile.get_child(0) is MeshInstance3D and tile.get_child(1) is CollisionShape3D, "distant mesh publishes before collision completion")
 	var corner := Vector2(outer * CityData.CELL)
 	terrain.stream(data, corner)
 	_check(tile.complete(), "teleport finishes a partial tile synchronously")
