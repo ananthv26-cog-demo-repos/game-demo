@@ -5,9 +5,29 @@ const STEP := CityData.STEP
 const CELL := CityData.CELL
 const SIDE := CELL / STEP + 1
 const RADIUS := 2
+# Six full strips leave just four rows to process on the mesh upload frame.
+const STRIP_ROWS := 10
+const INDICES_PER_ROW := (SIDE - 1) * 6
+
+
+class Tile extends StaticBody3D:
+	var rows := 0
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+
+	func _init(cell: Vector2i) -> void:
+		position = Vector3(cell.x * CELL, 0, cell.y * CELL)
+		collision_layer = 1
+		collision_mask = 0
+		vertices.resize(SIDE * SIDE)
+		normals.resize(SIDE * SIDE)
+
+	func complete() -> bool:
+		return rows == SIDE - 1
+
 
 @export var material: Material
-var _tiles: Dictionary[Vector2i, StaticBody3D] = {}
+var _tiles: Dictionary[Vector2i, Tile] = {}
 var _pending: Array[Vector2i] = []
 var _indices := PackedInt32Array()
 var _tangents := PackedFloat32Array()
@@ -29,21 +49,32 @@ func stream(data: CityData, focus: Vector2) -> void:
 		_center = center
 		_pending.clear()
 		for cell in _tiles.keys():
-			if _distance(cell) > RADIUS + 1:
+			var keep_radius := RADIUS + 1 if _tiles[cell].complete() else RADIUS
+			if _distance(cell) > keep_radius:
 				_tiles[cell].queue_free()
 				_tiles.erase(cell)
 		for z in range(-RADIUS, RADIUS + 1):
 			for x in range(-RADIUS, RADIUS + 1):
 				var cell := center + Vector2i(x, z)
-				if not _tiles.has(cell) and CityData.FRAME.has_point(Vector2(cell * CELL)):
+				if _tiles.has(cell) and _tiles[cell].complete():
+					continue
+				if CityData.FRAME.has_point(Vector2(cell * CELL)):
 					_pending.append(cell)
 		_pending.sort_custom(func(a, b): return _distance(a) > _distance(b))
-	# At spawn or after a teleport, guarantee footing even at a four-tile corner.
+	# Finish the inner 3x3 immediately, even after a teleport to a half-built tile.
+	# Outside that safety ring, amortize both sampling and Jolt BVH creation.
 	while not _pending.is_empty():
-		var cell: Vector2i = _pending.pop_back()
-		_tiles[cell] = _build_tile(data, cell)
-		if _pending.is_empty() or _distance(_pending.back()) > 1:
-			break
+		var cell: Vector2i = _pending.back()
+		if not _tiles.has(cell):
+			_tiles[cell] = Tile.new(cell)
+			add_child(_tiles[cell])
+		var tile := _tiles[cell]
+		_build_strip(data, cell, tile)
+		if tile.complete():
+			_finish_mesh(tile)
+			_pending.pop_back()
+		if _distance(cell) > 1:
+			return
 
 
 func _distance(cell: Vector2i) -> int:
@@ -51,40 +82,45 @@ func _distance(cell: Vector2i) -> int:
 	return maxi(d.x, d.y)
 
 
-func _build_tile(data: CityData, cell: Vector2i) -> StaticBody3D:
+func _build_strip(data: CityData, cell: Vector2i, tile: Tile) -> void:
 	var start := Vector2i((Vector2(cell * CELL) - CityData.FRAME.position) / STEP)
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	vertices.resize(SIDE * SIDE)
-	normals.resize(SIDE * SIDE)
-	for row in SIDE:
+	var end := mini(tile.rows + STRIP_ROWS, SIDE - 1)
+	# Adjacent strips share the boundary row of the same render mesh.
+	for row in range(0 if tile.rows == 0 else tile.rows + 1, end + 1):
 		var z := start.y + row
 		for column in SIDE:
 			var x := start.x + column
 			var i := row * SIDE + column
-			vertices[i] = Vector3(column * STEP, data.sample(x, z), row * STEP)
-			normals[i] = Vector3(
+			tile.vertices[i] = Vector3(column * STEP, data.sample(x, z), row * STEP)
+			tile.normals[i] = Vector3(
 				data.sample(x - 1, z) - data.sample(x + 1, z), 2 * STEP,
 				data.sample(x, z - 1) - data.sample(x, z + 1)
 			).normalized()
+	var faces := PackedVector3Array()
+	faces.resize((end - tile.rows) * INDICES_PER_ROW)
+	var offset := tile.rows * INDICES_PER_ROW
+	for i in faces.size():
+		faces[i] = tile.vertices[_indices[offset + i]]
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	tile.add_child(collision)
+	tile.rows = end
+
+
+func _finish_mesh(tile: Tile) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_VERTEX] = tile.vertices
+	arrays[Mesh.ARRAY_NORMAL] = tile.normals
 	arrays[Mesh.ARRAY_TANGENT] = _tangents
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var body := StaticBody3D.new()
-	body.position = Vector3(cell.x * CELL, 0, cell.y * CELL)
-	body.collision_layer = 1
-	body.collision_mask = 0
+	tile.vertices = PackedVector3Array()
+	tile.normals = PackedVector3Array()
 	var surface := MeshInstance3D.new()
 	surface.mesh = mesh
 	surface.material_override = material
-	body.add_child(surface)
-	var collision := CollisionShape3D.new()
-	collision.shape = mesh.create_trimesh_shape()
-	body.add_child(collision)
-	add_child(body)
-	return body
+	tile.add_child(surface)
