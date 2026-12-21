@@ -130,12 +130,13 @@ func _exit_tree() -> void:
 
 func _controls() -> void:
 	steer = Input.get_axis("vehicle_steer_right", "vehicle_steer_left")
+	var previous_direction := signf(throttle)
 	throttle = Input.get_axis("vehicle_brake", "vehicle_accelerate")
+	var direction := signf(throttle)
 	var speed := -global_basis.z.dot(linear_velocity)
-	if is_zero_approx(throttle) or throttle * speed > 0.6:
-		_stopping = false
-	elif speed * throttle < -0.6:
-		_stopping = true
+	# A rebound can reverse velocity without the driver asking to stop.
+	if direction != previous_direction:
+		_stopping = speed * direction < -0.6
 	brake = _stopping or (is_zero_approx(throttle) and absf(speed) < 0.65)
 	handbrake = Input.is_action_pressed("vehicle_handbrake")
 	boost = Input.is_action_pressed("vehicle_boost") and throttle > 0

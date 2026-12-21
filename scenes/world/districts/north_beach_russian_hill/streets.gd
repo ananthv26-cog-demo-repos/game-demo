@@ -5,6 +5,7 @@ const TOP := Vector2(-2194.49, -819.92)
 const BASE := Vector2(-2049.57, -843.73)
 const HYDE := Vector2(-0.163578, -0.98653)
 const EAST := Vector2(-HYDE.y, HYDE.x)
+const ASPHALT_HALF_WIDTH := 5.65
 const ASPHALT_DIFF := preload("res://assets/textures/asphalt/diff.jpg")
 const ASPHALT_NOR := preload("res://assets/textures/asphalt/nor_gl.png")
 const ASPHALT_ARM := preload("res://assets/textures/asphalt/arm.jpg")
@@ -63,17 +64,26 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Array:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
-	var steps := ceili(length / (0.55 if brick else 2.0))
+	var start := 0.0
+	if brick:
+		# The survey starts on the tracks. Cut the straight approach at Hyde's
+		# asphalt edge, with a 2 cm overlap to seal the independently sampled meshes.
+		var approach := TOP.direction_to(curve.sample_baked(5))
+		start = (ASPHALT_HALF_WIDTH - 0.02) / approach.dot(EAST)
+	var steps := ceili((length - start) / (0.55 if brick else 2.0))
 	var width := 4
 	var stride := 2 * width + 1
 	for i in steps + 1:
-		var s := length * i / steps
+		var s := lerpf(start, length, float(i) / steps)
 		var center := curve.sample_baked(s)
 		var delta := curve.sample_baked(minf(length, s + 2)) - curve.sample_baked(maxf(0, s - 2))
 		var side := Vector2(-delta.y, delta.x).normalized()
-		var ease := smoothstep(0, 13, minf(s, length - s))
+		if brick:
+			# Square the mouth against Hyde, then follow the first bend.
+			side = (-HYDE).slerp(side, smoothstep(0, 4, s - start))
+		var ease := smoothstep(0, 13, minf(s - start, length - s))
 		for j in stride:
-			var x := float(j - width) if brick else (j - width) * 5.65 / width
+			var x := float(j - width) if brick else (j - width) * ASPHALT_HALF_WIDTH / width
 			var lateral := clampf(x, -3, 3) if brick else x
 			var point := at(center + lateral * side)
 			if brick:

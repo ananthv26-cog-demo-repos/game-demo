@@ -149,6 +149,25 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 		_say(State.WARN, line, _rng.randf_range(2.0, 4.0))
 
 
+func cheer_rider(at: Vector3) -> bool:
+	if state != State.ROUTINE or not is_visible_in_tree() or global_position.y >= at.y \
+			or global_position.distance_to(at) > 18 or not _clear(at):
+		return false
+	_source = at
+	_say(State.LISTEN, "Hold on tight!" if temperament == "wary" else "Look at you fly!", 2.4)
+	if AudioServer.get_driver_name() != "Dummy":
+		var whistle := AudioStreamPlayer3D.new()
+		whistle.position.y = 1.55
+		whistle.stream = preload("res://assets/audio/street_cheer.ogg")
+		whistle.unit_size = 9
+		whistle.max_distance = 30
+		whistle.pitch_scale = _rng.randf_range(0.88, 1.08)
+		whistle.finished.connect(whistle.queue_free)
+		add_child(whistle)
+		whistle.play()
+	return true
+
+
 func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
 
