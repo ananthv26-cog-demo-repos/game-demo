@@ -1,0 +1,35 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scenes/props/curb_kit.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/cover.webp" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/cover_n.webp" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/cover_orm.webp" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/sharrow.webp" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/sharrow_n.webp" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/curb/sharrow_orm.webp" id="7"]
+
+[node name="CurbKit" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Markings" type="Node3D" parent="."]
+
+[node name="Cover" type="Decal" parent="Markings"]
+position = Vector3(2, 0, 1.9)
+size = Vector3(0.81, 0.12, 0.81)
+texture_albedo = ExtResource("2")
+texture_normal = ExtResource("3")
+texture_orm = ExtResource("4")
+distance_fade_enabled = true
+distance_fade_begin = 32.0
+normal_fade = 0.8
+
+[node name="Sharrow" type="Decal" parent="Markings"]
+position = Vector3(-1, 0, 3.1)
+rotation = Vector3(0, 1.570796, 0)
+size = Vector3(1.5, 0.12, 3.35)
+texture_albedo = ExtResource("5")
+texture_normal = ExtResource("6")
+texture_orm = ExtResource("7")
+distance_fade_enabled = true
+distance_fade_begin = 54.0
+normal_fade = 0.8

@@ -1,0 +1,265 @@
+extends Node
+## Instance once in free roam. Player and npc bodies face -Z, with origins at their feet.
+## NPCs returning true from begin_fight hand off movement until end_fight or on_defeated.
+
+signal player_health_changed(health: int)
+signal npc_health_changed(npc: CharacterBody3D, health: int)
+
+const Feedback := preload("res://scripts/npc/melee_feedback.gd")
+const MAX_HEALTH := 100
+const STEP_RANGE := 1.35
+const STANCE_DISTANCE := 0.73
+const REACH := 0.90
+const PLAYER_WINDUP := 0.14
+const PLAYER_RECOVERY := 0.5
+const INPUT_BUFFER := 0.1
+const COUNTER_WINDUP := 0.48
+const OBSTACLES := 1 | 4 | 8 # World, vehicles and other pedestrians.
+
+class Opponent:
+	var actor: CharacterBody3D
+	var health := MAX_HEALTH
+	var retaliating := false
+	var cooldown := 0.35
+	var windup := 0.0
+	var quiet_time := 0.0
+	var pose: Tween
+	var rest: Transform3D
+
+	func animate(npc: CharacterBody3D, winding_up := false) -> void:
+		var visual := npc.get_node_or_null("Visual") as Node3D
+		if not visual:
+			return
+		if pose and pose.is_valid():
+			pose.kill()
+			visual.transform = rest
+		rest = visual.transform
+		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+		if health == 0:
+			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			pose.tween_property(visual, "rotation:x", PI / 2, 0.44)
+			pose.parallel().tween_property(visual, "position:y", 0.17, 0.44)
+		elif winding_up:
+			pose.tween_property(visual, "rotation:y", -0.48, 0.28).as_relative()
+			pose.tween_property(visual, "rotation:y", 0.62, 0.18).as_relative()
+			pose.tween_property(visual, "transform", rest, 0.18)
+		else:
+			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
+			pose.tween_property(visual, "transform", rest, 0.23)
+
+var player_health := MAX_HEALTH
+var _player: CharacterBody3D
+var _spawn: Transform3D
+var _opponents: Dictionary[int, Opponent] = {}
+var _cooldown := 0.0
+var _windup := 0.0
+var _step := Vector3.ZERO
+var _respawn_time := 0.0
+var _requested := false
+var _feedback := Feedback.new()
+
+
+func _ready() -> void:
+	add_to_group(&"melee_combat")
+	add_child(_feedback)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"melee_attack") and _on_foot():
+		_requested = true
+		get_viewport().set_input_as_handled()
+
+
+func _on_foot() -> bool:
+	return (is_instance_valid(_player) and _player.is_inside_tree() and player_health > 0
+		and _player.is_visible_in_tree() and _player.can_process()
+		and _player.controls_enabled and not _player.is_swimming())
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_player) or not _player.is_inside_tree():
+		_disengage()
+		_player = get_tree().get_first_node_in_group(&"player") as CharacterBody3D
+		if not _player:
+			return
+		_spawn = _player.global_transform
+		_respawn_time = 0.0
+		_set_health(MAX_HEALTH)
+	if _respawn_time > 0.0:
+		_respawn_time -= delta
+		if _respawn_time <= 0.0:
+			_player.global_transform = _spawn
+			_player.velocity = Vector3.ZERO
+			_player.set_controls_enabled(true)
+			_set_health(MAX_HEALTH)
+		return
+	if not _on_foot():
+		_disengage()
+		return
+
+	_cooldown = maxf(0.0, _cooldown - delta)
+	# Resolve after advancing the clock. Keep one slightly early tap, never a chain.
+	if _cooldown > INPUT_BUFFER and not is_equal_approx(_cooldown, INPUT_BUFFER):
+		_requested = false
+	if _requested and is_zero_approx(_cooldown):
+		_requested = false
+		_cooldown = PLAYER_RECOVERY
+		_windup = PLAYER_WINDUP
+		_step = _attack_step()
+		_player.punch()
+		_feedback.swing(_player)
+	if _windup > 0.0:
+		if not _step.is_zero_approx():
+			var collision := _player.move_and_collide(_step * (minf(delta, _windup) / PLAYER_WINDUP))
+			if collision and collision.get_angle() <= _player.floor_max_angle:
+				_player.move_and_collide(collision.get_remainder().slide(collision.get_normal()))
+		_windup -= delta
+		if _windup <= 0.0:
+			var target := _select_target(REACH)
+			if target:
+				_hit_npc(target)
+
+	for id in _opponents.keys():
+		var state := _opponents[id]
+		var npc := state.actor
+		if not is_instance_valid(npc) or not npc.is_inside_tree() or npc.is_queued_for_deletion():
+			_opponents.erase(id)
+			continue
+		state.quiet_time += delta
+		if (state.quiet_time >= 10.0 or not npc.is_visible_in_tree() or not npc.can_process()
+				or npc.global_position.distance_to(_player.global_position) > 9.0):
+			_end_fight(npc, state)
+		elif state.retaliating:
+			_counterattack(npc, state, delta)
+			if player_health == 0:
+				_disengage()
+				return
+
+
+func _attack_step() -> Vector3:
+	# Commit at windup, not at impact: don't follow a dodging target or step off a ledge.
+	var target := _select_target(STEP_RANGE)
+	if not target:
+		return Vector3.ZERO
+	var offset := target.global_position - _player.global_position
+	offset.y = 0
+	_player.look_at(_player.global_position + offset)
+	var step := offset.limit_length(maxf(0.0, offset.length() - STANCE_DISTANCE))
+	var landing := _player.global_position + step
+	var floor_ray := PhysicsRayQueryParameters3D.create(
+		landing + Vector3.UP * 0.2, landing + Vector3.DOWN * 0.3, 1)
+	if _player.get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
+		return Vector3.ZERO
+	return step
+
+
+func _select_target(reach: float) -> CharacterBody3D:
+	var target: CharacterBody3D
+	var nearest := INF
+	for npc in get_tree().get_nodes_in_group(&"npc"):
+		if not npc is CharacterBody3D or not npc.can_process() or not npc.is_visible_in_tree() or npc.is_queued_for_deletion():
+			continue
+		if npc.get_meta(&"melee_defeated", false) or not npc.has_method(&"begin_fight"):
+			continue
+		var distance := _player.global_position.distance_squared_to(npc.global_position)
+		if distance < nearest and _in_reach(_player, npc, reach):
+			target = npc
+			nearest = distance
+	return target
+
+
+func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float) -> bool:
+	var offset := target.global_position - attacker.global_position
+	if absf(offset.y) > 0.55 or offset.length_squared() > reach * reach:
+		return false
+	offset.y = 0
+	if -attacker.global_basis.z.dot(offset.normalized()) < 0.65:
+		return false
+	var chest := Vector3.UP * 1.25
+	var ray := PhysicsRayQueryParameters3D.create(attacker.global_position + chest,
+		target.global_position + chest, OBSTACLES, [attacker.get_rid(), target.get_rid()])
+	return attacker.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _hit_npc(npc: CharacterBody3D) -> void:
+	var id := npc.get_instance_id()
+	if not _opponents.has(id):
+		var opponent := Opponent.new()
+		opponent.actor = npc
+		_opponents[id] = opponent
+		opponent.retaliating = npc.begin_fight(_player)
+		_report(npc, &"fight", &"assault")
+	var state := _opponents[id]
+	state.quiet_time = 0.0
+	state.health = maxi(0, state.health - 25)
+	_feedback.impact(npc)
+	if state.health == 0:
+		_opponents.erase(id)
+		npc.set_meta(&"melee_defeated", true)
+		npc.velocity = Vector3.ZERO
+		npc.on_defeated()
+		_report(npc, &"kill", &"killing")
+	state.animate(npc)
+	npc_health_changed.emit(npc, state.health)
+
+
+func _report(npc: CharacterBody3D, incident: StringName, crime: StringName) -> void:
+	get_tree().call_group(&"npc", &"notice", incident, npc.global_position, _player, npc)
+	get_tree().call_group(&"wanted", &"report_crime", crime, npc.global_position, false)
+
+
+func _counterattack(npc: CharacterBody3D, state: Opponent, delta: float) -> void:
+	var offset := _player.global_position - npc.global_position
+	offset.y = 0
+	var speed := 0.0
+	state.cooldown -= delta
+	if state.windup > 0.0:
+		# Commit to the original direction so the player can sidestep.
+		state.windup -= delta
+		if state.windup <= 0.0:
+			if _in_reach(npc, _player, REACH):
+				_feedback.impact(_player)
+				_set_health(player_health - 20)
+				state.quiet_time = 0.0
+			state.cooldown = 0.9
+		elif state.windup <= PLAYER_WINDUP and state.windup + delta > PLAYER_WINDUP:
+			npc.punch()
+			_feedback.swing(npc)
+	elif not offset.is_zero_approx():
+		npc.look_at(npc.global_position + offset)
+		# Close to a solid strike unless a low obstacle blocks the last step.
+		var ready := offset.length() <= STANCE_DISTANCE or npc.is_on_wall()
+		if ready and state.cooldown <= 0.0 and _in_reach(npc, _player, REACH):
+			state.windup = COUNTER_WINDUP
+			state.animate(npc, true)
+		elif offset.length() > STANCE_DISTANCE:
+			speed = 2.4
+	var vertical := 0.0 if npc.is_on_floor() else npc.velocity.y + npc.get_gravity().y * delta
+	npc.velocity = offset.normalized() * speed + Vector3.UP * vertical
+	npc.move_and_slide()
+
+
+func _set_health(value: int) -> void:
+	player_health = maxi(0, value)
+	if player_health == 0:
+		_respawn_time = 2.0
+		_player.set_controls_enabled(false)
+	_feedback.health_changed(player_health)
+	player_health_changed.emit(player_health)
+
+
+func _end_fight(npc: CharacterBody3D, state: Opponent) -> void:
+	_opponents.erase(npc.get_instance_id())
+	if state.retaliating:
+		npc.velocity = Vector3.ZERO
+		npc.end_fight()
+
+
+func _disengage() -> void:
+	_requested = false
+	_windup = 0.0
+	_cooldown = 0.0
+	for state in _opponents.values():
+		if is_instance_valid(state.actor):
+			_end_fight(state.actor, state)
+	_opponents.clear()
