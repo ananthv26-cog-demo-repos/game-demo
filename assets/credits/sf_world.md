@@ -1,5 +1,10 @@
 ## City data
 
+`city/walks.sfdata` uses the same DataSF streets and building footprints
+below. Rebuild with `uv run tools/bake_walks.py /path/to/external/cache`
+after the city bake. Sidewalk setbacks and crossing placements are inferred,
+not surveyed pedestrian rights of way or signal timings.
+
 `city/{chart.png,cover.png,city.sfdata}` are derived locally with
 `tools/bake_city.py` (2026-12-21 snapshot):
 

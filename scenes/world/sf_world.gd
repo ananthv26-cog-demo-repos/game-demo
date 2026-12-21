@@ -21,6 +21,9 @@ func _ready() -> void:
 	_process(0.0)
 	if not data.osm:
 		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
+	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
+	pedestrians.name = "FootTraffic"
+	add_child(pedestrians)
 
 
 func _process(_delta: float) -> void:
