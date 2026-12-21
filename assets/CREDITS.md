@@ -61,6 +61,4 @@ The rotor, traction and dispatch loops are original synthesized audio.
 
 ## Residents
 
-`models/characters/local.glb` uses the project's original Meshy casual rig
-(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
-to 1024px for the crowd. No external animation clips are used.
+See [resident models and animation credits](credits/residents.md).

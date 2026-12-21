@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.4", "Forward Plus")
 [autoload]
 
 TuningLab="*res://scripts/autoload/tuning_lab.gd"
+PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 Economy="*res://scripts/economy/economy.gd"
 
 [display]

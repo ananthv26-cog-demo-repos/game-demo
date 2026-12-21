@@ -4,17 +4,35 @@ extends Node3D
 
 const Local := preload("res://scripts/npc/resident.gd")
 const STREET := [
-	["June", "unhoused", "steady", "437979", 1.64, 0.58, "I sleep near the pier. Best sunrise in town.", "Still looking for that sunrise?"],
-	["Kit", "unhoused", "restless", "bd6948", 1.79, 1.0, "No, wait. Did you hear my cart? I keep my whole camp on it.", "There! Oh. Just another trolley."],
-	["Vera", "unhoused", "bold", "77709d", 1.72, 0.38, "Lost my apartment. Still got my chess board. You play?", "Next game, you take white."],
-	["Dez", "commuter", "restless", "b59c4c", 1.87, 0.75, "Did the F just go by? I'm late again.", "No time, sorry!"],
-	["Lee", "courier", "wary", "325279", 1.69, 0.88, "Watch the rails. They're slick when it rains.", "Keep your wheels off those tracks."],
+	["June", "unhoused", "steady",
+		preload("res://assets/models/characters/resident_june.glb"),
+		"I sleep near the pier. Best sunrise in town.", "Still looking for that sunrise?"],
+	["Kit", "unhoused", "restless",
+		preload("res://assets/models/characters/resident_kit.glb"),
+		"No, wait. Did you hear my cart? I keep my whole camp on it.", "There! Oh. Just another trolley."],
+	["Vera", "unhoused", "bold",
+		preload("res://assets/models/characters/resident_vera.glb"),
+		"Lost my apartment. Still got my chess board. You play?", "Next game, you take white."],
+	["Dez", "commuter", "restless",
+		preload("res://assets/models/characters/resident_dez.glb"),
+		"Did the F just go by? I'm late again.", "No time, sorry!"],
+	["Lee", "courier", "wary",
+		preload("res://assets/models/characters/resident_lee.glb"),
+		"Watch the rails. They're slick when it rains.", "Keep your wheels off those tracks."],
 ]
 const BAR := {
-	"Staff": ["Sal", "bartender", "steady", "292733", 1.81, 0.7, "Welcome in. Grab a spot at the rail.", "Back already? How's the night going?"],
-	"Patron1": ["Mina", "regular", "bold", "852f40", 1.7, 0.5, "I come for the music. Jo comes for the view.", "Jo's still here. Must be a good view."],
-	"Patron2": ["Ren", "patron", "wary", "297255", 1.77, 1.0, "Sorry, just trying to unwind after work.", "Can we talk later?"],
-	"Patron3": ["Jo", "friend", "restless", "ae7a50", 1.9, 0.8, "Mina knows every band that played here.", "Ask Mina about the blackout show."],
+	"Staff": ["Sal", "bartender", "steady",
+		preload("res://assets/models/characters/resident_sal.glb"),
+		"Welcome in. Grab a spot at the rail.", "Back already? How's the night going?"],
+	"Patron1": ["Mina", "regular", "bold",
+		preload("res://assets/models/characters/resident_mina.glb"),
+		"I come for the music. Jo comes for the view.", "Jo's still here. Must be a good view."],
+	"Patron2": ["Ren", "patron", "wary",
+		preload("res://assets/models/characters/resident_ren.glb"),
+		"Sorry, just trying to unwind after work.", "Can we talk later?"],
+	"Patron3": ["Jo", "friend", "restless",
+		preload("res://assets/models/characters/resident_jo.glb"),
+		"Mina knows every band that played here.", "Ask Mina about the blackout show."],
 }
 
 @export var street_enabled := true

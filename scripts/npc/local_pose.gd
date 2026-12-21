@@ -1,30 +1,30 @@
 extends Node3D
 
-const MODEL := preload("res://assets/models/characters/local.glb")
-const FABRIC := preload("res://scripts/npc/local.gdshader")
+const BLEND_TIME := 0.16
 
+var height: float
 var _rig: Skeleton3D
+var _player: AnimationPlayer
+var _from: Array[Transform3D] = []
+var _blend := 0.0
 var _phase := 0.0
 var _strike := 0.0
+var _talk := 0.0
+var _guard := 0.0
 
 
-func dress(color: Color, height: float, complexion: float) -> void:
-	var model := MODEL.instantiate() as Node3D
+func dress(scene: PackedScene) -> void:
+	var model := scene.instantiate() as Node3D
 	add_child(model)
 	model.rotation.y = PI
-	model.scale = Vector3(1.8 - height * 0.48, height / 1.83, 0.97)
 	_rig = model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
-	var source := mesh.get_active_material(0) as StandardMaterial3D
-	var coat := ShaderMaterial.new()
-	coat.shader = FABRIC
-	coat.set_shader_parameter("jacket", color)
-	coat.set_shader_parameter("complexion", complexion)
-	coat.set_shader_parameter("base", source.albedo_texture)
-	coat.set_shader_parameter("normal_map", source.normal_texture)
-	coat.set_shader_parameter("orm", source.roughness_texture)
-	mesh.material_override = coat
+	height = mesh.get_aabb().size.y
 	_phase = height * 19.0
+	_player = model.get_node("AnimationPlayer")
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for clip in [&"Walking", &"Running"]:
+		_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 
 
 func _ready() -> void:
@@ -50,21 +50,49 @@ func relax() -> void:
 
 
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
-	_phase += delta * (1.8 + speed * 3.5)
+	_phase += delta * 1.8
 	_strike = maxf(0, _strike - delta)
-	var step := sin(_phase) * minf(speed * 0.24, 0.62)
+	_talk = move_toward(_talk, float(talking), delta / BLEND_TIME)
+	_guard = move_toward(_guard, float(guarding), delta / BLEND_TIME)
+	var gait := &""
+	if speed > 0.15 and not (talking or guarding) and _strike == 0:
+		gait = &"Running" if speed > 2.4 else &"Walking"
+	if gait != _player.current_animation:
+		_from.clear()
+		for bone in _rig.get_bone_count():
+			_from.append(_rig.get_bone_pose(bone))
+		_blend = BLEND_TIME
+		if gait == &"":
+			_player.stop()
+		else:
+			_player.play(gait)
+	if _blend > 0:
+		_rig.reset_bone_poses()
+	if gait == &"":
+		_stance()
+	else:
+		# In-place stride speed scales with the rig's height.
+		var pace := height * (2.6 if gait == &"Running" else 0.8)
+		_player.advance(delta * speed / pace)
+	if _blend > 0:
+		_blend = maxf(0.0, _blend - delta)
+		for bone in _from.size():
+			var target := _rig.get_bone_pose(bone)
+			_rig.set_bone_pose(bone, target.interpolate_with(_from[bone], _blend / BLEND_TIME))
+
+
+func _stance() -> void:
 	var reach := sin(_strike * PI / 0.36)
-	_turn("Spine", Vector3(0.05 * speed + 0.018 * sin(_phase), 0.32 * reach, 0))
-	_turn("Head", Vector3(0.1 * sin(_phase * 2) if talking else 0, 0.16 * cos(_phase), 0))
+	_turn("Spine", Vector3(0.018 * sin(_phase), 0.32 * reach, 0.025 * cos(_phase * 0.5)))
+	_turn("Head", Vector3(0.1 * sin(_phase * 2) * _talk, 0.16 * cos(_phase), 0))
 	for sign_x in [-1.0, 1.0]:
 		var side := "Right" if sign_x < 0 else "Left"
-		var swing: float = step * sign_x
 		var jab := reach if sign_x < 0 else 0.0
-		var bend := 1.1 if guarding else 0.25 + (0.7 if talking else 0.0)
-		_turn(side + "Arm", Vector3(swing - jab * 1.45, 0, -1.24 * sign_x))
-		_turn(side + "ForeArm", Vector3(0, -sign_x * bend * (1.0 - jab), 0))
-		_turn(side + "UpLeg", Vector3(-swing, 0, 0))
-		_turn(side + "Leg", Vector3(maxf(0, -swing), 0, 0))
+		var gesture: float = (0.55 + 0.5 * sin(_phase * 2.0) * sign_x) * _talk
+		var bend := lerpf(0.32 + gesture, 1.48, _guard)
+		var swing := lerpf(0.14 + 0.07 * sin(_phase) * sign_x, -0.55, _guard)
+		_turn(side + "Arm", Vector3(lerpf(swing, -1.45, jab), 0, -1.16 * sign_x))
+		_turn(side + "ForeArm", Vector3(0, -sign_x * bend * (1.0 - jab), -0.19 * sign_x))
 
 
 func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:

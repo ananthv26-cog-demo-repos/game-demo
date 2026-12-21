@@ -1,0 +1,120 @@
+extends SceneTree
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check(condition: bool, label: String) -> void:
+	if not condition:
+		push_error(label)
+		failures += 1
+
+
+func _run() -> void:
+	create_timer(25).timeout.connect(func(): quit(1))
+	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
+	root.add_child(bay)
+	current_scene = bay
+	var player := bay.get_node("Player")
+	var camera := player.get_node("Camera") as Camera3D
+	var lab := root.get_node("TuningLab")
+	await _frames(20)
+	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
+		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
+	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	var skeleton: Skeleton3D = player.rig.skeleton
+	if skeleton:
+		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
+		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
+		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
+	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	var physics_rate := Engine.physics_ticks_per_second
+	for rate in [120, 30]:
+		Engine.physics_ticks_per_second = rate
+		await _check_blur(camera, lab)
+	Engine.physics_ticks_per_second = physics_rate
+	_check(lab.get_state().environment.preset == "sf_golden_optimism", "shoreline lighting state")
+	lab.apply_tuning({"environment": {"preset": "sf_dusk_rain"}})
+	var sun := bay.get_node("Sun") as DirectionalLight3D
+	_check(sun.light_color.b > sun.light_color.r, "dusk changes shoreline sun")
+	Input.action_press("jump")
+	await _frames(12)
+	Input.action_release("jump")
+	_check(player.position.y > -0.4, "jump")
+	await _frames(50)
+	Input.action_press("crouch")
+	await _frames(8)
+	_check(player.capsule.shape.height < 1.3, "crouch")
+	Input.action_release("crouch")
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await _frames(42)
+	_check(player.velocity.z < -6 and camera.fov > 63, "sprint widens lens")
+	await _frames(80)
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	await _frames(50)
+	_check(player.is_swimming() and absf(player.position.y + 3.34) < 0.04, "buoyancy on ramp entry")
+	var start: Vector3 = player.position
+	_check(lab.apply_tuning({"camera": {"preset": "shoulder", "pitch": -15, "yaw": 180,
+		"distance": 3, "fov": 58, "shake": 0.8, "motion_blur": 0.4}}), "tune orbit")
+	_check(not lab.apply_tuning({"camera": {"pitch": 90}}), "reject invalid pitch")
+	await _frames(45)
+	_check(camera.global_position.z < start.z - 2 and absf(camera.fov - 58) < 0.1, "live camera orbit")
+	_check(camera.motion_blur == 0.4 and camera.shake == 0.8 and camera.trauma == 0, "tuned effects settle")
+	Input.action_press("move_forward")
+	await _frames(35)
+	_check(player.position.z > start.z + 0.7, "camera-relative swimming")
+	await _frames(160)
+	Input.action_release("move_forward")
+	await _frames(20)
+	_check(not player.is_swimming() and player.is_on_floor(), "exit via ramp")
+	player.set_controls_enabled(false)
+	start = player.position
+	Input.action_press("move_forward")
+	await _frames(15)
+	_check(player.position == start, "possession locks movement")
+	player.position = Vector3(6, -3.34, -13)
+	player.set_controls_enabled(true)
+	await _frames(60)
+	_check(player.is_swimming() and player.is_on_wall(), "dock blocks swimmer")
+	Input.action_press("jump")
+	await _frames(60)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
+	bay.free()
+	print("Player traversal: %d failures" % failures)
+	quit(int(failures != 0))
+
+
+func _check_blur(camera: Camera3D, lab: Node) -> void:
+	await process_frame
+	lab.apply_tuning({"camera": {"yaw": 10, "motion_blur": 1.0}})
+	var saw_blur := false
+	var last_tick := -1
+	var last_visible := false
+	for i in 20:
+		var tick := Engine.get_physics_frames()
+		await process_frame
+		if tick == last_tick:
+			_check(camera.blur.visible == last_visible, "repeated physics pose retains blur")
+		last_tick = tick
+		last_visible = camera.blur.visible
+		if camera.blur.visible:
+			var smear: Vector2 = camera.blur.material.get_shader_parameter("smear")
+			saw_blur = saw_blur or absf(smear.x) > 0.01
+	_check(saw_blur, "yaw change produces blur on a rendered frame")
+	_check(not camera.blur.visible, "blur settles when stationary")
+	lab.apply_tuning({"camera": {"yaw": 0, "motion_blur": 0.0}})
+	for i in 12:
+		await process_frame
+		_check(not camera.blur.visible, "zero blur disables effect during turn")
