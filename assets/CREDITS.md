@@ -28,7 +28,16 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## City birds
+
+`models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
+meshes with vertex-colored markings. The feather, normal and ARM maps under
+`textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
+are original synthesized wingbeats and calls.
+
 ## Street audio
+
+The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
   tracks 1 and 4 respectively from [Rain (loopable)](https://opengameart.org/content/rain-loopable)
@@ -65,7 +74,7 @@ are perspective crops of 2K panoramas under the same license.
 | `models/props/lantern.glb` | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) |
 | `models/props/hydrant.glb` | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) |
 | `models/props/fire_escape.glb` | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) |
-| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) |
+| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) bark and leaf PBR maps on four original street-tree profiles and four sign-clearance variants |
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
 

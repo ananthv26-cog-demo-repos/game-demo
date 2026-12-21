@@ -1,0 +1,189 @@
+extends Node3D
+## SFWorld owns one street population across district and terrain seams.
+
+const Walker := preload("pedestrian.gd")
+const Cast := preload("crowd.gd")
+const LIMIT := 36
+const RANGE := 125.0
+const NAMES := ["Alex", "Ari", "Robin", "Sam", "Casey", "Quinn", "Kim", "Max",
+	"Sky", "Jay", "Ray", "Val", "Jules", "Lou", "Kai", "Rio", "Sydney", "Sid",
+	"Dev", "Cam", "Andi", "Noel", "Sammy", "Fin", "Bo", "Em", "Kitty", "Charlie",
+	"Brook", "Shelby", "Lin", "Jess", "Nicky", "Shay", "Drew", "Pat", "Kris", "Mel",
+	"Jody", "Morgan", "Ellis", "Toni", "Terry", "Eden", "Dana", "Jackie", "Maxie",
+	"Frankie", "Joey", "Jin", "Ash", "Jessie", "Remy", "Chris", "Dani", "Jan"]
+const GREETINGS := [
+	["My bus is two blocks away. Think I'll make it?", "Still waiting on that bus."],
+	["I always forget how steep the walk back is.", "Taking the long way home?"],
+	["Know a good place for coffee around here?", "Still looking for that coffee."],
+	["I can hear the foghorns from my apartment.", "You hear them too?"],
+	["The wind off the bay cuts right through this jacket.", "Stay warm."],
+	["Just catching up with a friend.", "See you around."],
+]
+
+var _cells: Dictionary
+var _active: Dictionary[int, Walker] = {}
+var _queue: Array[Dictionary] = []
+var _memory := {}
+var _last := Vector2.INF
+var _refresh := 0.0
+var _models := Cast.STREET + Cast.BAR.values()
+@onready var world := get_parent()
+
+
+func _ready() -> void:
+	var file := FileAccess.open("res://assets/city/walks.sfdata", FileAccess.READ)
+	var size := file.get_32()
+	var bytes := file.get_buffer(file.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
+	_cells = JSON.parse_string(bytes.get_string_from_utf8())
+
+
+func _physics_process(delta: float) -> void:
+	var focus: Vector2 = world.focus
+	_refresh -= delta
+	if _refresh <= 0 or _last.distance_squared_to(focus) > 100:
+		_refresh = 1.0
+		_last = focus
+		_plan(focus)
+	# Spread rig instantiation and physics probes across ticks, even after teleporting.
+	if not _queue.is_empty() and _active.size() < LIMIT:
+		_spawn(_queue.pop_back())
+
+
+func _plan(focus: Vector2) -> void:
+	_queue.clear()
+	var center := Vector2i((focus / 256).floor())
+	for x in range(center.x - 1, center.x + 2):
+		for z in range(center.y - 1, center.y + 2):
+			for row in _cells.get("%d,%d" % [x, z], []):
+				var a := Vector2(row[0], row[1])
+				var b := Vector2(row[2], row[3])
+				if Geometry2D.get_closest_point_to_segment(focus, a, b).distance_to(focus) <= RANGE:
+					_block(focus, a, b, int(row[4]), row[5])
+	for portal in get_tree().get_nodes_in_group(&"enterable_interior"):
+		if not portal is Node3D or not portal.is_visible_in_tree():
+			continue
+		for sign_x in [-1, 1]:
+			var pos: Vector3 = portal.to_global(Vector3(2.85 + 0.58 * sign_x, 0, 1.45))
+			var front: Vector3 = portal.global_basis.x * -sign_x + portal.global_basis.z * 0.18
+			var start := Vector2(pos.x, pos.z)
+			_offer(focus, hash(start), PackedVector2Array([start, start + Vector2(front.x, front.z)]),
+					start, pos.y, weakref(portal))
+	_queue.sort_custom(func(a, b): return a.distance > b.distance)
+	var farthest := 0.0
+	var release := 0
+	for id in _active.keys():
+		var person := _active[id]
+		var p := person.global_position
+		var distance := focus.distance_to(Vector2(p.x, p.z))
+		if distance > RANGE + 28 or p.y < -8 or (person.portal and not person.portal.get_ref()):
+			_remove(id)
+			continue
+		person.pose_interval = 0.0 if distance < 22 else 0.06 if distance < 50 else 0.11
+		if distance > farthest:
+			farthest = distance
+			release = id
+	if _active.size() == LIMIT and not _queue.is_empty() and farthest > _queue.back().distance + 28:
+		_remove(release)
+
+
+func _remove(id: int) -> void:
+	var person := _active[id]
+	if not person.memory.is_empty():
+		_memory[id] = [person.memory, person.model_index, NAMES.find(str(person.name))]
+	person.queue_free()
+	_active.erase(id)
+
+
+func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool) -> void:
+	if spacing == 0:
+		var leg := (b - a).orthogonal().normalized() * -9
+		var path := PackedVector2Array([a + leg, a, b, b + leg])
+		if hash(a) % 2:
+			path.reverse()
+		_offer(focus, hash(a), path, path[0].lerp(path[1], (hash(b) % 90) / 100.0))
+		return
+	var count := maxi(1, roundi(a.distance_to(b) / spacing))
+	var side := a.direction_to(b).orthogonal() * 0.36
+	for i in count:
+		var id := hash([a, i])
+		var forwards := (i + hash(a)) % 2 == 0
+		var offset := side if forwards else -side
+		var path := PackedVector2Array([a + offset, b + offset])
+		if not forwards:
+			path.reverse()
+		var fraction := (i + 0.25 + (id % 51) / 100.0) / count
+		_offer(focus, id, path, a.lerp(b, fraction) + offset, INF, null, wide)
+
+
+func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
+		height := INF, portal: WeakRef = null, wide := false) -> void:
+	var distance := focus.distance_to(start)
+	if _active.has(id) or distance > RANGE or distance < 1.4:
+		return
+	if is_inf(height):
+		height = world.ground_height(start)
+		if height < -1.0:
+			return
+	_queue.append({"distance": distance, "id": id, "path": path, "start": start,
+			"height": height, "portal": portal, "wide": wide})
+
+
+func _spawn(slot: Dictionary) -> void:
+	var id: int = slot.id
+	if _active.has(id) or (slot.portal and not slot.portal.get_ref()):
+		return
+	var pos := Vector3(slot.start.x, slot.height, slot.start.y)
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + Vector3.DOWN, 1)
+	var floor_hit := space.intersect_ray(ray)
+	if floor_hit.is_empty() or floor_hit.normal.y < 0.85:
+		return
+	pos = floor_hit.position + Vector3.UP * 0.05
+	var query := PhysicsShapeQueryParameters3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.45
+	capsule.height = 1.7
+	query.shape = capsule
+	query.transform.origin = pos + Vector3.UP
+	query.collision_mask = 15
+	if not space.intersect_shape(query, 1).is_empty():
+		return
+	var person := Walker.new()
+	person.path = slot.path
+	person.portal = slot.portal
+	var look := person.path[1] - Vector2(pos.x, pos.z)
+	person.rotation.y = atan2(-look.x, -look.y)
+	person.position = pos
+	person.pace = 1.12 + (id % 47) * 0.012
+	var index := id % NAMES.size()
+	if _memory.has(id):
+		person.memory = _memory[id][0]
+		person.model_index = _memory[id][1]
+		index = _memory[id][2]
+	else:
+		person.model_index = _choose_model(pos, id)
+	while has_node(NAMES[index]):
+		index = (index + 1) % NAMES.size()
+	var voice: String = ["steady", "restless", "bold", "wary"][id % 4]
+	var line: Array = GREETINGS[-1 if person.portal else id % (GREETINGS.size() - 1)]
+	person.configure([NAMES[index], "local", voice, _models[person.model_index][3]] + line)
+	if slot.wide and (id >> 8) % 8 == 0:
+		person.add_to_group(&"dog_walker")
+	add_child(person)
+	person._pause = (id % 31) * 0.01
+	_active[id] = person
+
+
+func _choose_model(pos: Vector3, id: int) -> int:
+	# Keep the same face out of adjacent doorways and opposite crossing lanes.
+	var gaps: Array[float] = []
+	gaps.resize(_models.size())
+	gaps.fill(45.0)
+	for person: Walker in _active.values():
+		var i := person.model_index
+		gaps[i] = minf(gaps[i], pos.distance_to(person.global_position))
+	var choice := id % gaps.size()
+	for i in gaps.size():
+		if gaps[i] > gaps[choice]:
+			choice = i
+	return choice

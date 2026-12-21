@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Pose := preload("res://scripts/npc/local_pose.gd")
+const Dog := preload("res://scripts/npc/dog.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
@@ -12,6 +13,7 @@ var home: Vector3
 var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
+var conversation: Callable
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -22,6 +24,7 @@ var _returning := false
 var _pause := 0.0
 var _until := 0.0
 var _source: Vector3
+var _shove := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 
 
@@ -63,6 +66,9 @@ func _ready() -> void:
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
 	add_child(_caption)
+	if is_in_group(&"dog_walker"):
+		_visual.holding_leash = true
+		add_child(Dog.new(_visual, hash(home)))
 
 
 func _clear(at: Vector3) -> bool:
@@ -106,6 +112,8 @@ func interact(player: Node3D) -> String:
 	elif state == State.RECOVER:
 		line = "What happened back there? Is everyone okay?"
 	else:
+		if conversation.is_valid():
+			line = conversation.call(name, line)
 		memory[id] = "met"
 	_say(State.TALK, line, 3.6)
 	return line
@@ -145,8 +153,39 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 		_say(State.WARN, line, _rng.randf_range(2.0, 4.0))
 
 
+func cheer_rider(at: Vector3) -> bool:
+	if state != State.ROUTINE or not is_visible_in_tree() or global_position.y >= at.y \
+			or global_position.distance_to(at) > 18 or not _clear(at):
+		return false
+	_source = at
+	_say(State.LISTEN, "Hold on tight!" if temperament == "wary" else "Look at you fly!", 2.4)
+	if AudioServer.get_driver_name() != "Dummy":
+		var whistle := AudioStreamPlayer3D.new()
+		whistle.position.y = 1.55
+		whistle.stream = preload("res://assets/audio/street_cheer.ogg")
+		whistle.unit_size = 9
+		whistle.max_distance = 30
+		whistle.pitch_scale = _rng.randf_range(0.88, 1.08)
+		whistle.finished.connect(whistle.queue_free)
+		add_child(whistle)
+		whistle.play()
+	return true
+
+
 func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
+
+
+func vehicle_impact(side: Vector3, push: Vector3, driver: CharacterBody3D) -> void:
+	var hard := push.length() >= 3.8
+	var incident := &"assault" if hard else &"near_miss"
+	get_tree().call_group(&"npc", &"notice", incident, global_position, driver, self)
+	if hard and is_instance_valid(driver):
+		get_tree().call_group(&"wanted", &"report_crime", incident, global_position, false)
+	_source = global_position - side
+	_shove = push + side * minf(push.length(), 4.0)
+	if state != State.FLEE:
+		_flee()
 
 
 func begin_fight(player: Node3D) -> bool:
@@ -223,16 +262,26 @@ func _physics_process(delta: float) -> void:
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN, 1)
 		if get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
 			motion = Vector3.ZERO
+	motion += _shove
+	_shove = _shove.move_toward(Vector3.ZERO, 24.0 * delta)
 	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
 	move_and_slide()
 	if is_on_wall() and state == State.ROUTINE:
-		_returning = not _returning
-		_pause = 0.8
+		_blocked()
 	var travel := get_real_velocity()
-	_visual.animate(delta, Vector2(travel.x, travel.z).length(), state == State.TALK, state == State.WARN)
+	_animate(delta, Vector2(travel.x, travel.z).length())
+
+
+func _blocked() -> void:
+	_returning = not _returning
+	_pause = 0.8
+
+
+func _animate(delta: float, speed: float) -> void:
+	_visual.animate(delta, speed, state == State.TALK, state == State.WARN)
 
 
 func _routine(delta: float) -> Vector3:
