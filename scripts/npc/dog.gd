@@ -68,7 +68,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var origin := _walker.global_position
 	if _walker.is_physics_processing():
-		_phase += delta * _walker.get_real_velocity().length()
+		delta = _walker.get("motion_step_delta")
+		if delta == 0.0:
+			return
+		_phase += _walker.get_position_delta().length()
 	# Follow an arc through a U-turn instead of cutting through the walker's legs.
 	_orbit = rotate_toward(_orbit, _walker.global_rotation.y, 4.0 * delta)
 	var side := Basis(Vector3.UP, _orbit)

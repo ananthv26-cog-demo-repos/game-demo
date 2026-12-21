@@ -10,6 +10,7 @@ const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approac
 const STOP_CENTER := 11.18 + CAR_RADIUS
 const BRAKING_DISTANCE := 11.2
 const LANE_OFFSET := 1.85
+const COARSE_RANGE_SQ := 72.0 * 72.0
 # Endpoint pairs for the shaped crossings in bake_markings.CORRIDORS.
 # Other bent routes may span several streets and must use the last leg.
 const SHAPED_BLOCKS := [
@@ -40,6 +41,7 @@ var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
 var park_lanes: Dictionary[PackedVector2Array, bool] = {}
+var _step_phase := 0
 
 
 func _init(city: World) -> void:
@@ -130,6 +132,7 @@ func add_lane(lane: PackedVector2Array, park := true) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_step_phase = (_step_phase + 1) % 3
 	refresh -= delta
 	if refresh <= 0.0 or world.focus.distance_to(last_focus) > 40.0:
 		_stream(world.focus)
@@ -154,7 +157,9 @@ func _physics_process(delta: float) -> void:
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
-		car.advance(world, delta, target)
+		var distance_sq := car.xz().distance_squared_to(world.focus)
+		car.update_detail(distance_sq)
+		car.step(world, delta, target, distance_sq > COARSE_RANGE_SQ and remaining > 22.0, _step_phase)
 		if car.departure != Vector2.INF and car.distance >= car.clear_at:
 			reservations.erase(car.departure)
 			car.departure = Vector2.INF
@@ -280,6 +285,7 @@ func _stream(focus: Vector2) -> void:
 		if car.test_move(car.global_transform, Vector3.ZERO, null, 0.01, true):
 			car.free()
 			continue
+		car.update_detail(car.xz().distance_squared_to(focus))
 		cars.append(car)
 		if cars.size() == LIMIT:
 			break

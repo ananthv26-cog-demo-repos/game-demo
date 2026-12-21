@@ -1,5 +1,8 @@
 extends "res://scripts/npc/resident.gd"
 
+const NEAR_RANGE_SQ := 38.0 * 38.0
+const MOTION_TICKS := 3
+
 var path: PackedVector2Array
 var waypoint := 1
 var direction := 1
@@ -7,8 +10,12 @@ var pace := 1.3
 var portal: WeakRef
 var model_index: int
 var pose_interval := 0.0
+var motion_phase := 0
 var _elapsed := 0.0
 var _distance := 0.0
+var _distant := false
+var _pending_motion := 0.0
+var _shadows: Dictionary[MeshInstance3D, int] = {}
 var _waiting := false
 
 
@@ -37,6 +44,31 @@ func check_pavement() -> void:
 		velocity.y = 0.0
 
 
+func update_distance(distance_sq: float) -> void:
+	if _distant == (distance_sq > NEAR_RANGE_SQ):
+		return
+	_distant = not _distant
+	if _distant:
+		for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+			_shadows[mesh] = mesh.cast_shadow
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		for mesh in _shadows:
+			mesh.cast_shadow = _shadows[mesh]
+		_shadows.clear()
+
+
+func _physics_process(delta: float) -> void:
+	if not _distant or state != State.ROUTINE or portal or path.size() != 2 or _waiting:
+		_pending_motion = 0.0
+		super._physics_process(delta)
+		return
+	_pending_motion += delta
+	if Engine.get_physics_frames() % MOTION_TICKS != motion_phase:
+		motion_step_delta = 0.0
+		return
+	_step_motion(_pending_motion, _pending_motion / delta)
+	_pending_motion = 0.0
 func _animate(delta: float, speed: float) -> void:
 	_elapsed += delta
 	_distance += speed * delta

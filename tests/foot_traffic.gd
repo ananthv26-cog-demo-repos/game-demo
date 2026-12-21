@@ -2,6 +2,7 @@ extends SceneTree
 
 const SF := preload("res://scenes/world/sf_world.tscn")
 const Walker := preload("res://scripts/npc/pedestrian.gd")
+const Cast := preload("res://scripts/npc/crowd.gd")
 const POLK := Vector2(-2379.98, -147.56)
 const HYDE := Vector2(-2177.25, -716.55)
 var failed := false
@@ -85,10 +86,38 @@ func _run() -> void:
 	portal.free()
 	await _ticks(65)
 	_check(not traffic.get_children().any(func(p): return p.portal != null), "portal unload")
+	await _distant_routine(city)
 	city.free()
 	await process_frame
 	print("Foot traffic: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _distant_routine(city: Node3D) -> void:
+	var person := Walker.new()
+	person.path = PackedVector2Array([HYDE, HYDE + Vector2.RIGHT * 8])
+	person.position = Vector3(HYDE.x, city.ground_height(HYDE) + 0.03, HYDE.y)
+	person.configure(Cast.STREET[0])
+	person.add_to_group(&"dog_walker")
+	city.add_child(person)
+	var meshes := person.find_children("*", "MeshInstance3D", true, false)
+	var shadows := meshes.map(func(mesh): return mesh.cast_shadow)
+	person.update_distance(50.0 * 50.0)
+	await _ticks(Walker.MOTION_TICKS)
+	var total := 0.0
+	var skipped := 0
+	for i in Walker.MOTION_TICKS:
+		await physics_frame
+		total += person.motion_step_delta
+		skipped += int(person.motion_step_delta == 0.0)
+	_check(skipped == Walker.MOTION_TICKS - 1 and absf(total - Walker.MOTION_TICKS / 60.0) < 0.0001, "distant routine steps accumulate time")
+	_check(not meshes.is_empty() and meshes.all(func(mesh): return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), "distant walker and dog shadows off")
+	person._say(Walker.State.WARN, "", 1.0)
+	await _ticks(2)
+	_check(is_equal_approx(person.motion_step_delta, 1.0 / 60.0), "distant non-routine walker stays on full physics")
+	person.update_distance(0.0)
+	_check(meshes.map(func(mesh): return mesh.cast_shadow) == shadows, "near walker and dog shadows restored")
+	person.free()
 
 
 func _crossing(city: Node, traffic: Node, person: Walker) -> void:
@@ -117,6 +146,7 @@ func _crossing(city: Node, traffic: Node, person: Walker) -> void:
 		await physics_frame
 		if not is_instance_valid(person):
 			break
+		_check(is_equal_approx(person.motion_step_delta, 1.0 / 60.0), "crossing walker stays on full physics")
 		if Vector2(person.position.x, person.position.z).distance_to(middle) < 1:
 			stepped_off = true
 			break

@@ -823,15 +823,28 @@ func _test_traffic() -> void:
 	var crossed := false
 	var stopped := false
 	var closest_stop := INF
+	var far_skipped := false
+	var far_shadows := false
+	var near_shadows := false
 	for i in 360:
 		await physics_frame
 		for car in stream.cars:
+			var gap := car.xz().distance_to(world.focus)
+			if gap > 80:
+				far_shadows = far_shadows or car._meshes.all(func(mesh):
+					return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and mesh.lod_bias < 0.5)
+				if car.stop_line - car.distance > 25:
+					far_skipped = far_skipped or car._pending_step > 0
+			elif gap < 55:
+				near_shadows = near_shadows or car._meshes.all(func(mesh):
+					return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and mesh.lod_bias == 0.5)
 			if starts.has(car) and starts[car] != car.junction:
 				crossed = true
 			if car.speed < 0.1 and car.stop_line > car.distance and stream.reservations.get(car.junction, car) != car:
 				stopped = true
 				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
 	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
+	_check(near_shadows and far_shadows and far_skipped, "distant cars use cheaper visuals and staggered movement")
 	_check(closest_stop - 2.4 > 11.18, "front bumper stays behind the crosswalk stop bar")
 	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
 	for i in 3:
