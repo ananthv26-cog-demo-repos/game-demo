@@ -69,6 +69,18 @@ func interact() -> void:
 func test_repair_counter(site: Node3D) -> void:
 	var luz := site.get_node("Luz") as Node3D
 	var tech := site.get_node("Teo")
+	var activity := preload("res://scenes/world/activities/chispa.tres")
+	var atlas := world.get_node("DistrictMap/Atlas")
+	var row: int = atlas.activities.find(activity)
+	check(row >= 0,"Chispa appears in atlas activities")
+	if row >= 0:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = atlas._activity_row(row).get_center()
+		click.pressed = true
+		atlas._click(click)
+	var hatch := site.to_global(Vector3(14.06,0,0.95))
+	check(world.waypoint.distance_to(Vector2(hatch.x,hatch.z)) < 0.1,"Atlas pin is on the sidewalk in front of Teo")
 	walker.position = site.to_global(Vector3(20,0.1,1.58))
 	walker.velocity = Vector3.ZERO
 	await frames(22)
@@ -84,6 +96,8 @@ func test_repair_counter(site: Node3D) -> void:
 	check(site.to_local(walker.position).z > 0.4 and tech.can_talk(walker),"Stop at the open service hatch")
 	await interact()
 	check(not luz.is_physics_processing() and tech.memory.get(walker.get_instance_id()) == "met","Meet Teo before test flight")
+	check(tech.panel.visible and not tech._caption.visible and "E to test Luz" in tech.subtitle.text,"Readable screen dialogue, no duplicate overhead line")
+	check(absf(tech.panel.get_rect().get_center().x - root.get_visible_rect().size.x/2) < 2,"Subtitle stays centered")
 	walker.set_meta("active_vehicle",walker)
 	check(not tech.can_talk(walker),"Service is on foot only")
 	walker.remove_meta("active_vehicle")
@@ -91,7 +105,9 @@ func test_repair_counter(site: Node3D) -> void:
 	await frames(120)
 	check(luz.position.z > 3.0 and luz.is_physics_processing(),"Luz clears hatch and heads for mural")
 	await interact()
+	walker.position = site.to_global(Vector3(14.1,0.16,2.3))
 	await frames(610)
+	check(not tech.panel.visible,"Dialogue clears after leaving the hatch")
 	check(absf(luz.position.x-site.ASCENT.x)<0.1 and luz.position.z<2,"Guide waits at climb despite repeated input")
 	await frames(800)
 	check(not luz.is_physics_processing() and luz.position.is_equal_approx(luz.DOCK),"Luz returns to charger")

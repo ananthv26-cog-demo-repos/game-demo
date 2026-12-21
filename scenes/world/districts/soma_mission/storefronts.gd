@@ -17,6 +17,39 @@ var trim: Fitout
 
 class Mechanic extends Site.Resident:
 	var drone: Luz
+	var subtitle := Label.new()
+	var panel := PanelContainer.new()
+
+	func _ready() -> void:
+		super._ready()
+		var layer := CanvasLayer.new()
+		add_child(layer)
+		layer.add_child(panel)
+		panel.theme = preload("res://themes/sf_cyberpunk_theme.tres")
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(subtitle)
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle.add_theme_font_size_override("font_size",30)
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		panel.offset_top -= 175
+		panel.offset_bottom -= 175
+		panel.hide()
+
+	func prompt(active: bool) -> void:
+		super.prompt(active)
+		if state == State.ROUTINE:
+			_caption.hide()
+			subtitle.text = _caption.text
+			panel.visible = active
+
+	func _say(mode: State, line: String, seconds: float) -> void:
+		super._say(mode,line,seconds)
+		panel.visible = mode == State.TALK
+		if panel.visible:
+			_caption.hide()
+			subtitle.text = _caption.text
 
 	func can_talk(player: Node3D) -> bool:
 		return super.can_talk(player) and get_parent()._on_foot(player)
