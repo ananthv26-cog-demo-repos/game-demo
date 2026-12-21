@@ -67,6 +67,7 @@ func _ready() -> void:
 	countdown.pixel_size = 0.00355
 	panel.add_child(countdown)
 	prompt_label.position = Vector3.UP*1.05
+	prompt_label.text = "E  ·  Travel to " + destination
 	prompt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	prompt_label.pixel_size = 0.0026
 	prompt_label.outline_size = 10
@@ -98,7 +99,8 @@ func _process(delta: float) -> void:
 		panel.rotation.y = atan2(direction.x,direction.z)
 	var wait := ceili(ARRIVE-phase if phase < ARRIVE else PERIOD-phase+ARRIVE)
 	countdown.text = "BOARD   %02ds" % ceili(LEAVE-phase) if boarding() else "IN   %02ds" % wait
-	prompt_label.text = "E  ·  Travel to " + destination if boarding() else "A16  ·  Arrives in %ds" % wait
+	if not boarding():
+		prompt_label.hide()
 
 
 func boarding() -> bool:
@@ -116,12 +118,12 @@ func prompt(active: bool) -> void:
 
 
 func can_interact(player: Node3D) -> bool:
-	return site._on_foot(player) and global_position.distance_to(player.global_position) < 2.35 \
+	return boarding() and site._on_foot(player) and global_position.distance_to(player.global_position) < 2.35 \
 		and (not outbound or site.to_local(player.global_position).x > 17)
 
 
 func interact(player: Node3D) -> void:
-	if not boarding() or not can_interact(player):
+	if not can_interact(player):
 		return
 	var other := "Dolores" if outbound else "Sixteenth"
 	var spec: Array = site.district.SITES[other]

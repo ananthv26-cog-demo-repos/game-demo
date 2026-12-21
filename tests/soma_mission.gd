@@ -149,12 +149,13 @@ func test_florece(site: Node3D) -> void:
 	walker.position = site.to_global(Vector3(20.3,0.15,-11))
 	await frames(24)
 	stop.phase = 4.0
+	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.35))
+	await frames(12)
 	await interact()
-	check(stop.can_interact(walker),"No travel before shuttle arrives")
+	check(not stop.can_interact(walker) and nearby.memory.has(walker.get_instance_id()),"Talk while waiting for the shuttle")
 	await frames(132)
 	var rue := site.get_node("Rue")
 	rue.position = site.ground(20.45,-12.2)
-	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.2))
 	await frames(12)
 	check(nearby.can_talk(walker),"Pedestrian in range during boarding")
 	check(stop.boarding() and stop.prompt_label.visible,"Arrival and boarding prompt agree")
@@ -162,7 +163,7 @@ func test_florece(site: Node3D) -> void:
 	await frames(60)
 	var district := world.get_node("Districts/soma_mission")
 	var park := district.get_node_or_null("Dolores/Aire")
-	check(park != null and park.can_interact(walker) and walker.is_on_floor(),"Land at Dolores bench")
+	check(park != null and park.global_position.distance_to(walker.global_position) < 2.35 and walker.is_on_floor(),"Land at Dolores bench")
 	check(district.has_node("Dolores/Rue"),"Rue catches the same shuttle")
 	if park == null:
 		return
