@@ -8,6 +8,7 @@ const SITES := {
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
 }
 var world: Node
+var finish := Blocks.Faces.material()
 var facade := Blocks.material()
 var _center := Vector2i.MAX
 var _cells := {}
@@ -24,13 +25,6 @@ func _ready() -> void:
 		return
 	world.clock.minute_changed.connect(_time)
 	_time(world.clock.weekday, world.clock.minute)
-	var crowd := preload("res://scripts/npc/crowd.gd")
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if node.get_script() == crowd:
-			return
-	var service := crowd.new()
-	service.street_enabled = false
-	add_child(service)
 
 
 func _time(_day: int, minute: int) -> void:
@@ -82,6 +76,8 @@ func _stream_cell() -> void:
 		_job = -1
 		if _distance(_working) <= 3:
 			var body := _builder.shell(facade)
+			if not _builder.frontages.is_empty():
+				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
 			_cells[_working] = body
 			add_child(body)
 			_builder.paint_lanes(world.data, _working, body)

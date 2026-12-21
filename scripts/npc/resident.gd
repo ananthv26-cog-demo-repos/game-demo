@@ -13,6 +13,7 @@ var home: Vector3
 var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
+var conversation: Callable
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -110,6 +111,8 @@ func interact(player: Node3D) -> String:
 	elif state == State.RECOVER:
 		line = "What happened back there? Is everyone okay?"
 	else:
+		if conversation.is_valid():
+			line = conversation.call(name, line)
 		memory[id] = "met"
 	_say(State.TALK, line, 3.6)
 	return line
@@ -147,6 +150,25 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 		elif victim and ((name == &"Jo" and victim.name == &"Mina") or (name == &"Mina" and victim.name == &"Jo")):
 			line = "Leave %s alone!" % victim.name
 		_say(State.WARN, line, _rng.randf_range(2.0, 4.0))
+
+
+func cheer_rider(at: Vector3) -> bool:
+	if state != State.ROUTINE or not is_visible_in_tree() or global_position.y >= at.y \
+			or global_position.distance_to(at) > 18 or not _clear(at):
+		return false
+	_source = at
+	_say(State.LISTEN, "Hold on tight!" if temperament == "wary" else "Look at you fly!", 2.4)
+	if AudioServer.get_driver_name() != "Dummy":
+		var whistle := AudioStreamPlayer3D.new()
+		whistle.position.y = 1.55
+		whistle.stream = preload("res://assets/audio/street_cheer.ogg")
+		whistle.unit_size = 9
+		whistle.max_distance = 30
+		whistle.pitch_scale = _rng.randf_range(0.88, 1.08)
+		whistle.finished.connect(whistle.queue_free)
+		add_child(whistle)
+		whistle.play()
+	return true
 
 
 func _flee() -> void:

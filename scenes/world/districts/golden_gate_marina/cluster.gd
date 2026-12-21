@@ -9,8 +9,7 @@ const FINISH := preload("res://scripts/water/launch_model.gd")
 var meshes := {}
 var batches := {}
 var rng := RandomNumberGenerator.new()
-var flock: Array[MeshInstance3D] = []
-var age := 0.0
+var lamps: Array[OmniLight3D] = []
 @onready var world: Node = get_tree().get_first_node_in_group(&"sf_world")
 
 
@@ -23,6 +22,9 @@ func _ready() -> void:
 			meshes[String(part.name)] = part.mesh
 		kit.free()
 	build()
+	if not lamps.is_empty():
+		world.clock.minute_changed.connect(_light_lamps)
+		_light_lamps(world.clock.weekday, world.clock.minute)
 	for key in batches:
 		var batch := MultiMesh.new()
 		batch.mesh = meshes[key[0]]
@@ -38,25 +40,10 @@ func _ready() -> void:
 			field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(field)
 	batches.clear()
-	for i in 12:
-		var gull := MeshInstance3D.new()
-		gull.mesh = meshes["Gull"]
-		gull.visibility_range_end = 300
-		add_child(gull)
-		flock.append(gull)
 
 
 func build() -> void:
 	pass
-
-
-func _process(delta: float) -> void:
-	age += delta
-	for i in flock.size():
-		var angle := age * 0.24 + i * 0.64
-		var gull := flock[i]
-		gull.position = $Fog.position + Vector3(cos(angle) * (28 + i), 2 + sin(angle * 3 + i) * 3, sin(angle) * 36)
-		gull.rotation = Vector3(0, PI - angle, 0.36 * sin(angle))
 
 
 func site(x: float, z: float) -> Vector3:
@@ -95,4 +82,20 @@ func furnishing(scene: PackedScene, at: Vector3, yaw: float, size: Vector3) -> v
 	for part in prop.find_children("*", "MeshInstance3D", true, false):
 		part.visibility_range_end = 128
 	add_child(prop)
+	if scene == LAMP:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(-0.76, 4.88, 0)
+		lamp.light_color = Color("#ffdbad")
+		lamp.light_volumetric_fog_energy = 0.15
+		lamp.omni_range = 11
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 48
+		lamp.distance_fade_length = 24
+		prop.add_child(lamp)
+		lamps.append(lamp)
 	solid(at + Vector3.UP * size.y / 2, size, yaw)
+
+
+func _light_lamps(_day: int, _minute: int) -> void:
+	for lamp in lamps:
+		lamp.light_energy = 3.6 * world.clock.night_fraction()
