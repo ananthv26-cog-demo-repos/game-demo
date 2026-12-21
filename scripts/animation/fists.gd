@@ -45,15 +45,17 @@ func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
 		if distance < -0.045:
 			continue
 		var local := v - pivot
-		var thumb := smoothstep(0.028, 0.056, local.z) * smoothstep(-0.045, 0.0, distance)
+		# Only the short digit branches out here. Keep the index in the knuckle arc.
+		var thumb := smoothstep(0.044, 0.063, local.z) * smoothstep(-0.045, 0.0, distance)
+		thumb *= 1 - smoothstep(0.035, 0.055, distance)
 		var fold := Basis(Vector3.RIGHT, 2.25 * thumb)
 		var hinge := Vector3(0, 0.012, 0.024)
 		local = hinge + fold * (local - hinge)
-		var arc := clampf(distance / RADIUS, 0, PI * 1.23)
+		var arc := clampf(distance / RADIUS, 0, PI * 1.36)
 		var angle := arc * (1 - thumb)
 		var turn := Basis(Vector3.BACK, -signf(v.x) * angle)
 		if distance > 0:
-			local.x = lerpf(signf(v.x) * (distance - arc * RADIUS) * 0.4, local.x, thumb)
+			local.x = lerpf(signf(v.x) * (distance - arc * RADIUS) * 0.2, local.x, thumb)
 		local.z *= 1 - 0.23 * smoothstep(-0.02, 0.04, distance)
 		local = turn * local
 		# Keep the thumb pad against the folded fingers on longer hands.
