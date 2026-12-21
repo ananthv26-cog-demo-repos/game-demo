@@ -1,0 +1,37 @@
+extends CharacterBody3D
+
+var route: Curve3D
+var distance := 0.0
+var speed := 0.0
+var brake: OmniLight3D
+
+
+func start(path: Curve3D, offset: float) -> void:
+	route = path
+	distance = offset
+	global_position = path.sample_baked(offset)
+	look_at(_ahead(1))
+	brake = find_children("*", "OmniLight3D", true, false)[0]
+
+
+func _ahead(meters: float) -> Vector3:
+	return route.sample_baked(fposmod(distance + meters, route.get_baked_length()), true)
+
+
+func _physics_process(delta: float) -> void:
+	var bend := global_position.direction_to(_ahead(6)).dot(-global_basis.z)
+	var cruise := 5.0 if bend < 0.96 else 10.0
+	var blocked := test_move(global_transform, -global_basis.z * (1.2 + speed * speed / 14.0))
+	brake.light_energy = 6.0 if blocked else 1.6
+	speed = move_toward(speed, 0.0 if blocked else cruise, (8.0 if blocked else 3.2) * delta)
+	$Motor.pitch_scale = 0.65 + speed * 0.055
+	if speed == 0.0:
+		return
+	var step := speed * delta
+	var motion := _ahead(step) - global_position
+	if test_move(global_transform, motion):
+		speed = 0.0
+		return
+	global_position += motion
+	distance = fposmod(distance + step, route.get_baked_length())
+	look_at(_ahead(0.7))
