@@ -70,6 +70,7 @@ func run() -> void:
 	world.focus = SITES.Sixteenth[0]
 	root.add_child(world)
 	_check_harrison()
+	_check_boundary()
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(4,1330)
 	var path := "Districts/soma_mission/Sixteenth"
@@ -186,3 +187,21 @@ func _check_harrison() -> void:
 		styles[roundi(color.a * 10)] = true
 	check(styles.has(Blocks.MILL) and styles.has(Blocks.SOLAR), "Brick and solar fronts share the Third Street corridor")
 	check(first.solid.size() > 0 and first.solid.size() < first.indices.size(), "Collision excludes applied trim")
+
+
+func _check_boundary() -> void:
+	const Downtown := preload("res://scenes/world/districts/downtown_embarcadero/blocks.gd")
+	const SoMa := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var district := Downtown.new(world.data)
+	# The two footprints cross the district line in opposite directions.
+	var crossing := ["201006.0006190", "201006.0165864"]
+	for lot in world.data.footprints_in_cell(Vector2i(-7, 7)):
+		if lot.id not in crossing:
+			continue
+		var north := Downtown.Survey.new()
+		var south := SoMa.new()
+		district._build(north, [lot])
+		south.build(world.data, [lot])
+		check(north.solid.is_empty() != south.solid.is_empty(), "Exactly one collision shell for " + lot.id)
+		crossing.erase(lot.id)
+	check(crossing.is_empty(), "Both boundary footprints found")

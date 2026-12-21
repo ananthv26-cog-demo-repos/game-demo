@@ -22,12 +22,17 @@ func build(data: CityData, lots: Array) -> void:
 	terrain = data
 	for lot in lots:
 		var outline: PackedVector2Array = lot.rings[0]
-		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
+		if lot.id in SITES:
+			continue
+		# Use the unsimplified bounds center, as Downtown does on the shared boundary.
+		var bounds := Rect2(outline[0], Vector2.ZERO)
+		for p in outline:
+			bounds = bounds.expand(p)
+		if bounds.get_area() < 18 or data.district_at(bounds.get_center()).get("id") != "soma_mission":
 			continue
 		var plan := PackedVector2Array()
 		var base := INF
 		var grade := -INF
-		var bounds := Rect2(outline[0], Vector2.ZERO)
 		for p in outline:
 			if not plan.is_empty() and p.distance_squared_to(plan[-1]) < 0.25:
 				continue
@@ -35,11 +40,10 @@ func build(data: CityData, lots: Array) -> void:
 			var y := data.height_at(p)
 			base = minf(base, y)
 			grade = maxf(grade, y)
-			bounds = bounds.expand(p)
-		if plan.size() < 3 or bounds.get_area() < 18:
-			continue
-		if plan[-1].distance_to(plan[0]) < 0.5:
+		if plan.size() > 1 and plan[-1].distance_to(plan[0]) < 0.5:
 			plan.resize(plan.size()-1)
+		if plan.size() < 3:
+			continue
 		var key: int = lot.id.hash()
 		var area := 0.0
 		for i in plan.size():
