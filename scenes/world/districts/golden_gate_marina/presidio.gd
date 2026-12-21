@@ -135,6 +135,7 @@ func _ground() -> void:
 	floor_mesh.mesh = ArrayMesh.new()
 	floor_mesh.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	floor_mesh.material_override = soil
+	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor_mesh)
 
 

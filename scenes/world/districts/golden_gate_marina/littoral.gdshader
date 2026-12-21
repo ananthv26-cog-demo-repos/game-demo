@@ -17,6 +17,7 @@ void fragment() {
 	float grain = texture(sand, st * 0.27).g;
 	float distance_to_trail = abs(UV.x + 0.43*sin(p.z*.23)) + 1.8 * grain;
 	float path = 1.0 - smoothstep(1.8, 2.55, distance_to_trail);
+	if (texture(cover, (p.xz + vec2(8192., 4096.)) / 9216.).r > .44 && path < 0.5) discard;
 	float beach = (1.0 - smoothstep(-0.3, 0.6, p.y + grain)) * (1.0 - smoothstep(-1310., -1290., p.z));
 	float amount = max(path, beach);
 	vec2 turf = st * 0.68;
@@ -28,5 +29,4 @@ void fragment() {
 	ROUGHNESS = arm.g * mix(0.28, 1., smoothstep(-2., -1.28, p.y));
 	AO = arm.r;
 	METALLIC = arm.b;
-	if (texture(cover, (p.xz + vec2(8192., 4096.)) / 9216.).r > .44 && path < 0.5) discard;
 }
