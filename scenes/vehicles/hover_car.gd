@@ -104,10 +104,9 @@ func _enter(player: CharacterBody3D) -> void:
 		_occupant = PlayerRig.new()
 		_occupant.name = "Occupant"
 		_occupant.outfit_id = rig.outfit_id
-		_occupant.scale = Vector3.ONE * 0.96
 		add_child(_occupant)
 		# The Apex has a central driving position ahead of both passenger seats.
-		_occupant.sit_at_wheel(Vector3(0, 0.38, -0.51))
+		_occupant.sit_at_wheel(Vector3(0, 0.46, -0.52))
 	freeze = false
 	sleeping = false
 	$Chase.follow()

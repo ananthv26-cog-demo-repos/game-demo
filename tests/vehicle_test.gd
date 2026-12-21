@@ -178,6 +178,9 @@ func _doors() -> void:
 	player.collision_layer = 2
 	player.position = Vector3(0, 0, 15)
 	root.add_child(player)
+	var rig := preload("res://scenes/player/rig.gd").new()
+	rig.name = "Rig"
+	player.add_child(rig)
 	var eye := Camera3D.new()
 	player.add_child(eye)
 	var car = CAR.instantiate()
@@ -199,6 +202,7 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check_driver(car, "casual")
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
@@ -206,7 +210,9 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
+	_check_driver(car, "climbing-suit")
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
@@ -214,3 +220,29 @@ func _doors() -> void:
 	player.free()
 	witness.free()
 	wanted.free()
+
+
+func _check_driver(car: Node3D, outfit: String) -> void:
+	var driver := car.get_node_or_null("Occupant") as Node3D
+	if not driver or driver.outfit_id != outfit:
+		_check(false, "Missing seated driver in " + outfit)
+		return
+	var skeleton := driver.skeleton as Skeleton3D
+	for side in ["Left", "Right"]:
+		var prefix := "mixamorig_" + str(side)
+		var wrist := _joint(car, skeleton, prefix + "Hand")
+		var tip := _joint(car, skeleton, prefix + "HandMiddle4")
+		var foot := _joint(car, skeleton, prefix + "Foot")
+		var grip := Vector3(-0.137 if side == "Left" else 0.137, 0.73, -1.0)
+		var label := "%s %s" % [outfit, side]
+		# The rigs have a single fingertip marker and no articulated fingers.
+		var palm := wrist.lerp(tip, 0.5)
+		print(label, " palm ", palm, " foot ", foot)
+		_check(palm.distance_to(grip) < 0.025 and wrist.z > grip.z and tip.z < grip.z,
+				label + " hand spans the steering wheel grip")
+		_check(foot.z < -1.0 and foot.y < 0.25, label + " foot reaches forward into footwell")
+
+
+func _joint(car: Node3D, skeleton: Skeleton3D, bone: String) -> Vector3:
+	var at := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+	return car.to_local(skeleton.to_global(at))
