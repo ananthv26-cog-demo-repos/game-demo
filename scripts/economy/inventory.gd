@@ -84,7 +84,14 @@ func save(path: String) -> Error:
 	data.set_value("inventory", "owned", owned.keys())
 	data.set_value("inventory", "outfit", outfit)
 	data.set_value("inventory", "footwear", footwear)
-	return data.save(path)
+	# Keep the last good loadout until the complete replacement is on disk.
+	var pending := path + ".tmp"
+	var result := data.save(pending)
+	if result != OK:
+		return result
+	if FileAccess.get_file_as_string(pending) != data.encode_to_text():
+		return ERR_FILE_CANT_WRITE
+	return DirAccess.rename_absolute(pending, path)
 
 
 func restore(path: String) -> void:
