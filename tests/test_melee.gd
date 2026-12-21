@@ -123,15 +123,19 @@ func _run() -> void:
 	player.position = Vector3.ZERO
 	other.position.z = 0.7
 	var departing := _actor(Vector3(0, 0, -1.1), &"npc")
+	await _frames(2)
 	_strike()
 	await _frames(4)
+	_check(combat._target == departing, "acquire opponent before despawn")
 	departing.free()
 	await _frames(28)
-	_check(hits.is_empty(), "target can stream out during windup")
+	_check(hits.is_empty() and combat._target == null, "target can stream out during windup")
 	player.position = Vector3.ZERO
 	npc.position.z = -1.1
+	await _frames(2)
 	_strike()
 	await _frames(4)
+	_check(combat._target == npc, "acquire opponent before sidestep")
 	npc.position.x = 0.4
 	await _frames(28)
 	_check(hits.is_empty(), "a short sidestep evades the fist even inside the initial targeting cone")

@@ -119,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		_windup -= delta
 		if _windup <= 0.0:
 			# Recheck the intended opponent. A dodge shouldn't hit a bystander.
-			if _eligible(_target) and _connects(_player, _target):
+			if is_instance_valid(_target) and _eligible(_target) and _connects(_player, _target):
 				_hit_npc(_target)
 			_target = null
 
@@ -157,7 +157,7 @@ func _attack_step(target: CharacterBody3D) -> Vector3:
 
 
 func _eligible(npc: Node) -> bool:
-	return (is_instance_valid(npc) and npc is CharacterBody3D and npc.is_inside_tree()
+	return (npc is CharacterBody3D and npc.is_inside_tree()
 		and npc.is_in_group(&"npc") and npc.can_process() and npc.is_visible_in_tree()
 		and not npc.is_queued_for_deletion() and not npc.get_meta(&"melee_defeated", false)
 		and npc.has_method(&"begin_fight"))
