@@ -40,3 +40,9 @@ func _process(_delta: float) -> void:
 				add_child(node)
 		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
 			pending[section] = true
+
+
+func _exit_tree() -> void:
+	for section in pending:
+		ResourceLoader.load_threaded_get(SECTIONS[section][0])
+	pending.clear()
