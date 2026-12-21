@@ -5,11 +5,13 @@ const STANDOFF := 0.4
 const SPEED := 2.35
 
 var normal := Vector3.ZERO
+var mantle := 0.0
 var _landing := Vector3.INF
 
 
 func release() -> void:
 	normal = Vector3.ZERO
+	mantle = 0.0
 	_landing = Vector3.INF
 
 
@@ -35,7 +37,7 @@ func step(body: CharacterBody3D, input: Vector2, approach: Vector3) -> bool:
 		# Finish the pull-over in wall space even if the camera orbits away.
 		if (_landing - feet).dot(normal) >= 0 or body.is_on_wall():
 			return false
-		body.velocity = -normal * 3.8
+		body.velocity = -normal * SPEED
 		return true
 	var chest := feet + Vector3.UP * 1.35
 	if normal.is_zero_approx():
@@ -54,6 +56,7 @@ func step(body: CharacterBody3D, input: Vector2, approach: Vector3) -> bool:
 	var right := Vector3.UP.cross(normal)
 	var support := _wall(space, chest, -normal)
 	var motion := right * input.x - Vector3.UP * input.y
+	mantle = 0.0
 	if support.is_empty():
 		# Keep the feet on the wall until the capsule clears a walkable roof.
 		var above := chest + Vector3.UP * 0.08 - normal * 0.84
@@ -61,13 +64,14 @@ func step(body: CharacterBody3D, input: Vector2, approach: Vector3) -> bool:
 		if roof.is_empty() or roof.normal.y < cos(body.floor_max_angle):
 			return false
 		var clearance: float = feet.y - roof.position.y
+		mantle = smoothstep(-1.35, -0.1, clearance)
 		if clearance >= 0.08 and input.y < 0:
 			_landing = roof.position
-			body.velocity = -normal * 3.8
+			body.velocity = -normal * SPEED
 			return true
 		if clearance < -0.06 and _wall(space, feet + Vector3.UP * 0.05, -normal).is_empty():
 			return false
-		motion = Vector3.DOWN * input.y
+		motion = Vector3.DOWN * input.y * (1 - 0.35 * mantle)
 	else:
 		if input.x != 0 and _wall(space, chest + right * signf(input.x) * 0.28, -normal).is_empty():
 			motion -= right * input.x

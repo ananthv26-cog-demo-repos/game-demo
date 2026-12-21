@@ -32,7 +32,8 @@ func _inspection() -> void:
 	var ground := _solid(Vector3(-9.3, -14 * grade - 0.07, -14), Vector3(3.6, 0.5, 32))
 	ground.rotation.x = -atan(grade)
 	var base := -11 * grade + 0.15
-	_solid(Vector3(-16.85, base + 8.33, -11), Vector3(12.54, 19.86, 9))
+	_solid(Vector3(-16.85, base + 7.93, -11), Vector3(12.54, 19.86, 9))
+	_solid(Vector3(-11.02, base + 18.0, -11), Vector3(0.88, 0.28, 9))
 	player.position = Vector3(-9.15, -14 * grade + 0.25, -14.15)
 	player.rotation.y = PI / 2
 	var counter := Marker3D.new()
@@ -123,7 +124,15 @@ func _run() -> void:
 	await _frames(90)
 	_check(player.position.y > 2 and player.position.y < 2.2, "ceiling blocks capsule")
 	ledge.free()
-	await _frames(180)
+	skeleton = player.rig.skeleton
+	var pressed_down := false
+	for i in 195:
+		await physics_frame
+		if player.is_climbing() and player.position.y >= 8:
+			var wrist := skeleton.find_bone("mixamorig_LeftHand")
+			var position := skeleton.global_transform * skeleton.get_bone_global_pose(wrist).origin
+			pressed_down = pressed_down or position.y < player.position.y + 0.6
+	_check(pressed_down, "lower hands and tuck onto roof")
 	_check(player.is_on_floor() and not player.is_climbing() and player.position.z < -0.5
 		and absf(player.position.y - 8) < 0.05, "crest onto roof")
 	player.position = Vector3(0, 0.1, 0.45)

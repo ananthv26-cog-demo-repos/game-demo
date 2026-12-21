@@ -90,7 +90,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		if is_on_floor() and input.y > 0:
 			_grip.release()
-		rig.climb(get_position_delta().slide(global_basis.z))
+		rig.climb(get_position_delta().slide(global_basis.z), _grip.mantle)
 		camera.track(delta, 0, false, false)
 		return
 	if is_climbing():

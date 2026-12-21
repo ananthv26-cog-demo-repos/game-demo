@@ -89,10 +89,10 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		_turn(prefix + "Hand", Vector3.ZERO)
 
 
-func climb(travel: Vector3) -> void:
+func climb(travel: Vector3, mantle: float) -> void:
 	var stride := travel.length() * (-1 if travel.y < 0 else 1)
 	var previous := cos(_phase)
-	_phase += stride * PI / 0.72
+	_phase += stride * PI / 0.72 * (1 - mantle)
 	if signf(previous) != signf(cos(_phase)) and AudioServer.get_driver_name() != "Dummy":
 		if not _contact.stream:
 			_contact.stream = _grip_sound()
@@ -100,24 +100,27 @@ func climb(travel: Vector3) -> void:
 		_contact.position = Vector3(-side * 0.25, 1.55, -0.38)
 		_contact.pitch_scale = 1 + side * 0.055
 		_contact.play()
-	_model.position.y = -0.08 + 0.025 * cos(_phase * 2)
-	_turn("Hips", Vector3(0, 4 * sin(_phase), 0))
-	_turn("Spine", Vector3(13, -6 * sin(_phase), 0))
-	_turn("Head", Vector3(-32, 0, 0))
+	# Press down on the lip and bring one knee through, then stand from a crouch.
+	_duck = mantle
+	_model.position.y = lerpf(-0.08 + 0.025 * cos(_phase * 2), -0.51, mantle)
+	var twist := sin(_phase) * (1 - mantle)
+	_turn("Hips", Vector3(0, 4 * twist, 0))
+	_turn("Spine", Vector3(13 + 34 * mantle, -6 * twist, 0))
+	_turn("Head", Vector3(-32 - 15 * mantle, 0, 0))
 	for side: int in [1, -1]:
 		var prefix := "Left" if side == 1 else "Right"
 		var reach := side * sin(_phase)
-		_turn(prefix + "UpLeg", Vector3(-40 + 20 * reach, 0, -side * 8))
-		_turn(prefix + "Leg", Vector3(37 - 33 * reach, 0, 0))
-		_turn(prefix + "Foot", Vector3(12 + 10 * reach, 0, 0))
-		var pitch := -78 - 33 * reach
-		var bend := -73 + 23 * reach + 13 * reach * reach
+		_turn(prefix + "UpLeg", Vector3(lerpf(-40 + 20 * reach, -69 - 21 * side, mantle), 0, -side * 8))
+		_turn(prefix + "Leg", Vector3(lerpf(37 - 33 * reach, 117, mantle), 0, 0))
+		_turn(prefix + "Foot", Vector3(lerpf(12 + 10 * reach, -46, mantle), 0, 0))
+		var pitch := lerpf(-78 - 33 * reach, -49, mantle)
+		var bend := lerpf(-73 + 23 * reach + 13 * reach * reach, -22, mantle)
 		var spread := Quaternion(Vector3.BACK, deg_to_rad(-side * 76))
 		var arm := Quaternion(Vector3.RIGHT, deg_to_rad(pitch)) * spread
 		_turn(prefix + "Arm", arm.get_euler() * 180 / PI)
 		var hinge := spread.inverse() * Vector3.RIGHT
 		_turn(prefix + "ForeArm", Quaternion(hinge, deg_to_rad(bend)).get_euler() * 180 / PI)
-		var wrist := -193 - pitch - bend
+		var wrist := lerpf(-193, -137, mantle) - pitch - bend
 		_turn(prefix + "Hand", Quaternion(hinge, deg_to_rad(wrist)).get_euler() * 180 / PI)
 
 
