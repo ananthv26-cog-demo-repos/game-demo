@@ -133,7 +133,7 @@ func _fire() -> void:
 	var confirmed := false
 	if not hit.is_empty():
 		if combat and hit.collider is CharacterBody3D:
-			confirmed = combat.hit_by_shot(hit.collider)
+			confirmed = combat.hit_by_shot(hit.collider, hit.position, -aim.basis.z)
 		if not confirmed:
 			_impact(hit.position)
 	get_tree().call_group(&"npc", &"notice", &"gunshot", player.global_position, player, null)

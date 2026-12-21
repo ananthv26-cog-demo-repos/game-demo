@@ -3,6 +3,7 @@ extends Node3D
 const BLEND_TIME := 0.16
 
 var height: float
+var _model: Node3D
 var _rig: Skeleton3D
 var _player: AnimationPlayer
 var _from: Array[Transform3D] = []
@@ -15,14 +16,14 @@ var holding_leash := false
 
 
 func dress(scene: PackedScene) -> void:
-	var model := scene.instantiate() as Node3D
-	add_child(model)
-	model.rotation.y = PI
-	_rig = model.get_node("Armature/Skeleton3D")
+	_model = scene.instantiate() as Node3D
+	add_child(_model)
+	_model.rotation.y = PI
+	_rig = _model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
 	height = mesh.get_aabb().size.y
 	_phase = height * 19.0
-	_player = model.get_node("AnimationPlayer")
+	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip in [&"Walking", &"Running"]:
 		_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -41,8 +42,18 @@ func punch() -> void:
 	_strike = 0.36
 
 
-func relax() -> void:
+func cancel_punch() -> void:
 	_strike = 0.0
+
+
+func limp(weight: float) -> void:
+	_model.rotation.z = 0.095 * weight
+	_model.position.y = -0.055 * absf(weight)
+
+
+func relax() -> void:
+	cancel_punch()
+	limp(0)
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	_turn("Spine", Vector3.ZERO, fall)
 	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)

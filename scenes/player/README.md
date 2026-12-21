@@ -30,6 +30,11 @@ or hold for sustained fire. **R** recharges the 12-shot cell; stay aimed until i
 An amber X confirms a hit on a resident. Cover stops the pulse. Residents may flee
 or report shots to patrols in scenes with a wanted system.
 
+Hits use the resident's height and the shot's offset from the body centerline.
+Head hits take a resident down immediately. Torso hits stagger (40 damage),
+arm hits break a counterattack (20), and leg hits cause a five-second limp (25).
+Blood spray comes from the point of contact; nearby surface marks fade.
+
 Release **right mouse** to return to your previous third-person view and melee controls.
 Swimming, climbing, hitching and driving put the sidearm away.
 

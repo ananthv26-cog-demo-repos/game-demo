@@ -6,6 +6,7 @@ signal player_health_changed(health: int)
 signal npc_health_changed(npc: CharacterBody3D, health: int)
 
 const Feedback := preload("res://scripts/npc/melee_feedback.gd")
+const Shot := preload("res://scripts/npc/shot_impact.gd")
 const MAX_HEALTH := 100
 const STEP_RANGE := 1.35
 const STANCE_DISTANCE := 0.73
@@ -27,7 +28,7 @@ class Opponent:
 	var pose: Tween
 	var rest: Transform3D
 
-	func animate(npc: CharacterBody3D, winding_up := false) -> void:
+	func animate(npc: CharacterBody3D, winding_up := false, zone := &"", side := 1.0) -> void:
 		var visual := npc.get_node_or_null("Visual") as Node3D
 		if not visual:
 			return
@@ -37,6 +38,8 @@ class Opponent:
 		rest = visual.transform
 		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 		if health == 0:
+			if zone == &"head":
+				pose.tween_property(visual, "rotation:x", 0.24, 0.065).as_relative()
 			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			pose.tween_property(visual, "rotation:x", PI / 2, 0.44)
 			pose.parallel().tween_property(visual, "position:y", 0.17, 0.44)
@@ -44,9 +47,17 @@ class Opponent:
 			pose.tween_property(visual, "rotation:y", -0.48, 0.28).as_relative()
 			pose.tween_property(visual, "rotation:y", 0.62, 0.18).as_relative()
 			pose.tween_property(visual, "transform", rest, 0.18)
+		elif zone == &"leg":
+			pose.tween_property(visual, "position:y", -0.15, 0.10).as_relative()
+			pose.parallel().tween_property(visual, "rotation:z", -side * 0.13, 0.10).as_relative()
+			pose.tween_property(visual, "transform", rest, 0.34)
+		elif zone == &"arm":
+			pose.tween_property(visual, "rotation:y", side * 0.46, 0.075).as_relative()
+			pose.parallel().tween_property(visual, "rotation:z", side * 0.12, 0.075).as_relative()
+			pose.tween_property(visual, "transform", rest, 0.29)
 		else:
 			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
-			pose.tween_property(visual, "transform", rest, 0.23)
+			pose.tween_property(visual, "transform", rest, 0.42 if zone == &"torso" else 0.23)
 
 var player_health := MAX_HEALTH
 var _player: CharacterBody3D
@@ -187,29 +198,37 @@ func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float)
 	return attacker.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
-func hit_by_shot(npc: CharacterBody3D) -> bool:
-	if not _on_foot() or not npc.is_in_group(&"npc") or not npc.has_method(&"begin_fight") \
+func hit_by_shot(npc: CharacterBody3D, point: Vector3, direction: Vector3) -> bool:
+	if not _on_foot() or not npc.is_in_group(&"npc") or not npc.has_method(&"shot_reaction") \
 			or not npc.can_process() or not npc.is_visible_in_tree() or npc.is_queued_for_deletion() \
 			or npc.get_meta(&"melee_defeated", false):
 		return false
-	_hit_npc(npc, true)
+	var offset := point - npc.global_position
+	var zone := Shot.region(offset, direction, npc.get_node("Visual").height)
+	var side := 1.0 if direction.cross(Vector3.UP).dot(offset) >= 0 else -1.0
+	var effect := Shot.new()
+	add_child(effect)
+	effect.burst(point, direction, zone, side)
+	npc.shot_reaction(zone, side)
+	_hit_npc(npc, zone, side)
 	return true
 
 
-func _hit_npc(npc: CharacterBody3D, ranged := false) -> void:
+func _hit_npc(npc: CharacterBody3D, zone := &"", side := 1.0) -> void:
+	var ranged := zone != &""
 	var id := npc.get_instance_id()
 	if not _opponents.has(id):
 		var opponent := Opponent.new()
 		opponent.actor = npc
 		_opponents[id] = opponent
-		opponent.retaliating = npc.begin_fight(_player)
+		opponent.retaliating = not ranged and npc.begin_fight(_player)
 		_report(npc, &"fight", &"assault")
 	var state := _opponents[id]
 	state.quiet_time = 0.0
 	if ranged:
 		state.ranged = true
 		state.windup = 0.0
-		state.cooldown = 0.35
+		state.cooldown = 1.2 if zone == &"arm" else 0.35
 		if state.retaliating:
 			state.retaliating = false
 			npc.end_fight()
@@ -217,7 +236,7 @@ func _hit_npc(npc: CharacterBody3D, ranged := false) -> void:
 	elif state.ranged:
 		state.ranged = false
 		state.retaliating = npc.begin_fight(_player)
-	state.health = maxi(0, state.health - (40 if ranged else 25))
+	state.health = maxi(0, state.health - Shot.DAMAGE.get(zone, 25))
 	_feedback.impact(npc)
 	if state.health == 0:
 		_opponents.erase(id)
@@ -225,7 +244,7 @@ func _hit_npc(npc: CharacterBody3D, ranged := false) -> void:
 		npc.velocity = Vector3.ZERO
 		npc.on_defeated()
 		_report(npc, &"kill", &"killing")
-	state.animate(npc)
+	state.animate(npc, false, zone, side)
 	npc_health_changed.emit(npc, state.health)
 
 
@@ -260,6 +279,8 @@ func _counterattack(npc: CharacterBody3D, state: Opponent, delta: float) -> void
 			state.animate(npc, true)
 		elif offset.length() > STANCE_DISTANCE:
 			speed = 2.4
+			if npc.has_method(&"injury_speed"):
+				speed *= npc.injury_speed()
 	var vertical := 0.0 if npc.is_on_floor() else npc.velocity.y + npc.get_gravity().y * delta
 	npc.velocity = offset.normalized() * speed + Vector3.UP * vertical
 	npc.move_and_slide()

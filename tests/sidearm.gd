@@ -111,10 +111,40 @@ func _run() -> void:
 	await _ticks(15)
 	_check(not gun.aiming and gun.ammo == 11, "opening a menu cancels buffered input")
 	witness.temperament = "bold"
-	combat.hit_by_shot(witness)
+	combat.hit_by_shot(witness, witness.global_position + Vector3.UP * 1.1, Vector3.FORWARD)
 	_check(witness.state == witness.State.FLEE, "a shot interrupts fighting")
 	combat._hit_npc(witness)
 	_check(witness.state == witness.State.FIGHT and hits.back() == 35, "a punch restarts retaliation without resetting health")
+	witness.punch()
+	combat.hit_by_shot(witness, witness.global_position + Vector3(0.22, 1.15, 0), Vector3.FORWARD)
+	_check(hits.back() == 15 and witness.state == witness.State.FLEE, "arm shot interrupts the counter")
+	witness.free()
+	await _ticks(10)
+	_button(MOUSE_BUTTON_RIGHT, true)
+	for zone in [&"leg", &"torso", &"head"]:
+		var target := preload("res://scripts/npc/resident.gd").new()
+		target.configure(preload("res://scripts/npc/crowd.gd").STREET[4])
+		target.position = player.position + Vector3.FORWARD * 4.0
+		bay.add_child(target)
+		await _ticks(12)
+		var fraction: float = {&"leg": 0.32, &"torso": 0.69, &"head": 0.92}[zone]
+		var aim: Vector3 = target.global_position + Vector3.UP * target.get_node("Visual").height * fraction
+		player.camera.pitch = rad_to_deg(atan2(aim.y - gun.sight().origin.y, 4.0))
+		_button(MOUSE_BUTTON_LEFT, true)
+		_button(MOUSE_BUTTON_LEFT, false)
+		await _ticks(6)
+		_check(gun.hud._confirmed, "ray contacts %s" % zone)
+		if zone == &"leg":
+			_check(hits.back() == 75 and target.velocity.length() < 2.2 and target.velocity.length() > 0, "limp slows flight")
+			await _ticks(305)
+			_check(is_equal_approx(target.injury_speed(), 1), "temporary limp expires")
+		elif zone == &"torso":
+			_check(hits.back() == 60 and target.velocity.is_zero_approx(), "torso stagger stops flight")
+			await _ticks(30)
+			_check(target.velocity.length() > 3, "flight resumes after stagger")
+		else:
+			_check(hits.back() == 0 and target.state == target.State.DOWN, "one headshot defeats")
+		target.free()
 	bay.queue_free()
 	await process_frame
 	await process_frame

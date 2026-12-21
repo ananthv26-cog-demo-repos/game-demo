@@ -26,6 +26,9 @@ var _pause := 0.0
 var _until := 0.0
 var _source: Vector3
 var _rng := RandomNumberGenerator.new()
+var _limp := 0.0
+var _injured_side := 1.0
+var _stagger := 0.0
 
 
 func configure(profile: Array) -> void:
@@ -176,6 +179,24 @@ func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
 
 
+func shot_reaction(zone: StringName, side: float) -> void:
+	if zone == &"leg":
+		_limp = 5.0
+		_injured_side = side
+	elif zone == &"torso":
+		_stagger = 0.48
+	elif zone == &"arm":
+		_visual.cancel_punch()
+
+
+func injury_speed() -> float:
+	if _stagger > 0:
+		return 0.0
+	if _limp > 0:
+		return lerpf(1.0, 0.38 + 0.16 * sin(_limp * 8.0), smoothstep(0, 0.5, _limp))
+	return 1.0
+
+
 func begin_fight(player: Node3D) -> bool:
 	if state == State.DOWN:
 		return false
@@ -223,6 +244,11 @@ func _say(mode: State, line: String, seconds: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_stagger = maxf(0, _stagger - delta)
+	if _limp > 0:
+		_limp = maxf(0, _limp - delta)
+		var weight := (0.5 - 0.5 * sin(_limp * 8.0)) * smoothstep(0, 0.5, _limp)
+		_visual.limp(_injured_side * weight * minf(1, velocity.length()))
 	if state == State.FIGHT:
 		_visual.animate(delta, velocity.length(), false, true)
 		return
@@ -244,6 +270,7 @@ func _physics_process(delta: float) -> void:
 		motion = away.normalized() * 3.8
 	else:
 		_face(_source - global_position)
+	motion *= injury_speed()
 	if not motion.is_zero_approx():
 		_face(motion)
 		var ahead := global_position + motion.normalized() * 0.48 + Vector3.UP * 0.4
