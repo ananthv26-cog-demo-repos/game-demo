@@ -87,6 +87,7 @@ func _run() -> void:
 	await _ticks(65)
 	_check(not traffic.get_children().any(func(p): return p.portal != null), "portal unload")
 	await _distant_routine(city)
+	await _distant_obstacles(city)
 	city.free()
 	await process_frame
 	print("Foot traffic: ", "failed" if failed else "passed")
@@ -139,6 +140,52 @@ func _distant_routine(city: Node3D) -> void:
 	await _ticks(2)
 	_check(not person.route_motion and is_equal_approx(person.motion_step_delta, 1.0 / 60.0), "missing route height keeps full physics")
 	person.free()
+
+
+func _distant_obstacles(city: Node) -> void:
+	var course := Node3D.new()
+	course.position = Vector3(HYDE.x, 150, HYDE.y)
+	city.add_child(course)
+	_obstacle(course, Vector3(0, -0.1, 0), Vector3(10, 0.2, 10))
+	var person := Walker.new()
+	person.path = PackedVector2Array([HYDE, HYDE + Vector2(0, -3)])
+	person.ground_height = func(_xz): return course.position.y
+	person.configure(Cast.STREET[0])
+	person.add_to_group(&"dog_walker")
+	person.position.y = 0.03
+	course.add_child(person)
+	person.update_distance(50.0 * 50.0)
+	await _ticks(12)
+	_check(person.route_motion, "obstacle course uses distant route placement")
+	var dog := person.get_node("Dog") as Node3D
+	dog.global_position = person.global_position
+	_obstacle(course, Vector3(-0.60, 0.36, -1.5), Vector3(0.20, 0.72, 4))
+	_obstacle(course, Vector3(0, 0.45, -1.4), Vector3(2, 0.90, 0.20))
+	person._pause = 0.0
+	var nearest := 0.0
+	var dog_left := 0.0
+	var reversed := false
+	for i in 72:
+		await physics_frame
+		nearest = minf(nearest, person.position.z)
+		dog_left = minf(dog_left, dog.global_position.x - course.position.x)
+		reversed = reversed or person.direction < 0
+	_check(nearest < -0.65 and nearest >= -1.03 and reversed, "distant walker turns rather than entering a world obstacle")
+	_check(dog_left < -0.20 and dog_left >= -0.34, "distant dog stays clear of a world obstacle along its flank")
+	course.free()
+
+
+func _obstacle(parent: Node3D, center: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = center
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	parent.add_child(body)
 
 
 func _crossing(city: Node, traffic: Node, person: Walker) -> void:

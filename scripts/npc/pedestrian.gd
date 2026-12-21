@@ -1,5 +1,6 @@
 extends "res://scripts/npc/resident.gd"
 
+const Terrain := preload("res://scenes/world/terrain.gd")
 const NEAR_RANGE_SQ := 38.0 * 38.0
 const MOTION_TICKS := 3
 
@@ -18,6 +19,7 @@ var _distance := 0.0
 var _distant := false
 var _pending_motion := 0.0
 var _ground_offset := 0.0
+var _route_clearance := PhysicsShapeQueryParameters3D.new()
 var _shadows: Dictionary[MeshInstance3D, int] = {}
 var _waiting := false
 
@@ -47,6 +49,13 @@ func check_pavement() -> void:
 		velocity.y = 0.0
 
 
+func _ready() -> void:
+	super._ready()
+	for child in get_children():
+		if child is CollisionShape3D:
+			_route_clearance.shape = child.shape
+			break
+	_route_clearance.collision_mask = 1
 func update_distance(distance_sq: float) -> void:
 	if _distant == (distance_sq > NEAR_RANGE_SQ):
 		return
@@ -89,7 +98,7 @@ func _anchor_route() -> bool:
 	if here.distance_squared_to(closest) >= 0.36:
 		return false
 	_ground_offset = global_position.y - float(ground_height.call(here))
-	route_motion = absf(_ground_offset) < 0.25
+	route_motion = absf(_ground_offset) < 0.25 and not _route_blocked(global_position)
 	return route_motion
 
 
@@ -97,14 +106,33 @@ func route_floor(xz: Vector2) -> float:
 	return float(ground_height.call(xz)) + _ground_offset
 
 
+func route_obstructed(query: PhysicsShapeQueryParameters3D) -> bool:
+	for hit in get_world_3d().direct_space_state.intersect_shape(query):
+		if not hit.collider is Terrain.Tile:
+			return true
+	return false
+
+
+func _route_blocked(at: Vector3) -> bool:
+	_route_clearance.transform.origin = at + Vector3.UP * (_route_clearance.shape.height * 0.5)
+	return route_obstructed(_route_clearance)
+
+
 func _follow_route(delta: float) -> void:
 	motion_step_delta = delta
 	velocity = _routine(delta)
 	if not velocity.is_zero_approx():
-		_face(velocity)
 		var here := Vector2(global_position.x, global_position.z)
 		var next := here.move_toward(path[waypoint], pace * delta)
-		global_position = Vector3(next.x, route_floor(next), next.y)
+		var target := Vector3(next.x, route_floor(next), next.y)
+		if test_move(global_transform, target - global_position) or _route_blocked(target):
+			_blocked()
+			velocity = Vector3.ZERO
+			if _route_blocked(global_position):
+				route_motion = false
+		else:
+			_face(velocity)
+			global_position = target
 	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
 	_animate(delta, velocity.length())
 
