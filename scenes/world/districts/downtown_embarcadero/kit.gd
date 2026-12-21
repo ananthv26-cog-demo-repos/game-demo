@@ -1,6 +1,11 @@
 extends "res://scenes/interiors/fitout.gd"
 
 const Resident := preload("res://scripts/npc/resident.gd")
+const Crowd := preload("res://scripts/npc/crowd.gd")
+const CAST := [
+	Crowd.STREET[3], Crowd.BAR["Patron1"], Crowd.STREET[4], Crowd.BAR["Staff"],
+	Crowd.STREET[2], Crowd.BAR["Patron2"], Crowd.STREET[0], Crowd.BAR["Patron3"], Crowd.STREET[1],
+]
 # Packed scenes stay resident only while this streamed district uses the kit.
 const PROPS := {
 	"street_tree": preload("res://assets/models/props/street_tree.glb"),
@@ -69,7 +74,15 @@ func lamp(pos: Vector3, radius: float, tint := AMBER, reach := 85.0) -> void:
 	parent.add_child(glow)
 
 
-func resident(profile: Array, pos: Vector3, travel: Vector3, yaw := 0.0) -> void:
+func resident(index: int, who: String, role: String, greeting: String, follow_up: String,
+		pos: Vector3, travel: Vector3, yaw := 0.0) -> void:
+	# Keep the shared cast's appearance fields and give each local their own dialogue.
+	var profile: Array = CAST[index % CAST.size()].duplicate()
+	profile[0] = who
+	profile[1] = role
+	profile[2] = "steady"
+	profile[-2] = greeting
+	profile[-1] = follow_up
 	var person := Resident.new()
 	person.configure(profile)
 	person.position = pos

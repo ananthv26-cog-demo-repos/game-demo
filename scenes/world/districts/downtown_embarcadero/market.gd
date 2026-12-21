@@ -64,6 +64,6 @@ func _toggle(open: bool) -> void:
 		for face in [-1, 1]:
 			cart.part(METAL, Vector3(0, 2.13, face * 1.12), Vector3(2.78, 0.44, 0.08), PATINA_BLUE)
 			cart.lettering(item[1], Vector3(0, 2.13, face * 1.18), 1.92, IVORY, PI if face < 0 else 0.0)
-		cart.resident([item[0], "farmer", "steady", item[2], 1.65 + i * 0.044, 0.55 + i * 0.08,
-			item[3], "We'll be here next Saturday too."], Vector3(1.85, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
+		cart.resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
+			Vector3(1.85, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
 		cart.finish()

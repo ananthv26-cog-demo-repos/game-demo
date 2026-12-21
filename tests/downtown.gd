@@ -45,6 +45,18 @@ func _run() -> void:
 	world.clock.set_time(Clock.Day.SATURDAY, 480)
 	_check(plaza.has_node("SaturdayStalls") and plaza.get_node("SaturdayStalls").get_child_count() == 6,
 		"All six carts open at 08:00")
+	var district := world.get_node(DISTRICT)
+	var roles := {"commuter": 0, "farmer": 0}
+	for person in get_nodes_in_group("npc").filter(district.is_ancestor_of):
+		if person.role not in roles:
+			continue
+		roles[person.role] += 1
+		var visual: Node = person.get_node_or_null("Visual")
+		_check(visual != null and visual.find_child("Skeleton3D", true, false) != null,
+			"%s has a rigged model" % person.name)
+		var goodbye := "See you on the boat." if person.role == "commuter" else "We'll be here next Saturday too."
+		_check(person._lines.size() == 2 and person._lines[1] == goodbye, "District dialogue for %s" % person.name)
+	_check(roles == {"commuter": 16, "farmer": 6}, "All 16 commuters and six farmers spawned")
 	var venues := get_nodes_in_group("enterable_interior").filter(world.get_node(DISTRICT).is_ancestor_of)
 	_check(venues.size() == 4, "Four walk-in venues")
 	for venue in venues:

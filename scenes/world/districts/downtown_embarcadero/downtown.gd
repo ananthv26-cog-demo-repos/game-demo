@@ -10,6 +10,8 @@ const Boulevard := preload("boulevard.gd")
 const Kit := preload("kit.gd")
 const PYRAMID := Vector2(-706.093, -72.454)
 const SALESFORCE := Vector2(-186.181, 521.701)
+const COMMUTERS := ["May", "Bo", "Inez", "Cass", "Ari", "Lin", "Len", "Dev",
+	"Faye", "Raj", "Anaïs", "Sid", "Em", "Vi", "Ash", "Jules"]
 
 var world: World
 var blocks: Blocks
@@ -55,14 +57,12 @@ func _process(_delta: float) -> void:
 	if not locals and distance < 235:
 		locals = _anchor("Plaza", Vector2.ZERO, 0.0, 0.0)
 		var kit := Kit.new(locals)
-		for i in 16:
+		for i in COMMUTERS.size():
 			var p := Vector2(9 + 5 * i, -14 - 5 * i) + Vector2(7, 7) * (-1 if i % 2 == 0 else 1)
 			if i >= 8:
 				p = Vector2(-1, 1).normalized() * (20 + 18 * (i - 8)) + Vector2(9.3, 9.3) * (-1 if i % 2 == 0 else 1)
-			kit.resident([["May", "Bo", "Inez", "Cass", "Ari", "Lin", "Len", "Dev",
-				"Faye", "Raj", "Anaïs", "Sid", "Em", "Vi", "Ash", "Jules"][i], "commuter",
-				"steady", ["2a7a88", "c46241", "c692c4", "40744b"][i % 4], 1.6 + 0.04 * (i % 8),
-				0.46 + (i % 8) * 0.07, "The ferries leave from the other side of the hall.", "See you on the boat."],
+			kit.resident(i, COMMUTERS[i], "commuter",
+				"The ferries leave from the other side of the hall.", "See you on the boat.",
 				Vector3(p.x, world.ground_height(p) + 0.1, p.y), Vector3(9, 0, -9))
 		kit.finish()
 	elif locals and distance > 290:
