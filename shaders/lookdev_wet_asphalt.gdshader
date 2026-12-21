@@ -36,6 +36,19 @@ float noise2(vec2 point) {
 		mix(hash2(cell + vec2(0, 1)), hash2(cell + vec2(1, 1)), f.x), f.y);
 }
 
+// Small moving crests break up the long, stationary reflections between grates.
+float curb_current(vec2 p, float time) {
+	float along = p.y + time * 1.46;
+	float across = abs(p.x) - 7.18;
+	float bend = across * across * 2.9 + noise2(p * vec2(8.0, 0.8)) * 0.06;
+	vec2 flow = vec2(p.x, along - bend);
+	float swell = noise2(flow * vec2(6.0, 3.0));
+	float edge = noise2(flow * vec2(11.0, 16.0));
+	float bubbles = noise2(flow * vec2(59.0, 29.0));
+	float breaking = smoothstep(0.52, 0.8, swell + edge * 0.21);
+	return breaking * smoothstep(0.42, 0.78, edge * 0.42 + bubbles * 0.58);
+}
+
 float stripe(float d, float half_width) {
 	float aa = max(fwidth(abs(d)) * 0.5, 0.001);
 	return 1.0 - smoothstep(half_width - aa, half_width + aa, abs(d));
@@ -84,11 +97,15 @@ void fragment() {
 	vec2 runoff = mix(film, flow, gutter) * 2.0 - 1.0;
 	// Broader crests travel toward -Z, fastest in the channel by the drains.
 	float sheet = noise2(vec2(p.x * 9.0, (p.y + TIME * 0.37) * 3.5));
-	float channel = noise2(vec2(p.x * 14.0, (p.y + TIME * 0.94) * 4.5));
+	float channel = noise2(vec2(p.x * 14.0, (p.y + TIME * 1.38) * 4.5));
 	float crest = mix(sheet, channel, gutter) - 0.5;
 	vec2 wave = wave_slope(p, TIME) * water;
+	float current = 0.0;
+	if (abs(p.x) > 6.65 && wetness > 0.0) {
+		current = curb_current(p, TIME) * gutter * water;
+	}
 	slope += water * runoff * vec2(0.14, 0.055) + wave * 0.19;
-	slope.y += water * crest * (0.036 + 0.08 * gutter);
+	slope.y += water * crest * (0.036 + 0.08 * gutter) + 0.06 * current;
 	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);
 	ROUGHNESS = mix(rough * 0.93, 0.16 + rough * 0.23 - coverage * 0.04, wetness);
 	ROUGHNESS = mix(ROUGHNESS, 0.075 + 0.08 * rough, water);
@@ -104,4 +121,5 @@ void fragment() {
 		+ texture(reflection_map, reflected_uv - blur).rgb) * 0.25;
 	EMISSION = reflection * wetness * (0.12 + 0.92 * fresnel) * mix(0.38, 1.0, water);
 	EMISSION += (reflection + vec3(0.09, 0.13, 0.17)) * length(wave) * 0.64;
+	EMISSION += (reflection * 0.42 + vec3(0.13, 0.175, 0.2)) * current;
 }
