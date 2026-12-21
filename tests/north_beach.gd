@@ -144,6 +144,14 @@ func _test_court(district: Node3D) -> void:
 			break
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
+	var shop := court.get_node("Headlands") as Node3D
+	var crowd = world.get_children().filter(func(child):
+		return child.get_script() == preload("res://scripts/npc/crowd.gd"))[0]
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -3.1))
+	_check(crowd._nearest(player) == shop.get_node("Nell"), "ask for directions across counter")
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -6.42))
+	_check(crowd._nearest(player) == null and player.global_position.distance_to(
+		shop.get_node("Room/Counter").global_position) < 2.0, "buy gear by the register")
 	player.queue_free()
 	await process_frame
 

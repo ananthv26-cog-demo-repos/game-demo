@@ -47,7 +47,7 @@ func build(parent: Node3D, frontages: RefCounted) -> void:
 	shop.position = Vector3(136, 52.1, 34.5)
 	shop.rotation.y = PI / 2
 	parent.add_child(shop)
-	_person(shop, Vector3(-2.87, 0.05, -4.6), -PI/2, ["Nell", "clerk", "steady",
+	_person(shop, Vector3(-2.87, 0.05, -3.1), -PI/2, ["Nell", "clerk", "steady",
 		preload("res://assets/models/characters/resident_mina.glb"),
 		"Chestnut? Through the back. Follow the green lights.", "No, you don’t have to buy anything."])
 	_person(shop, Vector3(2.91, 0.05, -5.52), PI, ["Syd", "courier", "restless",

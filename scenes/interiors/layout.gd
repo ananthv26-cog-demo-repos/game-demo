@@ -45,7 +45,7 @@ func furnish(kind: String, venue: String, loft: bool) -> void:
 
 func passage(venue: String) -> void:
 	accent = ACCENTS.shop
-	_counter("shop", venue)
+	_counter("shop", venue, 1.92)
 	_display(-0.95, -1.32)
 	part("art/contours", Vector3(0, 2.64, -8.69), Vector3(6.45, 1.52, 1), "ffffff", "quad")
 	for i in 21:
@@ -141,11 +141,11 @@ func _marker(label: String, pos: Vector3) -> Marker3D:
 	return marker
 
 
-func _counter(kind: String, venue: String) -> void:
+func _counter(kind: String, venue: String, register_x := 0.0) -> void:
 	var staff := _marker("Staff", Vector3(0, 0, -7.3))
 	staff.rotation.y = PI
 	if kind != "lobby":
-		var counter := _marker("Counter", Vector3(0, 0, -5))
+		var counter := _marker("Counter", Vector3(register_x, 0, -5))
 		counter.add_to_group("shop_counter")
 		counter.set_meta("shop_type", "bar" if kind == "bar" else "gear")
 		counter.set_meta("shop_name", venue)
