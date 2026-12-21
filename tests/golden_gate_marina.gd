@@ -29,11 +29,14 @@ func _run() -> void:
 	var park := await _section("Presidio")
 	var span := await _section("Span")
 	if span:
-		_check(not span.find_children("*", "StaticBody3D", true, false).is_empty(), "Bridge deck collision")
+		await physics_frame
+		_crossing(span)
 	if park:
 		await _visit(park)
 	world.focus = Vector2(-4420, -1190)
-	await _section("Marina")
+	var marina := await _section("Marina")
+	if marina:
+		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	world.free()
@@ -41,7 +44,34 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
+func _crossing(span: Node3D) -> void:
+	var path := PackedVector3Array([
+		Vector3(-7098, 0, -1342), Vector3(-7179, 0, -1433), Vector3(-7218, 0, -1482),
+		Vector3(-7244, 0, -1519), Vector3(-7266, 0, -1570), Vector3(-7277, 0, -1610),
+		Vector3(-7285, 0, -1662), span.to_global(Vector3(0, 0, 1100)),
+		span.to_global(Vector3(0, 0, -1550)),
+	])
+	var space := span.get_world_3d().direct_space_state
+	for side: int in [-1, 1]:
+		var height := 52.0
+		for i in range(1, path.size()):
+			var segment := path[i] - path[i - 1]
+			var right := segment.cross(Vector3.UP).normalized()
+			for meter in ceili(segment.length()):
+				var p := path[i - 1] + segment.normalized() * (meter + 0.37) + right * (side * 4.8)
+				var from := p + Vector3.UP * (height + 0.26)
+				var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.52, 1)
+				var hit := space.intersect_ray(ray)
+				if hit.is_empty():
+					_check(false, "Discontinuous road near %s" % from)
+					break
+				height = hit.position.y
+
+
 func _visit(park: Node) -> void:
+	var crowd := preload("res://scripts/npc/crowd.gd").new()
+	crowd.street_enabled = false
+	world.add_child(crowd)
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var start: Vector2 = park.TRAIL[0]
 	player.position = Vector3(start.x, world.ground_height(start) + 0.2, start.y)
@@ -67,13 +97,26 @@ func _visit(park: Node) -> void:
 	Input.action_release("move_back")
 	Input.action_release("sprint")
 	_check(not player.is_swimming() and player.position.z > -1372, "Walk back up the sand shelf")
-	for building in ["Shop", "Bar", "Office"]:
+	_check(park.locals.size() == 3, "Three trail residents")
+	for resident in park.locals:
+		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
+	for building in hosts:
 		var door := park.get_node(building)
 		player.position = door.position + Vector3(0, 0.1, -1.4)
 		player.velocity = Vector3.ZERO
 		for i in 32:
 			await physics_frame
 		_check(door.has_node("Room") and door.get_node("Room").visible, "Open " + building)
+		var host := door.get_node_or_null("Room/" + hosts[building])
+		_check(host != null, "Staff " + building)
+		if host:
+			player.position = host.global_position + Vector3(0.92, 0.08, 0)
+			player.velocity = Vector3.ZERO
+			for i in 10:
+				await physics_frame
+			await _toggle("interact")
+			_check(host.memory.has(player.get_instance_id()), "Talk to " + host.name)
 	var bay := park.get_node("Launches")
 	for boat in bay.boats:
 		player.position = boat.global_position + Vector3(-3, 0.86, 0)
@@ -102,9 +145,9 @@ func _visit(park: Node) -> void:
 	player.free()
 
 
-func _toggle() -> void:
+func _toggle(action := "enter_exit_vehicle") -> void:
 	var event := InputEventAction.new()
-	event.action = "enter_exit_vehicle"
+	event.action = action
 	event.pressed = true
 	root.push_input(event)
 	await physics_frame

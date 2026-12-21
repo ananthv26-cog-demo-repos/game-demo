@@ -9,12 +9,24 @@ const ORIGIN := Vector3(-4488.77, 0, -1180.31)
 func build() -> void:
 	var east := Vector3.RIGHT.rotated(Vector3.UP, GRID)
 	var south := Vector3.BACK.rotated(Vector3.UP, GRID)
+	place("Boulevard", ORIGIN, GRID)
+	var streets: Array[int] = [-146, 0, 149, 295]
+	for i in streets.size():
+		var post := ORIGIN + east * (streets[i] + 7) + south * 10
+		var base := site(post.x, post.z)
+		place("Street%d" % i, base, GRID, 1.0, 155)
+		solid(base + Vector3.UP * 1.75, Vector3(0.13, 3.5, 0.13))
+	var previous := -1
 	for block in range(-1, 2):
 		for i in 12:
 			var corner := ORIGIN + east * (block * 149 + 19 + i * 10.1)
 			var point := corner + south * 17
 			var door := site(point.x, point.z)
-			place("Flat%d" % rng.randi_range(0, 4), door, PI + GRID)
+			var style := rng.randi_range(0, 8)
+			if style == previous:
+				style = (style + 1) % 9
+			place("Flat%d" % style, door, PI + GRID)
+			previous = style
 			solid(door + south * 6 + Vector3.UP * 4.7, Vector3(10, 11.6, 12), GRID)
 			var curb := corner + south * 12
 			place("Scrub", site(curb.x, curb.z), GRID, 0.97, 120)

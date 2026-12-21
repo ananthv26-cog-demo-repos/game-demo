@@ -7,11 +7,14 @@ const TRAIL := [
 	Vector2(-6576, -1304), Vector2(-6544, -1344), Vector2(-6544, -1408),
 ]
 const LOCAL := preload("res://scripts/npc/resident.gd")
+const CROWD := preload("res://scripts/npc/crowd.gd")
 const RESIDENTS := [
-	["Kai", "surfer", "bold", "ba4e21", 1.8, 0.8, "Launches are just past the beach, on the left.", "See the fog bank? Wind's picking up."],
-	["Sage", "ranger", "steady", "607558", 1.72, 0.6, "The trail south takes you up through the cypresses.", "Hear those gulls?"],
-	["Eli", "visitor", "wary", "2c7582", 1.83, 0.9, "We saw porpoises under the bridge today!", "Still looking for that perfect shot."],
+	["Kai", "surfer", "bold", "Kit", "Launches are just past the beach, on the left.", "See the fog bank? Wind's picking up."],
+	["Sage", "ranger", "steady", "June", "The trail south takes you up through the cypresses.", "Hear those gulls?"],
+	["Eli", "visitor", "wary", "Lee", "We saw porpoises under the bridge today!", "Still looking for that perfect shot."],
 ]
+const CLERK := ["Val", "outfitter", "steady", "Vera", "Headed up the trail? Take a layer.", "Still need gear? Try the counter."]
+const GUIDE := ["Cal", "guide", "steady", "Dez", "Watch the tide on West Beach.", "Keep an eye out for harbor seals."]
 @export var soil: ShaderMaterial
 var locals: Array[Node] = []
 
@@ -20,6 +23,8 @@ func build() -> void:
 	_ground()
 	_plant()
 	_plaza()
+	$Shop.room_loaded.connect(_staff.bind(CLERK))
+	$Office.room_loaded.connect(_staff.bind(GUIDE))
 	$Launches.docks[0].name = "WestBeach"
 	$Launches.docks[1].name = "FortPoint"
 	world.get_node("DistrictMap").visibility_changed.connect(_sync_launch_controls)
@@ -31,6 +36,28 @@ func build() -> void:
 		place("Guide2" if z == -1320 else "Guide0", p)
 		solid(p + Vector3.UP * 1.24, Vector3(2.4, 2.5, 0.24))
 	place("Guide1", site(-6579, -1298), PI)
+
+
+func _resident(profile: Array) -> LOCAL:
+	var person := LOCAL.new()
+	for cast in CROWD.STREET:
+		if cast[0] == profile[3]:
+			# Keep the cast's full appearance fields between the role and dialogue.
+			person.configure(profile.slice(0, 3) + cast.slice(3, -2) + profile.slice(4))
+			return person
+	push_error("Unknown cast member: " + profile[3])
+	person.free()
+	return null
+
+
+func _staff(room: Node3D, profile: Array) -> void:
+	var host := _resident(profile)
+	if not host:
+		return
+	var marker := room.get_node_or_null("Staff") as Marker3D
+	host.position = marker.position + Vector3.RIGHT * 2 if marker else Vector3(1.34, 0, -3.4)
+	host.rotation.y = PI
+	room.add_child(host)
 
 
 func _sync_launch_controls() -> void:
@@ -47,8 +74,9 @@ func _process(delta: float) -> void:
 	var distance: float = world.focus.distance_to(Vector2(-6550, -1296))
 	if distance < 140 and locals.is_empty():
 		for i in RESIDENTS.size():
-			var person := LOCAL.new()
-			person.configure(RESIDENTS[i])
+			var person := _resident(RESIDENTS[i])
+			if not person:
+				continue
 			person.position = Vector3(-6569 + 16 * i, 1.19, -1292.3)
 			add_child(person)
 			person.destination = person.home + Vector3.RIGHT * 6
