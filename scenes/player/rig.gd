@@ -12,6 +12,7 @@ var _relax: int
 var _phase := 0.0
 var _walk := 0.0
 var _support := 1.0
+var _stopping := false
 var _cycle: WalkCycle
 var _breath := 0.0
 var _swim := 0.0
@@ -81,11 +82,10 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	_breath = wrapf(_breath + delta * 1.7, 0, TAU)
 	var on_foot := grounded and not (swimming or crouch)
 	var weight := smoothstep(0.0, 0.9, speed) * (1.0 - smoothstep(1.9, 4.5, speed))
-	# Settle over the trailing leg of the last step. Keep that side until
-	# the next full stride so tapping a direction can't flip the stance.
-	if _walk == 1.0 or speed >= 3.8:
-		_support = -1.0 if sin(_phase) > 0 else 1.0
 	var stopping := on_foot and speed < 0.9
+	if stopping and not _stopping and _walk > 0.7:
+		_support = _cycle.finish_step()
+	_stopping = stopping
 	_walk = move_toward(_walk, weight if on_foot else 0.0, delta * (4 if stopping else 8))
 	var walk := smoothstep(0, 1, _walk)
 	if on_foot:

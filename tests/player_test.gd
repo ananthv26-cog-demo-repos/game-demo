@@ -179,9 +179,9 @@ func _check_stops(player: CharacterBody3D) -> void:
 
 
 func _check_sprint(player: CharacterBody3D) -> void:
-	Input.action_press("move_forward")
-	Input.action_press("sprint")
 	for outfit in ["climbing-suit", "casual"]:
+		Input.action_press("move_forward")
+		Input.action_press("sprint")
 		player.position.z = 12
 		_check(player.set_outfit(outfit), "equip " + outfit)
 		await _frames(20)
@@ -211,9 +211,21 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
 		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
 			outfit + " sprint wrists drive from waist to chest")
-	Input.action_release("sprint")
-	Input.action_release("move_forward")
-	await _frames(20)
+		Input.action_release("sprint")
+		Input.action_release("move_forward")
+		for tick in 24:
+			await physics_frame
+			if absf(player.velocity.z) < 0.01:
+				break
+		var left := _joint(rig, "LeftFoot")
+		var right := _joint(rig, "RightFoot")
+		await _frames(20)
+		var end_left := _joint(rig, "LeftFoot")
+		var end_right := _joint(rig, "RightFoot")
+		_check(minf(left.distance_to(end_left), right.distance_to(end_right)) < 0.07,
+			outfit + " keeps a supporting foot under the body after braking")
+		_check(absf(left.z - right.z) < 0.1 or (left.z - right.z) * (end_left.z - end_right.z) > 0,
+			outfit + " planted feet do not trade places after sprint")
 
 
 func _check_turn(player: CharacterBody3D) -> void:

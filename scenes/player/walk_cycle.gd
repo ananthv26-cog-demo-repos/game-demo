@@ -82,6 +82,20 @@ func _sample_walk(target: Skeleton3D, phase: float, weight: float, punch: float)
 		support.heading = target.global_basis
 
 
+# The sprint can brake before it fully blends into the walk. Use actual
+# ankle positions, not the earlier sprint phase, to finish the last step.
+func finish_step() -> float:
+	var index := 0 if _legs[0].goal.y < _legs[1].goal.y else 1
+	var planted := _legs[index]
+	var moving := _legs[1 - index]
+	var lead := 1.0 if planted.goal.z > moving.goal.z else -1.0
+	planted.stance.x = planted.side * clampf(planted.side * planted.goal.x, 0.1, 0.18)
+	planted.stance.z = lead * clampf(lead * planted.goal.z, 0.02, 0.30)
+	moving.stance.x = moving.side * 0.148
+	moving.stance.z = -lead * 0.10
+	return planted.side
+
+
 func blend(target: Skeleton3D, phase: float, weight: float, punch: float, lean: float, breath: float) -> void:
 	if weight > 0:
 		_sample_walk(target, phase, weight, punch)
@@ -120,14 +134,14 @@ class Leg:
 	var anchor := Vector3.INF
 	var heading: Basis
 	var goal: Vector3
+	var stance: Vector3
 	var orientation: Basis
 
 	func settle(sk: Skeleton3D, loaded: float, amount: float) -> void:
 		var rest := sk.get_bone_global_rest(foot)
-		var stance := Vector3(side * 0.148, rest.origin.y, rest.origin.z - loaded * side * 0.087)
 		goal = goal.lerp(stance, amount)
 		if loaded != side:
-			goal.y += 0.028 * sin(PI * amount)
+			goal.y += 0.055 * sin(PI * amount)
 		var turnout := 0.09 if loaded == side else 0.21
 		orientation = orientation.slerp(Basis(Vector3.UP, side * turnout) * rest.basis, amount)
 
@@ -136,6 +150,8 @@ class Leg:
 		thigh = sk.find_bone("mixamorig_" + name + "UpLeg")
 		knee = sk.find_bone("mixamorig_" + name + "Leg")
 		foot = sk.find_bone("mixamorig_" + name + "Foot")
+		var rest := sk.get_bone_global_rest(foot).origin
+		stance = Vector3(side * 0.148, rest.y, rest.z - side * 0.087)
 		upper = sk.get_bone_rest(knee).origin.length()
 		lower = sk.get_bone_rest(foot).origin.length()
 
