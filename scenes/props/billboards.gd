@@ -154,6 +154,8 @@ func _trestle(kit: Fitout, sill: float) -> void:
 		kit.solid("metal", post, Vector3(0.32, height, 0.36), STEEL)
 		for z in [-0.2, 0.2]:
 			kit.part("metal", post + Vector3(0, 0, z), Vector3(0.48, height, 0.06), DARK)
-		kit.part("metal", Vector3(0, 3.27, side * 0.12), Vector3(7.1, 0.11, 0.08),
-			ZINC, "box", Vector3(0, 0, side * 0.66))
-	kit.block(Vector3(0, 3.27, 0), Vector3(5.4, 4.4, 0.23))
+		var brace := Vector3(0, 3.27, side * 0.12)
+		var size := Vector3(7.1, 0.11, 0.08)
+		var tilt := Vector3(0, 0, side * 0.66)
+		kit.part("metal", brace, size, ZINC, "box", tilt)
+		kit.block(brace, size, tilt)

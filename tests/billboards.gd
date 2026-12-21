@@ -36,6 +36,9 @@ func _run() -> void:
 			_check(sign != null, "missing billboard: " + site[0])
 			if sign:
 				_test_site(sign)
+				if site in Boards.POSTERS:
+					_check(not _hit_center(sign, 1.7), sign.name + " walk between posts")
+					_check(_hit_center(sign, 3.27), sign.name + " cross braces are solid")
 		_check(count > 0, "no placements in " + district.id)
 		for sign in get_nodes_in_group(&"sf_billboard"):
 			var point := Vector2(sign.position.x, sign.position.z)
@@ -45,6 +48,13 @@ func _run() -> void:
 	_check(get_nodes_in_group(&"sf_billboard").is_empty(), "billboards released with city")
 	print("Billboard suite: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _hit_center(sign: Node3D, height: float) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(
+		sign.to_global(Vector3(0, height, 0.6)), sign.to_global(Vector3(0, height, -0.6)), 1)
+	var hit := sign.get_world_3d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and sign.is_ancestor_of(hit.collider)
 
 
 func _test_site(sign: Node3D) -> void:

@@ -80,11 +80,12 @@ func part(key: String, pos: Vector3, size: Vector3, tint := "ffffff", shape := "
 	batches[batch].append([Transform3D(Basis.from_euler(angles) * Basis.from_scale(size), pos), Color(tint)])
 
 
-func block(pos: Vector3, size: Vector3) -> void:
+func block(pos: Vector3, size: Vector3, angles := Vector3.ZERO) -> void:
 	var collider := CollisionShape3D.new()
 	collider.shape = BoxShape3D.new()
 	collider.shape.size = size
 	collider.position = pos
+	collider.rotation = angles
 	solids.add_child(collider)
 
 
