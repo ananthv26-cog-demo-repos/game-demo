@@ -57,13 +57,14 @@ func relax() -> void:
 	cancel_punch()
 	limp(0)
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_turn("Spine", Vector3.ZERO, fall)
+	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
 	# Release the running clip's hip translation and twist before landing.
 	var hips := _rig.find_bone("mixamorig_Hips")
 	var settle := func(p: Vector3): _rig.set_bone_pose_position(hips, p)
 	fall.tween_method(settle, _rig.get_bone_pose_position(hips), _rig.get_bone_rest(hips).origin, 0.36)
-	for joint in ["Hips", "Spine", "Spine1", "Spine2", "Neck"]:
+	for joint in ["Hips", "Spine1", "Spine2", "Neck"]:
 		_turn(joint, Vector3.ZERO, fall)
-	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
 	for sign_x in [-1.0, 1.0]:
 		var side := "Right" if sign_x < 0 else "Left"
 		var drop := 0.87 if sign_x < 0 else 1.18
