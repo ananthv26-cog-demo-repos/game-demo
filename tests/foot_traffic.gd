@@ -38,7 +38,12 @@ func _run() -> void:
 	_check(traffic.get_child_count() <= traffic.LIMIT, "bounded population")
 	_check(crossing != null, "Polk crossing")
 	if crossing:
+		# Only the scripted vehicle should control when this lane is clear.
+		var street := city.get_node("StreetTraffic")
+		var mode := street.process_mode
+		street.process_mode = Node.PROCESS_MODE_DISABLED
 		await _crossing(city, traffic, crossing)
+		street.process_mode = mode
 	city.focus = HYDE
 	await _ticks(90)
 	_check(not is_instance_valid(crossing), "old district actors released")

@@ -94,7 +94,7 @@ func _stream_cell() -> void:
 	# CityData shares a file cursor: only the main thread may read the index.
 	var lots: Array = world.data.footprints_in_cell(_working)
 	_builder = Blocks.new()
-	_job = WorkerThreadPool.add_task(_builder.bake.bind(world.data, lots, _working))
+	_job = WorkerThreadPool.add_task(_builder.bake.bind(world.data, lots))
 
 
 func _retire_cell() -> void:

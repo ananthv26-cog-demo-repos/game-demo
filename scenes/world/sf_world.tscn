@@ -1,8 +1,10 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Script" path="res://scenes/world/supertalls.gd" id="16_towers"]
+[ext_resource type="Shader" path="res://scenes/world/market_mist.gdshader" id="17_mist"]
 [ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
 [ext_resource type="Shader" path="res://scenes/world/bay.gdshader" id="5_water"]
 [ext_resource type="Texture2D" path="res://assets/city/cover.png" id="6_cover"]
@@ -41,6 +43,9 @@ material = SubResource("Water")
 [sub_resource type="BoxShape3D" id="Swim"]
 size = Vector3(12000, 32, 12000)
 
+[sub_resource type="ShaderMaterial" id="MarketMist"]
+shader = ExtResource("17_mist")
+
 [node name="SFWorld" type="Node3D" groups=["sf_world"]]
 script = ExtResource("1_world")
 
@@ -63,6 +68,15 @@ collision_mask = 2
 [node name="Volume" type="CollisionShape3D" parent="WaterArea"]
 position = Vector3(0, -16, 0)
 shape = SubResource("Swim")
+
+[node name="Supertalls" type="Node3D" parent="."]
+script = ExtResource("16_towers")
+
+[node name="MarketMist" type="FogVolume" parent="."]
+position = Vector3(-165, 388, 300)
+rotation = Vector3(0, 0.785398, 0)
+size = Vector3(3000, 760, 1550)
+material = SubResource("MarketMist")
 
 [node name="Districts" type="Node3D" parent="."]
 

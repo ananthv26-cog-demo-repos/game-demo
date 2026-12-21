@@ -16,7 +16,6 @@ var uv := PackedVector2Array()
 var indices := PackedInt32Array()
 var mesh: ArrayMesh
 var collision: Array[PackedVector3Array] = []
-var stripes: Array[Array] = []
 
 
 static func material() -> ShaderMaterial:
@@ -62,9 +61,8 @@ func build(data: CityData, lots: Array) -> void:
 
 
 ## Everything that can be prepared away from the main thread.
-func bake(data: CityData, lots: Array, cell: Vector2i) -> void:
+func bake(data: CityData, lots: Array) -> void:
 	build(data, lots)
-	mark_lanes(data, cell)
 	if vertices.is_empty():
 		return
 	mesh = _array_mesh()
@@ -90,8 +88,6 @@ func steps(parent: Node3D, cell: Vector2i, facade: Material, finish: Material) -
 		result.append(func(): parent.add_child(_view(facade)))
 	if not frontages.is_empty():
 		result.append(func(): parent.add_child(Tile.new(frontages, cell, false, finish)))
-	if not stripes.is_empty():
-		result.append(paint_lanes.bind(parent))
 	return result
 
 
@@ -169,39 +165,3 @@ func _array_mesh() -> ArrayMesh:
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return result
-
-
-func mark_lanes(data: CityData, cell: Vector2i) -> void:
-	var area := Rect2(Vector2(cell * CityData.CELL),Vector2.ONE * CityData.CELL)
-	for line in data.roads_in(area):
-		var a := line[0]
-		var b := line[-1]
-		var length := a.distance_to(b)
-		if length < 45 or length > 225 or not area.has_point((a+b)*0.5):
-			continue
-		if data.district_at(a).get("id") != "soma_mission":
-			continue
-		for j in range(1,line.size()):
-			a = line[j-1]
-			b = line[j]
-			var axis := a.direction_to(b)
-			length = a.distance_to(b)
-			for i in range(16,int(length)-14,7):
-				_stripe(data,a+axis*i,axis,2.9,0.14,"ffd264")
-			if length > 38:
-				for end in [a + axis*10, b - axis*10]:
-					for i in range(-3,4):
-						_stripe(data,end+axis.orthogonal()*i,axis,2.65,0.5,"f8f2de")
-
-
-func paint_lanes(parent: Node3D) -> void:
-	var paint := preload("res://scenes/interiors/fitout.gd").new(parent)
-	for stripe in stripes:
-		paint.part.callv(stripe)
-	paint.finish()
-
-
-func _stripe(data: CityData, p: Vector2, axis: Vector2, length: float, width: float, tint: String) -> void:
-	var slope := data.height_at(p+axis) - data.height_at(p-axis)
-	stripes.append(["concrete",Vector3(p.x,data.height_at(p)+0.028,p.y),Vector3(width,0.016,length),
-		tint,"box",Vector3(-atan(slope*0.5),atan2(axis.x,axis.y),0)])
