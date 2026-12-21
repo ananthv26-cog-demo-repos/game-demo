@@ -16,6 +16,7 @@ const ROAD_SHADER := preload("res://shaders/lookdev_wet_asphalt.gdshader")
 const FACADE_SHADER := preload("res://shaders/lookdev_curtain_wall.gdshader")
 
 const GRADE := 0.115
+const SIDEWALK_HEIGHT := 0.18
 const CYAN := Color("#00cbe8")
 const MAGENTA := Color("#ed3b9c")
 const AMBER := Color("#ff923e")
@@ -145,8 +146,9 @@ func _build_road() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(15, 158)
 	_part(street, plane, Vector3.ZERO, asphalt)
+	_box(street, Vector3(0, -0.65, 0), Vector3(152, 1, 158), concrete)
 	for side in [-1.0, 1.0]:
-		_box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), concrete)
+		_box(street, Vector3(side * 9.3, SIDEWALK_HEIGHT - 0.12, 0), Vector3(3.6, 0.24, 158), concrete)
 		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), silver)
 		_box(street, Vector3(side * 6.82, 0.015, 0), Vector3(0.10, 0.018, 145), road_white)
 		_box(street, Vector3(side * 0.2, 0.012, 0), Vector3(0.09, 0.015, 145), road_yellow)
@@ -302,7 +304,7 @@ func _build_street_furniture() -> void:
 	for row in [2.0, -15.0, -34.0, -57.0, -78.0]:
 		for side in [-1.0, 1.0]:
 			var z: float = row + (3.2 if side == 1.0 else 0.0)
-			var lamp := _group(fixtures, "Streetlamp", Vector3(side * 7.9, z * GRADE + 0.27, z))
+			var lamp := _group(fixtures, "Streetlamp", Vector3(side * 7.9, z * GRADE + SIDEWALK_HEIGHT, z))
 			var warm: bool = side == -1.0
 			var bulb := amber_light if warm else cyan_light
 			var color := Color("#ffc287") if warm else Color("#68dfff")
@@ -318,16 +320,19 @@ func _build_street_furniture() -> void:
 				var bollard_at := Vector3(-side * 0.08, 0.48 + delta * GRADE, delta)
 				_cylinder(lamp, bollard_at, 0.095, 0.96, dark_metal, 12)
 				_cylinder(lamp, bollard_at + Vector3(0, 0.40, 0), 0.101, 0.09, bulb, 12)
-	_box(fixtures, Vector3(-9.0, -0.2, -19.4), Vector3(2.5, 0.2, 5.0), dark_metal)
-	_box(fixtures, Vector3(-9.65, 1.23, -19.4), Vector3(0.15, 2.55, 4.5), glass)
-	_box(fixtures, Vector3(-9.1, 2.55, -19.4), Vector3(2.2, 0.15, 4.8), silver)
-	_box(fixtures, Vector3(-7.98, 2.52, -19.4), Vector3(0.09, 0.09, 4.8), cyan_light)
+	var stop := _group(fixtures, "TransitShelter", Vector3(-9, -19.4 * GRADE + SIDEWALK_HEIGHT, -19.4))
+	stop.rotation.x = -atan(GRADE)
+	_box(stop, Vector3(0, 0.05, 0), Vector3(2.5, 0.12, 5), dark_metal)
+	_box(stop, Vector3(-0.65, 1.3, 0), Vector3(0.15, 2.55, 4.5), glass)
+	_box(stop, Vector3(-0.1, 2.55, 0), Vector3(2.2, 0.15, 4.8), silver)
+	_box(stop, Vector3(1.02, 2.52, 0), Vector3(0.09, 0.09, 4.8), cyan_light)
 
 
 func _build_vehicle() -> void:
-	var at := Vector3(1.83, GRADE * 2.55 + 0.05, 2.55)
+	var at := Vector3(1.83, GRADE * 2.55 + 0.027, 2.55)
 	var car := _group(self, "ApexEV", at)
-	car.rotation = Vector3(-atan(GRADE), -0.13, 0)
+	car.rotation.x = -atan(GRADE)
+	car.rotate_object_local(Vector3.UP, -0.13)
 	_loft(car, [
 		Vector4(-2.56, 0.67, 0.44, 0.68), Vector4(-2.26, 1.02, 0.31, 0.78),
 		Vector4(-1.56, 1.14, 0.32, 0.92), Vector4(-0.63, 1.08, 0.31, 0.88),

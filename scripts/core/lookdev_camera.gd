@@ -6,10 +6,10 @@ const DEFAULT_CAMERA := &"hero_street"
 const DEFAULT_ENVIRONMENT := &"sf_dusk_rain"
 const CAPTURE_FRAMES := 10
 const SHOTS := {
-	&"hero_street": [Vector3(6.2, 3.45, 11.0), Vector3(-0.45, 3.55, -22), 52.0],
+	&"hero_street": [Vector3(6.2, 3.45, 11.0), Vector3(-0.45, 3.55, -22), 61.0],
 	&"skyline_low": [Vector3(-5.0, 2.1, 5.6), Vector3(1.25, 12.2, -39), 60.0],
 	&"wet_reflection": [Vector3(-1.7, 1.15, 6.5), Vector3(1.0, 0.9, -19), 49.0],
-	&"overhead_block": [Vector3(24.0, 38.0, 18.0), Vector3(-1.0, 2.0, -28.0), 58.0],
+	&"overhead_block": [Vector3(0, 18, 11), Vector3(0, 0, -6), 48.0],
 }
 
 @export var shake_decay := 1.8
@@ -17,6 +17,9 @@ const SHOTS := {
 @onready var world: WorldEnvironment = $"../WorldEnvironment"
 @onready var sun: DirectionalLight3D = $"../CoastalMoonlight"
 @onready var hud_readout: Label = %LookdevReadout
+@onready var hud: CanvasLayer = $"../LookdevHUD"
+@onready var lab_readout: Label = %LabReadout
+@onready var rain: GPUParticles3D = $"../CoastalRain"
 
 var active_shot: StringName = DEFAULT_CAMERA
 var active_environment: StringName = DEFAULT_ENVIRONMENT
@@ -63,8 +66,38 @@ func apply_environment_preset(preset: StringName) -> bool:
 	if not EnvPresets.apply(world, preset, sun):
 		return false
 	active_environment = preset
+	rain.visible = preset == &"sf_dusk_rain"
+	rain.emitting = rain.visible
 	_update_hud()
 	return true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_current():
+		return
+	if event.is_action_pressed("toggle_hud"):
+		hud.visible = not hud.visible
+	elif event.is_action_pressed("toggle_tuning_lab"):
+		lab_readout.visible = not (hud.visible and lab_readout.visible)
+		hud.show()
+	elif event.is_action_pressed("camera_toggle_mode"):
+		var shots := SHOTS.keys()
+		apply_camera_preset(shots[(shots.find(active_shot) + 1) % shots.size()])
+	elif event.is_action_pressed("move_left") or event.is_action_pressed("move_right"):
+		var presets := EnvPresets.PRESETS.keys()
+		var step := 1 if event.is_action_pressed("move_right") else -1
+		apply_environment_preset(presets[wrapi(presets.find(active_environment) + step, 0, presets.size())])
+	elif event.is_action_pressed("jump"):
+		set_shake(1.0)
+	elif event.is_action_pressed("pause"):
+		apply_camera_preset(DEFAULT_CAMERA)
+		apply_environment_preset(DEFAULT_ENVIRONMENT)
+		motion_blur = 0.0
+		hud.show()
+		lab_readout.hide()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func add_trauma(amount: float) -> void:
@@ -78,6 +111,14 @@ func set_shake(amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_current():
+		var zoom := Input.get_axis("move_forward", "move_back")
+		if zoom != 0.0:
+			fov = clampf(fov + zoom * 32.0 * delta, 10.0, 150.0)
+		if hud.visible and lab_readout.visible:
+			lab_readout.text = "FOV %03d°   FOG %.3f   SHAKE %.2f   BLUR %.2f" % [
+				roundi(fov), world.environment.volumetric_fog_density, trauma, motion_blur,
+			]
 	var previous := rotation
 	if trauma <= 0.0:
 		rotation = _rest_rotation
@@ -112,7 +153,8 @@ func _update_motion_blur(motion: Vector3) -> void:
 
 
 func _update_hud() -> void:
-	hud_readout.text = "%s  //  %s" % [active_environment, active_shot]
+	var weather := String(active_environment).trim_prefix("sf_").capitalize()
+	hud_readout.text = "%s   /   %s" % [weather, String(active_shot).capitalize()]
 
 
 func _capture(path: String) -> void:

@@ -78,8 +78,8 @@ theme_override_fonts/font = SubResource("Font_hud")
 layout_mode = 0
 offset_left = 36.0
 offset_top = 34.0
-offset_right = 475.0
-offset_bottom = 140.0
+offset_right = 490.0
+offset_bottom = 146.0
 mouse_filter = 2
 
 [node name="Stack" type="VBoxContainer" parent="LookdevHUD/Overlay/Header"]
@@ -91,22 +91,30 @@ theme_override_constants/separation = 3
 layout_mode = 2
 theme_type_variation = &"HighlightLabel"
 theme_override_fonts/font = SubResource("Font_hud")
-theme_override_font_sizes/font_size = 12
-text = "FIELD UNIT  /  37.79 N   122.40 W"
+theme_override_font_sizes/font_size = 16
+text = "PHOTO MODE   /   STATIC VEHICLE"
 
 [node name="Title" type="Label" parent="LookdevHUD/Overlay/Header/Stack"]
 layout_mode = 2
 theme_type_variation = &"AccentLabel"
 theme_override_fonts/font = SubResource("Font_hud")
 theme_override_font_sizes/font_size = 29
-text = "SF 2084 // LOOKDEV"
+text = "SF 2084"
 
 [node name="LookdevReadout" type="Label" parent="LookdevHUD/Overlay/Header/Stack"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_fonts/font = SubResource("Font_hud")
-theme_override_font_sizes/font_size = 14
-text = "sf_dusk_rain  //  hero_street"
+theme_override_font_sizes/font_size = 19
+text = "Dusk Rain   /   Hero Street"
+
+[node name="LabReadout" type="Label" parent="LookdevHUD/Overlay/Header/Stack"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"AccentLabel"
+theme_override_fonts/font = SubResource("Font_hud")
+theme_override_font_sizes/font_size = 17
 
 [node name="District" type="Label" parent="LookdevHUD/Overlay"]
 layout_mode = 0
@@ -118,24 +126,27 @@ offset_right = -38.0
 offset_bottom = 64.0
 theme_type_variation = &"AccentLabel"
 theme_override_fonts/font = SubResource("Font_hud")
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 19
 theme_override_colors/font_shadow_color = Color(0.01, 0.025, 0.043, 1)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 text = "09 / RUSSIAN HILL — FIDI"
 horizontal_alignment = 2
 
-[node name="Footer" type="Label" parent="LookdevHUD/Overlay"]
+[node name="Footer" type="PanelContainer" parent="LookdevHUD/Overlay"]
 layout_mode = 0
+anchor_left = 0.5
+anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 37.0
-offset_top = -62.0
-offset_right = 408.0
-offset_bottom = -30.0
+offset_top = -86.0
+offset_bottom = -34.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Controls" type="Label" parent="LookdevHUD/Overlay/Footer"]
+layout_mode = 2
 theme_override_fonts/font = SubResource("Font_hud")
-theme_override_font_sizes/font_size = 12
-theme_override_colors/font_shadow_color = Color(0.01, 0.025, 0.043, 1)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-text = "COASTAL WEATHER NETWORK   //   19:42 PDT"
+theme_override_font_sizes/font_size = 20
+text = "[V] Camera    [W/S] Zoom    [A/D] Weather    [Space] Shake    [F9] Lab    [H] HUD    [Esc] Reset"
+horizontal_alignment = 1

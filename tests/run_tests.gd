@@ -49,6 +49,8 @@ func _run() -> void:
 	_test_theme()
 	var scene := _test_scene()
 	_test_tuning(scene)
+	if is_instance_valid(scene):
+		_test_photo_controls(scene)
 	_test_assets()
 	if is_instance_valid(scene):
 		current_scene = null
@@ -162,7 +164,52 @@ func _test_tuning(scene: Node) -> void:
 	_check(not lab.apply_tuning({"camera": {"shake": true}}), "rejects non-numeric shake")
 	_check(not lab.apply_tuning({"character": {"pose": ""}}), "rejects empty pose")
 	_check(lab.get_state() == state, "invalid settings do not partially apply")
-	_check(lab.apply_tuning({"camera": {"preset": "hero_street"}}) and is_equal_approx(camera.fov, 52.0), "preset resets custom FOV")
+	_check(lab.apply_tuning({"camera": {"preset": "hero_street"}}) and is_equal_approx(camera.fov, 61.0), "preset resets custom FOV")
+
+
+func _press(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+
+func _test_photo_controls(scene: Node) -> void:
+	print("Test: photo controls, weather and live lab readings")
+	var camera := scene.get_node("LookdevCamera") as CameraScript
+	var rain := scene.get_node("CoastalRain") as GPUParticles3D
+	var hud := scene.get_node("LookdevHUD") as CanvasLayer
+	var lab := root.get_node("TuningLab")
+	_check(not rain.visible and not rain.emitting, "lab golden hour stops rain")
+	_press(&"pause")
+	_check(rain.visible and rain.emitting, "reset restores dusk rain")
+	_check(camera.motion_blur == 0.0 and hud.visible, "reset clears effects and restores HUD")
+	_press(&"move_left")
+	_check(lab.get_state().environment.preset == "sf_golden_optimism", "previous weather wraps")
+	_check(not rain.visible and not rain.emitting, "keyboard golden hour stops rain")
+	_press(&"move_right")
+	_check(rain.visible and rain.emitting, "next weather wraps to rainy dusk")
+	for shot in [&"skyline_low", &"wet_reflection", &"overhead_block", &"hero_street"]:
+		_press(&"camera_toggle_mode")
+		_check(lab.get_state().camera.preset == String(shot), "keyboard camera " + shot)
+	_press(&"toggle_hud")
+	_check(not hud.visible, "HUD hides for capture")
+	_press(&"toggle_tuning_lab")
+	_check(hud.visible and camera.lab_readout.visible, "lab readout reveals HUD")
+	_press(&"jump")
+	_check(lab.get_state().camera.shake == 1.0, "live shake impulse")
+	camera._process(1.0)
+	_check(lab.get_state().camera.shake == 0.0, "lab reports settled shake")
+	Input.action_press("move_forward")
+	camera._process(0.5)
+	Input.action_release("move_forward")
+	_check(is_equal_approx(camera.fov, 45.0), "zoom in")
+	Input.action_press("move_back")
+	camera._process(0.5)
+	Input.action_release("move_back")
+	_check(is_equal_approx(camera.fov, 61.0), "zoom out")
 
 
 func _test_assets() -> void:
