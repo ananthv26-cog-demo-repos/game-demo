@@ -11,10 +11,25 @@ func bind(asphalt: ShaderMaterial, camera: Camera3D, rain: GPUParticles3D) -> vo
 		return
 	source = camera
 	process_priority = 10
+	use_hdr_2d = true
 	mirror = Camera3D.new()
 	mirror.set_cull_mask_value(2, false)
 	add_child(mirror)
+	source.get_world_3d().changed.connect(_sync_environment, CONNECT_DEFERRED)
+	_sync_environment()
 	asphalt.set_shader_parameter("reflection_map", get_texture())
+
+
+func _sync_environment() -> void:
+	var environment := source.get_world_3d().environment
+	if environment == null:
+		mirror.environment = null
+		return
+	# Keep radiance linear until the main camera applies exposure and bloom.
+	mirror.environment = environment.duplicate() as Environment
+	mirror.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	mirror.environment.tonemap_exposure = 1.0
+	mirror.environment.glow_enabled = false
 
 
 func _set_weather(asphalt: ShaderMaterial, rain: GPUParticles3D) -> void:
