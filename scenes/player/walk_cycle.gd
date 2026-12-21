@@ -71,10 +71,15 @@ func blend(target: Skeleton3D, phase: float, weight: float, punch: float) -> voi
 		target.set_bone_pose_rotation(bone, target.get_bone_pose_rotation(bone).slerp(rotation, amount))
 	for leg in _legs:
 		leg.place(target, phase / TAU, weight)
-	# Step around the supporting shoe instead of sliding it out of the way.
-	var moving := _legs[1] if _legs[0].supporting else _legs[0]
+	# At heel strike the incoming foot still needs clearance before it plants.
+	var index := 0 if _legs[0].supporting else 1
+	var support := _legs[index]
+	var moving := _legs[1 - index] if support.anchor.is_finite() else support
 	var clearance := _legs[0].goal.x - _legs[1].goal.x
 	moving.goal.x += moving.side * maxf(0, 0.13 - clearance)
+	if weight >= 0.95 and not support.anchor.is_finite():
+		support.anchor = target.to_global(support.goal)
+		support.heading = target.global_basis
 	# Keep both ankles within reach without locking the leading knee straight.
 	var drop := maxf(0, maxf(_legs[0].hip_drop(target), _legs[1].hip_drop(target)))
 	target.set_bone_pose_position(_hips, target.get_bone_pose_position(_hips) - Vector3.UP * drop * weight)
@@ -116,9 +121,6 @@ class Leg:
 		var pivot := Basis.IDENTITY
 		if swing > 0.5 or weight < 0.95:
 			anchor = Vector3.INF
-		elif not anchor.is_finite() and swing == 0.0:
-			anchor = sk.to_global(goal)
-			heading = sk.global_basis
 		elif anchor.is_finite():
 			var planted := sk.to_local(anchor)
 			var hold := 1.0 - smoothstep(0.0, 0.5, swing)

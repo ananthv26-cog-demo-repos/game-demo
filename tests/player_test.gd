@@ -146,6 +146,7 @@ func _check_turn(player: CharacterBody3D) -> void:
 	var lead_height := 0.0
 	var anchors := [Vector3.INF, Vector3.INF]
 	var slip := 0.0
+	var handoff := 0.0
 	Input.action_press("move_right")
 	for tick in 60:
 		if tick == 42:
@@ -159,6 +160,8 @@ func _check_turn(player: CharacterBody3D) -> void:
 			var local := player.to_local(foot)
 			gap += local.x * (-1 if i == 0 else 1)
 			var step := wrapf(player.rig._phase / TAU - (0.25 if i == 0 else -0.25), 0, 1)
+			if step >= 0.5 and step < 0.52:
+				handoff = maxf(handoff, foot.distance_to(previous[i]))
 			if step < 0.12 or step > 0.36:
 				anchors[i] = Vector3.INF
 			elif anchors[i].is_finite():
@@ -174,6 +177,7 @@ func _check_turn(player: CharacterBody3D) -> void:
 		planted += int(contact)
 	_check(clearance > 0.12 and lead_height < 0.2, "low strides do not cross while turning")
 	_check(planted >= 35 and slip < 0.005, "support foot holds through the turn")
+	_check(handoff < 0.04, "trailing foot does not snap sideways at the next heel strike")
 	Input.action_release("move_right")
 	await _frames(15)
 	for side in ["Left", "Right"]:
