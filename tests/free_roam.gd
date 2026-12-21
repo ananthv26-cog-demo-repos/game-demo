@@ -1,0 +1,177 @@
+extends SceneTree
+## Walk the default scene at 60 Hz. No teleporting, inventory grants or possession shortcuts.
+
+var game: Node
+var player: CharacterBody3D
+var economy: Node
+var failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	economy = root.get_node("Economy")
+	economy.save_path = "user://roam_%d.cfg" % OS.get_process_id()
+	game = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.add_child(game)
+	current_scene = game
+	player = get_first_node_in_group("player")
+	if not player:
+		push_error("No player in the default scene")
+		quit(1)
+		return
+	while not player.controls_enabled:
+		await process_frame
+	await _ticks(90)
+	_check(player.is_on_floor() and player.camera.current and game.get_node("StreetDirector").mission == null,
+			"on foot without a mission")
+	_tap("toggle_minimap")
+	_check(paused and game.world.is_map_open(), "map pauses play")
+	_tap("toggle_minimap")
+	_check(not paused and not game.world.is_map_open(), "map returns control")
+	var sage := game.find_child("Sage", true, false) as CharacterBody3D
+	await _ticks(115)
+	_check(sage != null and sage.global_position.distance_to(sage.home) > 0.3, "resident walking")
+	await _bar()
+	if not failed:
+		await _drive()
+	if not failed:
+		await _bay()
+	paused = false
+	game.queue_free()
+	await process_frame
+	await process_frame
+	if FileAccess.file_exists(economy.save_path):
+		DirAccess.remove_absolute(economy.save_path)
+	print("Free roam: ", "failed" if failed else "passed")
+	quit(int(failed))
+
+
+func _bar() -> void:
+	await _walk(Vector2(-6548, -1285.8))
+	var jo := game.find_child("Jo", true, false)
+	var mina := game.find_child("Mina", true, false)
+	if not _check(jo != null and mina != null, "bar patrons loaded"):
+		return
+	_tap("interact")
+	if not _check(jo.memory.has(player.get_instance_id()), "talk to Jo"):
+		return
+	await _ticks(108)
+	await _walk(Vector2(-6548, -1283.8))
+	_tap("interact")
+	if not _check(paused and economy._shop == "bar", "bar counter"):
+		return
+	await _button("Buy   $8")
+	await _button("Drink")
+	_check(economy.bag.cash == 342 and economy.bag.boost_left > 0, "paid and drank")
+	await _button("Steal")
+	await _button("Confirm theft")
+	var police := get_first_node_in_group("wanted")
+	if not _check(not paused and police.level == 1 and economy.bag.owned.has("coffee"), "theft alarm"):
+		return
+	await _walk(Vector2(-6546.4, -1283.1), 0.90)
+	for i in 4:
+		_tap("melee_attack")
+		await _ticks(38)
+	_check(mina.get_meta("melee_defeated", false), "defeat after four hits")
+	_check(game.get_node("Melee").player_health < 100, "counterattack")
+	_check(police.level > 1, "witnesses escalate pursuit")
+	await _walk(Vector2(-6548, -1286))
+	await _walk(Vector2(-6548, -1295))
+
+
+func _drive() -> void:
+	var car := game.get_node("WestBeach") as RigidBody3D
+	var parked := car.position
+	await _walk(Vector2(parked.x, parked.z + 1.7))
+	_tap("enter_exit_vehicle")
+	await _ticks(25)
+	if not _check(car.driver == player and car.get_node("Chase").current, "enter EV"):
+		return
+	Input.action_press("vehicle_accelerate")
+	await _ticks(100)
+	Input.action_release("vehicle_accelerate")
+	Input.action_press("vehicle_brake")
+	for i in 240:
+		await physics_frame
+		if car.linear_velocity.length() < 0.55:
+			break
+	Input.action_release("vehicle_brake")
+	await _ticks(20)
+	_check(parked.distance_to(car.position) > 8, "drive away")
+	_tap("enter_exit_vehicle")
+	await _ticks(24)
+	_check(player.controls_enabled and player.camera.current, "return to foot")
+
+
+func _bay() -> void:
+	await _walk(Vector2(-6575, -1305))
+	await _walk(Vector2(-6544, -1344))
+	await _walk(Vector2(-6544, -1395))
+	_check(player.is_swimming(), "walk into swimming depth")
+	var boat := game.find_child("Presidio", true, false).get_node_or_null("Launches/Sundog")
+	if not _check(boat != null, "launch present"):
+		return
+	var berth: Vector3 = boat.global_position
+	await _walk(Vector2(berth.x, berth.z), 3.9)
+	_tap("enter_exit_vehicle")
+	await _ticks(30)
+	if not _check(player.get_meta("active_vehicle", null) == boat, "board from water"):
+		return
+	Input.action_press("vehicle_accelerate")
+	await _ticks(210)
+	Input.action_release("vehicle_accelerate")
+	_check(berth.distance_to(boat.global_position) > 20, "pilot into the bay")
+
+
+func _walk(to: Vector2, tolerance := 0.32) -> void:
+	var delta := to - Vector2(player.position.x, player.position.z)
+	var angle := atan2(-delta.x, -delta.y)
+	for i in 24:
+		player.camera.yaw = lerp_angle(player.camera.yaw, angle, 0.18)
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 1500:
+		delta = to - Vector2(player.position.x, player.position.z)
+		if delta.length() <= tolerance:
+			break
+		player.camera.yaw = atan2(-delta.x, -delta.y)
+		await physics_frame
+	Input.action_release("move_forward")
+	_check(delta.length() <= tolerance, "reach %s" % to)
+	await _ticks(14)
+
+
+func _button(title: String) -> void:
+	await _ticks(35)
+	for button in economy.find_children("*", "Button", true, false):
+		if button.text == title and button.is_visible_in_tree():
+			button.grab_focus()
+			_tap("ui_accept")
+			await _ticks(12)
+			return
+	_check(false, title)
+
+
+func _tap(action: String) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	root.push_input(event)
+	event.pressed = false
+	root.push_input(event)
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check(ok: bool, message: String) -> bool:
+	print(Engine.get_physics_frames(), " ", message, ": ", ok, " ", player.position)
+	if not ok:
+		push_error(message)
+		failed = true
+	return ok
