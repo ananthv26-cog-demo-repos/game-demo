@@ -1,0 +1,125 @@
+extends Node3D
+## Place one crowd at sidewalk height, with local X along the street.
+## Disable street_enabled to populate only streamed bars.
+
+const Local := preload("res://scripts/npc/resident.gd")
+const STREET := [
+	["June", "unhoused", "steady", "437979", 1.64, 0.58, "I sleep near the pier. Best sunrise in town.", "Still looking for that sunrise?"],
+	["Kit", "unhoused", "restless", "bd6948", 1.79, 1.0, "No, wait. Did you hear my cart? I keep my whole camp on it.", "There! Oh. Just another trolley."],
+	["Vera", "unhoused", "bold", "77709d", 1.72, 0.38, "Lost my apartment. Still got my chess board. You play?", "Next game, you take white."],
+	["Dez", "commuter", "restless", "b59c4c", 1.87, 0.75, "Did the F just go by? I'm late again.", "No time, sorry!"],
+	["Lee", "courier", "wary", "325279", 1.69, 0.88, "Watch the rails. They're slick when it rains.", "Keep your wheels off those tracks."],
+]
+const BAR := {
+	"Staff": ["Sal", "bartender", "steady", "292733", 1.81, 0.7, "Welcome in. Grab a spot at the rail.", "Back already? How's the night going?"],
+	"Patron1": ["Mina", "regular", "bold", "852f40", 1.7, 0.5, "I come for the music. Jo comes for the view.", "Jo's still here. Must be a good view."],
+	"Patron2": ["Ren", "patron", "wary", "297255", 1.77, 1.0, "Sorry, just trying to unwind after work.", "Can we talk later?"],
+	"Patron3": ["Jo", "friend", "restless", "ae7a50", 1.9, 0.8, "Mina knows every band that played here.", "Ask Mina about the blackout show."],
+}
+
+@export var street_enabled := true
+var _focused: Local
+var _scan := 0.0
+var _regulars := {}
+
+
+func _ready() -> void:
+	if street_enabled:
+		spawn_street()
+	get_tree().node_added.connect(_watch_room)
+	for room in get_tree().get_nodes_in_group(&"interior_room"):
+		_watch_room(room)
+
+
+func spawn_street() -> void:
+	if has_node("June"):
+		return
+	for i in STREET.size():
+		var person := Local.new()
+		var x := (i - 2) * 4.0
+		var lane: float = [0.72, 0.72, 0.72, 0.0, -0.72][i]
+		person.position = Vector3(x, 0.08, lane)
+		person.rotation.y = PI if i >= 3 else 0.0
+		person.configure(STREET[i])
+		add_child(person)
+		var distance: float = [0.0, 2.0, -0.9, -13.0, -15.0][i]
+		person.destination = person.home + global_basis.x * distance
+
+
+func _watch_room(node: Node) -> void:
+	if node is Node3D and node.name == &"Room":
+		_populate.call_deferred(weakref(node))
+
+
+func _populate(ref: WeakRef) -> void:
+	var room := ref.get_ref() as Node3D
+	if not room or not room.is_inside_tree() or not room.is_in_group(&"interior_room"):
+		return
+	if room.get_meta(&"interior_type", "") != "bar" or room.has_node("Sal"):
+		return
+	for marker in BAR:
+		var spot := room.get_node_or_null(marker) as Node3D
+		if not spot:
+			continue
+		var person := Local.new()
+		person.position = room.to_local(spot.global_position)
+		var key := str(room.get_path()) + "/" + str(marker)
+		person.memory = _regulars.get_or_add(key, {})
+		if marker == "Staff" or marker == "Patron1":
+			person.rotation.y = PI
+		person.configure(BAR[marker])
+		room.add_child(person)
+		if marker == "Staff":
+			person.destination += room.global_basis.x * 1.5
+		if marker == "Patron3":
+			person.destination -= room.global_basis.z * 1.1
+
+
+func _physics_process(delta: float) -> void:
+	_scan -= delta
+	if _scan > 0:
+		return
+	_scan = 0.12
+	var next := _nearest(_player())
+	if is_instance_valid(_focused) and next != _focused:
+		_focused.prompt(false)
+	_focused = next
+	if _focused:
+		_focused.prompt(true)
+
+
+func _player() -> Node3D:
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	if not player or not player.is_visible_in_tree() or player.get("controls_enabled") == false:
+		return null
+	if player.has_method("is_swimming") and player.is_swimming():
+		return null
+	return player
+
+
+func _nearest(player: Node3D) -> Local:
+	if not player:
+		return null
+	var best: Local
+	var distance := 2.6
+	for counter in get_tree().get_nodes_in_group(&"shop_counter"):
+		if counter is Node3D:
+			var gap := player.global_position.distance_to(counter.global_position)
+			if gap <= 2.0:
+				distance = minf(distance, gap)
+	for npc in get_tree().get_nodes_in_group(&"npc"):
+		if npc is Local:
+			var d := player.global_position.distance_to(npc.global_position)
+			if d < distance and npc.can_talk(player):
+				distance = d
+				best = npc
+	return best
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"interact"):
+		var player := _player()
+		var npc := _nearest(player)
+		if npc:
+			npc.interact(player)
+			get_viewport().set_input_as_handled()
