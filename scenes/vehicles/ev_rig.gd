@@ -1,0 +1,136 @@
+extends Node3D
+
+const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
+const SCALE := Vector3(0.91, 1.08, 1.08)
+const WHEEL_PARTS := ["Rim1", "Rim2", "Disc", "Brake", "Tireside", "Tiretread"]
+static var body_mesh: ArrayMesh
+static var wheels: Array[ArrayMesh] = []
+static var brake_index: int
+
+@onready var car := get_parent() as RigidBody3D
+var hubs: Array[MeshInstance3D] = []
+var spray: Array[CPUParticles3D] = []
+var brake_light: StandardMaterial3D
+var patch := MeshInstance3D.new()
+
+
+# The source batches the wheels by material, not by axle. Split once, keeping
+# the original normals, tangents, UVs and materials for every car.
+static func _split_model() -> void:
+	var model := COUPE.instantiate()
+	var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
+	body_mesh = ArrayMesh.new()
+	for i in 4:
+		wheels.append(ArrayMesh.new())
+	for surface in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(surface)
+		var arrays := mesh.surface_get_arrays(surface)
+		if mat.resource_name not in WHEEL_PARTS:
+			if mat.resource_name == "Brakelight":
+				brake_index = body_mesh.get_surface_count()
+			_append(body_mesh, arrays, mat)
+			continue
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+		for index in arrays[Mesh.ARRAY_INDEX]:
+			var v := vertices[index]
+			indices[int(v.x > 0) + 2 * int(v.z > 0)].append(index)
+		for i in 4:
+			arrays[Mesh.ARRAY_INDEX] = indices[i]
+			_append(wheels[i], arrays, mat)
+	model.free()
+
+
+static func _append(mesh: ArrayMesh, arrays: Array, mat: Material) -> void:
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+
+
+func _ready() -> void:
+	if not body_mesh:
+		_split_model()
+	var shell := MeshInstance3D.new()
+	shell.mesh = body_mesh
+	shell.scale = SCALE
+	brake_light = body_mesh.surface_get_material(brake_index).duplicate()
+	shell.set_surface_override_material(brake_index, brake_light)
+	add_child(shell)
+	for i in 4:
+		var wheel := MeshInstance3D.new()
+		wheel.mesh = wheels[i]
+		add_child(wheel)
+		hubs.append(wheel)
+		spray.append(_sprayer())
+	var footprint := PlaneMesh.new()
+	footprint.size = Vector2(3.3, 5.6)
+	var shadow := ShaderMaterial.new()
+	shadow.shader = preload("res://shaders/lookdev_ev_contact.gdshader")
+	footprint.material = shadow
+	patch.mesh = footprint
+	patch.layers = 2
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(patch)
+	_process(0)
+
+
+func _sprayer() -> CPUParticles3D:
+	var mist := CPUParticles3D.new()
+	mist.emitting = false
+	mist.amount = 155
+	mist.lifetime = 0.42
+	mist.randomness = 0.46
+	mist.spread = 34
+	mist.gravity = Vector3.DOWN * 8
+	mist.scale_amount_min = 0.18
+	mist.scale_amount_max = 1.3
+	mist.color_ramp = Gradient.new()
+	mist.color_ramp.colors = PackedColorArray([Color(0.8, 0.91, 1, 0.46), Color(0.65, 0.76, 1, 0)])
+	var drop := QuadMesh.new()
+	drop.size = Vector2(0.095, 0.055)
+	var mat := StandardMaterial3D.new()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0, 0.5)
+	soft.gradient = Gradient.new()
+	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	mat.albedo_texture = soft
+	drop.material = mat
+	mist.mesh = drop
+	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mist)
+	return mist
+
+
+func _process(_delta: float) -> void:
+	var t: PackedFloat32Array = car.travel
+	var speed := car.linear_velocity.length()
+	for i in 4:
+		var center: Vector3 = car.REST[i] + Vector3.UP * car.RADIUS
+		# Undo the 30-degree steering pose baked into the front pair.
+		var align := Basis(Vector3.UP, PI / 6 if i < 2 else 0.0)
+		var roll := Basis(Vector3.RIGHT, car.spin[i])
+		var yaw := Basis(Vector3.UP, car.steering_angle if i < 2 else 0.0)
+		var basis_wheel := yaw * roll * align.scaled(SCALE)
+		var sink := clampf(car.loads[i] * 0.000003, 0, 0.021)
+		hubs[i].transform = Transform3D(basis_wheel, center + Vector3.UP * (t[i] - sink)
+			- basis_wheel * (center / SCALE))
+		var mist := spray[i]
+		mist.position = car.REST[i] + Vector3.UP * (t[i] + 0.04)
+		mist.emitting = car.water[i] > 0 and car.loads[i] > 100 and speed > 2.5
+		if mist.emitting:
+			mist.direction = Vector3(signf(center.x) * 0.68, 0.94, 0.13)
+			mist.initial_velocity_max = minf(speed * 0.25 + car.slip * 0.2, 4.2) * (0.3 + car.water[i])
+			mist.initial_velocity_min = mist.initial_velocity_max * 0.35
+			mist.scale_amount_max = 0.4 + car.water[i] * 1.2
+	patch.visible = car.loads.count(0.0) == 0
+	patch.position.y = (t[0] + t[1] + t[2] + t[3]) * 0.25 + 0.005
+	patch.rotation.x = atan((t[0] + t[1] - t[2] - t[3]) / 6.048)
+	patch.rotation.z = atan((t[1] + t[3] - t[0] - t[2]) / 3.56)
+	var braking: bool = car.brake or car.handbrake
+	brake_light.emission_energy_multiplier = 10.0 if braking else 3.4
+	$Tail.light_energy = 4.3 if braking else 1.6
