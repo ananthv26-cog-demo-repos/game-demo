@@ -74,6 +74,7 @@ func relax() -> void:
 		_turn(side + "Foot", Vector3(-0.18, sign_x * 0.4, 0), fall)
 		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
 		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.14, -sign_x * 0.64), fall)
+		_turn(side + "Hand", Vector3.ZERO, fall)
 		_turn(side + "UpLeg", Vector3(-bend * 0.52, sign_x * 0.22, sign_x * (0.06 + bend * 0.28)), fall)
 		_turn(side + "Leg", Vector3(bend, 0, 0), fall)
 
