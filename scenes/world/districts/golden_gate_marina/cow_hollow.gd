@@ -10,11 +10,13 @@ var cells: Array[Vector2i]
 var builder: Blocks
 var job := -1
 var baked: Array
+var cover: Image
 @onready var world := get_tree().get_first_node_in_group(&"sf_world")
 
 
 func _ready() -> void:
 	builder = Blocks.new(Blocks.Streets.new(world.data))
+	cover = preload("res://assets/city/cover.png").get_image()
 	cells = City._cells(AREA)
 	var focus_cell := Vector2i((world.focus / City.CELL).floor())
 	cells.sort_custom(func(a, b): return a.distance_squared_to(focus_cell) > b.distance_squared_to(focus_cell))
@@ -35,6 +37,7 @@ func _process(_delta: float) -> void:
 			add_child(tile)
 			baked = []
 	if cells.is_empty():
+		cover = null
 		set_process(false)
 		return
 	# Only the main thread seeks in the shared survey file.
@@ -61,7 +64,7 @@ func _bake(records: Array[Dictionary]) -> void:
 		var center := bounds.get_center()
 		if not AREA.has_point(center) or bounds.get_area() < 24 or _reserved(bounds):
 			continue
-		if _blocks_road(bounds, ring):
+		if _blocks_road(ring):
 			continue
 		var base := builder.street.data.height_at(center)
 		if base < -1.0:
@@ -82,22 +85,18 @@ func _bake(records: Array[Dictionary]) -> void:
 	baked = [] if empty else surface.commit_to_arrays()
 
 
-func _blocks_road(bounds: Rect2, ring: PackedVector2Array) -> bool:
-	# Some survey outlines span motorway ramps. The widest baked road is 13 m.
-	const HALF_WIDTH := 6.5
-	var area := bounds.grow(HALF_WIDTH)
-	for road in builder.street.data.roads_in(area):
-		for i in range(1, road.size()):
-			var a := road[i - 1]
-			var b := road[i]
-			if not area.intersects(Rect2(a, Vector2.ZERO).expand(b), true):
-				continue
-			if Geometry2D.is_point_in_polygon(a, ring):
+func _blocks_road(ring: PackedVector2Array) -> bool:
+	# Sample the terrain's 2 m asphalt mask at metre intervals. The centerline
+	# survey alone doesn't distinguish broad ramps from narrow side streets.
+	for i in ring.size():
+		var a := ring[i - 1]
+		var b := ring[i]
+		var steps := ceili(a.distance_to(b))
+		for j in steps:
+			var point := a.lerp(b, float(j) / steps)
+			var pixel := Vector2i((point - City.FRAME.position) / 2.0)
+			if cover.get_pixelv(pixel).r >= 0.5:
 				return true
-			for j in ring.size():
-				var pair := Geometry2D.get_closest_points_between_segments(a, b, ring[j - 1], ring[j])
-				if pair[0].distance_to(pair[1]) < HALF_WIDTH:
-					return true
 	return false
 
 

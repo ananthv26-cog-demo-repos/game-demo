@@ -97,6 +97,11 @@ func _check_marina_ramp(world: Node, slope: Node3D) -> void:
 		await process_frame
 	await physics_frame
 	var space := slope.get_world_3d().direct_space_state
+	# A home six metres off an 8 m side street still has room for a sidewalk.
+	var lot := Vector2(-4441.26, -299.55)
+	var roof := Vector3(lot.x, world.ground_height(lot) + 30.0, lot.y)
+	var home := space.intersect_ray(PhysicsRayQueryParameters3D.create(roof, roof - Vector3.UP * 29, 1))
+	_check(not home.is_empty() and slope.is_ancestor_of(home.collider), "Retain narrow street homes")
 	# The footprint west of the marina crosses this surveyed ramp twice.
 	for i in 24:
 		var point := Vector2(-5041.16, -947.78).lerp(Vector2(-5016.53, -944.71), i / 24.0)
