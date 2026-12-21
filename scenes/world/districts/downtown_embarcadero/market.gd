@@ -90,7 +90,17 @@ func _toggle(open: bool) -> void:
 	_pair("South", Vector2(20.5, 20.9), 3)
 	for side in [-1, 1]:
 		for start in [35, 56, 77]:
-			_pair("North" if side < 0 else "South", Vector2(start * side, 20.9), 4, side)
+			_pair("North" if side < 0 else "South", Vector2(start * side, 20.9), 3, side)
+	# Wrap the front row around the pedestrian crossing, not the vehicle lanes.
+	var plaza := stalls.to_local(parent.global_position)
+	for x in [-30.5, -26.4, -22.3, -18.2, -9.1, -5.0, 10.6, 22.2]:
+		_tent("Crossing", plaza.x + x, plaza.z - 1.95, -0.32 if x < 0 else -0.12)
+	# Two pairs flank the Market Street footpath between the transit shelters.
+	for side in [-1, 1]:
+		for distance in [6, 10]:
+			var pos: Vector3 = Vector3(16.5, 0, -16.5) + Vector3(1, 0, 1).normalized() * side * distance
+			var local := stalls.to_local(pos)
+			_tent("Crossing", local.x, local.z, 0.15 - side * 0.16)
 	for z in [16, -5, -26]:
 		_pair("Driveway", Vector2(111.2, z), 4, 1, true)
 	# The rear concourse opens onto a narrower apron north of the pier.
@@ -114,7 +124,7 @@ func _pair(zone: String, center: Vector2, count: int, direction := 1, along_pier
 
 func _tent(zone: String, x: float, z: float, yaw: float) -> void:
 	var stand := _place(zone, x, z, yaw)
-	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy)
+	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy, zone == "Crossing")
 
 
 func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
@@ -142,11 +152,12 @@ func stream(focus: Vector2) -> void:
 		var vendor := vendors[i]
 		var p := vendor.global_position
 		var distance := focus.distance_squared_to(Vector2(p.x, p.z))
+		var radius := 85 if vendor.name.begins_with("Crossing") else 42
 		if occupied.has(i):
-			if distance > 54 * 54:
+			if distance > (radius + 12) ** 2:
 				occupied[i].queue_free()
 				occupied.erase(i)
-		elif distance < 42 * 42:
+		elif distance < radius ** 2:
 			var crowd := Node3D.new()
 			vendor.add_child(crowd)
 			occupied[i] = crowd

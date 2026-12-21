@@ -55,6 +55,7 @@ func _run() -> void:
 	var market := plaza.get_node("SaturdayStalls")
 	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
 	var sections := {"front": 0, "driveway": 0, "bay": 0}
+	var crossings := {"promenade": 0, "street": 0}
 	for booth: Node3D in market.get_children():
 		var pos := booth.position
 		if pos.x > 105:
@@ -63,7 +64,21 @@ func _run() -> void:
 			sections.bay += 1
 		else:
 			sections.front += 1
-			_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+			if booth.name.begins_with("Crossing"):
+				var walk: Vector3 = plaza.to_local(booth.global_position)
+				if absf(walk.z) < 4:
+					crossings.promenade += 1
+					_check(absf(walk.x + 13.5) > 4, "Leave room to turn into the market")
+				else:
+					crossings.street += 1
+					var at := booth.global_position
+					var along := (at.x - at.z) / sqrt(2)
+					var across := absf(at.x + at.z) / sqrt(2)
+					_check(along > 18 and along < 25 and across > 5 and across < 11,
+						"Keep street stalls between shelters and off the clock axis")
+			else:
+				_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+	_check(crossings == {"promenade": 8, "street": 4}, "Stands flank both approaches")
 	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
 	_check_approach(district.get_node("FerryPlaza"))
 	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
@@ -161,6 +176,14 @@ func _check_approach(plaza: Node3D) -> void:
 
 
 func _check_streaming(world: Node3D, market: Node3D) -> void:
+	world.focus = Vector2(-35, 35)
+	for i in 12:
+		await process_frame
+	var street := market.get_children().filter(func(n):
+		return n.name.begins_with("Crossing") and n.global_position.length() < 30)
+	_check(street.size() == 4 and street.all(func(n):
+		return get_nodes_in_group("npc").filter(n.is_ancestor_of).any(func(person): return person.role == "farmer")),
+		"Visible Market Street booths are staffed from the start of the walk")
 	var previous: Node3D
 	for zone in ["North", "Driveway", "Pier"]:
 		var booth := market.find_child(zone + "*", false, false) as Node3D
