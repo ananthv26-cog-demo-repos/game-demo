@@ -59,6 +59,7 @@ func _ready() -> void:
 	_build_street_furniture()
 	_build_vehicle()
 	_build_drone()
+	$SFPDPatrolDrone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
 	var sound := preload("res://scenes/audio/street_sound.tscn").instantiate()
 	sound.rain = $CoastalRain
 	sound.shelter = $StreetFixtures/TransitShelter
@@ -689,7 +690,6 @@ func _build_vehicle() -> void:
 
 func _build_drone() -> void:
 	var drone := _group(self, "SFPDPatrolDrone", Vector3(-2.25, 7.25, -15.0))
-	drone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
 	drone.rotation = Vector3(0.10, -0.20, -0.12)
 	var patrol := "res://assets/models/drones/police_searchlight_drone.glb"
 	if ResourceLoader.exists(patrol):

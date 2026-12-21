@@ -383,9 +383,6 @@ func _test_sound(scene: Node) -> void:
 	sound._process(0.6)
 	_check(sound.pavement.volume_linear < 0.001 and sound.sheltered.volume_linear < 0.001, "both rain layers off")
 	_check(music.playing and bell.playing, "dry weather keeps spatial cues")
-	if patrol:
-		patrol.stop()
-		await physics_frame
 
 
 func _test_replay() -> void:
