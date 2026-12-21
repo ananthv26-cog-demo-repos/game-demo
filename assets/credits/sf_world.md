@@ -1,0 +1,20 @@
+## City data
+
+`city/{chart.png,cover.png,city.sfdata}` are derived locally with
+`tools/bake_city.py` (2026-12-21 snapshot):
+
+- City and County of San Francisco / DataSF, SF Public Works, SF Planning and SFMTA,
+  [ODC Public Domain Dedication and License 1.0](https://opendatacommons.org/licenses/pddl/1-0/):
+  [streets](https://data.sf.gov/d/3psu-pn9h),
+  [building footprints](https://data.sf.gov/d/ynuv-fyni),
+  [shoreline-clipped 2020 blocks](https://data.sf.gov/d/e2st-aufe),
+  [F alignment](https://data.sf.gov/d/9exe-acju) and
+  [tower references](https://data.sf.gov/d/5kya-mfst).
+- USGS 3DEP public domain [CA San Francisco B23](https://www.sciencebase.gov/catalog/item/66ce871ad34e98e8a92453cb),
+  1 m elevation tiles 10_x54y418, x54y419, x55y418, x55y419 and
+  [lidar reference](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json)
+  for the Ferry clock.
+
+No reference photos, third-party tiles or OpenStreetMap database are bundled.
+An optional local OpenStreetMap bake uses © OpenStreetMap contributors,
+[ODbL](https://www.openstreetmap.org/copyright); do not commit that bake.
