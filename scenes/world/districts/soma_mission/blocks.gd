@@ -28,7 +28,13 @@ func build(data: CityData, lots: Array) -> void:
 		var bounds := Rect2(outline[0], Vector2.ZERO)
 		for p in outline:
 			bounds = bounds.expand(p)
-		if bounds.get_area() < 18 or data.district_at(bounds.get_center()).get("id") != "soma_mission":
+		if bounds.get_area() < 18:
+			continue
+		var owner = data.district_at(bounds.get_center()).get("id")
+		# Marina and the map fringe have no competing survey builder.
+		if owner == null or owner == "golden_gate_marina":
+			owner = data.district_at(outline[0]).get("id")
+		if owner != "soma_mission":
 			continue
 		var plan := PackedVector2Array()
 		var base := INF

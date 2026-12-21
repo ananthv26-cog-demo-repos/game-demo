@@ -205,3 +205,9 @@ func _check_boundary() -> void:
 		check(north.solid.is_empty() != south.solid.is_empty(), "Exactly one collision shell for " + lot.id)
 		crossing.erase(lot.id)
 	check(crossing.is_empty(), "Both boundary footprints found")
+	for cell in [Vector2i(-32, 6), Vector2i(-30, 20)]:
+		var edge := SoMa.new()
+		var lots: Array = world.data.footprints_in_cell(cell).filter(
+			func(lot): return lot.id in ["201006.0005786", "201006.0118472"])
+		edge.build(world.data, lots)
+		check(not edge.solid.is_empty(), "Keep SoMa lots extending into Marina or past the map")
