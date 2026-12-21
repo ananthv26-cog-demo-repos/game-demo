@@ -9,6 +9,14 @@ float hash2(vec2 point) {
 	return fract((p.x + p.y) * p.z);
 }
 
+float noise2(vec2 point) {
+	vec2 cell = floor(point);
+	vec2 f = fract(point);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash2(cell), hash2(cell + vec2(1, 0)), f.x),
+		mix(hash2(cell + vec2(0, 1)), hash2(cell + vec2(1, 1)), f.x), f.y);
+}
+
 float rain_clock(vec2 cell, float time) {
 	return time / PERIOD + hash2(cell + 21.93);
 }
