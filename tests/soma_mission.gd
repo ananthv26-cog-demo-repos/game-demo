@@ -220,9 +220,12 @@ func run() -> void:
 	check(dj.voice.stream == preload("res://assets/audio/mission/xan_meet.ogg"),"Talk to Xan across the booth")
 	check(dj.panel.visible and not dj._caption.visible and "Sixteenth Street BART" in dj.subtitle.text,"Read Xan below the sign")
 	check(dj.panel.get_rect().position.y > root.get_visible_rect().size.y*0.65,"Keep the DJ's face clear")
-	walker.position = site.to_global(roof)
+	walker.position = site.to_global(Vector3(6.1,8.18,-2.9))
 	await frames(15)
 	check(not dj.panel.visible,"Clear subtitles after leaving the booth")
+	await interact()
+	check(site.get_node("Ben").voice.stream == preload("res://assets/audio/mission/ben_meet.ogg"),"Talk to another guest")
+	check(dj.voice.stream == null,"A second speaker interrupts the first recording")
 	var pad := site.get_node("HoverLanding") as Node3D
 	var ray := PhysicsRayQueryParameters3D.create(pad.global_position+Vector3.UP*20,pad.global_position-Vector3.UP,1)
 	var hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
