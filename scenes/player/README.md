@@ -21,3 +21,14 @@ extending down below the swimmer. For possession call `set_controls_enabled(fals
 hide the player, disable collisions and switch cameras; reverse on exit and call
 `set_controls_enabled(true)` to restore the camera. The wardrobe can call
 `set_outfit(id)` to change the rig; purchases and permissions belong to that module.
+
+## Climbing
+
+Run `godot --path . --script res://tests/wall_grip_test.gd -- --play` to try the west
+loft in isolation. E opens the gear counter at spawn. Buy the Climbing Suit, then
+equip it separately. Esc closes the shop. I reopens the wardrobe.
+
+Walk into a vertical wall holding W + Space. Keep Space down to hang, use W/S
+to climb or descend and A/D to move sideways. Continue up to pull onto a clear
+roof. Release Space or change back to everyday clothes to drop. Only static
+layer-1 walls with room for both hands provide grip; no route markers required.
