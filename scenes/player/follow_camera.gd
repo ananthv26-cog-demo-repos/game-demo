@@ -83,10 +83,12 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
 	phantom.set_third_person_rotation(orbit)
+	set_process(true)
 
 
 func _process(_delta: float) -> void:
-	# Several physics ticks can occur between draws. Sample the final camera pose once.
+	# Sample once after the last physics tick. Repeated draws keep the same blur.
+	set_process(false)
 	if not current or not get_parent().controls_enabled:
 		clear_effects()
 		return

@@ -36,20 +36,11 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
-	await process_frame
-	lab.apply_tuning({"camera": {"yaw": 10, "motion_blur": 1.0}})
-	var saw_blur := false
-	for i in 5:
-		await process_frame
-		if camera.blur.visible:
-			var smear: Vector2 = camera.blur.material.get_shader_parameter("smear")
-			saw_blur = saw_blur or absf(smear.x) > 0.01
-	_check(saw_blur, "yaw change produces blur on a rendered frame")
-	_check(not camera.blur.visible, "blur settles when stationary")
-	lab.apply_tuning({"camera": {"yaw": 0, "motion_blur": 0.0}})
-	for i in 5:
-		await process_frame
-		_check(not camera.blur.visible, "zero blur disables effect during turn")
+	var physics_rate := Engine.physics_ticks_per_second
+	for rate in [120, 30]:
+		Engine.physics_ticks_per_second = rate
+		await _check_blur(camera, lab)
+	Engine.physics_ticks_per_second = physics_rate
 	_check(lab.get_state().environment.preset == "sf_golden_optimism", "shoreline lighting state")
 	lab.apply_tuning({"environment": {"preset": "sf_dusk_rain"}})
 	var sun := bay.get_node("Sun") as DirectionalLight3D
@@ -103,3 +94,27 @@ func _run() -> void:
 	bay.free()
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _check_blur(camera: Camera3D, lab: Node) -> void:
+	await process_frame
+	lab.apply_tuning({"camera": {"yaw": 10, "motion_blur": 1.0}})
+	var saw_blur := false
+	var last_tick := -1
+	var last_visible := false
+	for i in 20:
+		var tick := Engine.get_physics_frames()
+		await process_frame
+		if tick == last_tick:
+			_check(camera.blur.visible == last_visible, "repeated physics pose retains blur")
+		last_tick = tick
+		last_visible = camera.blur.visible
+		if camera.blur.visible:
+			var smear: Vector2 = camera.blur.material.get_shader_parameter("smear")
+			saw_blur = saw_blur or absf(smear.x) > 0.01
+	_check(saw_blur, "yaw change produces blur on a rendered frame")
+	_check(not camera.blur.visible, "blur settles when stationary")
+	lab.apply_tuning({"camera": {"yaw": 0, "motion_blur": 0.0}})
+	for i in 12:
+		await process_frame
+		_check(not camera.blur.visible, "zero blur disables effect during turn")
