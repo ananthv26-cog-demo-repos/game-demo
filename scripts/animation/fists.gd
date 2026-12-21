@@ -1,0 +1,59 @@
+extends RefCounted
+## The T-pose meshes have a wrist but no finger joints. Curl the last 10 cm
+## of each hand around the knuckles on a private, close-range mesh.
+
+var _body: MeshInstance3D
+var _open: Mesh
+var _closed: ArrayMesh
+
+
+func close(rig: Skeleton3D) -> void:
+	if not is_instance_valid(_body) or _body.get_parent() != rig:
+		_body = rig.find_child("Mesh_0", true, false) as MeshInstance3D
+		if not _body:
+			return
+		_open = _body.mesh
+		_closed = _curl(_open, rig)
+	if _closed and _body.mesh == _open:
+		_body.mesh = _closed
+
+
+func release() -> void:
+	if is_instance_valid(_body) and _body.mesh == _closed:
+		_body.mesh = _open
+
+
+func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
+	if mesh.get_surface_count() != 1 or not mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TANGENT:
+		return null
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+	var pivots: Array[Vector3] = []
+	const RADIUS := 0.032
+	for side in ["Right", "Left"]:
+		var wrist := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "Hand")).origin
+		var tip := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "HandMiddle4")).origin
+		pivots.append(wrist.lerp(tip, 0.55) + Vector3.DOWN * RADIUS)
+	for i in vertices.size():
+		var v := vertices[i]
+		var pivot := pivots[int(v.x > 0)]
+		var distance := absf(v.x) - absf(pivot.x)
+		if distance <= 0:
+			continue
+		var angle := minf(distance / RADIUS, PI)
+		var turn := Basis(Vector3.BACK, -signf(v.x) * angle)
+		var tangent := Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
+		vertices[i] = pivot + turn * Vector3(signf(v.x) * (distance - angle * RADIUS), v.y - pivot.y, v.z - pivot.z)
+		normals[i] = turn * normals[i]
+		tangent = turn * tangent
+		for axis in 3:
+			tangents[i * 4 + axis] = tangent[axis]
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	var closed := ArrayMesh.new()
+	closed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	closed.surface_set_material(0, mesh.surface_get_material(0))
+	return closed

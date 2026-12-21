@@ -10,7 +10,8 @@ const MAX_HEALTH := 100
 const STEP_RANGE := 1.35
 const STANCE_DISTANCE := 0.73
 const REACH := 0.90
-const PLAYER_WINDUP := 0.14
+const HIT_WIDTH := 0.32
+const PLAYER_WINDUP := preload("res://scripts/animation/melee_pose.gd").CONTACT
 const PLAYER_RECOVERY := 0.5
 const INPUT_BUFFER := 0.1
 const COUNTER_WINDUP := 0.48
@@ -41,7 +42,7 @@ class Opponent:
 			pose.parallel().tween_property(visual, "position:y", 0.17, 0.44)
 		elif winding_up:
 			pose.tween_property(visual, "rotation:y", -0.48, 0.28).as_relative()
-			pose.tween_property(visual, "rotation:y", 0.62, 0.18).as_relative()
+			pose.tween_property(visual, "rotation:y", 0.48, 0.18).as_relative()
 			pose.tween_property(visual, "transform", rest, 0.18)
 		else:
 			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
@@ -54,6 +55,7 @@ var _opponents: Dictionary[int, Opponent] = {}
 var _cooldown := 0.0
 var _windup := 0.0
 var _step := Vector3.ZERO
+var _target: CharacterBody3D
 var _respawn_time := 0.0
 var _requested := false
 var _feedback := Feedback.new()
@@ -73,7 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_foot() -> bool:
 	return (is_instance_valid(_player) and _player.is_inside_tree() and player_health > 0
 		and _player.is_visible_in_tree() and _player.can_process()
-		and _player.controls_enabled and not _player.is_swimming())
+		and _player.controls_enabled and not _player.is_swimming() and _player.can_melee())
 
 
 func _physics_process(delta: float) -> void:
@@ -105,7 +107,8 @@ func _physics_process(delta: float) -> void:
 		_requested = false
 		_cooldown = PLAYER_RECOVERY
 		_windup = PLAYER_WINDUP
-		_step = _attack_step()
+		_target = _select_target(STEP_RANGE)
+		_step = _attack_step(_target)
 		_player.punch()
 		_feedback.swing(_player)
 	if _windup > 0.0:
@@ -115,9 +118,10 @@ func _physics_process(delta: float) -> void:
 				_player.move_and_collide(collision.get_remainder().slide(collision.get_normal()))
 		_windup -= delta
 		if _windup <= 0.0:
-			var target := _select_target(REACH)
-			if target:
-				_hit_npc(target)
+			# Recheck the intended opponent. A dodge shouldn't hit a bystander.
+			if _eligible(_target) and _connects(_player, _target):
+				_hit_npc(_target)
+			_target = null
 
 	for id in _opponents.keys():
 		var state := _opponents[id]
@@ -136,9 +140,8 @@ func _physics_process(delta: float) -> void:
 				return
 
 
-func _attack_step() -> Vector3:
+func _attack_step(target: CharacterBody3D) -> Vector3:
 	# Commit at windup, not at impact: don't follow a dodging target or step off a ledge.
-	var target := _select_target(STEP_RANGE)
 	if not target:
 		return Vector3.ZERO
 	var offset := target.global_position - _player.global_position
@@ -153,19 +156,29 @@ func _attack_step() -> Vector3:
 	return step
 
 
+func _eligible(npc: Node) -> bool:
+	return (is_instance_valid(npc) and npc is CharacterBody3D and npc.is_inside_tree()
+		and npc.is_in_group(&"npc") and npc.can_process() and npc.is_visible_in_tree()
+		and not npc.is_queued_for_deletion() and not npc.get_meta(&"melee_defeated", false)
+		and npc.has_method(&"begin_fight"))
+
+
 func _select_target(reach: float) -> CharacterBody3D:
 	var target: CharacterBody3D
 	var nearest := INF
 	for npc in get_tree().get_nodes_in_group(&"npc"):
-		if not npc is CharacterBody3D or not npc.can_process() or not npc.is_visible_in_tree() or npc.is_queued_for_deletion():
-			continue
-		if npc.get_meta(&"melee_defeated", false) or not npc.has_method(&"begin_fight"):
+		if not _eligible(npc):
 			continue
 		var distance := _player.global_position.distance_squared_to(npc.global_position)
 		if distance < nearest and _in_reach(_player, npc, reach):
 			target = npc
 			nearest = distance
 	return target
+
+
+func _connects(attacker: CharacterBody3D, target: CharacterBody3D) -> bool:
+	var offset := target.global_position - attacker.global_position
+	return absf(attacker.global_basis.x.dot(offset)) <= HIT_WIDTH and _in_reach(attacker, target, REACH)
 
 
 func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float) -> bool:
@@ -193,6 +206,7 @@ func _hit_npc(npc: CharacterBody3D) -> void:
 	state.quiet_time = 0.0
 	state.health = maxi(0, state.health - 25)
 	_feedback.impact(npc)
+	_player.melee_impact(false)
 	if state.health == 0:
 		_opponents.erase(id)
 		npc.set_meta(&"melee_defeated", true)
@@ -217,8 +231,9 @@ func _counterattack(npc: CharacterBody3D, state: Opponent, delta: float) -> void
 		# Commit to the original direction so the player can sidestep.
 		state.windup -= delta
 		if state.windup <= 0.0:
-			if _in_reach(npc, _player, REACH):
+			if _connects(npc, _player):
 				_feedback.impact(_player)
+				_player.melee_impact(true)
 				_set_health(player_health - 20)
 				state.quiet_time = 0.0
 			state.cooldown = 0.9
@@ -256,6 +271,7 @@ func _end_fight(npc: CharacterBody3D, state: Opponent) -> void:
 
 
 func _disengage() -> void:
+	_target = null
 	_requested = false
 	_windup = 0.0
 	_cooldown = 0.0

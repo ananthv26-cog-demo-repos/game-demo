@@ -2,7 +2,7 @@ extends Node3D
 
 const DIRECTORY := "res://assets/models/characters/"
 
-var punch_time := 0.0
+var melee := preload("res://scripts/animation/melee_pose.gd").new()
 var grip_suit := false
 var skeleton: Skeleton3D
 var _model: Node3D
@@ -62,7 +62,6 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		return
 	_swim = move_toward(_swim, float(swimming), 4 * delta)
 	_duck = move_toward(_duck, float(crouch), 7 * delta)
-	punch_time = maxf(0, punch_time - delta)
 	_phase += delta * ((3.0 + speed) if swimming else (4.0 + speed * 1.7))
 	var gait := clampf(speed / 5.5, 0, 1)
 	var stroke := _swim * clampf(speed / 1.8, 0, 1)
@@ -75,18 +74,21 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		var prefix := "Left" if side == 1 else "Right"
 		var swing := side * sin(_phase) * gait
 		var bend := maxf(0, side * cos(_phase)) * gait
-		var reach := sin(PI * punch_time / 0.35) if side == -1 else 0.0
 		var airborne := float(not grounded and not swimming)
 		var thigh := -40 * swing - 60 * _duck - (25 + side * 23) * airborne
 		_turn(prefix + "UpLeg", Vector3(lerpf(thigh - 18 * bend, swing * 15, stroke), 0, -side * 4))
 		_turn(prefix + "Leg", Vector3(50 * bend + 114 * _duck + 36 * airborne, 0, 0))
 		_turn(prefix + "Foot", Vector3(-50 * _duck - 8 * swing, 0, 0))
-		var arm := lerpf(31 * swing - 90 * reach, -90 + side * sin(_phase) * 80, stroke)
+		var arm := lerpf(31 * swing, -90 + side * sin(_phase) * 80, stroke)
 		var spread := 61 - 27 * airborne - 32 * _swim - 20 * stroke * side * cos(_phase)
 		var turn := Quaternion(Vector3.RIGHT, deg_to_rad(arm)) * Quaternion(Vector3.BACK, deg_to_rad(-side * spread))
 		_turn(prefix + "Arm", turn.get_euler() * 180 / PI)
-		_turn(prefix + "ForeArm", Vector3(-(16 + 39 * gait) * (1 - reach), 0, -side * 7))
+		_turn(prefix + "ForeArm", Vector3(-(16 + 39 * gait), 0, -side * 7))
 		_turn(prefix + "Hand", Vector3.ZERO)
+	if swimming:
+		melee.reset()
+	else:
+		melee.apply(skeleton, delta)
 
 
 func climb(travel: Vector3, mantle: float) -> void:

@@ -8,9 +8,8 @@ var _player: AnimationPlayer
 var _from: Array[Transform3D] = []
 var _blend := 0.0
 var _phase := 0.0
-var _strike := 0.0
+var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var _talk := 0.0
-var _guard := 0.0
 var holding_leash := false
 
 
@@ -38,11 +37,11 @@ func left_grip() -> Transform3D:
 
 
 func punch() -> void:
-	_strike = 0.36
+	_melee.punch(false)
 
 
 func relax() -> void:
-	_strike = 0.0
+	_melee.reset()
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	_turn("Spine", Vector3.ZERO, fall)
 	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
@@ -51,17 +50,16 @@ func relax() -> void:
 		var drop := 0.87 if sign_x < 0 else 1.18
 		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
 		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.06, 0), fall)
+		_turn(side + "Hand", Vector3.ZERO, fall)
 		_turn(side + "UpLeg", Vector3(0, 0, sign_x * 0.1), fall)
 		_turn(side + "Leg", Vector3.ZERO, fall)
 
 
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 	_phase += delta * 1.8
-	_strike = maxf(0, _strike - delta)
 	_talk = move_toward(_talk, float(talking), delta / BLEND_TIME)
-	_guard = move_toward(_guard, float(guarding), delta / BLEND_TIME)
 	var gait := &""
-	if speed > 0.15 and not (talking or guarding) and _strike == 0:
+	if speed > 0.15 and not (talking or guarding or _melee.striking()):
 		gait = &"Running" if speed > 2.4 else &"Walking"
 	if gait != _player.current_animation:
 		_from.clear()
@@ -85,23 +83,23 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		for bone in _from.size():
 			var target := _rig.get_bone_pose(bone)
 			_rig.set_bone_pose(bone, target.interpolate_with(_from[bone], _blend / BLEND_TIME))
-	if holding_leash and not guarding and _strike == 0:
+	_melee.apply(_rig, delta, guarding)
+	if holding_leash and not guarding and not _melee.striking():
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
 
 
 func _stance() -> void:
-	var reach := sin(_strike * PI / 0.36)
-	_turn("Spine", Vector3(0.018 * sin(_phase), 0.32 * reach, 0.025 * cos(_phase * 0.5)))
+	_turn("Spine", Vector3(0.018 * sin(_phase), 0, 0.025 * cos(_phase * 0.5)))
 	_turn("Head", Vector3(0.1 * sin(_phase * 2) * _talk, 0.16 * cos(_phase), 0))
 	for sign_x in [-1.0, 1.0]:
 		var side := "Right" if sign_x < 0 else "Left"
-		var jab := reach if sign_x < 0 else 0.0
 		var gesture: float = (0.55 + 0.5 * sin(_phase * 2.0) * sign_x) * _talk
-		var bend := lerpf(0.32 + gesture, 1.48, _guard)
-		var swing := lerpf(0.14 + 0.07 * sin(_phase) * sign_x, -0.55, _guard)
-		_turn(side + "Arm", Vector3(lerpf(swing, -1.45, jab), 0, -1.16 * sign_x))
-		_turn(side + "ForeArm", Vector3(0, -sign_x * bend * (1.0 - jab), -0.19 * sign_x))
+		var bend := 0.32 + gesture
+		var swing: float = 0.14 + 0.07 * sin(_phase) * sign_x
+		_turn(side + "Arm", Vector3(swing, 0, -1.16 * sign_x))
+		_turn(side + "ForeArm", Vector3(0, -sign_x * bend, -0.19 * sign_x))
+		_turn(side + "Hand", Vector3.ZERO)
 
 
 func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:
