@@ -55,6 +55,10 @@ func _run() -> void:
 	if is_instance_valid(scene):
 		current_scene = null
 		scene.free()
+	var patrol := preload("res://tests/patrol_test.gd").new()
+	root.add_child(patrol)
+	_check(await patrol.run(_check) == true, "street patrol suite completed")
+	patrol.free()
 	print("Foundation suite: %d checks, %d failures." % [_checks, _failures])
 	quit(int(_failures != 0))
 
