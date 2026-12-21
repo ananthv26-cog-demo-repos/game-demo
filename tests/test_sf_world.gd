@@ -86,6 +86,11 @@ func _test_data() -> void:
 
 func _test_skyline() -> void:
 	var towers := world.get_node("Supertalls")
+	var mist := world.get_node("MarketMist") as FogVolume
+	var corridor := AABB(-mist.size * 0.5, mist.size)
+	_check(not corridor.has_point(mist.to_local(Vector3(21, 5, -21))), "keep sea-level fog")
+	_check(not corridor.has_point(mist.to_local(Vector3(-2144, 100, 3287.6))), "keep Mission haze")
+	_check(corridor.has_point(mist.to_local(Vector3(0, 100, 0))), "break up fog above Market")
 	var lots := {"Narrows": "201006.0000139", "Nautilus": "201006.0000422", "Tideglass": "201006.0000344"}
 	var space := world.get_world_3d().direct_space_state
 	for label in lots:
