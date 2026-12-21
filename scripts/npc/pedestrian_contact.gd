@@ -1,0 +1,63 @@
+extends Node
+## Character bodies have effectively infinite mass in Jolt. Resolve only the
+## resident/chassis pair before the solver can pin a moving EV against a walker.
+
+const Resident := preload("res://scripts/npc/resident.gd")
+const EV := preload("res://scenes/vehicles/hover_car.gd")
+const PERSON_MASS := 75.0
+
+@onready var car: EV = get_parent()
+@onready var body: CollisionShape3D = car.get_node("Body")
+var _query := PhysicsShapeQueryParameters3D.new()
+var _passing: Array[Resident] = []
+
+
+func _ready() -> void:
+	process_physics_priority = 10
+	_query.shape = body.shape
+	_query.collision_mask = 8
+
+
+func _physics_process(delta: float) -> void:
+	_release_clear_pairs()
+	var motion := car.linear_velocity
+	var push := motion.slide(Vector3.UP).limit_length(12.0)
+	if car.freeze or push.length() < 0.05:
+		return
+	var pose := car.global_transform.translated(motion * delta)
+	var turn := car.angular_velocity
+	if not turn.is_zero_approx():
+		pose.basis = pose.basis.rotated(turn.normalized(), turn.length() * delta)
+	_query.transform = pose * body.transform
+	for hit in car.get_world_3d().direct_space_state.intersect_shape(_query):
+		var person := hit.collider as Resident
+		if not person or person in _passing:
+			continue
+		car.add_collision_exception_with(person)
+		_passing.append(person)
+		person.tree_exiting.connect(_release.bind(person))
+		var side := car.global_basis.x.slide(Vector3.UP).normalized()
+		if side.dot(person.global_position - car.global_position) < 0:
+			side = -side
+		car.apply_central_impulse(-push * PERSON_MASS)
+		person.vehicle_impact(side, push, car.driver)
+
+
+func _release_clear_pairs() -> void:
+	for i in range(_passing.size() - 1, -1, -1):
+		var person := _passing[i]
+		var offset := body.to_local(person.global_position + Vector3.UP * 0.8).abs()
+		var gap := offset - (body.shape as BoxShape3D).size * 0.5
+		if gap.x > 0.45 or gap.z > 0.45 or gap.y > 1.2:
+			_release(person)
+
+
+func _release(person: Resident) -> void:
+	person.tree_exiting.disconnect(_release.bind(person))
+	car.remove_collision_exception_with(person)
+	_passing.erase(person)
+
+
+func _exit_tree() -> void:
+	while not _passing.is_empty():
+		_release(_passing.back())
