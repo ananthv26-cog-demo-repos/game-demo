@@ -138,6 +138,28 @@ func flower_beds(parent: Node3D, curve: Curve2D) -> void:
 				var k := i * 49 + j
 				for idx in [k - 50, k - 49, k, k - 50, k, k - 1]:
 					soil.add_index(idx)
+	_planting_surface(parent, soil)
+
+
+func hyde_park(parent: Node3D) -> void:
+	var soil := SurfaceTool.new()
+	soil.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 177:
+		for j in 57:
+			var p := TOP - (98 - i * 0.5) * HYDE - (8.6 + j * 0.5) * EAST
+			var edge := smoothstep(0, 3, mini(mini(i, 176 - i), 56 - j))
+			var moss := 0.5 + 0.25 * sin(p.x) + 0.25 * cos(p.y * 0.75)
+			soil.set_uv(p / 3.0)
+			soil.set_color(Color("76713c").lerp(Color("80c644"), moss))
+			soil.add_vertex(at(p, lerpf(-0.12, 0.09, edge)))
+			if i > 0 and j > 0:
+				var k := i * 57 + j
+				for idx in [k - 58, k - 57, k, k - 58, k, k - 1]:
+					soil.add_index(idx)
+	_planting_surface(parent, soil)
+
+
+func _planting_surface(parent: Node3D, soil: SurfaceTool) -> void:
 	soil.generate_normals()
 	soil.generate_tangents()
 	var bed := MeshInstance3D.new()

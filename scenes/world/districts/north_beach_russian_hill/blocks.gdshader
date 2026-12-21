@@ -35,6 +35,9 @@ void fragment() {
 	vec2 picture = (tile + clamp(0.5 + (pane - 0.5) * 1.24 - facing * 0.15, 0.02, 0.98)) / vec2(2., 4.);
 	vec3 interior = store ? texture(shops, picture).rgb : texture(rooms, picture).rgb;
 	vec3 stucco = base * mix(COLOR.rgb * 1.95, vec3(0.49), roof);
+	float plinth = (1.0 - roof) * (1.0 - step(0., UV.y));
+	float joint = smoothstep(0.46, 0.5, abs(fract(UV.y * 2.) - 0.5));
+	stucco = mix(stucco, base * vec3(0.92, 0.84, 0.74) * (1. - 0.45 * joint), plinth);
 	ALBEDO = mix(mix(stucco, base * 1.9, trim), vec3(0.025, 0.048, 0.067), glass);
 	EMISSION = interior * glass * (store ? 0.78 : 0.04 + step(0.65, seed) * 0.46);
 	AO = props.r;

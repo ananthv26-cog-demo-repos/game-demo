@@ -53,6 +53,12 @@ func build(records: Array[Dictionary]) -> Array:
 		var base := street.data.height_at(p)
 		if base < -1.0:
 			continue
+		# Keep sills above the uphill corner and extend the footing to the downhill toe.
+		var toe := base
+		for point in ring:
+			var grade := street.data.height_at(point)
+			base = maxf(base, grade)
+			toe = minf(toe, grade)
 		var seed_value := absi(hash(record.id))
 		var floors := 2 + seed_value % 4
 		if p.y > -360 and bounds.get_area() > 550:
@@ -62,7 +68,7 @@ func build(records: Array[Dictionary]) -> Array:
 		if Geometry2D.is_polygon_clockwise(ring):
 			ring.reverse()
 		mesh.set_color(Color(PAINTS[(seed_value / 7) % PAINTS.size()]).srgb_to_linear())
-		_extrude(mesh, ring, base, floors * 3.4)
+		_extrude(mesh, ring, base + 0.12, toe - 1.0, floors * 3.4)
 		count += 1
 	return mesh.commit_to_arrays() if count else []
 
@@ -77,9 +83,8 @@ func install(arrays: Array) -> Node3D:
 	return tile
 
 
-func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, height: float) -> void:
+func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, bottom: float, height: float) -> void:
 	var top := base + height
-	var bottom := base - 7.0
 	for i in ring.size():
 		var a := ring[i - 1]
 		var b := ring[i]

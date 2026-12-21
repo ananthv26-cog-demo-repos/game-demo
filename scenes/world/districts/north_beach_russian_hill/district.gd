@@ -159,19 +159,31 @@ func _lombard(parent: Node3D) -> void:
 			var p := TOP + EAST * rng.randf_range(10, 136) + NORTH * side * rng.randf_range(0, 11.8)
 			if path.get_closest_point(p).distance_to(p) < 3.72:
 				continue
-			var bush := streets.at(p, rng.randf_range(0.13, 0.38))
-			for leaf in 42:
-				var angle := rng.randf() * TAU
-				var tilt := Vector3(rng.randf_range(-1.2, 1.2), angle, rng.randf_range(-1.3, 1.3))
-				var offset := Vector3(0, rng.randf_range(-0.05, 0.5), rng.randf_range(0.09, 0.65)).rotated(Vector3.UP, angle)
-				var tint: String = ["b1ebbb", "cddd81", "fcfcba", "6baf76"][leaf % 4]
-				garden.part("concrete", bush + offset, Vector3(0.5, 0.27, 1), tint, "quad", tilt)
-				if i % 4 != 0 or leaf % 6 != 0:
-					continue
-				var color: String = ["ac9aff", "ff94c2", "7db1ff", "faf2ed"][(i / 4) % 4]
-				for petal in 5:
-					var petal_pos := Vector3(0.115, 0.42, 0).rotated(Vector3.UP, petal * 2.4)
-					flowers.part("concrete", bush + offset + petal_pos, Vector3(0.17, 0.11, 0.16), color, "oval", tilt)
+			_shrub(garden, rng, p, flowers if i % 4 == 0 else null, (i / 4) % 4)
+	_finish_leaves(parent, garden)
+	flowers.finish()
+	var petals := parent.get_child(-1) as MultiMeshInstance3D
+	petals.multimesh.mesh.radial_segments = 7
+	petals.multimesh.mesh.rings = 3
+
+
+func _shrub(garden: Fitout, rng: RandomNumberGenerator, p: Vector2, flowers: Fitout = null, palette := 0) -> void:
+	var bush := streets.at(p, rng.randf_range(0.13, 0.38))
+	for leaf in 42:
+		var angle := rng.randf() * TAU
+		var tilt := Vector3(rng.randf_range(-1.2, 1.2), angle, rng.randf_range(-1.3, 1.3))
+		var offset := Vector3(0, rng.randf_range(-0.05, 0.5), rng.randf_range(0.09, 0.65)).rotated(Vector3.UP, angle)
+		var tint: String = ["b1ebbb", "cddd81", "fcfcba", "6baf76"][leaf % 4]
+		garden.part("concrete", bush + offset, Vector3(0.5, 0.27, 1), tint, "quad", tilt)
+		if not flowers or leaf % 6 != 0:
+			continue
+		var color: String = ["ac9aff", "ff94c2", "7db1ff", "faf2ed"][palette]
+		for petal in 5:
+			var petal_pos := Vector3(0.115, 0.42, 0).rotated(Vector3.UP, petal * 2.4)
+			flowers.part("concrete", bush + offset + petal_pos, Vector3(0.17, 0.11, 0.16), color, "oval", tilt)
+
+
+func _finish_leaves(parent: Node3D, garden: Fitout) -> void:
 	garden.finish()
 	var canopy := TREE.instantiate()
 	var tree_mesh := canopy.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
@@ -183,13 +195,10 @@ func _lombard(parent: Node3D) -> void:
 			leaves.emission_enabled = false
 			parent.get_child(-1).material_override = leaves
 	canopy.free()
-	flowers.finish()
-	var petals := parent.get_child(-1) as MultiMeshInstance3D
-	petals.multimesh.mesh.radial_segments = 7
-	petals.multimesh.mesh.rings = 3
 
 
 func _hyde(parent: Node3D) -> void:
+	_park_slope(parent)
 	_tracks(parent, TOP - NORTH * 432, TOP + NORTH * 505, 451)
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
@@ -197,6 +206,38 @@ func _hyde(parent: Node3D) -> void:
 			_model(parent, LAMP, p, YAW + side * PI / 2)
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_model(parent, TREE, p + NORTH * 6, i, 1.41)
+
+
+# The park above Hyde between Chestnut and Lombard rises behind a stepped wall.
+func _park_slope(parent: Node3D) -> void:
+	streets.hyde_park(parent)
+	var wall := Node3D.new()
+	wall.name = "HydeParkWall"
+	wall.position = streets.at(TOP - EAST * 8.8)
+	wall.rotation.y = YAW
+	parent.add_child(wall)
+	var masonry := Fitout.new(wall)
+	var garden := Fitout.new(parent)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1899
+	for i in 44:
+		var p := TOP - EAST * 8.8 - NORTH * (97 - i * 2)
+		var base := wall.to_local(streets.at(p))
+		masonry.solid("concrete", base + Vector3.DOWN * 0.1, Vector3(0.46, 1.56, 2), "988474")
+		masonry.solid("concrete", base + Vector3.UP * 0.75, Vector3(0.56, 0.14, 2), "e4cda4")
+		if i % 4 == 0:
+			masonry.part("diffuser", base + Vector3(0.25, 0.49, 0), Vector3(0.06, 0.07, 0.64), "ffdc96")
+		for j in 9:
+			var bush := p - EAST * rng.randf_range(0.5, 5.5) + NORTH * rng.randf_range(-1, 1)
+			_shrub(garden, rng, bush)
+	for i in 28:
+		var p := TOP - EAST * rng.randf_range(12, 29) - NORTH * rng.randf_range(14, 95)
+		_model(parent, TREE, p, rng.randf() * TAU, rng.randf_range(1.6, 3.1))
+	for i in 160:
+		var p := TOP - EAST * rng.randf_range(14, 25) - NORTH * rng.randf_range(13, 96)
+		_shrub(garden, rng, p)
+	masonry.finish()
+	_finish_leaves(parent, garden)
 
 
 func _mason(parent: Node3D) -> void:
