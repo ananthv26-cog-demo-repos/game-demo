@@ -50,6 +50,9 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 — Copyright 2015 Google Inc. All Rights Reserved.
 [Apache License 2.0](fonts/roboto/LICENSE.txt).
 
+The original Chestnut shop signs also use lettering rasterized from
+DejaVu Sans Mono and Liberation Serif Bold. Neither font file is bundled.
+
 ## Russian Hill street scene
 
 `models/vehicles/apex_ev.glb` adapts [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept)
