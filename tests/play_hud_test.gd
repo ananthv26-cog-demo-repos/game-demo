@@ -29,6 +29,7 @@ func _run() -> void:
 	var curb := fixture.get_node("Curb")
 	var observer := fixture.get_node("Street/LookdevCamera")
 	await process_frame
+	await process_frame
 	if not hud.get("map") or not fixture.get("queries"):
 		push_error("HUD did not query world")
 		quit(1)
