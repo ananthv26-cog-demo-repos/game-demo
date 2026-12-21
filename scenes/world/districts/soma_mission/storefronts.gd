@@ -22,6 +22,7 @@ class Mechanic extends Site.Resident:
 
 	func _ready() -> void:
 		super._ready()
+		add_to_group(&"counter_staff")
 		var layer := CanvasLayer.new()
 		add_child(layer)
 		layer.add_child(panel)
