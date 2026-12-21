@@ -1,7 +1,7 @@
 extends RefCounted
 ## Fit the back to the pavement separately from the four limb contacts.
 
-static var _mask: GradientTexture2D
+static var _mask: ImageTexture
 
 
 static func _ground(node: Node3D, point: Vector3) -> Dictionary:
@@ -64,12 +64,13 @@ static func _contact(node: Node3D, hit: Dictionary, width: float, length: float)
 	if not hit or DisplayServer.get_name() == "headless":
 		return
 	if not _mask:
-		_mask = GradientTexture2D.new()
-		_mask.fill = GradientTexture2D.FILL_RADIAL
-		_mask.fill_from = Vector2(0.5, 0.5)
-		_mask.fill_to = Vector2(0.5, 0)
-		_mask.gradient = Gradient.new()
-		_mask.gradient.colors = PackedColorArray([Color("140a0acf"), Color("140a0a80"), Color("140a0a00")])
+		var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in image.get_height():
+			for x in image.get_width():
+				var distance := Vector2(x - 31.5, y - 31.5).length()
+				var alpha := 0.76 * (1.0 - smoothstep(4.0, 30.0, distance))
+				image.set_pixel(x, y, Color(0.04, 0.02, 0.02, alpha))
+		_mask = ImageTexture.create_from_image(image)
 	var patch := Decal.new()
 	patch.texture_albedo = _mask
 	patch.size = Vector3(width, 0.10, length)
