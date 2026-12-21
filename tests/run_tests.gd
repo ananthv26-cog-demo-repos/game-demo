@@ -139,6 +139,7 @@ func _test_streetscape(scene: Node) -> void:
 	if _check(car != null and shelter != null and street != null, "vehicle, stop and grade"):
 		_check(absf(street.to_local(car.global_position).y) < 0.01, "EV rests on the road")
 		_check(street.global_basis.y.dot(car.global_basis.y) > 0.9999, "EV follows road pitch")
+		_test_tire_contact(car, street)
 		_check(absf(street.to_local(shelter.global_position).y - 0.18) < 0.01, "stop sits on sidewalk")
 	var shops := scene.get_node_or_null("RussianHillShops")
 	if not _check(shops != null and shops.get_child_count() > 0, "street frontages loaded"):
@@ -150,6 +151,21 @@ func _test_streetscape(scene: Node) -> void:
 		for surface in facade.mesh.get_surface_count():
 			_check(facade.get_surface_override_material(surface) != null,
 				"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
+
+
+func _test_tire_contact(car: Node3D, street: Node3D) -> void:
+	var tires := [INF, INF, INF, INF]
+	for part in car.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (part as MeshInstance3D).mesh
+		for surface in mesh.get_surface_count():
+			var material := mesh.surface_get_material(surface)
+			if material == null or material.resource_name != "Tiretread":
+				continue
+			for point in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var wheel := int(point.x > 0.0) + 2 * int(point.z > 0.0)
+				tires[wheel] = minf(tires[wheel], street.to_local(part.to_global(point)).y)
+	for height in tires:
+		_check(height >= -0.02 and height <= 0.0, "tire tread meets grade within 20 mm")
 
 
 func _test_tuning(scene: Node) -> void:
@@ -201,11 +217,14 @@ func _test_photo_controls(scene: Node) -> void:
 	print("Test: photo controls, weather and live lab readings")
 	var camera := scene.get_node("LookdevCamera") as CameraScript
 	var rain := scene.get_node("CoastalRain") as GPUParticles3D
+	var pavement := scene.get_node("RussianHillGrade/EastWalk").material_override as ShaderMaterial
 	var hud := scene.get_node("LookdevHUD") as CanvasLayer
 	var lab := root.get_node("TuningLab")
 	_check(not rain.visible and not rain.emitting, "lab golden hour stops rain")
+	_check(not pavement.get_shader_parameter("wet"), "dry preset clears pavement film")
 	_press(&"pause")
 	_check(rain.visible and rain.emitting, "reset restores dusk rain")
+	_check(pavement.get_shader_parameter("wet"), "rain restores pavement film")
 	_check(camera.motion_blur == 0.0 and hud.visible, "reset clears effects and restores HUD")
 	_press(&"move_left")
 	_check(lab.get_state().environment.preset == "sf_golden_optimism", "previous weather wraps")

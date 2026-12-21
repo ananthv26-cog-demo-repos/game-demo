@@ -23,6 +23,7 @@ const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
 const SHOPS := preload("res://assets/textures/interiors/shops.jpg")
 const ROOMS := preload("res://assets/textures/interiors/rooms.jpg")
 const WINDOW_SHADER := preload("res://shaders/lookdev_storefront.gdshader")
+const SIDEWALK_SHADER := preload("res://shaders/lookdev_sidewalk.gdshader")
 const FACADE_SHADER := preload("res://shaders/lookdev_curtain_wall.gdshader")
 
 const GRADE := 0.115
@@ -152,9 +153,11 @@ func _build_road() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(15, 158)
 	_part(street, plane, Vector3.ZERO, asphalt)
+	var sidewalk := _sidewalk()
 	for side in [-1.0, 1.0]:
-		_box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), concrete)
-		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), silver)
+		var paving := _box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), sidewalk)
+		paving.name = "WestWalk" if side < 0 else "EastWalk"
+		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), sidewalk)
 		_box(street, Vector3(side * 6.82, 0.015, 0), Vector3(0.10, 0.018, 145), road_white)
 		_box(street, Vector3(side * 0.2, 0.012, 0), Vector3(0.09, 0.015, 145), road_yellow)
 		for z in range(-66, 69, 6):
@@ -168,6 +171,22 @@ func _build_road() -> void:
 		for index in range(-5, 6):
 			_box(street, Vector3(index * 1.2, 0.017, row), Vector3(0.54, 0.018, 2.34), road_white)
 		_box(street, Vector3(0, 0.018, row + 2.3), Vector3(13.4, 0.018, 0.1), road_white)
+
+
+func _sidewalk() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SIDEWALK_SHADER
+	material.set_shader_parameter("base_map", CONCRETE_DIFF)
+	material.set_shader_parameter("normal_map", CONCRETE_NORMAL)
+	material.set_shader_parameter("rough_map", CONCRETE_ROUGH)
+	material.set_shader_parameter("arm_map", CONCRETE_ARM)
+	material.set_shader_parameter("shops", SHOPS)
+	material.set_shader_parameter("grade", GRADE)
+	var rain := $CoastalRain as GPUParticles3D
+	var update := func(): material.set_shader_parameter("wet", rain.visible)
+	rain.visibility_changed.connect(update)
+	update.call()
+	return material
 
 
 func _curtain(tint: Color, light_tint: Color, phase: float) -> ShaderMaterial:
@@ -466,12 +485,19 @@ func _build_vehicle() -> void:
 	var car := _group(self, "ApexEV", Vector3(1.83, GRADE * 2.55, 2.55))
 	# Pitch the whole contact plane before applying the car's local heading.
 	car.basis = Basis(Vector3.RIGHT, -atan(GRADE)) * Basis(Vector3.UP, -0.13)
-	_model(car, COUPE, Vector3.ZERO).scale = Vector3(0.91, 1.08, 1.08)
+	# Seat the rounded tread 12 mm into the contact plane under load.
+	_model(car, COUPE, Vector3.DOWN * 0.012).scale = Vector3(0.91, 1.08, 1.08)
+	var occlusion := ShaderMaterial.new()
+	occlusion.shader = preload("res://shaders/lookdev_ev_contact.gdshader")
+	var footprint := PlaneMesh.new()
+	footprint.size = Vector2(3.3, 5.6)
+	var contact := _part(car, footprint, Vector3.UP * 0.004, occlusion)
+	contact.layers = 2
+	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1.0, 1.0]:
 		_spot(car, Vector3(side * 0.62, 0.68, -2.52), Vector3(side * 1.7, -0.95, -19),
 			ICE, 4.8, 27.0, 22.0, 1.45)
 	_omni(car, Vector3(0, 0.72, 2.31), RED, 2.6, 5.4, 0.72)
-	_omni(car, Vector3(0, 0.09, 0), CYAN, 0.64, 2.6, 0.21)
 	_omni(car, Vector3(1.9, 3.5, 1.8), Color("#ffe5ce"), 2.2, 6.2, 0.0)
 
 
