@@ -96,10 +96,27 @@ func _test_square(district: Node3D) -> void:
 		for i in 56:
 			await physics_frame
 		_check(door.get_node_or_null("Room") != null, "furnished " + id)
+		if id == "bar":
+			var staff := door.get_node("Room/Sal")
+			staff.memory[walker.get_instance_id()] = "met"
 		var motion: Vector3 = door.get_node("Arrival").global_position - walker.global_position
 		_check(not walker.test_move(walker.global_transform, motion), "clear threshold " + id)
 		walker.global_position += motion
 		for i in 4:
 			await physics_frame
 		_check(door.get_node("Inside").overlaps_body(walker), "inside " + id)
+	world.focus = Streets.TOP
+	for i in 4:
+		await process_frame
+	_check(not district.find_child(ID + "_bar", true, false), "square unloads on return to Lombard")
+	world.focus = Blocks.SQUARE
+	for i in 6:
+		await process_frame
+	var bar := district.find_child(ID + "_bar", true, false)
+	walker.global_position = bar.get_node("Return").global_position
+	for i in 10:
+		await physics_frame
+	var bartender := bar.get_node_or_null("Room/Sal")
+	_check(bartender != null and bartender.memory.get(walker.get_instance_id()) == "met",
+		"returning visitors remembered after a trip to Lombard")
 	walker.free()

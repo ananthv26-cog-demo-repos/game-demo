@@ -269,5 +269,11 @@ func _square(parent: Node3D) -> void:
 	_model(parent, preload("res://assets/models/props/neighborhood_newsrack.glb"), SQUARE + EAST * 17 - NORTH * 8, YAW)
 	_model(parent, preload("res://assets/models/props/curbside_bike_dock.glb"), SQUARE - EAST * 19 - NORTH * 8, YAW)
 	var crowd := preload("res://scripts/npc/crowd.gd").new()
+	# Keep the shared crowd's conversation history alive across district unloads.
+	const REGULARS := &"north_beach_regulars"
+	if world.has_meta(REGULARS):
+		crowd._regulars = world.get_meta(REGULARS)
+	else:
+		world.set_meta(REGULARS, crowd._regulars)
 	crowd.position = Vector3(-22, 0, 0.94)
 	plaza.add_child(crowd)
