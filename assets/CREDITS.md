@@ -70,6 +70,14 @@ Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
 (segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
 The rotor, traction and dispatch loops are original synthesized audio.
 
+## Curb parking
+
+`models/vehicles/curb_{sedan,suv,van}.glb` are original text-generated assets
+from the paid [Meshy API](https://docs.meshy.ai/en/api/text-to-3d) (Meshy 7.5,
+Meshy 7 textures, [customer-owned](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially)).
+Reoriented, scaled and repacked with embedded 2K albedo and 1K normal and
+metallic-roughness maps. See [city data](credits/sf_world.md) for placement.
+
 ## Residents
 
 See [resident models and animation credits](credits/residents.md).

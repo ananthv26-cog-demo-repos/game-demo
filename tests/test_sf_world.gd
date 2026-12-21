@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CityData := preload("res://scenes/world/city_data.gd")
+const CurbParking := preload("res://scenes/world/curb_parking.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
@@ -21,6 +22,7 @@ func _run() -> void:
 	_test_clock()
 	_test_map()
 	await _test_streaming()
+	await _test_parking()
 	world.free()
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
@@ -186,3 +188,81 @@ func _test_streaming() -> void:
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
+
+
+func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
+	var gaps := [INF, INF, INF, INF]
+	for vertex in vertices:
+		var wheel := int(vertex.x > 0) + 2 * int(vertex.z > 0)
+		var tire := pose * vertex
+		var gap := tire.y - world.ground_height(Vector2(tire.x, tire.z))
+		gaps[wheel] = minf(gaps[wheel], gap)
+	for gap: float in gaps:
+		_check(absf(gap) < 0.025, "all tires on pavement: %.3f m at %s" % [gap, pose.origin])
+
+
+func _test_parking() -> void:
+	if world.data.osm:
+		return
+	var parking := world.get_node("CurbParking") as CurbParking
+	var tires := {}
+	for i in parking.MODELS.size():
+		var contact := PackedVector3Array()
+		for raw: Vector3 in parking._meshes[i].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var vertex := parking._offsets[i] * raw
+			if vertex.y < 0.08:
+				contact.append(vertex)
+		tires[parking._shapes[i]] = contact
+	var blocks := {
+		Vector2(-2379.98, -147.56): Vector2(-2397.60, -253.34), # Polk
+		Vector2(-2177.25, -716.55): Vector2(-2194.49, -819.92), # Hyde
+	}
+	for start: Vector2 in blocks:
+		var north := start.direction_to(blocks[start])
+		var length := start.distance_to(blocks[start])
+		world.focus = start + north * 50
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var space := world.get_world_3d().direct_space_state
+		var models := {}
+		var sides := Vector2i.ZERO
+		var sample := Vector3.ZERO
+		var shapes := 0
+		var cars := 0
+		for tile: StaticBody3D in parking.get_children():
+			for row: MultiMeshInstance3D in tile.get_children():
+				var batch := row.multimesh
+				_check(batch.use_custom_data, "per-car paint enabled")
+				cars += batch.instance_count
+			# Headless MultiMesh reads return identity. Inspect the matching Jolt poses.
+			for id in tile.get_shape_owners():
+				shapes += 1
+				var pose := tile.shape_owner_get_transform(id)
+				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
+				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var ground := base.origin
+				var p := Vector2(ground.x, ground.z)
+				var along := (p - start).dot(north)
+				var lateral := north.cross(p - start)
+				if along < 0 or along > length or absf(lateral) > 7:
+					continue
+				_check(minf(along, length - along) > 13 and absf(lateral) > 4.2, "clear lanes and junctions")
+				var nose := -pose.basis.z
+				_check(Vector2(nose.x, nose.z).dot(north) * signf(lateral) > 0.94, "right-hand parking")
+				_check(absf(ground.y - world.ground_height(p)) < 0.12, "car on grade")
+				_check(absf(pose.basis.x.y) < 0.045, "parked level across curb")
+				_check_tires(tires[shape], base)
+				sides[int(lateral > 0)] += 1
+				models[shape] = true
+				sample = pose.origin
+		_check(sides.x >= 4 and sides.y >= 4 and models.size() >= 3, "varied occupied curbs")
+		_check(parking.get_child_count() <= 49 and cars == shapes, "bounded, one collider per car")
+		var ray := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 2, sample, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and parking.is_ancestor_of(hit.collider), "parked car blocks movement")
+		world.focus = Vector2(400, -3000)
+		await process_frame
+		await physics_frame
+		await physics_frame
+		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")
