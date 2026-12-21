@@ -202,7 +202,7 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
-	_check_driver(car, "casual")
+	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
@@ -212,7 +212,7 @@ func _doors() -> void:
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
 	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
-	_check_driver(car, "climbing-suit")
+	_check_driver(car, rig)
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
@@ -222,25 +222,44 @@ func _doors() -> void:
 	wanted.free()
 
 
-func _check_driver(car: Node3D, outfit: String) -> void:
+func _check_driver(car: Node3D, rig: Node3D) -> void:
+	var outfit: String = rig.outfit_id
 	var driver := car.get_node_or_null("Occupant") as Node3D
 	if not driver or driver.outfit_id != outfit:
 		_check(false, "Missing seated driver in " + outfit)
 		return
 	var skeleton := driver.skeleton as Skeleton3D
+	var mesh: Mesh = skeleton.find_child("Mesh_0", true, false).mesh
+	_check(mesh != rig.skeleton.find_child("Mesh_0", true, false).mesh, "Private seated mesh")
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for side in ["Left", "Right"]:
 		var prefix := "mixamorig_" + str(side)
-		var wrist := _joint(car, skeleton, prefix + "Hand")
-		var tip := _joint(car, skeleton, prefix + "HandMiddle4")
 		var foot := _joint(car, skeleton, prefix + "Foot")
-		var grip := Vector3(-0.137 if side == "Left" else 0.137, 0.73, -1.0)
 		var label := "%s %s" % [outfit, side]
-		# The rigs have a single fingertip marker and no articulated fingers.
-		var palm := wrist.lerp(tip, 0.5)
-		print(label, " palm ", palm, " foot ", foot)
-		_check(palm.distance_to(grip) < 0.025 and wrist.z > grip.z and tip.z < grip.z,
-				label + " hand spans the steering wheel grip")
 		_check(foot.z < -1.0 and foot.y < 0.25, label + " foot reaches forward into footwell")
+		var hand := skeleton.find_bone(prefix + "Hand")
+		var sign_x := 1 if side == "Left" else -1
+		var grip := Vector3(-sign_x * 0.137, 0.72, -1.014)
+		var center := Vector3(0, 0.70, -1.005)
+		var pivot := Vector3(0.804, 1.330, -0.033) if outfit == "casual" else Vector3(0.803, 1.390, -0.076)
+		pivot.x *= sign_x
+		var folded := 0
+		var beyond := 0
+		for point in vertices:
+			var offset := point - pivot
+			if absf(offset.x) < 0.025 and offset.y < -0.018 and absf(offset.z) < 0.045:
+				folded += 1
+			if point.x * sign_x > 0.865:
+				beyond += 1
+		_check(folded > 10 and beyond == 0, label + " fingers curl back around the rim")
+		for angle: float in [-0.55, 0.55, 0.0]:
+			car.steering_angle = angle
+			car._process(0)
+			var expected := center + (grip - center).rotated(Vector3(0, 0.39, 1).normalized(), angle)
+			var pose := skeleton.get_bone_global_pose(hand) * skeleton.get_bone_global_rest(hand).affine_inverse()
+			var actual := car.to_local(skeleton.to_global(pose * pivot))
+			_check(actual.distance_to(expected) < 0.002, label + " tracks wheel at " + str(angle))
+		print(label, " folded finger vertices ", folded, " foot ", foot)
 
 
 func _joint(car: Node3D, skeleton: Skeleton3D, bone: String) -> Vector3:

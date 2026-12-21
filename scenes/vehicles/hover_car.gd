@@ -19,6 +19,11 @@ func _ready() -> void:
 		add_child(load(AUDIO).new())
 
 
+func _process(_delta: float) -> void:
+	if _occupant:
+		_occupant.steering_grip.steer(steering_angle)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("enter_exit_vehicle") and (driver or prompt.visible):
 		_use = true

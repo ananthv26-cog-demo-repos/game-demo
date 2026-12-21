@@ -1,10 +1,12 @@
 extends Node3D
 
+const SteeringGrip := preload("res://scripts/animation/steering_grip.gd")
 const DIRECTORY := "res://assets/models/characters/"
 
 var punch_time := 0.0
 var grip_suit := false
 var outfit_id := "casual"
+var steering_grip: SteeringGrip
 var skeleton: Skeleton3D
 var _model: Node3D
 var _phase := 0.0
@@ -61,22 +63,14 @@ func _turn(key: String, angles: Vector3) -> void:
 
 func sit_at_wheel(hips: Vector3) -> void:
 	skeleton.reset_bone_poses()
-	# The suit's upper arms rest closer to horizontal than the jacket's.
-	var spread_angle := 71 if outfit_id == "climbing-suit" else 68
 	for side: int in [1, -1]:
 		var prefix := "Left" if side == 1 else "Right"
 		_turn(prefix + "UpLeg", Vector3(-86, 0, -side * 4))
 		_turn(prefix + "Leg", Vector3(29, 0, 0))
 		_turn(prefix + "Foot", Vector3(-10, 0, 0))
-		var spread := Quaternion(Vector3.BACK, deg_to_rad(-side * spread_angle))
-		var arm := Quaternion(Vector3.UP, deg_to_rad(-side * 19)) \
-				* Quaternion(Vector3.RIGHT, deg_to_rad(-42)) * spread
-		var elbow := Quaternion(spread.inverse() * Vector3.RIGHT, deg_to_rad(-49))
-		_turn(prefix + "Arm", arm.get_euler() * 180 / PI)
-		_turn(prefix + "ForeArm", elbow.get_euler() * 180 / PI)
-		_turn(prefix + "Hand", Vector3(0, 0, -side * 22))
 	var pelvis := skeleton.get_bone_global_pose(_bind["Hips"][0]).origin
 	position = hips - basis * to_local(skeleton.to_global(pelvis))
+	steering_grip = SteeringGrip.new(skeleton, get_parent(), grip_suit)
 
 
 func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded: bool) -> void:
