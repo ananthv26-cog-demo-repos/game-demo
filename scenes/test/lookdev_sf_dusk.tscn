@@ -1,27 +1,21 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scenes/test/lookdev_streetscape.gd" id="1_street"]
 [ext_resource type="Environment" path="res://scenes/world/sf_cyberpunk_environment.tres" id="2_environment"]
 [ext_resource type="Script" path="res://scripts/core/lookdev_camera.gd" id="3_camera"]
 [ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="4_theme"]
 
-[sub_resource type="ParticleProcessMaterial" id="Process_rain"]
-emission_shape = 3
-emission_box_extents = Vector3(20, 6, 32)
-direction = Vector3(-0.14, -1, -0.12)
-spread = 4.0
-initial_velocity_min = 14.0
-initial_velocity_max = 21.0
-gravity = Vector3(0, -4, 0)
+[ext_resource type="Shader" path="res://shaders/coastal_rain.gdshader" id="5_drops"]
+[ext_resource type="Shader" path="res://shaders/rain_streak.gdshader" id="6_streak"]
 
-[sub_resource type="StandardMaterial3D" id="Material_rain"]
-transparency = 1
-shading_mode = 0
-albedo_color = Color(0.53, 0.75, 0.89, 0.27)
+[sub_resource type="ShaderMaterial" id="Process_rain"]
+shader = ExtResource("5_drops")
 
-[sub_resource type="BoxMesh" id="Mesh_rain"]
+[sub_resource type="ShaderMaterial" id="Material_rain"]
+shader = ExtResource("6_streak")
+
+[sub_resource type="QuadMesh" id="Mesh_rain"]
 material = SubResource("Material_rain")
-size = Vector3(0.012, 0.43, 0.012)
 
 [sub_resource type="SystemFont" id="Font_hud"]
 font_names = PackedStringArray("monospace")
@@ -49,15 +43,15 @@ far = 380.0
 script = ExtResource("3_camera")
 
 [node name="CoastalRain" type="GPUParticles3D" parent="."]
-position = Vector3(0, 12, -12)
+layers = 2
 cast_shadow = 0
-amount = 1120
-lifetime = 1.6
-preprocess = 1.6
-fixed_fps = 30
+amount = 6512
+local_coords = true
+explosiveness = 1.0
+fixed_fps = 0
 use_fixed_seed = true
 seed = 2084
-visibility_aabb = AABB(-22, -26, -34, 44, 36, 68)
+visibility_aabb = AABB(-12, -1, -1, 28, 22, 80)
 process_material = SubResource("Process_rain")
 draw_pass_1 = SubResource("Mesh_rain")
 
