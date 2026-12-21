@@ -1,0 +1,216 @@
+extends SceneTree
+
+const CAR := preload("res://scenes/vehicles/hover_car.tscn")
+const HILL := Basis(Vector3.RIGHT, -atan(0.115))
+var failed := false
+var trace: FileAccess
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failed = true
+		push_error(label)
+
+
+func _road(pose: Transform3D, size := Vector3(140, 0.4, 160)) -> StaticBody3D:
+	var road := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	road.add_child(shape)
+	road.transform = pose
+	root.add_child(road)
+	return road
+
+
+func _run() -> void:
+	if OS.has_environment("HILL_TRACE"):
+		trace = FileAccess.open(OS.get_environment("HILL_TRACE"), FileAccess.WRITE)
+		trace.store_line("rounded,wet,tick,x,z,speed,steer,yaw_rate,camera_yaw,front_N,rear_N,front_travel,slip,gap,FL,FR,RL,RR")
+	_road(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 80)))
+	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
+	_rounded_lane()
+	await _doors()
+	var dry: Dictionary = await _measure(false)
+	var wet: Dictionary = await _measure(true)
+	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
+	_check(dry.turn > wet.turn * 1.08 and wet.turn > 1, "Wet cornering grip")
+	print("Jolt hill suite: dry ", dry, " wet ", wet)
+	if trace:
+		trace.close()
+	# Fixed simulation time can outrun the real-time audio thread's last mix.
+	if ResourceLoader.exists("res://scripts/audio/vehicle_audio.gd"):
+		OS.delay_msec(120)
+		await process_frame
+	quit(int(failed))
+
+
+func _launch(wet: bool, crest: bool, x := 0.0):
+	var car = CAR.instantiate()
+	car.freeze = false
+	var slope := Basis.IDENTITY if crest else HILL
+	car.transform = Transform3D(slope, slope * Vector3(x, 0, 6 if crest else -10))
+	car.linear_velocity = -slope.z * 15.0
+	root.add_child(car)
+	car.wetness = float(wet)
+	return car
+
+
+# Separate test lane. Increase the grade linearly over 14 m instead of
+# snapping the road normal from level to 11.5% at the first contact.
+func _rounded_lane() -> void:
+	_road(Transform3D(Basis.IDENTITY, Vector3(100, -0.2, 10)), Vector3(40, 0.4, 20))
+	var last := Vector3(100, 0, 0)
+	for i in range(1, 30):
+		var distance := 0.5 * i if i <= 28 else 75.0
+		var fall := distance * distance / 28.0 if i <= 28 else distance - 7.0
+		var end := Vector3(100, -0.115 * fall, -distance)
+		var slope := Basis.looking_at(end - last)
+		var center := (last + end) * 0.5 - slope.y * 0.2
+		_road(Transform3D(slope, center), Vector3(40, 0.4, last.distance_to(end)))
+		last = end
+
+
+func _crest(wet: bool, rounded: bool) -> float:
+	var x := 100.0 if rounded else 0.0
+	var car = _launch(wet, true, x)
+	var camera = car.get_node("Chase")
+	camera.follow()
+	var minimum := INF
+	var unloaded := 0
+	var max_gap := 0.0
+	var previous_yaw := 0.0
+	for i in 180:
+		car.steer = 0.55 if i in range(90, 111) else (-0.55 if i in range(111, 132) else 0.0)
+		await physics_frame
+		var load_n: float = car.loads[0] + car.loads[1]
+		if i > 12 and i < 90:
+			minimum = minf(minimum, load_n)
+			max_gap = maxf(max_gap, car.clearance[0])
+			if load_n == 0:
+				unloaded += 1
+				_check(car.linear_velocity.length() > 13 and car.lateral_slip[0] == 0
+					and car.lateral_slip[1] == 0, "Unloaded front tires carry no slip at speed")
+		_check(absf(camera.rotation.y - previous_yaw) < 0.02, "Chase camera yaw step")
+		previous_yaw = camera.rotation.y
+		if i == 89:
+			_check(load_n > 7300 and load_n < 10200, "Front axle settled after crest")
+		if trace:
+			trace.store_csv_line(PackedStringArray([int(rounded), int(wet), i, car.position.x - x,
+				car.position.z, car.linear_velocity.length(), car.steering_angle, car.angular_velocity.y,
+				camera.rotation.y, load_n, car.loads[2] + car.loads[3], car.travel[0], car.slip,
+				car.clearance[0], car.lateral_slip[0], car.lateral_slip[1], car.lateral_slip[2], car.lateral_slip[3]]))
+	if rounded:
+		_check(minimum > 3000 and minimum < 8250 and max_gap < 0.001, "Rounded crest contact")
+	else:
+		_check(unloaded > 0 and unloaded < 24 and max_gap > 0.01 and max_gap < 0.1,
+			"Sharp seam briefly unloads the axle")
+	print("Rounded: ", rounded, " wet: ", wet, " unloaded ticks: ", unloaded,
+		" max gap (m): ", max_gap, " final slip (m/s): ", car.slip)
+	_check(car.position.x < x - 0.5 and car.slip < 0.3 and absf(car.angular_velocity.y) < 0.06,
+		"Steering response and recovery")
+	_check(absf(camera.rotation.y - car.rotation.y) < 0.03, "Camera catches up after correction")
+	car.free()
+	return minimum
+
+
+func _measure(wet: bool) -> Dictionary:
+	var seam := await _crest(wet, false)
+	var rounded := await _crest(wet, true)
+	var car = _launch(wet, false)
+	car.brake = true
+	var start: Vector3 = car.position
+	for i in 220:
+		await physics_frame
+		if car.linear_velocity.length() < 0.15:
+			break
+	var stop := start.distance_to(car.position)
+	_check(car.linear_velocity.length() < 0.15, "Stopped downhill")
+	car.free()
+	car = _launch(wet, false)
+	car.steer = 1.0
+	for i in 72:
+		await physics_frame
+	var turn: float = -car.position.x
+	car.free()
+	return {"seam_N": seam, "rounded_N": rounded, "stop": stop, "turn": turn}
+
+
+class Pilot extends CharacterBody3D:
+	var controls_enabled := true
+
+	func set_controls_enabled(value: bool) -> void:
+		controls_enabled = value
+
+
+class Witness extends Node:
+	var notices := 0
+
+	func can_witness(_point: Vector3) -> bool:
+		return true
+
+	func notice(kind: StringName, _point: Vector3, _suspect: Node3D) -> void:
+		if kind == &"vehicle_theft":
+			notices += 1
+
+
+func _press_f() -> void:
+	var event := InputEventAction.new()
+	event.action = "enter_exit_vehicle"
+	event.pressed = true
+	Input.parse_input_event(event)
+	await physics_frame
+	await physics_frame
+
+
+func _doors() -> void:
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	root.add_child(wanted)
+	var witness := Witness.new()
+	witness.add_to_group("npc")
+	root.add_child(witness)
+	var player := Pilot.new()
+	player.add_to_group("player")
+	player.collision_layer = 2
+	player.position = Vector3(0, 0, 15)
+	root.add_child(player)
+	var eye := Camera3D.new()
+	player.add_child(eye)
+	var car = CAR.instantiate()
+	car.position.z = 12
+	root.add_child(car)
+	await physics_frame
+	await physics_frame
+	_check(not car.prompt.visible, "No prompt by bumper")
+	player.position = Vector3(-1.8, 0, 12)
+	var wall := _road(Transform3D(Basis.IDENTITY, Vector3(-1.4, 1, 12)), Vector3(0.1, 2, 2))
+	await physics_frame
+	await physics_frame
+	_check(not car.prompt.visible, "Blocked door")
+	wall.free()
+	await physics_frame
+	await physics_frame
+	_check(car.prompt.visible, "Reachable door")
+	await _press_f()
+	_check(car.driver == player and not player.controls_enabled and not player.visible
+		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
+	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
+		"Witnessed theft starts pursuit of the car")
+	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
+	await _press_f()
+	_check(player.position.x > 1 and player.controls_enabled and player.visible
+		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
+		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	await _press_f()
+	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
+		"Report theft only on first entry")
+	wall.free()
+	car.free()
+	player.free()
+	witness.free()
+	wanted.free()

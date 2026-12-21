@@ -12,6 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
+	_check_cast(world)
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	var crowd := Crowd.new()
 	world.add_child(crowd)
@@ -72,8 +73,18 @@ func _run() -> void:
 	vera.punch()
 	vera.end_fight()
 	_check(vera.state == Local.State.RECOVER, "combat recovery")
+	vera.begin_fight(player)
+	vera.punch()
+	for i in 10:
+		await physics_frame
+	var rig := vera.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var arm := rig.find_bone("mixamorig_RightArm")
+	var jab := rig.get_bone_pose_rotation(arm)
 	vera.on_defeated()
 	_check(not vera.is_in_group(&"npc") and not vera.can_talk(player), "defeat deregisters")
+	for i in 36:
+		await physics_frame
+	_check(jab.angle_to(rig.get_bone_pose_rotation(arm)) > 1.0, "defeat releases mid-punch arm")
 
 	var room := _bar(world)
 	await process_frame
@@ -93,6 +104,59 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _check_cast(world: Node3D) -> void:
+	var meshes := {}
+	var textures := {}
+	for profile in Crowd.STREET + Crowd.BAR.values():
+		var person := Local.new()
+		person.configure(profile)
+		world.add_child(person)
+		var visual := person._visual
+		var model := visual.get_child(0) as Node3D
+		var rig := model.get_node("Armature/Skeleton3D") as Skeleton3D
+		var body := rig.get_node("Mesh_0") as MeshInstance3D
+		var material := body.get_active_material(0) as StandardMaterial3D
+		var label := str(person.name) + ": "
+		_check(model.scene_file_path.ends_with("resident_%s.glb" % person.name.to_lower()), label + "identity")
+		_check(body.skin != null and material != null and material.albedo_texture != null
+			and material.normal_texture != null and material.roughness_texture != null
+			and material.metallic_texture != null, label + "skinned PBR model")
+		meshes[body.mesh] = true
+		textures[material.albedo_texture] = true
+		var bounds := body.get_aabb()
+		_check(absf(bounds.position.y) < 0.01 and bounds.size.y > 1.5 and bounds.size.y < 2.0,
+			label + "feet at origin and life size")
+		_check(_separate_feet(body.mesh), label + "no triangles joining the lower legs")
+		var foot := rig.find_bone("mixamorig_LeftFoot")
+		var rest := rig.get_bone_global_rest(foot).origin
+		for speed in [1.05, 3.8]:
+			visual.animate(0.2, speed, false, false)
+			var step := rig.get_bone_global_pose(foot).origin
+			visual.animate(0.25, speed, false, false)
+			_check(step.distance_to(rig.get_bone_global_pose(foot).origin) > 0.05, label + "stride at %s m/s" % speed)
+		visual.animate(0.2, 0, true, false)
+		_check(rest.is_equal_approx(rig.get_bone_global_pose(foot).origin), label + "stop to talk")
+		var fist := rig.find_bone("mixamorig_RightHand")
+		visual.animate(0.2, 0, false, true)
+		var guard := rig.get_bone_global_pose(fist).origin
+		visual.punch()
+		visual.animate(0.18, 0, false, true)
+		var strike := rig.get_bone_global_pose(fist).origin
+		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
+		person.free()
+	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _separate_feet(mesh: Mesh) -> bool:
+	# In bind pose, fused shoes stretch into a sheet when the feet stride apart.
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
+			return false
+	return not faces.is_empty()
 
 
 func _bar(world: Node3D) -> Node3D:

@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.4", "Forward Plus")
 [autoload]
 
 TuningLab="*res://scripts/autoload/tuning_lab.gd"
+PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 Economy="*res://scripts/economy/economy.gd"
 
 [display]
@@ -52,6 +53,10 @@ crouch={
 interact={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":69)]
+}
+melee_attack={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":1), Object(InputEventKey,"physical_keycode":74)]
 }
 inventory={
 "deadzone": 0.5,
