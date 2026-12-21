@@ -113,10 +113,16 @@ void fragment() {
 		vec3 lamp = mix(vec3(1.0,0.49,0.19),vec3(0.51,0.78,1.0),office ? suite : 0.55*room);
 		vec3 glow = lamp * lit * detail * (0.14+0.49*darkness);
 		if (retail) {
-			float row = floor(noise_at(vec2(id,floor(UV.x/3.0))) * 4.0);
-			vec2 display = clamp(vec2(fract((cell.x+inner.x)/3.0),inner.y),vec2(0.015),vec2(0.985));
-			glow = textureLod(shops,(display+vec2(0.0,row))*vec2(1,0.25),max(0.0,log2(length(VERTEX)*0.26))).rgb
-				* (0.19 + 0.62 * darkness * step(0.38,suite)) * (0.48 + 0.52*reveal);
+			// Two bays share one room. An odd stride visits all eight interiors before repeating.
+			float shop = floor(cell.x * 0.5);
+			float stride = elevation < 0.5 ? 3.0 : 5.0;
+			float slot = mod(floor(elevation * 16.0) + shop * stride, 8.0);
+			vec2 origin = vec2(mod(slot, 2.0), floor(slot * 0.5));
+			vec2 display = vec2(1.0 - (mod(cell.x, 2.0) + inner.x) * 0.5, inner.y);
+			vec2 atlas = (origin + clamp(display, 0.025, 0.975)) / vec2(2.0, 4.0);
+			float open = smoothstep(0.19, 0.52, noise_at(vec2(id, shop + 139.0)));
+			glow = textureLod(shops, atlas, max(0.0, log2(length(VERTEX) * 0.26))).rgb
+				* (0.19 + darkness * mix(-0.13, 0.53, open)) * (0.48 + 0.52*reveal);
 		}
 		ALBEDO = mix(ALBEDO,vec3(0.026,0.067,0.095)*(0.4+detail),pane);
 		EMISSION = glow*pane;
