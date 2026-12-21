@@ -83,6 +83,12 @@ func _visit(park: Node) -> void:
 		_check(bay.active == boat, "Board " + boat.name)
 		var berth: Vector3 = boat.global_position
 		Input.action_press("vehicle_accelerate")
+		var atlas := world.get_node("DistrictMap/Atlas")
+		atlas.toggle()
+		for i in 20:
+			await physics_frame
+		_check(boat.global_position == berth and is_zero_approx(boat.speed), "Atlas blocks throttle")
+		atlas.toggle()
 		for i in 120:
 			await physics_frame
 		Input.action_release("vehicle_accelerate")

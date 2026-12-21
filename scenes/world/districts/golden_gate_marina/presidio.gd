@@ -22,6 +22,8 @@ func build() -> void:
 	_plaza()
 	$Launches.docks[0].name = "WestBeach"
 	$Launches.docks[1].name = "FortPoint"
+	world.get_node("DistrictMap").visibility_changed.connect(_sync_launch_controls)
+	_sync_launch_controls()
 	for boat in $Launches.boats:
 		boat.get_node("Locator").visibility_range_end = 38
 	for z in [-864, -1024, -1144, -1244, -1320]:
@@ -29,6 +31,15 @@ func build() -> void:
 		place("Guide2" if z == -1320 else "Guide0", p)
 		solid(p + Vector3.UP * 1.24, Vector3(2.4, 2.5, 0.24))
 	place("Guide1", site(-6579, -1298), PI)
+
+
+func _sync_launch_controls() -> void:
+	var enabled: bool = not world.is_map_open()
+	$Launches.set_physics_process(enabled)
+	$Launches.set_process_unhandled_input(enabled)
+	if not enabled:
+		$Launches.toggle_pending = false
+		$Launches.panel.hide()
 
 
 func _process(delta: float) -> void:
