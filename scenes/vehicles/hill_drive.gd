@@ -67,6 +67,10 @@ func _walker() -> CharacterBody3D:
 
 # First-person stand-in so the hill can also run without the player module.
 class WalkIn extends CharacterBody3D:
+	var controls_enabled: bool:
+		get:
+			return is_physics_processing()
+
 	func set_controls_enabled(enabled: bool) -> void:
 		set_physics_process(enabled)
 
