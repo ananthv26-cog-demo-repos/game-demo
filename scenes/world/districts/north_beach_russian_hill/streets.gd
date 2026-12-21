@@ -57,11 +57,13 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
 	var start := 0.0
+	var mouth_north := 0.0
 	if brick:
 		# The survey starts on the tracks. Cut the straight approach at Hyde's
 		# asphalt edge, with a 2 cm overlap to seal the independently sampled meshes.
 		var approach := TOP.direction_to(curve.sample_baked(5))
 		start = (ASPHALT_HALF_WIDTH - 0.02) / approach.dot(EAST)
+		mouth_north = (curve.sample_baked(start) - TOP).dot(HYDE) + 3.0
 	var steps := ceili((length - start) / (0.55 if brick else 0.65))
 	var width := 4 if brick else 12
 	var stride := 2 * width + 1
@@ -80,11 +82,11 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 			var x := float(j - width) if brick else (j - width) * ASPHALT_HALF_WIDTH / width
 			var lateral := clampf(x, -3, 3) if brick else x
 			var position := center + lateral * side
-			if brick and lateral == -3 and entry < 8:
-				# Round the inside edge of the entrance rather than cutting
-				# a notch across the approach at the apex of the first bend.
-				var apron := smoothstep(0, 3.5, entry) * (1.0 - smoothstep(4, 8, entry))
-				position += HYDE * apron * 0.9
+			if brick and lateral == -3 and entry < 9:
+				# Flare the edge from the mouth until the bend takes over.
+				# A straight approach must not leave and re-enter the deck.
+				var north := (position - TOP).dot(HYDE)
+				position += HYDE * maxf(0, mouth_north + 0.02 * entry - north)
 			var point := at(position)
 			if brick:
 				# At the first bend the inner rows converge. Blend by eastward

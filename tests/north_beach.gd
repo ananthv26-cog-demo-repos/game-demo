@@ -103,7 +103,8 @@ func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
 			peak = maxf(peak, absf(hit.position.y - ground.y) if hit else INF)
 		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
 	# Eastbound tires cross both the mouth and the inside edge of the first bend.
-	for north: float in [-0.9, -0.5, -0.3]:
+	for track in range(-9, 7):
+		var north := track * 0.1
 		var last := 0.0
 		var step := 0.0
 		for i in range(250, 526):
