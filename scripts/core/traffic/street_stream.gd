@@ -5,7 +5,7 @@ const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
-const STOP_CENTER := 13.5 # Keep front bumpers behind the 10.9 m stop bar.
+const STOP_CENTER := 13.8 # Clear the 11.18 m outer edge with a 2.4 m front overhang.
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}

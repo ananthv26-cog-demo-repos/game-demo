@@ -175,7 +175,7 @@ func _test_traffic() -> void:
 				stopped = true
 				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
 	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
-	_check(closest_stop >= 13.3, "front bumper stays behind the crosswalk stop bar")
+	_check(closest_stop - 2.4 > 11.18, "front bumper stays behind the crosswalk stop bar")
 	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
 	for i in 3:
 		await physics_frame
