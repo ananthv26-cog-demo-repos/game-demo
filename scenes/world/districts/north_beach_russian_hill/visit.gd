@@ -80,6 +80,8 @@ class Walker extends CharacterBody3D:
 
 	func _physics_process(delta: float) -> void:
 		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		var speed := 6 if Input.is_action_pressed("sprint") else 3
+		var speed := 3.0
+		if Input.is_action_pressed("sprint"):
+			speed = 6.0 * float(get_meta(&"sprint_multiplier", 1.0))
 		velocity = basis * Vector3(move.x * speed, velocity.y - 9.81 * delta, move.y * speed)
 		move_and_slide()
