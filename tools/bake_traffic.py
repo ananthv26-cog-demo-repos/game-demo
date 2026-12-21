@@ -49,7 +49,10 @@ def lanes():
         name = row.get("streetname")
         if row["layer"] != "STREETS" or row.get("classcode") not in ("2", "3", "4", "5"):
             continue
-        if name in ("MARKET ST", "THE EMBARCADERO") or not row.get("line"):
+        # The world height field represents the surface, not stacked roads.
+        if not name or name.endswith(" TUNL") or not row.get("line"):
+            continue
+        if name in ("MARKET ST", "THE EMBARCADERO"):
             continue
         path = tuple(local(*p) for p in row["line"]["coordinates"])
         if path not in roads or len(path) > 8 or math.dist(path[0], path[-1]) < 1:
