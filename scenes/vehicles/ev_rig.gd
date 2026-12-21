@@ -8,7 +8,6 @@ const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
 var visuals: Visuals
 var spray: Array[CPUParticles3D] = []
 var patch: Decal
-var occupant: Node3D
 
 
 func _ready() -> void:
@@ -21,20 +20,6 @@ func _ready() -> void:
 	patch = Visuals.shadow()
 	add_child(patch)
 	_process(0)
-
-
-func seat(driver: CharacterBody3D) -> void:
-	var rig := driver.get_node_or_null("Rig")
-	if rig and rig.has_method("seated_model"):
-		occupant = rig.seated_model()
-		occupant.position = Vector3(0, -0.56, -0.48)
-		add_child(occupant)
-
-
-func unseat() -> void:
-	if occupant:
-		occupant.free()
-		occupant = null
 
 
 func _sprayer() -> CPUParticles3D:

@@ -51,31 +51,10 @@ func set_outfit(id: String) -> bool:
 
 
 # Convert model-space joint turns into each outfit's own local bind frame.
-func _turn(key: String, angles: Vector3, target: Skeleton3D = skeleton) -> void:
-	_pose(target, key, Quaternion.from_euler(angles * PI / 180))
-
-
-func _pose(target: Skeleton3D, key: String, turn: Quaternion) -> void:
+func _turn(key: String, angles: Vector3) -> void:
 	var bone: Array = _bind[key]
-	target.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
-
-
-# Pose a visual copy of the active outfit without moving the on-foot controller.
-func seated_model() -> Node3D:
-	var seated := (load(_model.scene_file_path) as PackedScene).instantiate() as Node3D
-	var bones := seated.find_children("*", "Skeleton3D")[0] as Skeleton3D
-	bones.reset_bone_poses()
-	for side: int in [1, -1]:
-		var prefix := "Left" if side == 1 else "Right"
-		_turn(prefix + "UpLeg", Vector3(-86, 0, -side * 4), bones)
-		_turn(prefix + "Leg", Vector3(29, 0, 0), bones)
-		_turn(prefix + "Foot", Vector3(-10, 0, 0), bones)
-		var spread := Quaternion(Vector3.BACK, deg_to_rad(-side * 68))
-		var inward := Quaternion(Vector3.UP, deg_to_rad(-side * 18))
-		_pose(bones, prefix + "Arm", inward * Quaternion(Vector3.RIGHT, deg_to_rad(-53)) * spread)
-		var elbow := Quaternion(spread.inverse() * Vector3.RIGHT, deg_to_rad(-50))
-		_pose(bones, prefix + "ForeArm", elbow)
-	return seated
+	var turn := Quaternion.from_euler(angles * PI / 180)
+	skeleton.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
 
 
 func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded: bool) -> void:
