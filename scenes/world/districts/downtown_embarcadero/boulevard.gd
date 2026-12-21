@@ -13,10 +13,17 @@ func build(city: Node3D) -> void:
 	crown = _leaves()
 	var direction := AXIS.normalized()
 	var across := direction.orthogonal()
-	# Double rails stop at Steuart. Follow the F line's turn, not the clock axis.
-	_tracks(Vector2.ZERO, AXIS, true)
-	_tracks(Vector2.ZERO, Vector2(84.53, 87.52))
-	_tracks(Vector2(84.53, 87.52), Vector2(149.8, 23.74))
+	# Round both corners of the F line, leaving the clock approach pedestrian-only.
+	var steuart := Vector2(84.53, 87.52)
+	var don_chee := Vector2(149.8, 23.74)
+	var entry := direction * 18
+	var turn := steuart.normalized() * 18
+	var exit := steuart + steuart.direction_to(don_chee) * 18
+	_tracks(AXIS, entry, true)
+	_tracks(entry, turn, false, Vector2.ZERO)
+	_tracks(turn, steuart - turn)
+	_tracks(steuart - turn, exit, false, steuart)
+	_tracks(exit, don_chee)
 	for distance in range(14, 1562, 15):
 		var near_crossing := false
 		for crossing in STOPS:
@@ -93,19 +100,31 @@ func ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, world.ground_height(p), p.y)
 
 
-func _tracks(a: Vector2, b: Vector2, lined := false) -> void:
+func _tracks(a: Vector2, b: Vector2, lined := false, corner := Vector2.INF) -> void:
 	var side := a.direction_to(b).orthogonal()
 	var count := ceili(a.distance_to(b) / 3)
+	if corner.is_finite():
+		count = 32
+		side = a.direction_to(corner).orthogonal()
+	var p := a
 	for i in count:
-		var p := a.lerp(b, float(i) / count)
-		var q := a.lerp(b, float(i + 1) / count)
+		var t := float(i + 1) / count
+		var q := a.lerp(b, t)
+		var next_side := side
+		if corner.is_finite():
+			var start := a.lerp(corner, t)
+			var end := corner.lerp(b, t)
+			q = start.lerp(end, t)
+			next_side = start.direction_to(end).orthogonal()
 		for offset in [-2.61, -1.17, 1.17, 2.61]:
-			beam(ground(p + side * offset), ground(q + side * offset), 0.094, "bec9c5")
+			beam(ground(p + side * offset), ground(q + next_side * offset), 0.094, "bec9c5")
 		if lined:
 			for offset in [-8.2, 8.2]:
 				beam(ground(p + side * offset), ground(q + side * offset), 0.11, "ffce42", STONE)
 				if i % 4 == 0:
 					beam(ground(p + side * offset * 0.6), ground(q + side * offset * 0.6), 0.12, IVORY, STONE)
+		p = q
+		side = next_side
 
 
 func palm(p: Vector2, h: float) -> void:
