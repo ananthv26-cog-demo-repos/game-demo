@@ -110,6 +110,11 @@ func _run() -> void:
 	paused = false
 	await _ticks(15)
 	_check(not gun.aiming and gun.ammo == 11, "opening a menu cancels buffered input")
+	witness.temperament = "bold"
+	combat.hit_by_shot(witness)
+	_check(witness.state == witness.State.FLEE, "a shot interrupts fighting")
+	combat._hit_npc(witness)
+	_check(witness.state == witness.State.FIGHT and hits.back() == 35, "a punch restarts retaliation without resetting health")
 	bay.queue_free()
 	await process_frame
 	await process_frame

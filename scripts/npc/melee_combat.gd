@@ -208,10 +208,15 @@ func _hit_npc(npc: CharacterBody3D, ranged := false) -> void:
 	state.quiet_time = 0.0
 	if ranged:
 		state.ranged = true
+		state.windup = 0.0
+		state.cooldown = 0.35
 		if state.retaliating:
 			state.retaliating = false
 			npc.end_fight()
 		npc.notice(&"gunshot", _player.global_position, _player, npc)
+	elif state.ranged:
+		state.ranged = false
+		state.retaliating = npc.begin_fight(_player)
 	state.health = maxi(0, state.health - (40 if ranged else 25))
 	_feedback.impact(npc)
 	if state.health == 0:
