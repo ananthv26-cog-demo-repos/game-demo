@@ -12,9 +12,17 @@ var _pending: Array[Vector2i] = []
 var _indices := PackedInt32Array()
 var _tangents := PackedFloat32Array()
 var _center := Vector2i.MAX
+var _markings := FileAccess.open("res://assets/city/markings.sfdata", FileAccess.READ)
+var _offsets: Dictionary[Vector2i, int] = {}
 
 
 func _ready() -> void:
+	while _markings.get_position() < _markings.get_length():
+		var key := Vector2i(_markings.get_32(), _markings.get_32())
+		_offsets[key] = _markings.get_position()
+		_markings.get_32()
+		var size := _markings.get_32()
+		_markings.seek(_markings.get_position() + size)
 	for row in SIDE:
 		for column in SIDE:
 			_tangents.append_array(PackedFloat32Array([1, 0, 0, -1]))
@@ -51,6 +59,25 @@ func _distance(cell: Vector2i) -> int:
 	return maxi(d.x, d.y)
 
 
+func street_lookup(cell: Vector2i) -> Image:
+	if not _offsets.has(cell):
+		return null
+	_markings.seek(_offsets[cell])
+	var size := _markings.get_32()
+	var bytes := _markings.get_buffer(_markings.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
+	var width := CELL / STEP
+	return Image.create_from_data(width, size / (width * 16), false, Image.FORMAT_RGBAF, bytes)
+
+
+func _street_material(cell: Vector2i) -> Material:
+	var image := street_lookup(cell)
+	if not image:
+		return material
+	var ground := material.duplicate() as ShaderMaterial
+	ground.set_shader_parameter("streets", ImageTexture.create_from_image(image))
+	return ground
+
+
 func _build_tile(data: CityData, cell: Vector2i) -> StaticBody3D:
 	var start := Vector2i((Vector2(cell * CELL) - CityData.FRAME.position) / STEP)
 	var vertices := PackedVector3Array()
@@ -81,7 +108,7 @@ func _build_tile(data: CityData, cell: Vector2i) -> StaticBody3D:
 	body.collision_mask = 0
 	var surface := MeshInstance3D.new()
 	surface.mesh = mesh
-	surface.material_override = material
+	surface.material_override = material if data.osm else _street_material(cell)
 	body.add_child(surface)
 	var collision := CollisionShape3D.new()
 	collision.shape = mesh.create_trimesh_shape()

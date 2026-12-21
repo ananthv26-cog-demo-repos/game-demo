@@ -82,6 +82,45 @@ func _test_data() -> void:
 	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
 	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+	if not data.osm:
+		_test_approach(Vector2(-1604.27, -844.57), Vector2(-1676.03, -906.19), 1)
+		_test_approach(Vector2(-2173.89, 3278.97), Vector2(-2088.45, 3271.94), 2)
+		# Mission crosses Z=3072 on the next block north.
+		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
+
+
+func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
+	var terrain := world.get_node("Terrain")
+	var axis := node.direction_to(other)
+	for along in [8.5, 26.5, 28.0, 40.0]:
+		for offset in [-4.45, -1.85, 1.85, 4.45]:
+			var point: Vector2 = node + axis * along + axis.orthogonal() * offset
+			var cell := Vector2i((point / CityData.CELL).floor())
+			var image: Image = terrain.street_lookup(cell)
+			_check(image != null, "street tile at %s" % point)
+			if not image:
+				return
+			var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
+			var indices := image.get_pixelv(square)
+			var matched := false
+			for i in 4:
+				var id := int(indices[i]) - 1
+				if id < 0:
+					break
+				var address := Vector2i(2 * (id % 32), 64 + id / 32)
+				var line := image.get_pixelv(address)
+				var profile := image.get_pixelv(address + Vector2i.RIGHT)
+				var start := Vector2(line.r, line.g)
+				var direction := Vector2(line.b, line.a)
+				var end := start + direction * profile.r
+				if minf(start.distance_to(node), end.distance_to(node)) > 0.02:
+					continue
+				if absf(direction.dot(axis)) < 0.999:
+					continue
+				var style := profile.b if start.distance_to(node) < 0.02 else profile.a
+				matched = (int(style) == crossing and profile.g > 5.5 and profile.g < 6.4
+						and absf(absf(direction.cross(point - start)) - absf(offset)) < 0.05)
+			_check(matched, "two-way lane, parking and crossing profile at %s" % point)
 
 
 func _test_clock() -> void:
@@ -186,3 +225,9 @@ func _test_streaming() -> void:
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
+	var bound := false
+	for tile in terrain.get_children():
+		if tile.position == Vector3(-9, 0, 12) * CityData.CELL:
+			var ground: ShaderMaterial = tile.get_child(0).material_override
+			bound = ground.get_shader_parameter("streets") is Texture2D
+	_check(bound != world.data.osm, "Mission tile uses street lookup only with DataSF")

@@ -34,8 +34,29 @@ first matching polygon wins. These are gameplay regions, not official boundaries
 Roots preload within 640 m and release beyond 900 m. Keep roots light; put
 expensive detail in distance-managed children. Save persistent state outside
 the district; subscribe to `district_loaded(id, node)` and `district_unloading(id, node)`.
-Avoid duplicating shared terrain. Detailed curbs, façades, roads, bridge decks,
-interiors and stalls belong to district scenes, not the base mask.
+Avoid duplicating shared terrain or painting over the streamed street markings.
+Façades, bridge decks, interiors and stalls belong to district scenes.
+
+### Street profiles
+
+After a DataSF city bake, run `uv run tools/bake_markings.py <cache-dir>` with the
+same survey vintage. Use a fresh directory to fetch current DataSF inputs.
+The OSM build keeps its own coverage mask. Straight street blocks use the shared
+ground shader, not extra meshes or colliders. Short blocks, curves, Market and
+The Embarcadero retain the mask rather than drawing through transit or bends.
+
+Each 256 m tile stores a 64 × 64 grid of up to four 1-based block indices per
+square, then pairs of RGBA float texels: start XZ and unit direction; length,
+half-width (negative for one-way), start/end crossing (0 none, 1 parallel,
+2 continental). Only confirmed continental intersections get zebra paint.
+Other junctions use parallel lines as a gameplay convention, not a signage survey.
+
+The curb is a flush material transition on the Jolt triangles. Mid-block
+perpendicular curb spans on Columbus (CNN 4300000), Mission (9115000) and 16th
+(725000) measure 18.28, 16.00 and 15.24 m. The simulation compresses those
+multi-lane roads to one through lane each way: centres at ±1.85 m, parking
+stripe at 3.36 m, parked cars near 4.45 m, arterial curb at 6.05 m. Local
+parking streets use 5.85 m (Mason 8830000 measures 11.78 m across).
 
 ```gdscript
 var world = get_tree().get_first_node_in_group(&"sf_world")
