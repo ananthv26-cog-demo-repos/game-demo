@@ -178,6 +178,23 @@ func _check_packing(plaza: Node3D) -> void:
 		"No market subtree or actors remain after packing")
 
 
+func _check_drive_view(plaza: Node3D, panel: MeshInstance3D) -> void:
+	var trees := plaza.get_children().filter(func(n): return n.scene_file_path.ends_with("/street_tree.glb"))
+	_check(not trees.is_empty(), "Promenade has street trees")
+	var start := Vector3(67.947, 1.41, -28.605)
+	var end := Vector3(46.568, 1.407, -57.448)
+	var view := PackedVector2Array([Vector2(start.x, start.z), Vector2(end.x, end.z)])
+	for x in [-2.44, 2.44]:
+		var edge := panel.to_global(Vector3(x, -0.61, 0))
+		view.append(Vector2(edge.x, edge.z))
+		_check(edge.y > 4, "Drive approach sign clears the canopies")
+	var hull := Geometry2D.convex_hull(view)
+	for tree: Node3D in trees:
+		var at := tree.global_position
+		_check(not Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), hull),
+			"Tree trunk clears the drive approach")
+
+
 func _check_approach(plaza: Node3D) -> void:
 	var arrows := plaza.find_children("MarketGuide*", "MeshInstance3D", false, false).filter(
 		func(sign): return is_equal_approx(absf(sign.basis.z.x), 1.0))
@@ -185,6 +202,15 @@ func _check_approach(plaza: Node3D) -> void:
 	if arrows.size() != 2:
 		return
 	_check(arrows[0].position.distance_to(arrows[1].position) < 0.1, "Turn arrows share the crossing")
+	var steuart := plaza.get_node_or_null("SteuartGuide") as MeshInstance3D
+	_check(steuart != null, "Named market turn at Steuart")
+	if steuart:
+		_check(steuart.mesh.size == arrows[0].mesh.size, "Street and plaza guides share a scale")
+		for eye in [Vector3(-35, 1.66, 35), Vector3(-18.12, 1.69, 18.12)]:
+			var toward: Vector3 = eye.direction_to(steuart.global_position)
+			_check(toward.dot(-steuart.global_basis.z) > 0.85 and toward.x + toward.z < -0.1,
+				"Steuart guide faces the tracks left of the clock")
+	_check_drive_view(plaza, arrows[0])
 	var turn: Vector3 = arrows[0].position
 	turn.y = 0.65
 	var walk := [Vector3(3, 0.65, -6), Vector3(-29, 0.65, -6), turn, Vector3(turn.x, 0.65, -45)]
