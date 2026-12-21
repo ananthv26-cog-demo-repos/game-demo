@@ -187,5 +187,6 @@ func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN, 1)
 		var hit := rig.get_world_3d().direct_space_state.intersect_ray(ray)
 		var clearance: float = hit.normal.dot(point - hit.position)
-		var expected := 0.124 if joint.ends_with("Foot") else (0.060 if joint.ends_with("Hand") else 0.09)
-		_check(absf(clearance - expected) < 0.015, "%s above slope: %.3f m" % [joint, clearance])
+		var expected := 0.124 if joint.ends_with("Foot") else (0.048 if joint.ends_with("Hand") else 0.09)
+		var tolerance := 0.015 if joint == "Head" else 0.008
+		_check(absf(clearance - expected) < tolerance, "%s above slope: %.3f m" % [joint, clearance])

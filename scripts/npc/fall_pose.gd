@@ -31,7 +31,7 @@ static func settle(visual: Node3D, rig: Skeleton3D) -> void:
 	tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	for side in ["Left", "Right"]:
 		_rest_limb(rig, tween, side + "UpLeg", side + "Foot", 0.124)
-		_rest_limb(rig, tween, side + "Arm", side + "Hand", 0.060)
+		_rest_limb(rig, tween, side + "Arm", side + "Hand", 0.048)
 	_contact(visual, _ground(visual, visual.to_global(Vector3.UP * visual.height * 0.65)), 0.78, 1.34)
 	_contact(visual, _ground(visual, visual.to_global(Vector3.UP * visual.height * 0.91)), 0.39, 0.44)
 
