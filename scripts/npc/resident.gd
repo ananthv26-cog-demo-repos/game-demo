@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Pose := preload("res://scripts/npc/local_pose.gd")
+const Dog := preload("res://scripts/npc/dog.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
@@ -63,6 +64,9 @@ func _ready() -> void:
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
 	add_child(_caption)
+	if is_in_group(&"dog_walker"):
+		_visual.holding_leash = true
+		add_child(Dog.new(_visual, hash(home)))
 
 
 func _clear(at: Vector3) -> bool:
@@ -229,10 +233,18 @@ func _physics_process(delta: float) -> void:
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
 	move_and_slide()
 	if is_on_wall() and state == State.ROUTINE:
-		_returning = not _returning
-		_pause = 0.8
+		_blocked()
 	var travel := get_real_velocity()
-	_visual.animate(delta, Vector2(travel.x, travel.z).length(), state == State.TALK, state == State.WARN)
+	_animate(delta, Vector2(travel.x, travel.z).length())
+
+
+func _blocked() -> void:
+	_returning = not _returning
+	_pause = 0.8
+
+
+func _animate(delta: float, speed: float) -> void:
+	_visual.animate(delta, speed, state == State.TALK, state == State.WARN)
 
 
 func _routine(delta: float) -> Vector3:

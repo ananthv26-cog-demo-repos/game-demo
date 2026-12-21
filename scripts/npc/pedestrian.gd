@@ -1,0 +1,91 @@
+extends "res://scripts/npc/resident.gd"
+
+var path: PackedVector2Array
+var waypoint := 1
+var direction := 1
+var pace := 1.3
+var portal: WeakRef
+var model_index: int
+var pose_interval := 0.0
+var _elapsed := 0.0
+var _waiting := false
+var _chat := false
+
+
+func _animate(delta: float, speed: float) -> void:
+	_elapsed += delta
+	if state == State.ROUTINE and _elapsed < pose_interval:
+		return
+	_visual.animate(_elapsed, speed, state == State.TALK or (state == State.ROUTINE and _chat), state == State.WARN)
+	_elapsed = 0.0
+
+
+func _routine(delta: float) -> Vector3:
+	_pause -= delta
+	if _pause > 0:
+		return Vector3.ZERO
+	if portal:
+		_chat = not _chat
+		_pause = _rng.randf_range(1.6, 4.2)
+		_heading = _facing + _rng.randf_range(-0.35, 0.35)
+		return Vector3.ZERO
+	var here := Vector2(global_position.x, global_position.z)
+	var gap := path[waypoint] - here
+	if _waiting:
+		if not _safe_to_cross():
+			_pause = 0.32
+			return Vector3.ZERO
+		_waiting = false
+	if gap.length() < 0.15:
+		if waypoint == 0 or waypoint == path.size() - 1:
+			direction = -direction
+			_pause = _rng.randf_range(1.0, 3.4)
+			_heading += direction * 1.1
+		elif waypoint + direction in [1, 2]:
+			_waiting = true
+			_pause = _rng.randf_range(0.9, 2.1)
+			var crossing := path[waypoint + direction] - here
+			_heading = atan2(-crossing.x, -crossing.y) + 0.8 * direction
+		waypoint += direction
+		return Vector3.ZERO
+	return Vector3(gap.x, 0, gap.y).normalized() * pace
+
+
+func _blocked() -> void:
+	if portal:
+		return
+	direction = -direction
+	waypoint += direction
+	_waiting = false
+	_pause = 0.45
+
+
+func _safe_to_cross() -> bool:
+	var center := (path[1] + path[2]) * 0.5
+	var query := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 36.0
+	query.shape = sphere
+	query.transform.origin = Vector3(center.x, global_position.y, center.y)
+	query.collision_mask = 4 | 8
+	for hit in get_world_3d().direct_space_state.intersect_shape(query, 64):
+		var car := hit.collider as PhysicsBody3D
+		if not car or car.is_in_group(&"npc"):
+			continue
+		var pos := Vector2(car.global_position.x, car.global_position.z)
+		var velocity_3d := Vector3.ZERO
+		if car is RigidBody3D:
+			velocity_3d = car.linear_velocity
+		elif car is CharacterBody3D:
+			velocity_3d = car.velocity
+			if car.get("speed") != null:
+				velocity_3d = -car.global_basis.z * car.get("speed")
+		if velocity_3d.length_squared() < 0.01:
+			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, path[1], path[2])) < 2.4:
+				return false
+			continue
+		var future := pos + Vector2(velocity_3d.x, velocity_3d.z) * 3.0
+		var near := Geometry2D.get_closest_points_between_segments(pos, future, path[1], path[2])
+		if near[0].distance_to(near[1]) < 3.0:
+			return false
+	return true
