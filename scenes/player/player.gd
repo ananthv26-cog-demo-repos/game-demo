@@ -99,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	if input.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 	var fast := Input.is_action_pressed("sprint")
-	var speed := 1.8 if _crouched else 3.8
+	var speed := 1.05 if _crouched else 1.65
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
 	elif fast and not _crouched:
@@ -129,5 +129,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and fall > 4.0:
 		camera.impact(fall)
-	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	var travel := get_position_delta()
+	var pace := Vector2(travel.x, travel.z).length() / delta
+	rig.animate(delta, pace, _swimming, _crouched, is_on_floor())
 	camera.track(delta, planar.length(), _swimming, _crouched)

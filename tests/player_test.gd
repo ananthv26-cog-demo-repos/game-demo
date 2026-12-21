@@ -36,6 +36,7 @@ func _run() -> void:
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	await _check_walk(player)
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
 		Engine.physics_ticks_per_second = rate
@@ -94,6 +95,50 @@ func _run() -> void:
 	bay.free()
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _joint(rig: Skeleton3D, joint: String) -> Vector3:
+	return rig.to_global(rig.get_bone_global_pose(rig.find_bone("mixamorig_" + joint)).origin)
+
+
+func _check_walk(player: CharacterBody3D) -> void:
+	var start := player.position
+	player.position.z = 12
+	Input.action_press("move_forward")
+	await _frames(15)
+	for outfit in ["climbing-suit", "casual"]:
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		var rig: Skeleton3D = player.rig.skeleton
+		var from := player.position
+		var widest := 0.0
+		var forward := [false, false]
+		var behind := [false, false]
+		var plants := [0, 0]
+		var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
+		for tick in Engine.physics_ticks_per_second:
+			await physics_frame
+			for i in 2:
+				var side := "Left" if i == 0 else "Right"
+				var foot := _joint(rig, side + "Foot")
+				var hand := _joint(rig, side + "Hand") - player.position
+				widest = maxf(widest, absf(hand.x))
+				if hand.z < -0.2 and foot.z > player.position.z + 0.15:
+					forward[i] = true
+				if hand.z > 0.1 and foot.z < player.position.z - 0.2:
+					behind[i] = true
+				if foot.y - player.position.y < 0.19 and absf(foot.z - previous[i].z) < 0.005:
+					plants[i] += 1
+				previous[i] = foot
+		_check(from.z - player.position.z > 1.3 and from.z - player.position.z < 1.9, "walking pace")
+		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
+			outfit + " wrists stay near the hips and swing opposite the legs")
+		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
+	Input.action_release("move_forward")
+	await _frames(15)
+	for side in ["Left", "Right"]:
+		var hand := _joint(player.rig.skeleton, side + "Hand")
+		_check(absf(hand.x - player.position.x) < 0.3, "hands relax at rest")
+	player.position = start
 
 
 func _check_blur(camera: Camera3D, lab: Node) -> void:
