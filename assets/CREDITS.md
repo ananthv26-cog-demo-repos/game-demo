@@ -23,3 +23,9 @@ The asphalt and concrete ARM maps store metallic in their blue channel.
   [San Francisco Cable Car bell. January 2019](https://freesound.org/people/Halfofthesky/sounds/494804/)
   by Halfofthesky ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
   No audio from that recording is included.
+
+## Residents
+
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
