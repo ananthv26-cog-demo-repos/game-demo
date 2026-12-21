@@ -180,6 +180,10 @@ func run() -> void:
 	check(not host.panel.visible,"Farewell clears upstairs")
 	await interact()
 	check(site.to_local(walker.position).y < 1,"Lift returns to street")
+	host._recover()
+	await interact()
+	check(host.voice.stream == null and site.to_local(walker.position).y >= 7.95,"Cleo admits a familiar rider during unvoiced recovery")
+	await interact()
 	var curb := walker.position
 	var vehicle := RigidBody3D.new()
 	vehicle.freeze = true

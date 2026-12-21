@@ -29,7 +29,8 @@ class Host extends Resident:
 		var familiar: bool = memory.get(player.get_instance_id(),"") == "met"
 		var answer := super.interact(player)
 		if familiar and not answer.is_empty() and state == State.TALK:
-			_until = maxf(1.6, voice.stream.get_length())
+			if voice.stream:
+				_until = maxf(1.6, voice.stream.get_length())
 			admit.emit(player)
 		return answer
 
