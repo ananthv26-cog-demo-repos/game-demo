@@ -18,6 +18,7 @@ func _init() -> void:
 	_foliage.set_shader_parameter("leaf_map", leaves.albedo_texture)
 	_foliage.set_shader_parameter("normal_map", leaves.normal_texture)
 	_foliage.set_shader_parameter("arm_map", leaves.roughness_texture)
+	_foliage.set_shader_parameter("metallic_factor", leaves.metallic)
 
 
 func create(profile: StringName) -> MeshInstance3D:

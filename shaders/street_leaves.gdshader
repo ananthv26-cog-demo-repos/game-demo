@@ -4,6 +4,7 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 uniform sampler2D leaf_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm_map : filter_linear_mipmap;
+uniform float metallic_factor : hint_range(0.0, 1.0) = 0.0;
 
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -21,7 +22,7 @@ void fragment() {
 	vec3 arm = texture(arm_map, UV).rgb;
 	ALBEDO = leaf.rgb * COLOR.rgb;
 	ROUGHNESS = arm.g;
-	METALLIC = arm.b;
+	METALLIC = arm.b * metallic_factor;
 	NORMAL_MAP = texture(normal_map, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.55;
 	BACKLIGHT = ALBEDO * vec3(1.15, 0.85, 0.42);
