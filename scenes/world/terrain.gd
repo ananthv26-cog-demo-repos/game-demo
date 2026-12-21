@@ -106,7 +106,7 @@ func stream(data: CityData, focus: Vector2) -> void:
 				if CityData.FRAME.has_point(Vector2(cell * CELL)):
 					_pending.append(cell)
 		_pending.sort_custom(func(a, b): return _distance(a) > _distance(b))
-	_collect_geometry()
+	var mesh_published := _collect_geometry()
 	# Never wait for the worker inside the safety ring, including after a teleport.
 	while not _pending.is_empty():
 		var cell: Vector2i = _pending.back()
@@ -121,7 +121,7 @@ func stream(data: CityData, focus: Vector2) -> void:
 			_install_strip(tile)
 		_finish_tile(data, cell, tile)
 
-	if not _pending.is_empty():
+	if not mesh_published and not _pending.is_empty():
 		var cell: Vector2i = _pending.back()
 		var tile: Tile = _tiles.get(cell)
 		if tile != null:
@@ -180,14 +180,16 @@ func _prepare_next(data: CityData) -> void:
 			return
 
 
-func _collect_geometry() -> void:
+func _collect_geometry() -> bool:
 	if _job == -1 or not WorkerThreadPool.is_task_completed(_job):
-		return
+		return false
 	WorkerThreadPool.wait_for_task_completion(_job)
 	_job = -1
-	if _pending.has(_job_cell) and not _tiles.has(_job_cell):
+	var ready := _pending.has(_job_cell) and not _tiles.has(_job_cell)
+	if ready:
 		_add_tile(_job_cell, _job_geometry)
 	_job_geometry = null
+	return ready
 
 
 func _add_tile(cell: Vector2i, geometry: TileGeometry) -> void:

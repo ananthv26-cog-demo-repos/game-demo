@@ -536,6 +536,12 @@ func _test_terrain(data: CityData) -> void:
 		terrain.free()
 		return
 	var tile := terrain._tiles[outer]
+	_check(not tile.complete() and tile.get_child_count() == 1 and tile.get_child(0) is MeshInstance3D,
+		"distant mesh publishes without installing a strip on the same frame")
+	deadline = Time.get_ticks_msec() + 5000
+	while tile.get_child_count() == 1 and Time.get_ticks_msec() < deadline:
+		await process_frame
+		terrain.stream(data, Vector2.ZERO)
 	_check(not tile.complete() and tile.get_child_count() == 2, "one distant strip and a mesh before collision completion")
 	_check(tile.get_child(0) is MeshInstance3D and tile.get_child(1) is CollisionShape3D, "distant mesh publishes before collision completion")
 	var corner := Vector2(outer * CityData.CELL)
