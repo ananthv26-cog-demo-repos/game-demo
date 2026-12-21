@@ -15,6 +15,10 @@ func _run() -> void:
 	var city := SF.instantiate()
 	city.focus = POLK
 	root.add_child(city)
+	# This test controls the crossing vehicle; live drivers would also block its clear case.
+	var drivers := city.get_node_or_null("StreetTraffic")
+	if drivers:
+		drivers.set_physics_process(false)
 	var traffic := city.get_node("FootTraffic")
 	await _ticks(90)
 	var crossing: Walker

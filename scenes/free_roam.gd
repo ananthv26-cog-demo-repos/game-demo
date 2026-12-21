@@ -3,8 +3,8 @@ extends Node3D
 const EV := preload("res://scenes/vehicles/hover_car.tscn")
 # X, Z and heading in radians. Keep both door landings clear of street furniture.
 const PARKING := {
-	"WestBeach": Vector3(-6555, -1301, PI / 2),
-	"PresidioDrive": Vector3(-6521, -1237, 0.22),
+	"WestBeach": Vector3(-6555, -1301, -PI / 2),
+	"PresidioDrive": Vector3(-6505.2, -1285, 0),
 	"Marina": Vector3(-4480, -1177, -1.40),
 	"UnionStreet": Vector3(-1337, -643, 1.74),
 	"Market": Vector3(-64, 73, -2.35),
@@ -30,6 +30,11 @@ func _ready() -> void:
 		Vector3(-6562, 1, -1300), Vector3(-6530, 1, -1300),
 		Vector3(-6528, 1, -1324), Vector3(-6570, 1, -1324),
 	]), 0, 2)
+	var drivers := world.get_node_or_null("StreetTraffic")
+	if drivers:
+		# Start traffic after the district's static collision is in place.
+		drivers.set_physics_process(false)
+		preload("res://scenes/world/crissy_drive.gd").install(world)
 	for id in PARKING:
 		var spot: Vector3 = PARKING[id]
 		var car := EV.instantiate() as RigidBody3D
@@ -39,12 +44,14 @@ func _ready() -> void:
 		add_child(car)
 		cars.append(car)
 	# The terrain streams first. Don't drop the player through the plaza before its slab arrives.
-	var deadline := Time.get_ticks_msec() + 30000
+	var deadline := Time.get_ticks_msec() + 90000
 	while not _plaza_loaded():
 		if Time.get_ticks_msec() > deadline:
 			push_error("Presidio plaza did not load. Starting on the base terrain.")
 			break
 		await get_tree().process_frame
+	if drivers:
+		drivers.set_physics_process(true)
 	player.set_controls_enabled(true)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

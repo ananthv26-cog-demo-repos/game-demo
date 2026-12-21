@@ -5,7 +5,8 @@ const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
-const STOP_CENTER := 13.8 # Clear the 11.18 m outer edge with a 2.4 m front overhang.
+# Allow for curved approaches: path distance overstates bumper clearance.
+const STOP_CENTER := 14.3 # 11.18 m outer edge + 2.4 m front overhang + bend allowance.
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}
@@ -17,6 +18,7 @@ var tram: Driver
 var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
+var park_starts: Dictionary[Vector2, bool] = {}
 
 
 func _init(city: World) -> void:
@@ -31,15 +33,21 @@ func _init(city: World) -> void:
 		var lane := PackedVector2Array()
 		for p in points:
 			lane.append(Vector2(p[0], p[1]))
-		if not exits.has(lane[0]):
-			exits[lane[0]] = []
-		exits[lane[0]].append(lane)
-		var cell := Vector2i((lane[0].lerp(lane[-1], 0.5) / CELL).floor())
-		if not cells.has(cell):
-			cells[cell] = []
-		cells[cell].append(lane)
+		add_lane(lane, false)
 	for p in network[1]:
 		track.add_point(Vector2(p[0], p[1]))
+
+
+func add_lane(lane: PackedVector2Array, park := true) -> void:
+	if park:
+		park_starts[lane[0]] = true
+	if not exits.has(lane[0]):
+		exits[lane[0]] = []
+	exits[lane[0]].append(lane)
+	var cell := Vector2i((lane[0].lerp(lane[-1], 0.5) / CELL).floor())
+	if not cells.has(cell):
+		cells[cell] = []
+	cells[cell].append(lane)
 
 
 func _physics_process(delta: float) -> void:
@@ -128,9 +136,10 @@ func _stream(focus: Vector2) -> void:
 	for entry in nearby:
 		var lane: PackedVector2Array = entry[1]
 		var length := lane[0].distance_to(lane[-1])
-		if length < 44:
+		var park := park_starts.has(lane[0])
+		if length < 44 and not (park and arrival and length >= 36):
 			continue
-		var offset := rng.randf_range(12, length - 32)
+		var offset := rng.randf_range(12, length - 32) if length >= 44 else length / 2 - CORNER
 		var p := lane[0].lerp(lane[-1], (offset + CORNER) / length)
 		var radius := p.distance_to(focus)
 		if radius < (16 if arrival else 138) or radius > 220:
@@ -141,7 +150,9 @@ func _stream(focus: Vector2) -> void:
 		_route(car, lane, offset)
 		p = car.path.sample_baked(offset)
 		radius = p.distance_to(focus)
-		if radius < (16 if arrival else 138) or radius > 220 or not _clear(p):
+		# A single access road cannot absorb the downtown grid's arrival rate.
+		var gap := 30.0 if not arrival and park else 14.0
+		if radius < (16 if arrival else 138) or radius > 220 or not _clear(p, gap):
 			car.free()
 			continue
 		car.cruise = rng.randf_range(7.4, 11.8)
@@ -157,11 +168,11 @@ func _stream(focus: Vector2) -> void:
 			break
 
 
-func _clear(p: Vector2) -> bool:
+func _clear(p: Vector2, gap := 14.0) -> bool:
 	if tram and tram.xz().distance_to(p) < 12:
 		return false
 	for car in cars:
-		if car.xz().distance_to(p) < 14:
+		if car.xz().distance_to(p) < gap:
 			return false
 	return true
 

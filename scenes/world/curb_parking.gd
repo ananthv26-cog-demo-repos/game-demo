@@ -24,6 +24,7 @@ var draw_distance := 175.0
 var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
 var _index: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[Vector2i, StaticBody3D] = {}
+var _extra: Dictionary[Vector2i, Array] = {}
 var _pending: Array[Vector2i] = []
 var _center := Vector2i.MAX
 var _meshes: Array[Mesh] = []
@@ -62,6 +63,11 @@ func _ready() -> void:
 		car.free()
 
 
+func add_space(p: Vector2, yaw: float, model: int, finish: int) -> void:
+	var key := Vector2i((p / CELL).floor())
+	_extra.get_or_add(key, []).append([p, yaw, model, Color(FINISHES[finish]).srgb_to_linear()])
+
+
 func _process(_delta: float) -> void:
 	var focus: Vector2 = get_parent().focus
 	var center := Vector2i((focus / CELL).floor())
@@ -75,7 +81,7 @@ func _process(_delta: float) -> void:
 		for x in range(-RADIUS, RADIUS + 1):
 			for z in range(-RADIUS, RADIUS + 1):
 				var key := center + Vector2i(x, z)
-				if _index.has(key) and not _active.has(key):
+				if (_index.has(key) or _extra.has(key)) and not _active.has(key):
 					_pending.append(key)
 		_pending.sort_custom(func(a, b): return _distance(a) > _distance(b))
 	# Immediate collision on arrival, amortize the distant rows while driving.
@@ -94,8 +100,9 @@ func _install(key: Vector2i) -> void:
 	var tile := StaticBody3D.new()
 	tile.collision_mask = 0
 	_active[key] = tile
-	var cursor := _index[key]
-	var count := _bytes.decode_u16(cursor)
+	var slots: Array = _extra.get(key, []).duplicate()
+	var cursor: int = _index.get(key, 0)
+	var count := _bytes.decode_u16(cursor) if _index.has(key) else 0
 	cursor += 2
 	var groups := [[], [], [], []]
 	for i in count:
@@ -104,10 +111,13 @@ func _install(key: Vector2i) -> void:
 		var model := _bytes[cursor + 6]
 		var color := Color(FINISHES[_bytes[cursor + 7]]).srgb_to_linear()
 		cursor += STRIDE
-		var pose := _on_grade(p, yaw, AXLES[model])
+		slots.append([p, yaw, model, color])
+	for slot in slots:
+		var model: int = slot[2]
+		var pose := _on_grade(slot[0], slot[1], AXLES[model])
 		if pose == Transform3D.IDENTITY or pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
 			continue
-		groups[model].append([pose * _offsets[model], color])
+		groups[model].append([pose * _offsets[model], slot[3]])
 		var owner_id := tile.create_shape_owner(tile)
 		var shape := _shapes[model]
 		tile.shape_owner_add_shape(owner_id, shape)

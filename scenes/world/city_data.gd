@@ -30,6 +30,7 @@ func _init() -> void:
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
 	if not osm:
+		_grade_plaza()
 		_grade_block(Vector2(-2177.25, -716.55), Vector2(-2194.49, -819.92))
 	for route in network.transit:
 		transit.append(_path(route))
@@ -48,6 +49,19 @@ func _init() -> void:
 		_file.get_32()
 		var length := _file.get_32()
 		_file.seek(_file.get_position() + length)
+
+
+# The survey includes shrubs and a depression where the Breakwater access
+# road meets the entry ramp. Grade the same samples the tires and NPCs use.
+func _grade_plaza() -> void:
+	for z in range(-1328, -1240, STEP):
+		for x in range(-6608, -6488, STEP):
+			var dx := maxf(0, absf(x + 6549) - 48)
+			var dz := maxf(0, absf(z + 1287) - 28)
+			var blend := 1.0 - smoothstep(0, 10, maxf(dx, dz))
+			var cell := Vector2i((Vector2(x, z) - FRAME.position) / STEP)
+			var grade := lerpf(sample(cell.x, cell.y), 0.32, blend)
+			_heights.encode_s16(2 * (cell.x + cell.y * SIDE), roundi(100 * grade))
 
 
 # The Hyde park embankment bleeds into the surveyed road at 4 m resolution.
