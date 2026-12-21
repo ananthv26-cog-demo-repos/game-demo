@@ -20,3 +20,9 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 `fonts/roboto/`. [Roboto 2.001047, hinted fonts](https://github.com/googlefonts/roboto/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted)
 — Copyright 2015 Google Inc. All Rights Reserved.
 [Apache License 2.0](fonts/roboto/LICENSE.txt).
+
+## Residents
+
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
