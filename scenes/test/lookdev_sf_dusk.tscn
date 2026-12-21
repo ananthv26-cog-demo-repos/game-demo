@@ -32,7 +32,8 @@ light_energy = 0.58
 light_specular = 0.34
 light_volumetric_fog_energy = 0.36
 shadow_enabled = true
-directional_shadow_max_distance = 118.0
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 82.0
 
 [node name="LookdevCamera" type="Camera3D" parent="."]
 current = true
