@@ -1,8 +1,9 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Script" path="res://scenes/world/supertalls.gd" id="16_towers"]
 [ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
 [ext_resource type="Shader" path="res://scenes/world/bay.gdshader" id="5_water"]
 [ext_resource type="Texture2D" path="res://assets/city/cover.png" id="6_cover"]
@@ -61,6 +62,9 @@ collision_mask = 2
 [node name="Volume" type="CollisionShape3D" parent="WaterArea"]
 position = Vector3(0, -16, 0)
 shape = SubResource("Swim")
+
+[node name="Supertalls" type="Node3D" parent="."]
+script = ExtResource("16_towers")
 
 [node name="Districts" type="Node3D" parent="."]
 
