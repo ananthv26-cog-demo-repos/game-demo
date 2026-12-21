@@ -124,6 +124,30 @@ func climb(travel: Vector3, mantle: float) -> void:
 		_turn(prefix + "Hand", Quaternion(hinge, deg_to_rad(wrist)).get_euler() * 180 / PI)
 
 
+func latch() -> void:
+	if AudioServer.get_driver_name() != "Dummy":
+		_contact.position = Vector3.UP * 2
+		_contact.stream = _grip_sound()
+		_contact.pitch_scale = 0.75
+		_contact.play()
+
+
+func hang(delta: float, speed: float) -> void:
+	_phase += delta * 4.2
+	_model.position.y = 0
+	_turn("Hips", Vector3(0, 0, sin(_phase) * 3))
+	_turn("Spine", Vector3(4, 0, -sin(_phase) * 3))
+	_turn("Head", Vector3(12, 0, 0))
+	for side in [1, -1]:
+		var prefix := "Left" if side == 1 else "Right"
+		_turn(prefix + "Arm", Vector3(-8, 0, side * 80))
+		_turn(prefix + "ForeArm", Vector3(0, 0, side * 15))
+		_turn(prefix + "Hand", Vector3(-50, 0, 0))
+		_turn(prefix + "UpLeg", Vector3(-20 + speed * 2 + side * sin(_phase) * 12, 0, -side * 6))
+		_turn(prefix + "Leg", Vector3(45 + side * 16, 0, 0))
+		_turn(prefix + "Foot", Vector3(15, 0, 0))
+
+
 # A rubber pad seating, then a short mechanical latch.
 func _grip_sound() -> AudioStreamWAV:
 	var sound := AudioStreamWAV.new()

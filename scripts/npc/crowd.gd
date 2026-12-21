@@ -125,6 +125,10 @@ func _nearest(player: Node3D) -> Local:
 			var gap := player.global_position.distance_to(counter.global_position)
 			if gap <= 2.0:
 				distance = minf(distance, gap)
+	# A passing pedestrian must not take the prompt at an attended hatch.
+	for staff in get_tree().get_nodes_in_group(&"counter_staff"):
+		if staff is Local and player.global_position.distance_to(staff.global_position) < distance and staff.can_talk(player):
+			return staff
 	for npc in get_tree().get_nodes_in_group(&"npc"):
 		if npc is Local:
 			var d := player.global_position.distance_to(npc.global_position)
