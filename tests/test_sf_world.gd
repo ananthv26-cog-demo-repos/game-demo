@@ -101,6 +101,55 @@ func _test_data() -> void:
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
 
 
+func _test_skyline() -> void:
+	var towers := world.get_node("Supertalls")
+	var mist := world.get_node("MarketMist") as FogVolume
+	var corridor := AABB(-mist.size * 0.5, mist.size)
+	_check(not corridor.has_point(mist.to_local(Vector3(21, 5, -21))), "keep sea-level fog")
+	_check(not corridor.has_point(mist.to_local(Vector3(-2144, 100, 3287.6))), "keep Mission haze")
+	_check(corridor.has_point(mist.to_local(Vector3(0, 100, 0))), "break up fog above Market")
+	var lots := {"Narrows": "201006.0000139", "Nautilus": "201006.0000422", "Tideglass": "201006.0000344"}
+	var space := world.get_world_3d().direct_space_state
+	for label in lots:
+		var body := towers.get_node(label) as StaticBody3D
+		var instance := body.get_child(0) as MeshInstance3D
+		var bounds := instance.get_aabb()
+		_check(bounds.end.y > 450 and bounds.position.y < 0, label + " grounded supertall")
+		_check(instance.mesh.get_surface_count() == 1, label + " batched facade")
+		# Keep both historic silhouettes clear from the bay and the Lombard crest.
+		var site := Vector2(body.position.x, body.position.z)
+		var radius := Vector2(bounds.size.x, bounds.size.z).length() * 0.5
+		for eye: Vector2 in [Vector2(655, -450), Vector2(-2194, -820)]:
+			for landmark in world.points_of_interest():
+				if landmark.name not in ["Transamerica Pyramid", "Salesforce Tower"]:
+					continue
+				var bearing := eye.direction_to(landmark.position)
+				var clearance := absf(bearing.angle_to(eye.direction_to(site)))
+				var margin := asin(30.0 / eye.distance_to(landmark.position))
+				_check(clearance > margin + asin(radius / eye.distance_to(site)),
+					"%s clear of %s from %s" % [label, landmark.name, eye])
+		var p := body.position + Vector3.UP * 120
+		var ray := PhysicsRayQueryParameters3D.create(p - Vector3.RIGHT * 90, p + Vector3.RIGHT * 90, 1)
+		_check(space.intersect_ray(ray).get("collider") == body, label + " solid envelope")
+		if not world.data.osm:
+			var cell := Vector2i((site / CityData.CELL).floor())
+			var footprint := PackedVector2Array()
+			for lot in world.data.footprints_in_cell(cell):
+				if lot.id == lots[label]:
+					footprint = lot.rings[0]
+			var contained := not footprint.is_empty()
+			for v: Vector3 in instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if v.y < 0:
+					var point := body.to_global(v)
+					contained = contained and Geometry2D.is_point_in_polygon(Vector2(point.x, point.z), footprint)
+			_check(contained, label + " fits inside survey lot")
+	var skin := towers.get_node("Narrows").get_child(0).material_override as ShaderMaterial
+	world.clock.set_time(1, 720)
+	_check(is_zero_approx(skin.get_shader_parameter("night")), "daytime offices")
+	world.clock.set_time(1, 1320)
+	_check(is_equal_approx(skin.get_shader_parameter("night"), 1.0), "lit offices after dusk")
+
+
 func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void:
 	var env := lighting.environment
 	var sky := env.sky.sky_material as ShaderMaterial
@@ -321,6 +370,7 @@ func _test_streaming() -> void:
 	await process_frame
 	var districts := world.get_node("Districts")
 	_check(not districts.has_node("downtown_embarcadero"), "unload beyond margin")
+	_test_skyline()
 	world.focus = Vector2(-2170, 3260)
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
