@@ -1,42 +1,66 @@
 extends CompositorEffect
-## Reject history where a moving surface reveals a different surface behind it.
-## Godot 4.4's TAA uses prev_velocity only for rejection, then replaces it from
-## the real motion vectors. Never modify the current velocity or color buffers.
+## Limit stale TAA history on moving surfaces before Godot resolves the frame.
+## Current color and motion vectors remain untouched.
 
 const SOURCE := """
 #version 450
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(rg16f, set = 0, binding = 0) uniform readonly image2D velocity;
-layout(rg16f, set = 0, binding = 1) uniform image2D previous;
+layout(rgba16f, set = 0, binding = 1) uniform image2D history;
+layout(rgba16f, set = 0, binding = 2) uniform readonly image2D color;
+layout(rg16f, set = 0, binding = 3) uniform readonly image2D previous;
+
+// Separate brightness from chroma: noisy shadows on pavement can span a
+// wide luminance range without making the old jacket color plausible.
+vec3 to_ycocg(vec3 c) {
+	return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25)));
+}
+
+vec3 to_rgb(vec3 c) {
+	return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
 
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(velocity);
 	if (any(greaterThanEqual(p, size))) return;
+	vec2 motion = imageLoad(velocity, p).xy * size;
+	vec2 prior = imageLoad(previous, p).xy * size;
+	float delta = length(prior - motion);
+	if (max(length(motion), delta) < 0.75) return;
 
-	vec2 prior = imageLoad(previous, p).xy;
-	vec2 motion = imageLoad(velocity, p).xy;
-	float difference = length((prior - motion) * size);
-	if (difference < 0.75) return;
+	// One writer per history texel. Motion points backwards: predict its
+	// current position and require the surface there to agree within a pixel.
+	ivec2 now = p - ivec2(round(motion));
+	if (any(lessThan(now, ivec2(1))) || any(greaterThanEqual(now, size - 1))) return;
+	if (length(imageLoad(velocity, now).xy * size - motion) > 1.0) return;
 
-	// Work in history coordinates: one writer per texel. Godot motion
-	// points backwards, so subtract it to predict each surface's position.
-	ivec2 now = p - ivec2(round(motion * size));
-	if (any(lessThan(now, ivec2(0))) || any(greaterThanEqual(now, size))) return;
-	vec2 back = imageLoad(velocity, now).xy;
-	if (length((back - motion) * size) > 0.75) return;
+	// Only gather samples moving with the center, not across the silhouette.
+	vec3 total = vec3(0.0);
+	vec3 square = vec3(0.0);
+	float count = 0.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 s = now + ivec2(x, y);
+			if (length(imageLoad(velocity, s).xy * size - motion) > 1.0) continue;
+			vec3 c = to_ycocg(imageLoad(color, s).rgb);
+			total += c;
+			square += c * c;
+			count += 1.0;
+		}
+	}
+	vec3 mean = total / count;
+	vec3 dev = sqrt(abs(square / count - mean * mean));
 
-	// A change across the entire frame is camera acceleration, not an occluder.
-	ivec2 ahead = p - ivec2(round(prior * size));
-	if (any(lessThan(ahead, ivec2(0))) || any(greaterThanEqual(ahead, size))) return;
-	vec2 front = imageLoad(velocity, ahead).xy;
-	if (length((front - back) * size) < difference * 0.5) return;
-
-	// Godot 4.4's resolve ramps from 2.5 to 102.5 pixels of velocity
-	// difference. Reach full rejection at a 2-pixel discontinuity instead.
-	float reject = smoothstep(0.75, 2.0, difference);
-	vec2 adjusted = motion + (prior - motion) * max(1.0, 103.0 * reject / difference);
-	imageStore(previous, p, vec4(adjusted, 0.0, 0.0));
+	// Tighten to the local mean only at a motion boundary, not on camera
+	// acceleration alone. Elsewhere keep history inside the variance bounds.
+	ivec2 ahead = clamp(p - ivec2(round(prior)), ivec2(0), size - 1);
+	float change = min(delta, length(imageLoad(velocity, ahead).xy * size - motion));
+	float reject = smoothstep(0.75, 2.0, change);
+	vec3 margin = (1.0 - reject) * (0.003 + 0.02 * abs(mean) + 0.85 * dev);
+	vec4 old = imageLoad(history, p);
+	vec3 clipped = clamp(to_ycocg(old.rgb), mean - margin, mean + margin);
+	imageStore(history, p, vec4(max(to_rgb(clipped), vec3(0.0)), old.a));
 }
 """
 
@@ -48,6 +72,7 @@ var _pipeline: RID
 func _init() -> void:
 	# Forward+ invokes this after motion vectors are ready, just before TAA.
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
+	access_resolved_color = true
 
 
 func _notification(what: int) -> void:
@@ -75,26 +100,36 @@ func _image(binding: int, texture: RID) -> RDUniform:
 	return uniform
 
 
+func _compatible(buffers: RenderSceneBuffersRD, texture: StringName, expected: int) -> bool:
+	if not buffers.has_texture(&"taa", texture):
+		return false
+	var size := buffers.get_internal_size()
+	var format := buffers.get_texture_format(&"taa", texture)
+	return (format.format == expected and format.usage_bits & RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+			and format.width == size.x and format.height == size.y
+			and format.array_layers >= buffers.get_view_count())
+
+
 func _render_callback(_type: int, data: RenderData) -> void:
 	var buffers := data.get_render_scene_buffers() as RenderSceneBuffersRD
-	if not buffers or not buffers.get_use_taa() or not buffers.has_texture(&"taa", &"prev_velocity"):
+	if not buffers or not buffers.get_use_taa():
 		return
-	# This is a renderer-private texture. Fall back to stock TAA if its layout changes.
+	# Renderer-private textures: fall back to stock TAA if their layout changes.
+	if not _compatible(buffers, &"history", RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT):
+		return
+	if not _compatible(buffers, &"prev_velocity", RenderingDevice.DATA_FORMAT_R16G16_SFLOAT):
+		return
 	var size := buffers.get_internal_size()
-	var format := buffers.get_texture_format(&"taa", &"prev_velocity")
-	if (format.format != RenderingDevice.DATA_FORMAT_R16G16_SFLOAT
-			or not (format.usage_bits & RenderingDevice.TEXTURE_USAGE_STORAGE_BIT)
-			or format.width != size.x or format.height != size.y
-			or format.array_layers < buffers.get_view_count()):
-		return
 	if not _rd:
 		_compile()
 	if not _pipeline.is_valid():
 		return
 	for view in buffers.get_view_count():
+		var history := buffers.get_texture_slice(&"taa", &"history", view, 0, 1, 1)
 		var previous := buffers.get_texture_slice(&"taa", &"prev_velocity", view, 0, 1, 1)
 		var uniforms := UniformSetCacheRD.get_cache(_shader, 0, [
-			_image(0, buffers.get_velocity_layer(view)), _image(1, previous),
+			_image(0, buffers.get_velocity_layer(view)), _image(1, history),
+			_image(2, buffers.get_color_layer(view)), _image(3, previous),
 		])
 		var list := _rd.compute_list_begin()
 		_rd.compute_list_bind_compute_pipeline(list, _pipeline)

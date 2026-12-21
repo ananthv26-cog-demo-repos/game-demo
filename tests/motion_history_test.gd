@@ -45,4 +45,42 @@ func _run() -> void:
 		push_error("Expected less trailing behind the moving panel with TAA still enabled")
 		quit(1)
 		return
+
+	# Track a red foreground object while a high-variance gray surface moves behind it.
+	var ground := MeshInstance3D.new()
+	ground.mesh = QuadMesh.new()
+	ground.scale = Vector3(20, 10, 1)
+	ground.position.z = -3
+	var gray := ShaderMaterial.new()
+	gray.shader = Shader.new()
+	gray.shader.code = """
+		shader_type spatial;
+		render_mode unshaded;
+		void fragment() {
+			ALBEDO = vec3(0.15 + 0.7 * fract(sin(dot(UV, vec2(47.0, 37.0))) * 2000.0));
+		}
+	"""
+	ground.material_override = gray
+	root.add_child(ground)
+	material.albedo_color = Color.RED
+	var stains: Array[float] = []
+	for enabled in [false, true]:
+		motion.enabled = enabled
+		var stain := 0.0
+		for frame in 48:
+			camera.position.x = (frame - 47) * 6 * camera.size / root.size.y
+			panel.position.x = camera.position.x + 0.5
+			await RenderingServer.frame_post_draw
+			if frame >= 32:
+				var image := root.get_texture().get_image()
+				var center := image.get_size() / 2
+				for x in range(2, 30):
+					var pixel := image.get_pixel(center.x - x, center.y)
+					stain += absf(pixel.r - pixel.g)
+		stains.append(stain / (16 * 28))
+	print("Mean red trail on gray: stock %.3f, selective %.3f" % stains)
+	if stains[1] >= stains[0] * 0.5:
+		push_error("Expected less color bleed with the camera following the panel")
+		quit(1)
+		return
 	quit()
