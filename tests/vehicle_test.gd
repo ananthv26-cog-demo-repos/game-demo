@@ -241,6 +241,17 @@ func _impact_recovery() -> void:
 	pilot.free()
 
 
+## Reads a body's drawn pose every frame, as the follow camera and minimap do.
+class PoseReader extends Node:
+	var body: Node3D
+	var worst := 0.0
+
+	func _process(_delta: float) -> void:
+		var shown := body.get_global_transform_interpolated().origin
+		if body.visible:
+			worst = maxf(worst, shown.distance_to(body.global_position))
+
+
 class Witness extends Node:
 	var notices := 0
 
@@ -297,7 +308,16 @@ func _doors() -> void:
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
+	var reader := PoseReader.new()
+	reader.body = player
+	root.add_child(reader)
+	for i in 5:
+		await process_frame
 	await _press_f()
+	for i in 5:
+		await process_frame
+	_check(reader.worst < 0.05, "Drawn player starts at the exit door (off by %.2f m)" % reader.worst)
+	reader.free()
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")

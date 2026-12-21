@@ -6,6 +6,7 @@ signal player_health_changed(health: int)
 signal npc_health_changed(npc: CharacterBody3D, health: int)
 
 const Feedback := preload("res://scripts/npc/melee_feedback.gd")
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
 const MAX_HEALTH := 100
 const STEP_RANGE := 1.35
 const STANCE_DISTANCE := 0.73
@@ -89,7 +90,7 @@ func _physics_process(delta: float) -> void:
 		_respawn_time -= delta
 		if _respawn_time <= 0.0:
 			_player.global_transform = _spawn
-			_player.reset_physics_interpolation()
+			DrawnPose.reset(_player)
 			_player.velocity = Vector3.ZERO
 			_player.set_controls_enabled(true)
 			_set_health(MAX_HEALTH)

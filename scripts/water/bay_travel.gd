@@ -2,6 +2,7 @@ extends Node3D
 
 const Launch := preload("res://scripts/water/launch.gd")
 const Landing := preload("res://scripts/water/landing.gd")
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
 
 var active: Launch
 var rider: CharacterBody3D
@@ -160,11 +161,11 @@ func _leave(feet: Vector3) -> void:
 	active.helm = 0
 	active = null
 	rider.global_position = feet
-	rider.reset_physics_interpolation()
 	rider.collision_layer = saved_layer
 	rider.collision_mask = saved_mask
 	rider.remove_meta("active_vehicle")
 	rider.show()
+	DrawnPose.reset(rider)
 	rider.set_controls_enabled(true)
 	if is_instance_valid(previous_camera):
 		previous_camera.make_current()

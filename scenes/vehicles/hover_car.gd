@@ -1,5 +1,7 @@
 extends "res://scenes/vehicles/ev_dynamics.gd"
 
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
+
 @export var owned := false
 var driver: CharacterBody3D
 var _return_camera: Camera3D
@@ -107,11 +109,11 @@ func _enter(player: CharacterBody3D) -> void:
 
 func _release(feet: Vector3) -> void:
 	driver.global_position = feet
-	driver.reset_physics_interpolation()
 	driver.collision_layer = _layers.x
 	driver.collision_mask = _layers.y
 	driver.remove_meta("active_vehicle")
 	driver.show()
+	DrawnPose.reset(driver)
 	driver.set_controls_enabled(true)
 	if is_instance_valid(_return_camera) and _return_camera.is_inside_tree():
 		_return_camera.make_current()
