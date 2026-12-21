@@ -114,6 +114,17 @@ func _test_environment() -> void:
 	_check(world.environment.ssil_enabled and not world.environment.sdfgi_enabled,
 		"dusk restores screen-space bounce")
 	_check(is_zero_approx(light.light_angular_distance), "dusk restores moon shadow settings")
+	_check(Presets.apply(world, &"sf_midnight_neon", light), "switch to night")
+	var night := world.environment.sky.sky_material as ShaderMaterial
+	if _check(night != null, "night uses its own sky"):
+		_check(night.get_shader_parameter("panorama") == source.sky.sky_material.panorama, "same cloud field")
+		_check(is_equal_approx(night.get_shader_parameter("night"), 1.0), "night preset does not require a clock")
+		_check(world.environment.reflected_light_source == Environment.REFLECTION_SOURCE_SKY, "night sky drives reflections")
+	Presets.apply(world, &"sf_golden_optimism", light)
+	Presets.apply(world, &"sf_midnight_neon", light)
+	Presets.apply(world, &"sf_dusk_rain", light)
+	_check(world.environment.sky == source.sky and source.sky.sky_material is PanoramaSkyMaterial,
+		"night and golden hour do not mutate rainy dusk")
 	light.free()
 	world.free()
 

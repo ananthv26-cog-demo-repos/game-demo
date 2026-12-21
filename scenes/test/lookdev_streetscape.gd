@@ -249,6 +249,7 @@ func _masonry(paint: Color, brick := false, enamel := false) -> ShaderMaterial:
 
 
 func _frontages(parent: Node3D) -> void:
+	var elevations := preload("res://scenes/world/districts/elevations.gd").new()
 	var west := [BAYS, CAFE, LOFT, BAYS, BAYS, LOFT, CAFE, LOFT, BAYS]
 	var east := [BAYS, LOFT, CAFE, BAYS, LOFT, LOFT, BAYS, CAFE, BAYS]
 	var brick := _masonry(Color.WHITE, true)
@@ -265,6 +266,9 @@ func _frontages(parent: Node3D) -> void:
 			var building: PackedScene = buildings[row]
 			var at := Vector3(side * 11.12, z * GRADE + 0.15, z)
 			var house := _model(parent, building, at, -side * PI / 2)
+			if building == BAYS:
+				var facade := house.get_child(0) as MeshInstance3D
+				facade.mesh = elevations.hill(facade.mesh, row + (1 if side > 0 else 0))
 			var paint: Color = paints[index % paints.size()]
 			var finishes := {
 				"Trim": trim, "Body": _masonry(paint) if building == BAYS else brick,

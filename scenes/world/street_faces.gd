@@ -13,6 +13,8 @@ class Lot:
 	var top: float
 	var tint: Color
 	var key: int
+	# Stop the detail layer below upper stories already modeled by the shell.
+	var shell_upper := INF
 
 	func _init(plan: PackedVector2Array, area: Rect2, roof: float, color: Color, id: int):
 		ring = plan
@@ -83,7 +85,7 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			if width < 3.6:
 				_facet(width, slope, lot.key, i, north)
 				continue
-			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north)
+			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, lot.shell_upper - base)
 
 
 func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2Array]) -> bool:
@@ -114,7 +116,7 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
 	_box(0, 3.35, w, 0.14, 0.27, METAL, IVORY)
 
 
-func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool) -> void:
+func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool, shell_upper: float) -> void:
 	var style := key % 7
 	var index := (key / 7) % 6
 	var accent: Color = (_trim[index] if north else _tile[index]).srgb_to_linear()
@@ -125,7 +127,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool)
 	var wall := BRICK if stone else PLASTER
 	var paint := Color(0.78, 0.66, 0.51) if stone else tint.lerp(IVORY, 0.19)
 	var reveal := 0.28 if north else 0.41
-	_front(0, foot, w, h - foot, 0.026, wall, paint)
+	_front(0, foot, w, minf(h, maxf(upper, shell_upper)) - foot, 0.026, wall, paint)
 	# Raised piers frame the transom and a separate metre-wide entry.
 	_box(0, foot, reveal, upper - foot, 0.145, wall, paint)
 	_box(w - reveal, foot, reveal, upper - foot, 0.145, wall, paint)
@@ -153,6 +155,8 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool)
 		_quad(Vector3(reveal, upper - 0.22, 0.94), Vector3.RIGHT * (w - reveal * 2), Vector3(0, 0.32, -0.88), canvas, accent)
 		_front(reveal, upper - 0.38, w - reveal * 2, 0.17, 0.94, canvas, accent)
 	_box(0, upper - 0.04, w, 0.16, 0.32, METAL, IVORY if north else accent)
+	if is_finite(shell_upper):
+		return
 	var height := h - upper - 0.12
 	if (north or style == 4) and style != 5:
 		var side := minf(w * 0.15, 0.65)

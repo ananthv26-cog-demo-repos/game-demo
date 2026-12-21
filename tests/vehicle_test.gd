@@ -36,11 +36,13 @@ func _run() -> void:
 	_rounded_lane()
 	await _doors()
 	await _curb_theft()
+	await _impact_recovery()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
 	_check(dry.turn > wet.turn * 1.08 and wet.turn > 1, "Wet cornering grip")
 	print("Jolt hill suite: dry ", dry, " wet ", wet)
+	await _survey_contact()
 	if trace:
 		trace.close()
 	# Fixed simulation time can outrun the real-time audio thread's last mix.
@@ -48,6 +50,58 @@ func _run() -> void:
 		OS.delay_msec(120)
 		await process_frame
 	quit(int(failed))
+
+
+# Drive the actual surveyed triangles as well as the synthetic crest fixtures.
+func _survey_contact() -> void:
+	var data := preload("res://scenes/world/city_data.gd").new()
+	var terrain := preload("res://scenes/world/terrain.gd").new()
+	root.add_child(terrain)
+	var north := Vector2(-0.164, -0.986).normalized()
+	var market := Vector2(-1, 1).normalized()
+	# Reference limits from the full-tile collider: max unloaded wheel samples,
+	# peak travel (m), peak slip (m/s) and exit speed (m/s).
+	for route in [
+		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
+		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
+		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+	]:
+		var start: Vector2 = route[0]
+		var direction: Vector2 = route[1]
+		var rise := (data.height_at(start + direction) - data.height_at(start - direction)) / 2
+		var forward := Vector3(direction.x, rise, direction.y).normalized()
+		terrain.stream(data, start)
+		for wet in [false, true]:
+			var car = CAR.instantiate()
+			car.freeze = false
+			car.position = Vector3(start.x, data.height_at(start), start.y)
+			car.basis = Basis.looking_at(forward)
+			car.linear_velocity = forward * 15
+			root.add_child(car)
+			car.wetness = float(wet)
+			var misses := 0
+			var unloaded := 0
+			var slip := 0.0
+			var travel := 0.0
+			for tick in 180:
+				car.throttle = 0.12
+				car.steer = 0.18 if tick in range(60, 74) else (-0.18 if tick in range(74, 88) else 0.0)
+				await physics_frame
+				if tick < 4:
+					continue
+				slip = maxf(slip, car.slip)
+				for i in 4:
+					misses += int(not is_finite(car.clearance[i]))
+					unloaded += int(car.loads[i] <= 0)
+					travel = maxf(travel, absf(car.travel[i]))
+			print("Survey ", start, " wet=", wet, " misses=", misses, " unloaded=", unloaded,
+				" travel=", travel, " slip=", slip, " speed=", car.linear_velocity.length())
+			_check(misses == 0 and unloaded <= route[2], "Survey wheel contact")
+			_check(absf(travel - route[3]) < 0.002, "Survey suspension travel")
+			_check(absf(slip - route[4]) < 0.02 and absf(car.linear_velocity.length() - route[5]) < 0.1,
+				"Survey steering and grip")
+			car.free()
+	terrain.free()
 
 
 func _launch(wet: bool, crest: bool, x := 0.0):
@@ -146,6 +200,46 @@ class Pilot extends CharacterBody3D:
 
 	func set_controls_enabled(value: bool) -> void:
 		controls_enabled = value
+
+
+func _impact_recovery() -> void:
+	var barrier := _road(Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), Vector3(6, 2, 0.5))
+	barrier.physics_material_override = PhysicsMaterial.new()
+	barrier.physics_material_override.bounce = 0.2
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = _launch(false, true)
+	car._enter(pilot)
+	Input.action_press("vehicle_accelerate")
+	for tick in 30:
+		await physics_frame
+		if car.linear_velocity.z > 0.6:
+			break
+	_check(car.linear_velocity.z > 0.6, "Impact pushed the EV backwards")
+	barrier.free()
+	for tick in 90:
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z < -5.0, "Held throttle resumes after rebound")
+
+	Input.action_release("vehicle_accelerate")
+	Input.action_press("vehicle_brake")
+	for tick in 150:
+		await physics_frame
+	_check(car.brake and car.linear_velocity.length() < 0.15, "Held brake stops without reversing")
+	Input.action_release("vehicle_brake")
+	await physics_frame
+	Input.action_press("vehicle_brake")
+	for tick in 45:
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z > 2.0, "Second press engages reverse")
+	Input.action_release("vehicle_brake")
+	Input.action_press("vehicle_accelerate")
+	for tick in 90:
+		await physics_frame
+	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
+	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
 
 
 class Witness extends Node:
