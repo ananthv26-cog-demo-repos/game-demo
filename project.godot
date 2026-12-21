@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.4", "Forward Plus")
 
 TuningLab="*res://scripts/autoload/tuning_lab.gd"
 PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
+Economy="*res://scripts/economy/economy.gd"
 
 [display]
 
@@ -52,6 +53,10 @@ crouch={
 interact={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":69)]
+}
+inventory={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":73)]
 }
 enter_exit_vehicle={
 "deadzone": 0.5,
