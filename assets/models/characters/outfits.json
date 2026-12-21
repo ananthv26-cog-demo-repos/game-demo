@@ -1,0 +1,17 @@
+{
+  "default_outfit": "casual",
+  "outfits": [
+    {
+      "id": "casual",
+      "display_name": "Everyday Clothes",
+      "file": "protagonist-casual.glb",
+      "tags": ["casual"]
+    },
+    {
+      "id": "climbing-suit",
+      "display_name": "Climbing Suit",
+      "file": "outfit-climbing-suit.glb",
+      "tags": ["climb"]
+    }
+  ]
+}
