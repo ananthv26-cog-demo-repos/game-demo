@@ -55,8 +55,8 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
-	var steps := ceili(length / (0.55 if brick else 1.25))
-	var width := 4 if brick else 5
+	var steps := ceili(length / (0.55 if brick else 0.65))
+	var width := 4 if brick else 12
 	var stride := 2 * width + 1
 	for i in steps + 1:
 		var s := length * i / steps
@@ -65,8 +65,8 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 		var side := Vector2(-delta.y, delta.x).normalized()
 		var ease := smoothstep(0, 13, minf(s, length - s))
 		for j in stride:
-			var x := j - width
-			var lateral := clampi(x, -3, 3) if brick else x
+			var x := float(j - width) if brick else (j - width) * 5.65 / width
+			var lateral := clampf(x, -3, 3) if brick else x
 			var point := at(center + lateral * side)
 			if brick:
 				# Lift the outside wheel track out of the hillside; feather into
@@ -75,7 +75,8 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 				if abs(x) == 4:
 					point.y -= 1.4
 			surface.set_uv(Vector2(x, s))
-			surface.add_vertex(point + Vector3.UP * (0.025 if brick else 0.044))
+			var lift := 0.025 if brick else lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(x)))
+			surface.add_vertex(point + Vector3.UP * lift)
 			if i > 0 and j > 0:
 				var k := i * stride + j
 				for index in [k - stride - 1, k - 1, k, k - stride - 1, k, k - stride]:

@@ -27,7 +27,7 @@ void fragment() {
 	}
 	vec3 base = texture(diffuse, p).rgb;
 	vec3 properties = texture(arm, p).rgb;
-	float edge = brick ? 2.64 : 4.75;
+	float edge = brick ? 2.64 : 3.25;
 	float rub = stripe(abs(x - (brick ? 0.0 : 1.85)) - 0.83, 0.24);
 	float median = brick ? 0.0 : stripe(x - 0.12, 0.054);
 	float paint = max(median, stripe(x - edge, 0.069)) * smoothstep(0.2, 0.6, properties.r);
