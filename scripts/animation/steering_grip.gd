@@ -7,12 +7,14 @@ const COLUMN := Vector3(0, 0.39, 1)
 const RADIUS := 0.032
 
 var _knuckles: Vector3
+var _suit: bool
 var _skeleton: Skeleton3D
 var _to_rig: Transform3D
 
 
 func _init(skeleton: Skeleton3D, car: Node3D, suit: bool) -> void:
 	_skeleton = skeleton
+	_suit = suit
 	_to_rig = skeleton.global_transform.affine_inverse() * car.global_transform
 	_knuckles = Vector3(0.803, 1.422, -0.076) if suit else Vector3(0.804, 1.362, -0.033)
 	var body := skeleton.find_child("Mesh_0", true, false) as MeshInstance3D
@@ -62,6 +64,19 @@ func _pose(index: int, turn: Basis, origin: Vector3) -> void:
 	_skeleton.set_bone_global_pose(index, Transform3D(turn * rest.basis, origin))
 
 
+# Bind-space thumb center and direction, measured before and after the
+# walking import. Work in a mirrored frame so both thumbs have the same arc.
+func _thumb_frame(open: bool) -> Transform3D:
+	var center := Vector3(-0.002, 0.023, 0.071) if open else Vector3(-0.004, 0.009, 0.060)
+	var axis := Vector3(0.83, -0.02, 0.56) if open else Vector3(0.78, -0.59, 0.20)
+	if _suit:
+		center = Vector3(-0.007, -0.006, 0.073) if open else Vector3(-0.013, -0.016, 0.062)
+		axis = Vector3(0.88, -0.20, 0.43) if open else Vector3(0.36, -0.91, 0.22)
+	axis = axis.normalized()
+	var normal := Vector3.BACK.cross(axis).normalized()
+	return Transform3D(Basis(axis, normal, axis.cross(normal)), center)
+
+
 func _wrap(source: Mesh) -> ArrayMesh:
 	var arrays := source.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -69,31 +84,59 @@ func _wrap(source: Mesh) -> ArrayMesh:
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
 	# Relaxed walking imports already bend at the knuckles. Don't fold twice.
 	var open := source.get_aabb().end.x > _knuckles.x + 2 * RADIUS
+	var thumb_frame := _thumb_frame(open).affine_inverse()
 	for i in vertices.size():
 		var point := vertices[i]
 		var length := absf(point.x) - _knuckles.x
 		if length < -0.06:
 			continue
 		var side := signf(point.x)
-		var thumb := smoothstep(0.045, 0.065, point.z - _knuckles.z) * smoothstep(-0.06, 0, length)
-		var pivot := Vector3(side * _knuckles.x, _knuckles.y - RADIUS, _knuckles.z)
-		var local := point - pivot
-		var angle := maxf(0, length) / RADIUS if open else 0.0
-		var curl := Basis(Vector3.BACK, -side * angle)
-		if open and length > 0:
-			local.x = 0
-			local.z *= 1 - 0.2 * smoothstep(0, 0.08, length)
-			local = curl * local
-		# Oppose the thumb on the near side of the rim.
-		local.x = lerpf(local.x, -side * 0.033 + local.x * 0.4, thumb)
-		local.y -= (0.044 if open else 0.024) * thumb
-		local.z -= (0.024 if open else 0.009) * thumb
-		var radial := Vector2(local.x, local.y)
-		if radial.length() < 0.021:
-			radial = radial.normalized() * 0.021
-			local.x = radial.x
-			local.y = radial.y
-		vertices[i] = pivot + local
+		var mirror := Basis.from_scale(Vector3(side, 1, 1))
+		var pivot := _knuckles - Vector3.UP * RADIUS
+		var local := mirror * point - pivot
+		var thumb := smoothstep(0.035, 0.054, local.z) * smoothstep(-0.060, -0.027, length)
+		if _suit:
+			thumb *= 1.0 - smoothstep(0.010, 0.029, local.y)
+		if open:
+			thumb *= 1.0 - smoothstep(0.024, 0.036, length)
+
+		# Curl toward the inside of the tapered rim, keeping the pads thick.
+		var angle := maxf(0, length) / RADIUS * 1.12
+		var fingers := local
+		if open:
+			fingers.x = minf(length, 0)
+			fingers.z *= 1 - 0.32 * smoothstep(0, 0.08, length)
+		else:
+			angle = atan2(maxf(local.x, 0), local.y) * 0.12
+		var curl := Basis(Vector3.BACK, -angle)
+		fingers = curl * fingers
+		var radial := Vector2(fingers.x, fingers.y)
+		var contact := smoothstep(-0.040, -0.012, length)
+		var radius := maxf(0.014, radial.length() * 0.79)
+		radial = radial.lerp(radial.normalized() * radius, contact)
+		fingers.x = radial.x
+		fingers.y = radial.y - contact * fingers.z * 0.15
+
+		# Bend the whole thumb around the near side instead of pulling the tip.
+		if thumb > 0:
+			var digit := thumb_frame * local
+			var width := 1.0 if open else 2.2
+			var across := clampf(digit.z * width, -0.016, 0.016)
+			var arc := clampf(-0.20 + (digit.x - across * 0.55) / 0.05, -1.1, 0.48)
+			var turn := Basis(Vector3.BACK, arc - PI / 2)
+			var height := 0.042 + digit.x * 0.48 + across
+			var pad := turn * Vector3(0, clampf(-0.027 + digit.y, -0.042, -0.017), height)
+			pad.y -= height * 0.19
+			# Roll the last joint onto the face of the rim and round the tip.
+			var tip := smoothstep(0.043, 0.066, height)
+			pad.x = lerpf(pad.x, -0.015 + (pad.x + 0.028) * 0.55, tip)
+			pad.y -= tip * 0.003
+			var joint := Vector3(-0.025, -0.016, 0.052)
+			pad = pad.lerp(joint + (pad - joint).limit_length(0.012), tip)
+			fingers = fingers.lerp(pad, thumb)
+			curl = curl.slerp(turn * thumb_frame.basis, thumb)
+		vertices[i] = mirror * (pivot + fingers)
+		curl = mirror * curl * mirror
 		normals[i] = curl * normals[i]
 		var j := i * 4
 		var tangent := curl * Vector3(tangents[j], tangents[j + 1], tangents[j + 2])

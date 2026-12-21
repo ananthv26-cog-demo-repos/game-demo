@@ -244,14 +244,25 @@ func _check_driver(car: Node3D, rig: Node3D) -> void:
 		var pivot := Vector3(0.804, 1.330, -0.033) if outfit == "casual" else Vector3(0.803, 1.390, -0.076)
 		pivot.x *= sign_x
 		var folded := 0
+		var pads := 0
+		var thumb := 0
 		var beyond := 0
 		for point in vertices:
 			var offset := point - pivot
+			var radius := Vector2(offset.x, offset.y + offset.z * 0.15).length()
+			if absf(offset.z) < 0.045 and offset.y < -0.008 and radius < 0.019:
+				pads += 1
+			var near_side := -sign_x * offset.x
+			# The upper face of the rim sits 17-19 mm toward the driver.
+			if near_side > 0.014 and near_side < 0.021 and offset.z > 0.054 \
+					and offset.y > -0.026 and offset.y < -0.008:
+				thumb += 1
 			if absf(offset.x) < 0.025 and offset.y < -0.018 and absf(offset.z) < 0.045:
 				folded += 1
 			if point.x * sign_x > 0.865:
 				beyond += 1
 		_check(folded > 10 and beyond == 0, label + " fingers curl back around the rim")
+		_check(pads > 15 and thumb >= 4, label + " finger pads and thumb tip reach the rim")
 		for angle: float in [-0.55, 0.55, 0.0]:
 			car.steering_angle = angle
 			car._physics_process(0)
