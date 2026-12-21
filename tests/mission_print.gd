@@ -60,6 +60,13 @@ func run() -> void:
 	await tap()
 	await tap()
 	check(press.plate == 0 and press.missed > 0,"Missing leaves the screen in place")
+	check(press.guide.stream == preload("res://assets/audio/mission/lidia_start.ogg"),"Early miss doesn't interrupt the lesson")
+	for tick in 420:
+		if press.speaking == 0 and press.missed == 0 and press.meter.pointer < 0.1:
+			break
+		await process_frame
+	await tap()
+	check(press.guide.stream == preload("res://assets/audio/mission/lidia_miss.ogg"),"Lidia coaches a miss after the intro")
 	for i in 3:
 		for tick in 180:
 			if press.meter.active and absf(press.meter.pointer-press.MARKS[i]) < 0.02:
@@ -70,7 +77,9 @@ func run() -> void:
 		await frames(36)
 		check(press.plate == i+1,"One pull for screen %d" % i)
 	check(press.edition.visible and press.proof.uv1_offset == Vector3(0.5,0.5,0),"Final print on the wall")
+	check(press.guide.stream == preload("res://assets/audio/mission/lidia_hung.ogg"),"Lidia celebrates the first edition")
 	await tap()
+	check(press.guide.stream == preload("res://assets/audio/mission/lidia_hung.ogg"),"Quick restart doesn't cut off Lidia")
 	Input.action_press("move_back")
 	# Leave time for passing pedestrians to clear the sidewalk.
 	for i in 180:
@@ -80,6 +89,7 @@ func run() -> void:
 	Input.action_release("move_back")
 	await frames(24)
 	check(not press.meter.visible and press.plate == -1,"Walking away cancels a reprint")
+	check(not press.guide.playing and press.speaking == 0,"No instructions after leaving")
 	check(press.proof.uv1_offset == Vector3(0.5,0.5,0),"Previous edition stays up")
 	print("Position at door: ",car.to_local(player.position))
 	await tap(&"enter_exit_vehicle")
