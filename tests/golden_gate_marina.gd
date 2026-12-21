@@ -37,6 +37,15 @@ func _run() -> void:
 	var marina := await _section("Marina")
 	if marina:
 		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
+		if not marina.lamps.is_empty():
+			var lamp: OmniLight3D = marina.lamps.front()
+			world.clock.set_time(4, 19 * 60)
+			var twilight := lamp.light_energy
+			world.clock.set_time(4, 22 * 60)
+			_check(twilight > 0 and lamp.light_energy > twilight, "Streetlights brighten through twilight")
+			world.clock.set_time(5, 7 * 60)
+			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	world.free()

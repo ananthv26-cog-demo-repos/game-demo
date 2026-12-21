@@ -1,9 +1,12 @@
 extends RefCounted
 ## One indexed mesh and one Jolt shell per survey cell. Only authored sites replace survey lots.
+const Tile := preload("res://scenes/world/street_face_tile.gd")
+const Faces := preload("res://scenes/world/street_faces.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378"]
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
 
+var frontages: Array[Faces.Lot] = []
 var vertices := PackedVector3Array()
 var normals := PackedVector3Array()
 var tangents := PackedFloat32Array()
@@ -47,7 +50,11 @@ func build(data: CityData, lots: Array) -> void:
 		var stories := 4 + key % 10 if office else 2 + key % 3
 		var color := Color(PAINT[key % PAINT.size()]).srgb_to_linear()
 		color.a = 1.0 if office else 0.5
-		extrude(plan, base - 1.5, grade + 3.5 * stories, color)
+		var start := vertices.size()
+		var top := grade + 3.5 * stories
+		extrude(plan, base - 1.5, top, color)
+		if vertices.size() > start:
+			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
 
 
 func shell(mat: Material) -> StaticBody3D:
