@@ -32,6 +32,10 @@ func _run() -> void:
 	root.add_child(sun)
 	var world := preload("res://scenes/world/sf_world.tscn").instantiate()
 	root.add_child(world)
+	# Keep cross traffic out of the scripted line; the driver cannot avoid cars.
+	var traffic := world.get_node_or_null("StreetTraffic")
+	if traffic:
+		traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	root.add_child(player)
 	car.basis = Basis.looking_at(forward)
@@ -50,7 +54,7 @@ func _run() -> void:
 	while not terrain._pending.is_empty():
 		await process_frame
 	car.freeze = false
-	print("Market drive: ", root.size, " wetness=", car.wetness, " start=", car.position)
+	print("Market drive (no streamed traffic): ", root.size, " wetness=", car.wetness, " start=", car.position)
 	terrain.child_entered_tree.connect(func(_tile): builds += 1)
 	var center: Vector2i = terrain._center
 	var path := [center]
