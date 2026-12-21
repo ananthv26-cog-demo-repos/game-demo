@@ -44,7 +44,8 @@ def survey():
         network = json.loads(zlib.decompress(f.read(size)))
     if network["osm"]:
         raise ValueError("Expected DataSF streets")
-    return {tuple(map(tuple, path)) for path in network["roads"]}
+    roads = {tuple(map(tuple, path)) for path in network["roads"]}
+    return roads, geo.MultiLineString(network["transit"]).buffer(4)
 
 
 def profiles(cache):
@@ -55,7 +56,8 @@ def profiles(cache):
     crossings = records(cache, "crossings.json", "g9zy-srvv.json?$select=shape,continental")
     continental = geo.STRtree(geo.points(local([r["shape"]["coordinates"] for r in crossings
                                                 if r.get("continental") == "YES" and r.get("shape")])))
-    network = survey()
+    network, transit = survey()
+    geo.prepare(transit)
     unmarked = dict.fromkeys(network, 4.0)
     names = defaultdict(set)
     segments = []
@@ -73,8 +75,10 @@ def profiles(cache):
             names[tuple(p)].add(row["streetname"])
         # Never bridge a switchback, light rail corridor or ramp with a straight stripe.
         length = np.linalg.norm(b - a)
+        line = geo.LineString(path)
         if (row.get("oneway") not in ("B", "F", "T") or row["streetname"] in ("MARKET ST", "THE EMBARCADERO")
-                or length < 23 or geo.hausdorff_distance(geo.LineString(path), geo.LineString([a, b])) > 0.25):
+                or length < 23 or geo.covers(transit, line)
+                or geo.hausdorff_distance(line, geo.LineString([a, b])) > 0.25):
             continue
         if row["oneway"] == "T":
             a, b = b, a

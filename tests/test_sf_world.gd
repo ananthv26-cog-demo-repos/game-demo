@@ -88,6 +88,7 @@ func _test_data() -> void:
 		# Mission crosses Z=3072 on the next block north.
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
+		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
 
 
 func _keeps_mask(point: Vector2) -> bool:
