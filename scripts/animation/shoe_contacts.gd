@@ -40,7 +40,7 @@ class Sole extends Decal:
 			return
 		# Roll the contact toward the planted end of the shoe during a step.
 		var bias := clampf((heel_height - toe_height) * 2.0, -0.3, 0.3)
-		var center := heel.lerp(tip, 0.42 + bias).slide(normal)
+		var center := heel.lerp(tip, 0.36 + bias).slide(normal)
 		global_transform = Transform3D(Basis.looking_at(forward, normal), floor_origin + center)
 		albedo_mix = 1.0 - smoothstep(0.0, MAX_LIFT, lift)
 
@@ -76,7 +76,7 @@ func _bind(rig: Skeleton3D) -> void:
 		for i in 2:
 			var sole := Sole.new()
 			sole.texture_albedo = _mask
-			sole.size = Vector3(0.76, 0.16, 0.96)
+			sole.size = Vector3(0.60, 0.16, 0.78)
 			sole.normal_fade = 0.65
 			sole.distance_fade_enabled = true
 			sole.distance_fade_begin = FADE_START
@@ -95,6 +95,6 @@ static func _contact_mask() -> ImageTexture:
 			var sole := Vector2(p.x, maxf(absf(p.y) - 0.14, 0.0))
 			var core := 1.0 - smoothstep(0.06, 0.38, sole.length())
 			var soft := 1.0 - smoothstep(0.0, 1.0, p.length())
-			image.set_pixel(x, y, Color(0, 0, 0, 0.54 * core + 0.36 * soft))
+			image.set_pixel(x, y, Color(0, 0, 0, 0.58 * core + 0.26 * soft))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
