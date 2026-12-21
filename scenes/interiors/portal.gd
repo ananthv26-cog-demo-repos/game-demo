@@ -20,7 +20,7 @@ var _open := false
 
 func _ready() -> void:
 	var shell := Fitout.new(self)
-	shell.enclosure(interior_type, glazed_loft)
+	shell.enclosure(interior_type, glazed_loft, venue_name)
 	shell.finish()
 	for leaf in [$Left, $Right]:
 		var panel := Fitout.new(leaf)

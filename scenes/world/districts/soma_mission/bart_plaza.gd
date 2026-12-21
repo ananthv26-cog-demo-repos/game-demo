@@ -252,7 +252,7 @@ func _commuters() -> void:
 	person(arrivals,Vector3(1.66,-DEPTH,-8.92),Vector3(0,DEPTH,13.12))
 	person(departures,Vector3(-1.45,0,3.8),Vector3(0,-DEPTH,-11.68),self,0)
 	if northeast:
-		person(["Isa","commuter","steady",6,"Last bike in the rack.","The train beats traffic."],
+		person(["Ines","commuter","steady",6,"Last bike in the rack.","The train beats traffic."],
 			Vector3(4.92,0,-4.75),Vector3(0,0,7.6),self,-PI/2)
 	else:
 		person(["Cruz","commuter","wary",8,"We always meet by the sunset tiles.","You seen my sister?"],

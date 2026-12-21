@@ -6,6 +6,7 @@ const SITES := {
 	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
 	"BartNE": [Vector2(-2154, 3259), 0.082, "bart_plaza.gd"],
 	"BartSW": [Vector2(-2198, 3298), PI + 0.082, "bart_plaza.gd"],
+	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
 	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
 }
@@ -27,13 +28,6 @@ func _ready() -> void:
 		return
 	world.clock.minute_changed.connect(_time)
 	_time(world.clock.weekday, world.clock.minute)
-	var crowd := preload("res://scripts/npc/crowd.gd")
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if node.get_script() == crowd:
-			return
-	var service := crowd.new()
-	service.street_enabled = false
-	add_child(service)
 
 
 func _time(_day: int, minute: int) -> void:
@@ -89,7 +83,6 @@ func _stream_cell() -> void:
 				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
 			_cells[_working] = body
 			add_child(body)
-			_builder.paint_lanes(world.data, _working, body)
 		_builder = null
 	if _pending.is_empty():
 		return
