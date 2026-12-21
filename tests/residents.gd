@@ -189,6 +189,16 @@ func _check_cast(world: Node3D) -> void:
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
 
 
+func _separate_feet(mesh: Mesh) -> bool:
+	# In bind pose, fused shoes stretch into a sheet when the feet stride apart.
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
+			return false
+	return not faces.is_empty()
+
+
 func _check_player_faces() -> void:
 	const DIRECTORY := "res://assets/models/characters/"
 	var wardrobe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIRECTORY + "outfits.json"))
@@ -240,16 +250,6 @@ func _check_face(rig: Skeleton3D, body: MeshInstance3D, label: String) -> void:
 		worst = maxf(worst, absf(1.0 - attached))
 	_check(samples > 0, label + "facial vertices found")
 	_check(worst < 0.001, label + "face follows head, not torso (weight error %.4f)" % worst)
-
-
-func _separate_feet(mesh: Mesh) -> bool:
-	# In bind pose, fused shoes stretch into a sheet when the feet stride apart.
-	var faces := mesh.get_faces()
-	for i in range(0, faces.size(), 3):
-		var a := faces[i]
-		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
-			return false
-	return not faces.is_empty()
 
 
 func _bar(world: Node3D) -> Node3D:
