@@ -16,7 +16,7 @@ const ROAD_SHADER := preload("res://shaders/lookdev_wet_asphalt.gdshader")
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const LANTERN := preload("res://assets/models/props/lantern.glb")
 const HYDRANT := preload("res://assets/models/props/hydrant.glb")
-const TREE := preload("res://assets/models/props/street_tree.glb")
+const StreetTrees := preload("res://scenes/props/street_tree.gd")
 const FIRE_ESCAPE := preload("res://assets/models/props/fire_escape.glb")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const LOFT := preload("res://assets/models/landmarks/warehouse_loft.glb")
@@ -48,6 +48,14 @@ var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
 var loft_shop: PackedScene
+var _unit_box := BoxMesh.new()
+var _cylinders: Dictionary[int, CylinderMesh] = {}
+var _sphere_mesh := SphereMesh.new()
+
+
+func _init() -> void:
+	_sphere_mesh.radial_segments = 24
+	_sphere_mesh.rings = 12
 
 
 func _ready() -> void:
@@ -125,6 +133,12 @@ func _part(parent: Node3D, mesh: Mesh, at: Vector3, material: Material) -> MeshI
 
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	# Forward+ can instance shared meshes in the street, mirror and shadow passes.
+	# Triplanar concrete and custom shaders need the original local coordinates.
+	if material is StandardMaterial3D and not material.uv1_triplanar:
+		var instance := _part(parent, _unit_box, at, material)
+		instance.scale = size
+		return instance
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return _part(parent, mesh, at, material)
@@ -133,20 +147,21 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> Mes
 func _cylinder(
 	parent: Node3D, at: Vector3, radius: float, height: float, material: Material, sides := 18
 ) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = sides
-	mesh.rings = 0
-	return _part(parent, mesh, at, material)
+	if not _cylinders.has(sides):
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 1.0
+		mesh.bottom_radius = 1.0
+		mesh.height = 1.0
+		mesh.radial_segments = sides
+		mesh.rings = 0
+		_cylinders[sides] = mesh
+	var instance := _part(parent, _cylinders[sides], at, material)
+	instance.scale = Vector3(radius, height, radius)
+	return instance
 
 
 func _sphere(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 24
-	mesh.rings = 12
-	var instance := _part(parent, mesh, at, material)
+	var instance := _part(parent, _sphere_mesh, at, material)
 	instance.scale = size
 	return instance
 
@@ -633,6 +648,10 @@ func _light_lantern(lamp: Node3D, side: float) -> void:
 
 func _build_street_furniture() -> void:
 	var fixtures := _group(self, "StreetFixtures")
+	var trees := StreetTrees.new()
+	const ROWS := [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]
+	const WEST := [&"TransitSpreading", &"TransitVase", &"DinerCompact", &"Spreading", &"Windswept", &"Vase"]
+	const EAST := [&"HotelWindswept", &"Compact", &"Vase", &"Windswept", &"Compact", &"Spreading"]
 	_build_overhead_lines(fixtures)
 	for side in [-1.0, 1.0]:
 		var warm: bool = side < 0
@@ -641,12 +660,17 @@ func _build_street_furniture() -> void:
 			var foot := Vector3(side * 7.9, z * GRADE + 0.15, z)
 			var lamp := _model(fixtures, LANTERN, foot)
 			_light_lantern(lamp, side)
-		for row in [-2.5, -10.0, -22.8, -38.0, -53.0, -67.0]:
+		for index in ROWS.size():
+			var row: float = ROWS[index]
 			var z: float = row + (0.0 if warm else -0.9)
 			if not warm and row == -2.5:
 				z = SHOP_Z - 2.8
-			var tree := _model(fixtures, TREE, Vector3(side * 8.74, z * GRADE + 0.14, z),
-				(PI if warm else 0.0) + 0.55 * sin(z))
+			var tree := trees.create(WEST[index] if warm else EAST[index])
+			tree.name = "StreetTree%s%d" % ["West" if warm else "East", index]
+			fixtures.add_child(tree)
+			tree.position = Vector3(side * 8.74, z * GRADE + 0.14, z)
+			# Face the long limbs toward the street, away from the awnings.
+			tree.rotation.y = (PI if warm else 0.0) + 0.16 * sin(z)
 			tree.scale = Vector3.ONE * (1.11 + 0.18 * sin(row))
 			var grate := _cylinder(fixtures, tree.position + Vector3.UP * 0.025,
 				0.58 * tree.scale.x, 0.08, dark_metal)
