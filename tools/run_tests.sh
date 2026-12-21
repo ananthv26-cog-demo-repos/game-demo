@@ -10,5 +10,6 @@ godot_bin="${GODOT:-godot}"
 "$godot_bin" --headless --path . --script res://tests/run_tests.gd
 "$godot_bin" --headless --path . --script res://tests/economy_test.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/player_test.gd
+"$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/wall_grip_test.gd
 "$godot_bin" --headless --path . --script res://tests/outfit_switch_test.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/test_melee.gd
