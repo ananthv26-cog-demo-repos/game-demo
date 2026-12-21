@@ -48,6 +48,7 @@ func _run() -> void:
 	await preload("res://tests/vehicle_audio_test.gd").run(self, _check)
 	_test_environment()
 	_test_theme()
+	_test_replay()
 	var scene := _test_scene()
 	_test_tuning(scene)
 	if is_instance_valid(scene):
@@ -136,8 +137,66 @@ func _test_scene() -> Node:
 	_check(scene.get_node_or_null("CoastalMoonlight") is DirectionalLight3D, "DirectionalLight3D node")
 	_check(scene.get_node_or_null("CoastalRain") is GPUParticles3D, "GPUParticles3D node")
 	_check(scene.get_node_or_null("LookdevHUD") is CanvasLayer, "HUD CanvasLayer node")
+	_test_streetscape(scene)
 	_test_rain(scene)
 	return scene
+
+
+func _test_streetscape(scene: Node) -> void:
+	var car := scene.get_node_or_null("ApexEV") as Node3D
+	var shelter := scene.get_node_or_null("StreetFixtures/TransitShelter") as Node3D
+	var street := scene.get_node_or_null("RussianHillGrade") as Node3D
+	if _check(car != null and shelter != null and street != null, "vehicle, stop and grade"):
+		_check(absf(street.to_local(car.global_position).y) < 0.01, "EV rests on the road")
+		_check(street.global_basis.y.dot(car.global_basis.y) > 0.9999, "EV follows road pitch")
+		_test_tire_contact(car, street)
+		_check(absf(street.to_local(shelter.global_position).y - 0.18) < 0.01, "stop sits on sidewalk")
+	var shops := scene.get_node_or_null("RussianHillShops")
+	if not _check(shops != null and shops.get_child_count() > 0, "street frontages loaded"):
+		return
+	var live_shop := ResourceLoader.exists("res://scenes/interiors/loft_shop.tscn")
+	var loft_count := 0
+	for building: Node3D in shops.get_children():
+		_test_frontage_materials(building)
+		if not building.scene_file_path.ends_with("/warehouse_loft.glb"):
+			continue
+		loft_count += 1
+		var entrance := building.get_child(1) as Node3D
+		var real_shop := live_shop and building.position.is_equal_approx(Vector3(11.12, -0.08, -2))
+		if real_shop:
+			_check(entrance.scene_file_path.ends_with("/loft_shop.tscn"), "east loft has live shop")
+			_check(entrance.global_basis.z.is_equal_approx(Vector3.LEFT), "shop faces sidewalk")
+			_check(entrance.position.is_zero_approx(), "shop sits at threshold")
+		else:
+			_check(entrance.scene_file_path.ends_with("/loft_storefront.glb"), "loft has display windows")
+			_test_frontage_materials(entrance)
+	_check(loft_count > 0, "loft storefronts populated")
+	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
+		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
+
+
+func _test_frontage_materials(building: Node) -> void:
+	var facade := building.get_child(0) as MeshInstance3D
+	if not _check(facade != null, "frontage mesh loaded"):
+		return
+	for surface in facade.mesh.get_surface_count():
+		_check(facade.get_surface_override_material(surface) != null,
+			"finish assigned to " + facade.mesh.surface_get_material(surface).resource_name)
+
+
+func _test_tire_contact(car: Node3D, street: Node3D) -> void:
+	var tires := [INF, INF, INF, INF]
+	for part in car.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (part as MeshInstance3D).mesh
+		for surface in mesh.get_surface_count():
+			var material := mesh.surface_get_material(surface)
+			if material == null or material.resource_name != "Tiretread":
+				continue
+			for point in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var wheel := int(point.x > 0.0) + 2 * int(point.z > 0.0)
+				tires[wheel] = minf(tires[wheel], street.to_local(part.to_global(point)).y)
+	for height in tires:
+		_check(height >= -0.02 and height <= 0.0, "tire tread meets grade within 20 mm")
 
 
 func _test_rain(scene: Node) -> void:
@@ -207,11 +266,14 @@ func _test_photo_controls(scene: Node) -> void:
 	print("Test: photo controls, weather and live lab readings")
 	var camera := scene.get_node("LookdevCamera") as CameraScript
 	var rain := scene.get_node("CoastalRain") as GPUParticles3D
+	var pavement := scene.get_node("RussianHillGrade/EastWalk").material_override as ShaderMaterial
 	var hud := scene.get_node("LookdevHUD") as CanvasLayer
 	var lab := root.get_node("TuningLab")
 	_check(not rain.visible and not rain.emitting, "lab golden hour stops rain")
+	_check(not pavement.get_shader_parameter("wet"), "dry preset clears pavement film")
 	_press(&"pause")
 	_check(rain.visible and rain.emitting, "reset restores dusk rain")
+	_check(pavement.get_shader_parameter("wet"), "rain restores pavement film")
 	_check(camera.motion_blur == 0.0 and hud.visible, "reset clears effects and restores HUD")
 	_press(&"move_left")
 	_check(lab.get_state().environment.preset == "sf_golden_optimism", "previous weather wraps")
@@ -271,6 +333,81 @@ func _test_sound(scene: Node) -> void:
 	sound._process(0.6)
 	_check(sound.pavement.volume_linear < 0.001 and sound.sheltered.volume_linear < 0.001, "both rain layers off")
 	_check(music.playing and bell.playing, "dry weather keeps spatial cues")
+
+
+func _test_replay() -> void:
+	print("Test: Lab camera replay, threshold pairs and RGB regression metrics")
+	var route := preload("res://scripts/lab/replay_route.gd").new()
+	var street: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/street_replay.json"))
+	_check(route.compile(street) and ResourceLoader.exists(street.scene), "street replay example")
+	var plan := {
+		"scene": "res://room.tscn", "seed": 12, "exposure": 1.0, "fov": 55.0, "stride": 2,
+		"path": [
+			{"name": "start", "position": [0, 1, 3], "target": [0, 1, 0]},
+			{"name": "end", "position": [3, 1, 3], "target": [3, 1, 0], "frames": 3},
+		],
+		"probes": [{"name": "door", "position": [0, 1, 0], "direction": [0, 0, -2]}],
+	}
+	if not _check(route.compile(plan) and route.frames.size() == 12, "two passes and two pairs"):
+		return
+	var frames := route.frames.duplicate(true)
+	_check(frames[1].pose.origin.is_equal_approx(Vector3(1, 1, 3)), "linear motion")
+	_check(not frames[1].capture and frames[2].capture and frames[3].capture, "stride retains endpoints")
+	for i in 4:
+		var reverse: Dictionary = frames[7 - i]
+		_check(reverse.pose.origin == frames[i].pose.origin and reverse.capture == frames[i].capture, "reverse path")
+		_check(reverse.pose.basis.z.is_equal_approx(-frames[i].pose.basis.z), "reverse view")
+	var step: Vector3 = frames[9].pose.origin - frames[8].pose.origin
+	_check(absf(step.z + 0.00001) < 0.00000001, "10 micrometer gap")
+	_check(frames[8].pose.basis == frames[9].pose.basis, "paired orientation")
+	_check(frames[10].pose.origin == frames[9].pose.origin and frames[11].pose.origin == frames[8].pose.origin,
+			"cross back in reverse order")
+	_check(frames[10].pose.basis.z == -frames[9].pose.basis.z, "exit facing")
+	_check(route.compile(plan) and frames == route.frames, "deterministic recompile")
+	for bad in [{"stride": 0}, {"seed": 0.5}, {"path": [], "probes": []}, {"scene": "../other.tscn"}]:
+		_check(not route.compile(plan.merged(bad, true)), "invalid replay input")
+	plan.probes[0].position = [0, 1, 10000]
+	_check(not route.compile(plan), "reject threshold gap lost to float precision")
+	plan.probes[0].gap_m = 0.01
+	_check(route.compile(plan), "larger gap at district scale")
+	plan.path[1].target = [3, 1, 3]
+	_check(not route.compile(plan), "reject degenerate view")
+
+	var replay := preload("res://scripts/lab/replay.gd")
+	var rig := Node.new()
+	var child := Node.new()
+	rig.add_child(child)
+	for node in [rig, child]:
+		node.set_physics_process(true)
+		node.set_process(true)
+	replay.stop_physics(rig)
+	_check(not rig.is_physics_processing() and not child.is_physics_processing(), "pause probe physics")
+	_check(child.is_processing(), "keep view-dependent updates during probes")
+	rig.free()
+	var mirror := SubViewport.new()
+	root.add_child(mirror)
+	var camera := Camera3D.new()
+	camera.environment = Environment.new()
+	camera.environment.ssr_enabled = true
+	camera.environment.volumetric_fog_temporal_reprojection_enabled = true
+	mirror.add_child(camera)
+	camera.make_current()
+	replay.configure_view(mirror, ["ssr"], false)
+	_check(not camera.environment.ssr_enabled, "effect switch reaches mirror override")
+	_check(camera.environment.volumetric_fog_temporal_reprojection_enabled, "normal mirror history")
+	replay.configure_view(mirror, [], true)
+	_check(not camera.environment.volumetric_fog_temporal_reprojection_enabled, "freeze probe mirror history")
+	mirror.free()
+	var pixel := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	pixel.fill(Color.BLACK)
+	var other := pixel.duplicate() as Image
+	_check(replay.rgb_rmse(pixel, other) == 0.0, "matched RGB frames")
+	other.fill(Color.WHITE)
+	_check(is_equal_approx(replay.rgb_rmse(pixel, other), 255.0), "full-scale RGB change")
+	var sample := {"tick": 1, "exposure": 1.10000002384186}
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(sample, "", true, true))
+	_check(replay.matches(saved, sample), "manifest round trip")
+	_check(not replay.matches(saved, sample.merged({"tick": 2}, true)), "reject mismatched frame")
 
 
 func _test_assets() -> void:

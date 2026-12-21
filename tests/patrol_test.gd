@@ -45,11 +45,19 @@ func run(check: Callable) -> bool:
 	check.call(car.position.distance_to(start) > 0.2 and car.collision_layer == 8, "EV advances")
 	check.call(drone.position != origin and drone.collision_layer == 16, "patrol moves")
 	check.call(drone.beam.visible and drone.beam.light_volumetric_fog_energy > 0, "searchlight")
-	for mesh in director.find_children("*", "MeshInstance3D", true, false):
-		var mat := mesh.material_override as StandardMaterial3D
-		if not (mat and mat.albedo_texture and mat.normal_texture and mat.metallic_texture and mat.roughness_texture):
-			check.call(false, "Missing PBR maps on " + str(mesh.get_path()))
-			break
+	var first_paint := false
+	for mesh: MeshInstance3D in director.find_children("*", "MeshInstance3D", true, false):
+		var mask := mesh.material_override as ShaderMaterial
+		if mask and mask.shader == preload("res://shaders/lookdev_ev_contact.gdshader"):
+			check.call(mesh.mesh is PlaneMesh and mesh.layers == 2, "EV contact decal on road layer")
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var mat := mesh.get_active_material(surface) as StandardMaterial3D
+			if not (mat and mat.albedo_texture and mat.normal_texture and mat.metallic_texture and mat.roughness_texture):
+				check.call(false, "Missing PBR maps on %s surface %d" % [mesh.get_path(), surface])
+			if car.is_ancestor_of(mesh) and mat and mat.albedo_color.is_equal_approx(Director.PAINT[0]):
+				first_paint = true
+	check.call(first_paint, "first traffic EV uses its fleet paint")
 	var remote := Vector3(500, 0, 500)
 	heat.report_crime(&"theft", remote)
 	check.call(heat.level == 0, "unseen theft ignored")

@@ -5,6 +5,9 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 godot_bin="${GODOT:-godot}"
 "$godot_bin" --headless --import --path .
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/residents.gd
+"$godot_bin" --headless --path . --script res://tests/play_hud_test.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/bay_travel.gd
 "$godot_bin" --headless --path . --script res://tests/run_tests.gd
+"$godot_bin" --headless --path . --script res://tests/economy_test.gd
 "$godot_bin" --headless --path . --script res://tests/outfit_switch_test.gd
+"$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/test_melee.gd

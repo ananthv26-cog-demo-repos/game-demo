@@ -1,13 +1,24 @@
 extends Node3D
 
 @export var rain: GPUParticles3D
-@export var canopy: MeshInstance3D
+@export var shelter: Node3D
 
 @onready var pavement: AudioStreamPlayer = $Pavement
 @onready var sheltered: AudioStreamPlayer = $Canopy
 
 var _wet := 0.0
 var _cover := 0.0
+var _cover_bounds := AABB()
+
+
+func _ready() -> void:
+	if not is_instance_valid(shelter):
+		return
+	# Both the imported shelter and its procedural fallback follow the street grade.
+	var to_shelter := shelter.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in shelter.find_children("*", "MeshInstance3D", true, false):
+		var bounds := to_shelter * mesh.global_transform * mesh.get_aabb()
+		_cover_bounds = _cover_bounds.merge(bounds)
 
 
 func _process(delta: float) -> void:
@@ -22,10 +33,6 @@ func _process(delta: float) -> void:
 
 
 func _under_canopy(listener: Vector3) -> bool:
-	if not is_instance_valid(canopy) or not canopy.is_visible_in_tree():
+	if not is_instance_valid(shelter) or not shelter.is_visible_in_tree():
 		return false
-	# The test street is visual-only. Use the actual canopy footprint, not a camera preset.
-	var bounds := canopy.get_aabb()
-	bounds.position.y -= 5.0
-	bounds.size.y = 5.0
-	return bounds.has_point(canopy.to_local(listener))
+	return _cover_bounds.has_point(shelter.to_local(listener))
