@@ -31,8 +31,8 @@ func set_controls_enabled(enabled: bool) -> void:
 	if enabled:
 		camera.make_current()
 	else:
-		_contacts.hide()
 		camera.clear_effects()
+		_contacts.hide()
 
 
 func is_swimming() -> bool:
@@ -141,8 +141,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and fall > 4.0:
 		camera.impact(fall)
 	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	camera.track(delta, planar.length(), _swimming, _crouched)
 	if _swimming:
 		_contacts.hide()
 	else:
 		_contacts.follow(self, rig.skeleton)
-	camera.track(delta, planar.length(), _swimming, _crouched)
