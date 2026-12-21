@@ -32,6 +32,7 @@ func _ready() -> void:
 	building(-7,-17,22,19,-1,48,Color(0.22,0.52,0.68,1))
 	prop("curbside_bike_dock",ground(-21,-8),1.4,PI/2)
 	prop("coastal_transit_shelter",ground(-22,-16),1.85,-PI/2)
+	add_child(preload("shortwave.gd").new())
 	poster("office",Vector3(0,7.2,0.84),12,4,1.25)
 	person(["Tia","engineer","bold",3,"The night shift flies low. Watch for red flashes.","Stick to the plaza."],Vector3(-8,0,1),Vector3(18,0,0))
 	person(["Ray","commuter","wary",0,"They built those fins to catch the fog.","Nice night, huh?"],ground(-20,-2))

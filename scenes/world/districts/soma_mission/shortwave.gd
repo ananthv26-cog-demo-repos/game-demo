@@ -1,0 +1,132 @@
+extends Node
+## Two blocks along the Tidal bus line. The residents walk between stops;
+## their shared story lives in Paloma's regulars entry across site reloads.
+
+const Site := preload("site.gd")
+const Resident := preload("res://scripts/npc/resident.gd")
+const SONG := preload("res://scenes/interiors/jukebox.gd").FOG
+
+@onready var site: Site = get_parent()
+var paloma: Neighbor
+var bee: Neighbor
+var cal: Resident
+var radio := AudioStreamPlayer3D.new()
+var dial: OmniLight3D
+
+
+class Neighbor extends Resident:
+	var friend: Neighbor
+	var meeting := false
+
+	func _routine(delta: float) -> Vector3:
+		var motion := super._routine(delta)
+		if meeting and motion.is_zero_approx() and global_position.distance_to(friend.global_position) < 2.5:
+			_face(friend.global_position - global_position)
+		return motion
+
+
+func _ready() -> void:
+	name = "Shortwave"
+	_set_up_camp()
+	paloma = site.person(["Paloma","unhoused","steady",2,
+		"Lost my brother's station. Ask Cal, one block past my tent?",
+		"Look for his cart outside Luz Óptica. Same sidewalk."],
+		site.ground(-20.55,-25),Vector3.ZERO,site,PI/2,Neighbor.new())
+	bee = site.person(["Bee","unhoused","restless",4,
+		"I stash my bedroll with Paloma while I'm out on deliveries.",
+		"Look for her blue tent just past the bus stop."],
+		site.ground(-19.35,-7),Vector3.ZERO,site,PI/2,Neighbor.new())
+	paloma.friend = bee
+	bee.friend = paloma
+	cal = site.person(["Cal","unhoused","wary",1,
+		"I sleep near this bench. My sister's down by the bus stop.",
+		"Paloma used to spin records. I sneak her sets onto the air."],
+		site.ground(-20.3,-109),Vector3.ZERO,site,PI/2)
+	for neighbor in [paloma,bee,cal]:
+		neighbor.conversation = _talk
+	site.city.clock.minute_changed.connect(_schedule)
+	_schedule(site.city.clock.weekday,site.city.clock.minute)
+	_tune()
+
+
+func _set_up_camp() -> void:
+	var tent := site.ground(-19.08,-27)
+	site.prop("tidal_bivouac",tent,1,-PI/2)
+	_local_light(tent+Vector3(-0.45,0.85,0.28),"ffaf64",4.6,2.3)
+	site.lamp(tent+Vector3(-2.9,2.35,2.8),"ffcf9e",5.5,1.25)
+	var crate := site.ground(-19.25,-25.35)
+	site.trim.solid(Site.STEEL,crate+Vector3.UP*0.19,Vector3(0.43,0.38,0.68),"334544")
+	for y in [0.04,0.35]:
+		site.trim.part(Site.STEEL,crate+Vector3.UP*y,Vector3(0.46,0.05,0.71),"9ea994")
+	var receiver := site.prop("tidal_receiver",crate+Vector3.UP*0.38,1,-PI/2)
+	radio.stream = SONG.clip
+	radio.unit_size = 3
+	radio.max_distance = 18
+	radio.max_db = -6
+	radio.position.y = 0.16
+	receiver.add_child(radio)
+	dial = site.lamp(crate+Vector3(-0.42,0.73,0),"5ffff1",3.6,0.4)
+	dial.light_specular = 0
+	var cart := site.ground(-19.45,-110.5)
+	site.prop("tidal_cart",cart,1,-1.15)
+	_local_light(cart+Vector3(-0.6,2.6,0.6),"ffc58d",6,2.6)
+
+
+func _local_light(at: Vector3, color: Color, radius: float, energy: float) -> void:
+	var light := site.lamp(at,color,radius,energy)
+	light.shadow_enabled = true
+	light.light_size = 0.12
+	light.distance_fade_shadow = 16
+	light.distance_fade_begin = 25
+
+
+func _schedule(_day: int, minute: int) -> void:
+	# Paloma meets Bee after the lunch run. Cal checks the bench at
+	# first and last service; he doesn't cross the avenue to get there.
+	var lunch := minute >= 12*60 and minute < 14*60
+	var service := minute >= 6*60 and minute < 9*60 or minute >= 17*60 and minute < 20*60
+	paloma.meeting = lunch
+	bee.meeting = lunch
+	_route(paloma,-19.4 if lunch else -20.55,-17.3 if lunch else -25,0)
+	_route(bee,-19.35,-15.8 if lunch else -7,0 if lunch else -5)
+	_route(cal,-20.3,-98 if service else -109,-2.5 if service else -1)
+
+
+func _route(person: Resident, x: float, z: float, distance: float) -> void:
+	person.home = site.to_global(site.ground(x,z))
+	person.destination = person.home + site.global_basis.z * distance
+
+
+func _talk(id: StringName, line: String) -> String:
+	var story := paloma.memory
+	match id:
+		&"Paloma":
+			if story.get("frequency",false):
+				if not story.get("tuned",false):
+					story.tuned = true
+					_tune()
+					return "88.3! That's my old set. Cal kept the tapes!"
+				return "Hear that hiss? We recorded it in the fog at Ocean Beach."
+			story.asked = true
+		&"Cal":
+			if story.get("tuned",false):
+				return "She recognized it? Wait till she hears side B."
+			if story.get("asked",false):
+				story.frequency = true
+				return "Tell Paloma it's 88.3. Don't spoil the surprise."
+		&"Bee":
+			if story.get("tuned",false):
+				return "Paloma's back on the air! That's my ride home sorted."
+	return line
+
+
+func _tune() -> void:
+	var tuned: bool = paloma.memory.get("tuned",false)
+	set_process(tuned)
+	if tuned and DisplayServer.get_name() != "headless":
+		radio.play()
+
+
+func _process(_delta: float) -> void:
+	var beat := radio.get_playback_position() * SONG.bpm / 60.0
+	dial.light_energy = 1.7 + 0.65*cos(TAU*beat)
