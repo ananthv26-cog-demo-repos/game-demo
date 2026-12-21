@@ -21,3 +21,9 @@ normal and roughness. Table albedo was brightened and leather albedo
 neutralized for tinting. The prints, woven rug and signs under
 `textures/interiors/` are original artwork with rasterized DejaVu lettering.
 The door slide in `audio/interior_door.wav` is original synthesized audio.
+
+## Residents
+
+`models/characters/local.glb` uses the project's original Meshy casual rig
+(`protagonist-casual.glb`, revision 8127d18), with embedded PBR maps reduced
+to 1024px for the crowd. No external animation clips are used.
