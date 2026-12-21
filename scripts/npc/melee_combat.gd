@@ -7,7 +7,7 @@ signal npc_health_changed(npc: CharacterBody3D, health: int)
 
 const Feedback := preload("res://scripts/npc/melee_feedback.gd")
 const Shot := preload("res://scripts/npc/shot_impact.gd")
-const LocalPose := preload("res://scripts/npc/local_pose.gd")
+const Fall := preload("res://scripts/npc/fall_pose.gd")
 const MAX_HEALTH := 100
 const STEP_RANGE := 1.35
 const STANCE_DISTANCE := 0.73
@@ -39,10 +39,16 @@ class Opponent:
 		rest = visual.transform
 		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 		if health == 0:
+			pose.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 			if zone == &"head":
 				pose.tween_property(visual, "rotation:x", 0.24, 0.065).as_relative()
 			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			pose.tween_property(visual, "transform", _landing(visual), 0.44)
+			var landing := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.UP * 0.17)
+			if visual.has_method(&"relax"):
+				landing = Fall.landing(actor, visual.height, visual.back_depth)
+			pose.tween_property(visual, "transform", landing, 0.44)
+			if visual.has_method(&"relax"):
+				pose.tween_callback(Fall.settle.bind(visual, visual._rig))
 		elif winding_up:
 			pose.tween_property(visual, "rotation:y", -0.48, 0.28).as_relative()
 			pose.tween_property(visual, "rotation:y", 0.62, 0.18).as_relative()
@@ -58,31 +64,6 @@ class Opponent:
 		else:
 			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
 			pose.tween_property(visual, "transform", rest, 0.42 if zone == &"torso" else 0.23)
-
-	func _landing(visual: Node3D) -> Transform3D:
-		var length: float = visual.height if visual is LocalPose else 1.75
-		var depth: float = visual.back_depth if visual is LocalPose else 0.17
-		var feet := actor.global_position
-		var back := actor.global_basis.z
-		var right := actor.global_basis.x
-		var hip := feet + back * length * 0.55
-		var head := feet + back * length * 0.9
-		var contacts: Array[Vector3] = []
-		var normal := Vector3.UP
-		# Fit the torso to the local grade, then clear the high side of any curb.
-		for sample: Vector3 in [hip, feet, head, hip - right * 0.38, hip + right * 0.38]:
-			var ray := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 0.75, sample + Vector3.DOWN, 1)
-			var hit := actor.get_world_3d().direct_space_state.intersect_ray(ray)
-			if hit and hit.normal.y > 0.72:
-				if contacts.is_empty():
-					normal = hit.normal
-				contacts.append(hit.position)
-		var lift := 0.0
-		for point in contacts:
-			lift = maxf(lift, normal.dot(point - feet))
-		var along := back.slide(normal).normalized()
-		var basis := Basis(normal.cross(along), along, -normal)
-		return actor.global_transform.affine_inverse() * Transform3D(basis, feet + normal * (depth + lift + 0.008))
 
 var player_health := MAX_HEALTH
 var _player: CharacterBody3D

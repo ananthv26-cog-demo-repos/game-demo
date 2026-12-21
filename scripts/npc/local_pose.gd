@@ -59,6 +59,7 @@ func relax() -> void:
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	_turn("Spine", Vector3.ZERO, fall)
 	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
+	fall.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	# Release the running clip's hip translation and twist before landing.
 	var hips := _rig.find_bone("mixamorig_Hips")
 	var settle := func(p: Vector3): _rig.set_bone_pose_position(hips, p)
@@ -67,13 +68,14 @@ func relax() -> void:
 		_turn(joint, Vector3.ZERO, fall)
 	for sign_x in [-1.0, 1.0]:
 		var side := "Right" if sign_x < 0 else "Left"
-		var drop := 0.87 if sign_x < 0 else 1.18
+		var drop := 0.72 if sign_x < 0 else 1.12
+		var bend := 0.58 if sign_x < 0 else 0.15
 		_turn(side + "Shoulder", Vector3.ZERO, fall)
-		_turn(side + "Foot", Vector3.ZERO, fall)
+		_turn(side + "Foot", Vector3(-0.18, sign_x * 0.4, 0), fall)
 		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
-		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.06, 0), fall)
-		_turn(side + "UpLeg", Vector3(0, 0, sign_x * 0.1), fall)
-		_turn(side + "Leg", Vector3.ZERO, fall)
+		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.14, -sign_x * 0.64), fall)
+		_turn(side + "UpLeg", Vector3(-bend * 0.52, sign_x * 0.22, sign_x * (0.06 + bend * 0.28)), fall)
+		_turn(side + "Leg", Vector3(bend, 0, 0), fall)
 
 
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:

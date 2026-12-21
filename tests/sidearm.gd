@@ -145,7 +145,8 @@ func _run() -> void:
 		else:
 			_check(hits.back() == 0 and target.state == target.State.DOWN, "one headshot defeats")
 		target.free()
-	await _slope_fall(bay, combat)
+	await _slope_fall(bay, combat, false)
+	await _slope_fall(bay, combat, true)
 	bay.queue_free()
 	await process_frame
 	await process_frame
@@ -153,26 +154,38 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _slope_fall(bay: Node, combat: Node) -> void:
+func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 	var ramp := StaticBody3D.new()
 	var slab := CollisionShape3D.new()
 	slab.shape = BoxShape3D.new()
 	slab.shape.size = Vector3(6, 0.2, 6)
 	ramp.add_child(slab)
-	ramp.position = Vector3(25, 2, 0)
-	ramp.rotation.x = -atan(0.18)
+	ramp.position = Vector3(35 if transition else 25, 2, 0)
+	ramp.rotation.x = -atan(0.20 if transition else 0.18)
 	bay.add_child(ramp)
+	if transition:
+		var edge := ramp.to_global(Vector3(0, 0.1, 0.6))
+		slab.position.z = -2.4
+		var landing := ramp.duplicate() as StaticBody3D
+		landing.rotation.x = 0
+		landing.position = edge + Vector3(0, -0.1, 5.4)
+		bay.add_child(landing)
 	var resident := preload("res://scripts/npc/resident.gd").new()
 	resident.configure(preload("res://scripts/npc/crowd.gd").STREET[2])
 	resident.position = ramp.position + Vector3.UP * 0.16
 	bay.add_child(resident)
 	await _ticks(15)
 	combat.hit_by_shot(resident, resident.global_position + Vector3.UP * 1.6, Vector3.FORWARD)
-	await _ticks(45)
+	await _ticks(55)
 	var visual := resident.get_node("Visual")
-	_check(visual.global_basis.y.dot(ramp.global_basis.z) > 0.999, "fall follows 18% grade")
+	var along := Vector3.BACK if transition else ramp.global_basis.z
+	_check(visual.global_basis.y.dot(along) > 0.999, "back follows upper surface")
 	var rig: Skeleton3D = visual._rig
-	for joint in ["Head", "LeftHand", "RightHand"]:
+	for joint in ["Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]:
 		var bone := rig.get_bone_global_pose(rig.find_bone("mixamorig_" + joint))
-		var clearance := ramp.to_local(rig.to_global(bone.origin)).y - 0.1
-		_check(clearance > 0.08 and clearance < 0.2, "%s above slope: %.3f m" % [joint, clearance])
+		var point := rig.to_global(bone.origin)
+		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point + Vector3.DOWN, 1)
+		var hit := rig.get_world_3d().direct_space_state.intersect_ray(ray)
+		var clearance: float = hit.normal.dot(point - hit.position)
+		var expected := 0.124 if joint.ends_with("Foot") else (0.060 if joint.ends_with("Hand") else 0.09)
+		_check(absf(clearance - expected) < 0.015, "%s above slope: %.3f m" % [joint, clearance])
