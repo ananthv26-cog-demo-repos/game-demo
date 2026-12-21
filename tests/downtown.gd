@@ -34,6 +34,7 @@ func _run() -> void:
 	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
 	await _check_conversation(plaza.get_node("SaturdayStalls").find_child("Ana", true, false))
+	_check_patrols(district)
 	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
 	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
@@ -102,6 +103,19 @@ func _run() -> void:
 	await process_frame
 	print("Downtown: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _check_patrols(district: Node3D) -> void:
+	var market := district.get_node("MarketHours/SaturdayStalls")
+	for actor in get_nodes_in_group("npc").filter(district.is_ancestor_of):
+		if actor.role != "commuter":
+			continue
+		var start := Vector2(actor.home.x, actor.home.z)
+		var end := Vector2(actor.destination.x, actor.destination.z)
+		for booth: Node3D in market.get_children():
+			var at := Vector2(booth.global_position.x, booth.global_position.z)
+			var closest := Geometry2D.get_closest_point_to_segment(at, start, end)
+			_check(at.distance_to(closest) > 2.5, booth.name + " overlaps " + actor.name + "'s patrol")
 
 
 func _check_conversation(vendor: Node3D) -> void:
