@@ -76,7 +76,7 @@ func _ready() -> void:
 func _sprayer() -> CPUParticles3D:
 	var mist := CPUParticles3D.new()
 	mist.emitting = false
-	mist.amount = 155
+	mist.amount = 320
 	mist.lifetime = 0.42
 	mist.randomness = 0.46
 	mist.spread = 34
@@ -84,9 +84,9 @@ func _sprayer() -> CPUParticles3D:
 	mist.scale_amount_min = 0.18
 	mist.scale_amount_max = 1.3
 	mist.color_ramp = Gradient.new()
-	mist.color_ramp.colors = PackedColorArray([Color(0.8, 0.91, 1, 0.46), Color(0.65, 0.76, 1, 0)])
+	mist.color_ramp.colors = PackedColorArray([Color(0.84, 0.93, 1, 0.21), Color(0.74, 0.8, 1, 0)])
 	var drop := QuadMesh.new()
-	drop.size = Vector2(0.095, 0.055)
+	drop.size = Vector2(0.18, 0.12)
 	var mat := StandardMaterial3D.new()
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.billboard_keep_scale = true
@@ -95,9 +95,11 @@ func _sprayer() -> CPUParticles3D:
 	var soft := GradientTexture2D.new()
 	soft.fill = GradientTexture2D.FILL_RADIAL
 	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(0, 0.5)
+	soft.fill_to = Vector2(0.5, 0)
 	soft.gradient = Gradient.new()
-	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	soft.gradient.add_point(0.45, Color(1, 1, 1, 0.28))
+	soft.gradient.set_color(0, Color.WHITE)
+	soft.gradient.set_color(2, Color(1, 1, 1, 0))
 	mat.albedo_texture = soft
 	drop.material = mat
 	mist.mesh = drop

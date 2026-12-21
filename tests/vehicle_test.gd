@@ -42,6 +42,10 @@ func _run() -> void:
 	print("Jolt hill suite: dry ", dry, " wet ", wet)
 	if trace:
 		trace.close()
+	# Fixed simulation time can outrun the real-time audio thread's last mix.
+	if ResourceLoader.exists("res://scripts/audio/vehicle_audio.gd"):
+		OS.delay_msec(120)
+		await process_frame
 	quit(int(failed))
 
 
