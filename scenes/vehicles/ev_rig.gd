@@ -27,7 +27,7 @@ func _ready() -> void:
 		spray.append(_sprayer())
 	patch = Visuals.shadow()
 	add_child(patch)
-	_process(0)
+	_physics_process(0)
 
 
 func _sprayer() -> CPUParticles3D:
@@ -70,7 +70,7 @@ func _sprayer() -> CPUParticles3D:
 	return mist
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	steering_wheel.basis = Basis(COLUMN.normalized(), car.steering_angle) * Basis.from_scale(SCALE)
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()

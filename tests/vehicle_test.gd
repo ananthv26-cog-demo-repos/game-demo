@@ -62,7 +62,7 @@ func _visuals() -> void:
 	_check(rim.position.is_equal_approx(Vector3(0, 0.70, -1.005)), "Steering column centered on driver")
 	for angle: float in [-0.5, 0.0, 0.5]:
 		car.steering_angle = angle
-		rig._process(0)
+		rig._physics_process(0)
 		var expected := rest.rotated(Vector3(0, 0.39, 1).normalized(), angle)
 		_check((rim.basis * grip).is_equal_approx(expected), "Grip turns rigidly about the steering column")
 	car.free()
