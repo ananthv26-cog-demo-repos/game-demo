@@ -72,6 +72,7 @@ func _run() -> void:
 	player.swimming = false
 	_check(player.punches == 0, "no attacks when swimming or controls disabled")
 	var wall := _box(Vector3(0, 1, -0.55), Vector3(4, 2, 0.1))
+	await physics_frame
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
@@ -90,19 +91,30 @@ func _run() -> void:
 	await _frames(2)
 	_check(player.punches == 3, "one slightly early press is buffered")
 	await _frames(30)
+	_check(player.position.z > -0.25, "do not step through a wall")
 	wall.free()
+	player.position = Vector3.ZERO
+	var curb := _box(Vector3(0, 0.25, -0.38), Vector3(2, 0.5, 0.1))
+	await physics_frame
+	_strike()
+	await _frames(32)
+	_check(hits.is_empty() and player.position.z > -0.1, "blocked step prevents out-of-reach damage")
+	curb.free()
+	player.position = Vector3.ZERO
 	_strike()
 	await _frames(4)
 	npc.position.z = -3.0
 	await _frames(28)
 	_check(hits.is_empty(), "moving away during windup evades attack")
+	player.position = Vector3.ZERO
 	npc.position.z = -1.1
-	other.position = Vector3(0.8, 0, -1.25)
+	other.position = Vector3(0.55, 0, -1.1)
 	_strike()
 	await _frames(12)
 	_strike()
 	await _frames(28)
 	_check(npc.fighting and not other.fighting and hits == [75], "single closest hit and cooldown")
+	_check(player.position.z < -0.3 and npc.position.distance_to(player.position) < 0.8, "close to arm's reach")
 	player.position.x = 2.5
 	await _frames(30)
 	_check(npc.punches == 1 and combat.player_health == 100, "dodge a committed counter")
