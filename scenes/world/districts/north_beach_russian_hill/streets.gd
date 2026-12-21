@@ -53,6 +53,7 @@ func at(p: Vector2, lift := 0.0) -> Vector3:
 
 
 func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> void:
+	var edges: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
@@ -91,6 +92,8 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 				var k := i * stride + j
 				for index in [k - stride - 1, k - 1, k, k - stride - 1, k, k - stride]:
 					surface.add_index(index)
+			if brick and absf(x) == 3:
+				edges[int(x > 0)].append(point + Vector3.UP * lift)
 	surface.generate_normals()
 	surface.generate_tangents()
 	var road_mesh := MeshInstance3D.new()
@@ -108,6 +111,53 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 	parent.add_child(road_mesh)
 	if brick:
 		road_mesh.create_trimesh_collision()
+		_retaining_curbs(parent, edges, (length - start) / steps)
+
+
+# Keep the tires on the raised deck. Without a lip, the chassis can balance
+# on the vertical brick return with the suspension hanging over the garden.
+func _retaining_curbs(parent: Node3D, edges: Array[PackedVector3Array], step: float) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var last := edges[0].size() - 1
+	var inset := floori(10.0 / step)
+	for side in 2:
+		var previous := PackedVector3Array()
+		for i in range(inset, last - inset + 1):
+			var edge := edges[side][i]
+			var across := edge - edges[1 - side][i]
+			var run := (mini(i, last - i) - inset) * step
+			var taper := smoothstep(0, 3, run)
+			var outer := Vector3(across.x, 0, across.z).normalized() * 0.2 * taper
+			var top := edge + Vector3.UP * 0.36 * taper
+			var row := PackedVector3Array([edge, top, top + outer, edge + outer - Vector3.UP * 1.4])
+			if side == 0:
+				row.reverse()
+			if not previous.is_empty():
+				for j in 3:
+					if row[j] != row[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j])
+						surface.add_vertex(row[j + 1])
+					if previous[j] != previous[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j + 1])
+						surface.add_vertex(previous[j + 1])
+			previous = row
+	surface.generate_normals()
+	surface.index()
+	var curb := MeshInstance3D.new()
+	curb.name = "RetainingCurbs"
+	curb.mesh = surface.commit()
+	var concrete := ORMMaterial3D.new()
+	concrete.uv1_triplanar = true
+	concrete.albedo_texture = preload("res://assets/textures/concrete/diff.jpg")
+	concrete.normal_enabled = true
+	concrete.normal_texture = preload("res://assets/textures/concrete/nor_gl.png")
+	concrete.orm_texture = preload("res://assets/textures/concrete/arm.jpg")
+	curb.material_override = concrete
+	parent.add_child(curb)
+	curb.create_trimesh_collision()
 
 
 # Low-detail skirt beneath the shared 4 m terrain. From the summit the

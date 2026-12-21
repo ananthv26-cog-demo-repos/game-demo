@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CAR := preload("res://scenes/vehicles/hover_car.tscn")
+const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
 const HILL := Basis(Vector3.RIGHT, -atan(0.115))
 var failed := false
 var trace: FileAccess
@@ -42,6 +43,7 @@ func _run() -> void:
 	_check(dry.turn > wet.turn * 1.08 and wet.turn > 1, "Wet cornering grip")
 	print("Jolt hill suite: dry ", dry, " wet ", wet)
 	await _survey_contact()
+	await _lombard_curbs()
 	if trace:
 		trace.close()
 	# Fixed simulation time can outrun the real-time audio thread's last mix.
@@ -237,6 +239,86 @@ func _impact_recovery() -> void:
 		await physics_frame
 	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
 	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
+
+
+func _lombard_curbs() -> void:
+	var streets := Streets.new(Streets.CityData.new())
+	var terrain := preload("res://scenes/world/terrain.gd").new()
+	root.add_child(terrain)
+	terrain.stream(streets.data, Streets.TOP)
+	var path := streets.crooked()
+	streets.road(terrain, path, true)
+	await physics_frame
+	await physics_frame
+	# Turn in early on the two lines that high-centered on the brick edge.
+	for wet in [true, false]:
+		await _clip_curb(streets, path, Vector2(-2171, -827), 9.0, 24, wet)
+		await _clip_curb(streets, path, Vector2(-2112, -835), 13.5, 16, wet)
+	terrain.free()
+
+
+func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float, angle: float, wet: bool) -> void:
+	var s := path.get_closest_offset(bend) - approach
+	var tangent := path.sample_baked(s - 2).direction_to(path.sample_baked(s + 2))
+	var heading := tangent.rotated(deg_to_rad(angle))
+	var at: Vector3 = streets.at(path.sample_baked(s))
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3, at - Vector3.UP, 1)
+	var deck := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(not deck.is_empty(), "Brick deck above %s" % bend)
+	if deck.is_empty():
+		return
+	var forward := Vector3(heading.x, 0, heading.y)
+	forward.y = -deck.normal.dot(forward) / deck.normal.y
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	car.position = deck.position + Vector3.UP * 0.025
+	car.basis = Basis.looking_at(forward, deck.normal)
+	car.max_contacts_reported = 8
+	car.contact_monitor = true
+	root.add_child(car)
+	car._enter(pilot)
+	car.linear_velocity = forward.normalized() * 4.9
+	car.wetness = float(wet)
+	Input.action_press("vehicle_steer_right")
+	var impact := -1
+	var speed := 0.0
+	var contained := true
+	var elapsed := 0
+	for tick in 180:
+		var before: float = car.linear_velocity.length()
+		await physics_frame
+		var p := Vector2(car.position.x, car.position.z)
+		contained = contained and p.distance_to(path.get_closest_point(p)) < 2.1
+		if impact < 0 and car.get_contact_count() > 0:
+			impact = tick
+			speed = before
+		elapsed = tick - impact
+		if tick == 90:
+			Input.action_release("vehicle_steer_right")
+		if tick > 90 and car.linear_velocity.length() < 0.05:
+			break
+	_check(impact > 0 and absf(speed - 5.0) < 0.5, "Curb strike near 5 m/s at %s" % bend)
+	_check(contained and car.linear_velocity.length() < 0.1, "Curb holds the EV at %s" % bend)
+	var stopped: Vector3 = car.position
+	Input.action_press("vehicle_brake")
+	Input.action_press("vehicle_steer_right")
+	var escaped := -1
+	for tick in 180:
+		await physics_frame
+		var p := Vector2(car.position.x, car.position.z)
+		if car.get_contact_count() == 0 and car.position.distance_to(stopped) > 3.0 \
+				and car.linear_velocity.dot(car.basis.z) > 1.0 and p.distance_to(path.get_closest_point(p)) < 1.2:
+			escaped = tick + 1
+			break
+	Input.action_release("vehicle_brake")
+	Input.action_release("vehicle_steer_right")
+	print("Lombard ", bend, " wet=", wet, " impact m/s=", speed, " stop=", stopped,
+		" ticks to rest=", elapsed, " reverse ticks=", escaped)
+	_check(escaped > 0 and elapsed + escaped <= 180, "Back clear within three seconds of impact at %s" % bend)
 	car.free()
 	pilot.free()
 
