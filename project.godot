@@ -53,6 +53,10 @@ interact={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":69)]
 }
+melee_attack={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":1), Object(InputEventKey,"physical_keycode":74)]
+}
 inventory={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":73)]

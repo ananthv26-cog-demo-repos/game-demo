@@ -13,11 +13,13 @@ func fit(body: CharacterBody3D, aerial: bool, paint := Color.WHITE) -> void:
 	body.add_child(model)
 	model.transform = Transform3D.IDENTITY
 	if not aerial:
-		var bodywork := dark_metal.duplicate() as StandardMaterial3D
-		bodywork.albedo_color = paint
-		for part in model.get_children():
-			if part is MeshInstance3D and part.material_override == dark_metal:
-				part.material_override = bodywork
+		for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			for surface in part.mesh.get_surface_count():
+				var finish := part.get_active_material(surface) as StandardMaterial3D
+				if finish and finish.resource_name == "California Copper":
+					var bodywork := finish.duplicate() as StandardMaterial3D
+					bodywork.albedo_color = paint
+					part.set_surface_override_material(surface, bodywork)
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(3.5, 0.8, 1.7) if aerial else Vector3(2.4, 1.28, 5)
