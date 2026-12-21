@@ -13,6 +13,8 @@ func _run() -> void:
 	player = game.get_node("Player")
 	while not player.controls_enabled:
 		await process_frame
+	var apron := game.world.get_node("BreakwaterApron") as MeshInstance3D
+	_check(_faces_up(apron.mesh), "plaza paving has no folded or collapsed triangles")
 	await _ticks(90)
 	var car := game.get_node("WestBeach") as RigidBody3D
 	await _walk(Vector2(car.position.x, car.position.z + 1.7))
@@ -26,6 +28,16 @@ func _run() -> void:
 	if FileAccess.file_exists(economy.save_path):
 		DirAccess.remove_absolute(economy.save_path)
 	quit(int(failed))
+
+
+func _faces_up(mesh: Mesh) -> bool:
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		# Godot front faces wind clockwise when viewed from above.
+		if (faces[i + 2] - a).cross(faces[i + 1] - a).y <= 0:
+			return false
+	return not faces.is_empty()
 
 
 func _follow(car: RigidBody3D) -> void:
