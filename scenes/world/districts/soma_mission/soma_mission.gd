@@ -16,6 +16,7 @@ var _pending: Array[Vector2i] = []
 var _job := -1
 var _working: Vector2i
 var _builder: Blocks
+var _steps: Array[Callable] = []
 
 
 func _ready() -> void:
@@ -38,17 +39,15 @@ func _process(_delta: float) -> void:
 	if center != _center:
 		_center = center
 		_pending.clear()
-		for key in _cells.keys():
-			if _distance(key) > 3:
-				_cells[key].queue_free()
-				_cells.erase(key)
 		for x in range(-2,3):
 			for y in range(-2,3):
 				var cell := center + Vector2i(x,y)
 				if not _cells.has(cell) and (_job == -1 or cell != _working):
 					_pending.append(cell)
 		_pending.sort_custom(func(a,b): return _distance(a) > _distance(b))
-	_stream_cell()
+	else:
+		# Terrain also recenters on a crossing frame, so start blocks on the next one.
+		_stream_cell()
 	for id in SITES:
 		var spec: Array = SITES[id]
 		var distance := focus.distance_to(spec[0])
@@ -68,6 +67,7 @@ func _distance(cell: Vector2i) -> int:
 	return maxi(d.x,d.y)
 
 
+# Distant blocks advance one step per frame; blocks around the player finish at once.
 func _stream_cell() -> void:
 	if _job != -1:
 		if not WorkerThreadPool.is_task_completed(_job):
@@ -75,20 +75,34 @@ func _stream_cell() -> void:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
 		if _distance(_working) <= 3:
-			var body := _builder.shell(facade)
-			if not _builder.frontages.is_empty():
-				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
-			_cells[_working] = body
-			add_child(body)
-			_builder.paint_lanes(world.data, _working, body)
-		_builder = null
+			var block := Node3D.new()
+			_cells[_working] = block
+			add_child(block)
+			_steps = _builder.steps(block, _working, facade, finish)
+		if _distance(_working) > 1:
+			return
+	if not _steps.is_empty():
+		_steps.pop_front().call()
+		if _distance(_working) > 1:
+			return
+		while not _steps.is_empty():
+			_steps.pop_front().call()
 	if _pending.is_empty():
+		_retire_cell()
 		return
 	_working = _pending.pop_back()
 	# CityData shares a file cursor: only the main thread may read the index.
 	var lots: Array = world.data.footprints_in_cell(_working)
 	_builder = Blocks.new()
-	_job = WorkerThreadPool.add_task(_builder.build.bind(world.data,lots))
+	_job = WorkerThreadPool.add_task(_builder.bake.bind(world.data, lots, _working))
+
+
+func _retire_cell() -> void:
+	for key in _cells:
+		if _distance(key) > 3:
+			_cells[key].queue_free()
+			_cells.erase(key)
+			return
 
 
 func _exit_tree() -> void:
