@@ -143,11 +143,17 @@ func _test_map() -> void:
 	_check(not world.is_map_open(), "Esc closes")
 
 
+func _wait_for_district(id: String) -> bool:
+	var districts := world.get_node("Districts")
+	var deadline := Time.get_ticks_msec() + 10000
+	while not districts.has_node(id) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return districts.has_node(id)
+
+
 func _test_streaming() -> void:
 	var terrain := world.get_node("Terrain")
-	for i in 5:
-		await process_frame
-	_check(world.get_node("Districts").has_node("downtown_embarcadero"), "spawn district")
+	_check(await _wait_for_district("downtown_embarcadero"), "spawn district")
 	await physics_frame
 	var space := world.get_world_3d().direct_space_state
 	for x in [-0.1, 0.1, 255.9, 256.1]:
@@ -157,13 +163,12 @@ func _test_streaming() -> void:
 		var y := world.ground_height(Vector2(x, 20))
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
 	world.focus = Vector2(-2740, -800)
-	for i in 10:
-		await process_frame
+	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")
+	_check(await _wait_for_district("north_beach_russian_hill"), "prefetch Russian Hill")
+	await process_frame
 	var districts := world.get_node("Districts")
-	_check(districts.has_node("golden_gate_marina") and districts.has_node("north_beach_russian_hill"), "prefetch adjacent district")
 	_check(not districts.has_node("downtown_embarcadero"), "unload beyond margin")
 	world.focus = Vector2(-2170, 3260)
-	for i in 10:
-		await process_frame
-	_check(districts.has_node("soma_mission"), "stream south")
+	_check(await _wait_for_district("soma_mission"), "stream south")
+	await process_frame
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
