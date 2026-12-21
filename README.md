@@ -21,6 +21,8 @@ to get out. Follow the trail north to the beach and swim to a marked launch.
 brakes. Stop and press **F** to dock or swim. No mission is required.
 
 Replay the route with an isolated save using `godot --path . --fixed-fps 60 --script res://tests/free_roam.gd`.
+It aims the camera and sends gameplay inputs, including stationary **B** in the EV.
+The full West Beach hike and swim are continuous; only normal vehicle boarding and exit change possession.
 Add `--write-movie /tmp/roam.avi` before `--script` for simulation-time footage,
 then optionally convert with `ffmpeg -i /tmp/roam.avi -c:v libx264 -pix_fmt yuv420p /tmp/roam.mp4`.
 

@@ -4,6 +4,7 @@ const DIRECTORY := "res://assets/models/characters/"
 
 var punch_time := 0.0
 var grip_suit := false
+var outfit_id := "casual"
 var skeleton: Skeleton3D
 var _model: Node3D
 var _phase := 0.0
@@ -14,7 +15,7 @@ var _contact := AudioStreamPlayer3D.new()
 
 
 func _ready() -> void:
-	set_outfit("casual")
+	set_outfit(outfit_id)
 	_contact.unit_size = 2
 	_contact.max_distance = 12
 	_contact.volume_db = -9
@@ -35,6 +36,7 @@ func set_outfit(id: String) -> bool:
 		if _model:
 			_model.free()
 		_model = next
+		outfit_id = id
 		grip_suit = "climb" in outfit.get("tags", [])
 		add_child(next)
 		move_child(next, 0)
@@ -55,6 +57,21 @@ func _turn(key: String, angles: Vector3) -> void:
 	var bone: Array = _bind[key]
 	var turn := Quaternion.from_euler(angles * PI / 180)
 	skeleton.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
+
+
+func sit_at_wheel(hips: Vector3) -> void:
+	_turn("Spine", Vector3(-8, 0, 0))
+	_turn("Head", Vector3(8, 0, 0))
+	for side: int in [1, -1]:
+		var prefix := "Left" if side == 1 else "Right"
+		_turn(prefix + "UpLeg", Vector3(98, 0, side * 6))
+		_turn(prefix + "Leg", Vector3(-55, 0, 0))
+		_turn(prefix + "Foot", Vector3(-22, 0, 0))
+		var arm := Quaternion(Vector3.RIGHT, deg_to_rad(50)) * Quaternion(Vector3.BACK, deg_to_rad(-side * 83))
+		_turn(prefix + "Arm", arm.get_euler() * 180 / PI)
+		_turn(prefix + "ForeArm", Vector3(63, 0, side * 6))
+	var pelvis := skeleton.get_bone_global_pose(_bind["Hips"][0]).origin
+	position = hips - basis * to_local(skeleton.to_global(pelvis))
 
 
 func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded: bool) -> void:

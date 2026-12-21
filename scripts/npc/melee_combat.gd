@@ -36,8 +36,10 @@ class Opponent:
 		rest = visual.transform
 		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 		if health == 0:
+			var yaw := _landing_angle(npc)
+			pose.tween_property(visual, "rotation:y", yaw, 0.16)
 			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			pose.tween_property(visual, "rotation:x", PI / 2, 0.44)
+			pose.parallel().tween_property(visual, "rotation:x", PI / 2, 0.44)
 			pose.parallel().tween_property(visual, "position:y", 0.17, 0.44)
 		elif winding_up:
 			pose.tween_property(visual, "rotation:y", -0.48, 0.28).as_relative()
@@ -46,6 +48,24 @@ class Opponent:
 		else:
 			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
 			pose.tween_property(visual, "transform", rest, 0.23)
+
+	# Prefer falling backwards, then pivot toward the nearest clear patch of floor.
+	func _landing_angle(npc: CharacterBody3D) -> float:
+		var space := npc.get_world_3d().direct_space_state
+		var footprint := BoxShape3D.new()
+		footprint.size = Vector3(0.72, 1.2, 1.8)
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = footprint
+		query.exclude = [npc.get_rid()]
+		query.collision_mask = OBSTACLES | 2
+		for step: int in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]:
+			var angle := step * PI / 6
+			var direction := npc.global_basis.rotated(Vector3.UP, angle)
+			var center := npc.global_position + Vector3.UP * 0.66 + direction.z * 1.06
+			query.transform = Transform3D(direction, center)
+			if space.intersect_shape(query, 1).is_empty():
+				return angle
+		return 0.0
 
 var player_health := MAX_HEALTH
 var _player: CharacterBody3D

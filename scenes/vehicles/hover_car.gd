@@ -1,7 +1,10 @@
 extends "res://scenes/vehicles/ev_dynamics.gd"
 
+const PlayerRig := preload("res://scenes/player/rig.gd")
+
 @export var owned := false
 var driver: CharacterBody3D
+var _occupant: PlayerRig
 var _return_camera: Camera3D
 var _layers: Vector2i
 var _use := false
@@ -96,6 +99,15 @@ func _enter(player: CharacterBody3D) -> void:
 	driver.collision_layer = 0
 	driver.collision_mask = 0
 	driver.hide()
+	var rig := driver.get_node_or_null("Rig") as PlayerRig
+	if rig:
+		_occupant = PlayerRig.new()
+		_occupant.name = "Occupant"
+		_occupant.outfit_id = rig.outfit_id
+		_occupant.scale = Vector3.ONE * 0.96
+		add_child(_occupant)
+		# The Apex has a central driving position ahead of both passenger seats.
+		_occupant.sit_at_wheel(Vector3(0, 0.38, -0.51))
 	freeze = false
 	sleeping = false
 	$Chase.follow()
@@ -106,6 +118,9 @@ func _enter(player: CharacterBody3D) -> void:
 
 
 func _release(feet: Vector3) -> void:
+	if _occupant:
+		_occupant.queue_free()
+		_occupant = null
 	driver.global_position = feet
 	driver.collision_layer = _layers.x
 	driver.collision_mask = _layers.y

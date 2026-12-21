@@ -72,15 +72,24 @@ func _bar() -> void:
 	if not _check(not paused and police.level == 1 and economy.bag.owned.has("coffee"), "theft alarm"):
 		return
 	await _walk(Vector2(-6546.4, -1283.1), 0.90)
+	var body := mina.get_node("Visual") as Node3D
+	var clear_fall := true
 	for i in 4:
 		_tap("melee_attack")
-		await _ticks(38)
+		for tick in 38:
+			await physics_frame
+			if mina.get_meta("melee_defeated", false):
+				var axis := PhysicsRayQueryParameters3D.create(body.global_position + body.global_basis.y * 0.1,
+						body.global_position + body.global_basis.y * 1.8, 1)
+				if not body.get_world_3d().direct_space_state.intersect_ray(axis).is_empty():
+					clear_fall = false
 		if i == 1:
 			var lens: Camera3D = player.camera
 			var separation := absf(lens.unproject_position(mina.global_position).x
 					- lens.unproject_position(player.global_position).x)
 			_check(separation > root.get_visible_rect().size.x * 0.045, "fighters visible side by side")
 	_check(mina.get_meta("melee_defeated", false), "defeat after four hits")
+	_check(clear_fall, "fall clears bar furniture throughout descent")
 	_check(game.get_node("Melee").player_health < 100, "counterattack")
 	_check(police.level > 1, "witnesses escalate pursuit")
 	var facing: Vector3 = -player.camera.global_basis.z
@@ -101,6 +110,22 @@ func _drive() -> void:
 	await _ticks(25)
 	if not _check(car.driver == player and car.get_node("Chase").current, "enter EV"):
 		return
+	var occupant := car.get_node_or_null("Occupant") as Node3D
+	if not _check(occupant != null and occupant.is_visible_in_tree()
+			and occupant.outfit_id == player.rig.outfit_id, "seated driver wears current outfit"):
+		return
+	var head := occupant.skeleton as Skeleton3D
+	var at := head.get_bone_global_pose(head.find_bone("mixamorig_Head")).origin
+	var seat := car.to_local(head.to_global(at))
+	print("Driver head: ", seat)
+	_check(absf(seat.x) < 0.18 and seat.y > 0.86 and seat.y < 1.13 and seat.z < -0.22,
+			"driver in center seat below roof")
+	Input.action_press("camera_look_back")
+	await _ticks(100)
+	_check(car.to_local(car.get_node("Chase").global_position).z < -3 and car.linear_velocity.length() < 0.5,
+			"stationary EV look-back")
+	Input.action_release("camera_look_back")
+	await _ticks(25)
 	Input.action_press("vehicle_accelerate")
 	await _ticks(100)
 	Input.action_release("vehicle_accelerate")
@@ -115,6 +140,7 @@ func _drive() -> void:
 	_tap("enter_exit_vehicle")
 	await _ticks(24)
 	_check(player.controls_enabled and player.camera.current, "return to foot")
+	_check(not car.has_node("Occupant"), "seat empty after exit")
 
 
 func _bay() -> void:
@@ -145,13 +171,18 @@ func _walk(to: Vector2, tolerance := 0.32) -> void:
 		player.camera.yaw = lerp_angle(start_yaw, angle, smoothstep(0, 35, i))
 		await physics_frame
 	Input.action_press("move_forward")
+	var max_step := 0.0
+	var previous := player.global_position
 	for i in 1500:
 		delta = to - Vector2(player.position.x, player.position.z)
 		if delta.length() <= tolerance:
 			break
 		player.camera.yaw = atan2(-delta.x, -delta.y)
 		await physics_frame
+		max_step = maxf(max_step, player.global_position.distance_to(previous))
+		previous = player.global_position
 	Input.action_release("move_forward")
+	_check(max_step < 0.25, "continuous traversal (largest step %.3f m)" % max_step)
 	_check(delta.length() <= tolerance, "reach %s" % to)
 	await _ticks(14)
 
