@@ -29,6 +29,8 @@ Record a 24-second stereo tour directly from Godot's Master bus:
 godot --headless --path . --script res://tools/capture_street_audio.gd -- /tmp/street.wav
 ```
 
-The five original Ogg loops ship with the project. To resynthesize them
-offline, run `python3 tools/render_street_audio.py` with NumPy, SciPy and
+Six Ogg loops ship with the project, including the patrol drone's motor and
+sensor sweep. To rebuild them, download Ylmir's rain archive from
+[the credits](assets/CREDITS.md#street-audio) and run
+`python3 tools/render_street_audio.py "Rain OGG.zip"` with NumPy, SciPy and
 ffmpeg (libvorbis). No synthesis dependencies are needed to play the game.

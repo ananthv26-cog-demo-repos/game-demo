@@ -226,6 +226,8 @@ func _test_sound(scene: Node) -> void:
 	await create_timer(0.6).timeout
 	for player in sound.get_children():
 		_check(player.playing and player.stream.loop, "active loop: " + player.name)
+	var patrol := scene.get_node_or_null("SFPDPatrolDrone/PatrolSound") as AudioStreamPlayer3D
+	_check(patrol != null and patrol.playing and patrol.stream.loop, "motor follows the patrol drone")
 	_check(AudioServer.get_bus_peak_volume_left_db(0, 0) > -60.0, "street mix reaches Master")
 	_check(camera.to_local(bell.global_position).x < 0.0, "uphill bell to the left")
 	_check(camera.to_local(music.global_position).x > 0.0, "rooftop beat to the right")

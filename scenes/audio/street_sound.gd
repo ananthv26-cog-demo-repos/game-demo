@@ -18,7 +18,7 @@ func _process(delta: float) -> void:
 	_cover = move_toward(_cover, float(covered), delta * 3.0)
 	# Keep both loops in motion through cuts. Some street noise spills in at the sides.
 	pavement.volume_linear = _wet * 0.25 * cos(_cover * 1.36)
-	sheltered.volume_linear = _wet * 0.21 * sin(_cover * PI * 0.5)
+	sheltered.volume_linear = _wet * 0.26 * sin(_cover * PI * 0.5)
 
 
 func _under_canopy(listener: Vector3) -> bool:

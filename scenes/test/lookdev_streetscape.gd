@@ -423,6 +423,7 @@ func _vertex(surface: SurfaceTool, point: Vector3, uv: Vector2) -> void:
 
 func _build_drone() -> void:
 	var drone := _group(self, "SFPDPatrolDrone", Vector3(-2.25, 7.25, -15.0))
+	drone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
 	drone.rotation = Vector3(0.10, -0.20, -0.12)
 	_sphere(drone, Vector3.ZERO, Vector3(1.96, 0.59, 1.50), silver)
 	_sphere(drone, Vector3(0, 0.04, 0.41), Vector3(1.67, 0.35, 1.00), glass)

@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="AudioStream" path="res://assets/audio/patrol.ogg" id="1_motor"]
+
+[node name="PatrolSound" type="AudioStreamPlayer3D"]
+stream = ExtResource("1_motor")
+unit_size = 4.8
+max_db = -7.0
+autoplay = true
+max_distance = 55.0
+attenuation_filter_cutoff_hz = 2200.0
+attenuation_filter_db = -10.0
+panning_strength = 0.6
