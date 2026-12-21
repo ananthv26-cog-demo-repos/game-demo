@@ -5,6 +5,7 @@ const SECTIONS := {
 	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
 	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 790],
+	"Palace": [DISTRICT + "palace.tscn", Rect2(-4830, -1058, 255, 292), 720],
 }
 var pending := {}
 @onready var world := get_tree().get_first_node_in_group(&"sf_world")
@@ -34,5 +35,11 @@ func _process(_delta: float) -> void:
 					node.position = Vector3(-7372, 0, -2776)
 					node.rotation.y = 0.075
 				add_child(node)
-		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
+		elif distance <= rule[2]:
+			# The Palace sits inside Marina's streaming radius. Loading both
+			# scripts at once can race compilation of their shared cluster.gd.
+			if section == "Palace" and pending.has("Marina"):
+				continue
+			if ResourceLoader.load_threaded_request(path) != OK:
+				continue
 			pending[section] = true

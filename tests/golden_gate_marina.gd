@@ -49,9 +49,50 @@ func _run() -> void:
 			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	world.focus = Vector2(-4732, -908)
+	var palace := await _section("Palace")
+	if palace:
+		await _palace(palace)
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _palace(site: Node3D) -> void:
+	await physics_frame
+	var space := site.get_world_3d().direct_space_state
+	for i in 8:
+		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8)
+		var start := site.global_position + Vector3.UP
+		var passage := PhysicsRayQueryParameters3D.create(start + radial * 2, start + radial * 25, 1)
+		_check(space.intersect_ray(passage).is_empty(), "Open vault %d" % i)
+		var pier := radial.rotated(Vector3.UP, PI / 8)
+		var wall := PhysicsRayQueryParameters3D.create(start + pier * 10, start + pier * 25, 1)
+		_check(space.intersect_ray(wall).get("collider") == site, "Solid pier %d" % i)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = site.to_global(Vector3(-99, 0.3, 0))
+	player.rotation.y = -PI / 2
+	root.add_child(player)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	for i in 1200:
+		await physics_frame
+		if site.to_local(player.position).x >= -2.5:
+			break
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	for i in 22:
+		await physics_frame
+	var point := site.to_local(player.position)
+	_check(point.x > -3 and point.x < -0.8 and player.is_on_floor(),
+		"Walk from Palace Drive through the hall to the instrument: %s" % point)
+	var harp := site.get_node("SkyHarp")
+	await _toggle("interact")
+	_check(harp.flock.visible, "Sky harp starts the flock")
+	await _toggle("interact")
+	_check(not harp.flock.visible, "Sky harp stops the flock")
+	player.queue_free()
+	await process_frame
 
 
 func _test_flats(marina: Node) -> void:
