@@ -245,10 +245,10 @@ func _plaza() -> void:
 
 
 func _commuters() -> void:
-	var arrivals := ["Paz","commuter","steady",7,"The elevator's on this side.","Try the stairs for the view."] if northeast else \
+	var arrivals := ["Marisol","commuter","steady",7,"The elevator's on this side.","Try the stairs for the view."] if northeast else \
 		["Amir","commuter","restless",3,"Which way to Dolores?","I'll cut across to Valencia."]
 	var departures := ["Nell","commuter","restless",4,"Three minutes to make my train!","I need the Antioch line."] if northeast else \
-		["Teo","commuter","steady",5,"I'm headed to the East Bay.","Catch you on the way back."]
+		["Mateo","commuter","steady",5,"I'm headed to the East Bay.","Catch you on the way back."]
 	person(arrivals,Vector3(1.66,-DEPTH,-8.92),Vector3(0,DEPTH,13.12))
 	person(departures,Vector3(-1.45,0,3.8),Vector3(0,-DEPTH,-11.68),self,0)
 	if northeast:
