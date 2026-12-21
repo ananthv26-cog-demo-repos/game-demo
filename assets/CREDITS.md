@@ -22,6 +22,12 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## Neighborhood storefronts
+
+Original generated artwork in `textures/interiors/`: `neighborhood.jpg` follows
+the first 16 fascia rows in reading order. `shop_walls.jpg` supplies the
+returns (barber, brick, books, paneling); `barber_chair.png` is a keyed cutout.
+
 ## City birds
 
 `models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
