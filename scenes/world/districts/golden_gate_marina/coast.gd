@@ -1,0 +1,38 @@
+extends Node3D
+
+const DISTRICT := "res://scenes/world/districts/golden_gate_marina/"
+const SECTIONS := {
+	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
+	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
+	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 790],
+}
+var pending := {}
+@onready var world := get_tree().get_first_node_in_group(&"sf_world")
+
+
+func _process(_delta: float) -> void:
+	if not world:
+		return
+	for section in SECTIONS:
+		var rule: Array = SECTIONS[section]
+		var rect: Rect2 = rule[1]
+		var distance: float = world.focus.distance_to(world.focus.clamp(rect.position, rect.end))
+		if has_node(section):
+			if distance > rule[2] + 180:
+				get_node(section).queue_free()
+			continue
+		var path: String = rule[0]
+		if pending.has(section):
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				continue
+			pending.erase(section)
+			var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+			if packed and distance <= rule[2]:
+				var node := packed.instantiate() as Node3D
+				node.name = section
+				if section == "Span":
+					node.position = Vector3(-7372, 0, -2776)
+					node.rotation.y = 0.075
+				add_child(node)
+		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
+			pending[section] = true

@@ -1,0 +1,70 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/presidio.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/interiors/shop.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/interiors/bar.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/interiors/office.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/water/bay_travel.tscn" id="5"]
+[ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/littoral.gdshader" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_diff.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_nor_gl.jpg" id="8"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_arm.jpg" id="9"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_diff.jpg" id="10"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_nor_gl.jpg" id="11"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_arm.jpg" id="12"]
+[ext_resource type="Texture2D" path="res://assets/city/cover.png" id="13"]
+[ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/rolling_fog.gdshader" id="14"]
+
+[sub_resource type="ShaderMaterial" id="Soil"]
+shader = ExtResource("6")
+shader_parameter/meadow = ExtResource("7")
+shader_parameter/meadow_n = ExtResource("8")
+shader_parameter/meadow_arm = ExtResource("9")
+shader_parameter/sand = ExtResource("10")
+shader_parameter/sand_n = ExtResource("11")
+shader_parameter/sand_arm = ExtResource("12")
+shader_parameter/cover = ExtResource("13")
+
+[sub_resource type="ShaderMaterial" id="Mist"]
+shader = ExtResource("14")
+
+[node name="Presidio" type="StaticBody3D"]
+script = ExtResource("1")
+soil = SubResource("Soil")
+
+[node name="Shop" parent="." instance=ExtResource("2")]
+position = Vector3(-6564, 1.07, -1288)
+rotation = Vector3(0, 3.141593, 0)
+
+[node name="Bar" parent="." instance=ExtResource("3")]
+position = Vector3(-6548, 1.07, -1288)
+rotation = Vector3(0, 3.141593, 0)
+
+[node name="Office" parent="." instance=ExtResource("4")]
+position = Vector3(-6532, 1.07, -1288)
+rotation = Vector3(0, 3.141593, 0)
+
+[node name="Launches" parent="." instance=ExtResource("5")]
+position = Vector3(-6924, 0, -1624)
+
+[node name="FerryBuilding" parent="Launches" index="0"]
+position = Vector3(370, -1.2, 212)
+gangway_length = 24.0
+
+[node name="RinconPark" parent="Launches" index="1"]
+position = Vector3(370, -1.2, 180)
+gangway_length = 48.0
+
+[node name="Sundog" parent="Launches" index="2"]
+position = Vector3(374.4, -2, 212)
+rotation = Vector3(0, -0.39, 0)
+
+[node name="Pelican" parent="Launches" index="3"]
+position = Vector3(374, -2, 180)
+
+[node name="Fog" type="FogVolume" parent="."]
+position = Vector3(-6558, 7, -1434)
+size = Vector3(1860, 32, 234)
+material = SubResource("Mist")
+
+[editable path="Launches"]

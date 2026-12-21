@@ -1,0 +1,43 @@
+extends "cluster.gd"
+
+# Marina Boulevard, with the cross streets left open at Divisadero,
+# Scott, Pierce and the turn onto the diagonal at Fillmore.
+const GRID := 0.165
+const ORIGIN := Vector3(-4488.77, 0, -1180.31)
+
+
+func build() -> void:
+	var east := Vector3.RIGHT.rotated(Vector3.UP, GRID)
+	var south := Vector3.BACK.rotated(Vector3.UP, GRID)
+	for block in range(-1, 2):
+		for i in 12:
+			var corner := ORIGIN + east * (block * 149 + 19 + i * 10.1)
+			var point := corner + south * 17
+			var door := site(point.x, point.z)
+			place("Flat%d" % rng.randi_range(0, 4), door, PI + GRID)
+			solid(door + south * 6 + Vector3.UP * 4.7, Vector3(10, 11.6, 12), GRID)
+			var curb := corner + south * 12
+			place("Scrub", site(curb.x, curb.z), GRID, 0.97, 120)
+			if i % 3 == 0:
+				place("Cypress", site(curb.x, curb.z) + east * 2, rng.randf() * TAU, 0.62)
+				solid(site(curb.x, curb.z) + east * 2 + Vector3.UP * 2, Vector3(0.48, 4, 0.48))
+			if i % 4 == 1:
+				furnishing(LAMP, site(curb.x, curb.z), GRID, Vector3(0.26, 5, 0.26))
+		for i in 6:
+			var p := ORIGIN + east * (block * 149 + 15 + i * 23) - south * 12
+			furnishing(BENCH, site(p.x, p.z), PI + GRID, Vector3(1.9, 0.84, 0.62))
+	place("Guide3", site(-4352, -1219), GRID)
+	for i in range(8):
+		var x := -4556 + 38 * i
+		var z := -1196 - 0.167 * (x + 4560)
+		var length := 62 + 10 * mini(3, i)
+		slab(Vector3(x, -1.55, z - length / 2.0), Vector3(2, 0.88, length))
+		var rise := site(x, z + 14).y + 1.11
+		slab(Vector3(x, -1.29 + rise / 2, z + 7), Vector3(2, 0.36, 14.2), 0, -atan(rise / 14))
+		for j in range(1, int(length / 13.0)):
+			for side in [-1, 1]:
+				var p := Vector3(x + side * 5.8, -2, z - j * 13)
+				if site(p.x, p.z).y > -3.0 or rng.randf() < 0.12:
+					continue
+				place("Sloop%d" % (i % 3), p, side * PI / 2)
+				solid(p, Vector3(9, 1.6, 3))

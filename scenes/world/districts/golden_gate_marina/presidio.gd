@@ -1,0 +1,143 @@
+extends "cluster.gd"
+
+const TRAIL := [
+	Vector2(-6468, -800), Vector2(-6468, -884), Vector2(-6444, -940),
+	Vector2(-6444, -984), Vector2(-6492, -1032), Vector2(-6508, -1104),
+	Vector2(-6496, -1148), Vector2(-6540, -1196), Vector2(-6576, -1256),
+	Vector2(-6576, -1304), Vector2(-6544, -1344), Vector2(-6544, -1408),
+]
+const LOCAL := preload("res://scripts/npc/resident.gd")
+const RESIDENTS := [
+	["Kai", "surfer", "bold", "ba4e21", 1.8, 0.8, "Launches are just past the beach, on the left.", "See the fog bank? Wind's picking up."],
+	["Sage", "ranger", "steady", "607558", 1.72, 0.6, "The trail south takes you up through the cypresses.", "Hear those gulls?"],
+	["Eli", "visitor", "wary", "2c7582", 1.83, 0.9, "We saw porpoises under the bridge today!", "Still looking for that perfect shot."],
+]
+@export var soil: ShaderMaterial
+var locals: Array[Node] = []
+
+
+func build() -> void:
+	_ground()
+	_plant()
+	_plaza()
+	$Launches.docks[0].name = "WestBeach"
+	$Launches.docks[1].name = "FortPoint"
+	for boat in $Launches.boats:
+		boat.get_node("Locator").visibility_range_end = 38
+	for z in [-864, -1024, -1144, -1244, -1320]:
+		var p := site(trail_x(z) + 3.6, z)
+		place("Guide2" if z == -1320 else "Guide0", p)
+		solid(p + Vector3.UP * 1.24, Vector3(2.4, 2.5, 0.24))
+	place("Guide1", site(-6579, -1298), PI)
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	var distance: float = world.focus.distance_to(Vector2(-6550, -1296))
+	if distance < 140 and locals.is_empty():
+		for i in RESIDENTS.size():
+			var person := LOCAL.new()
+			person.configure(RESIDENTS[i])
+			person.position = Vector3(-6569 + 16 * i, 1.19, -1292.3)
+			add_child(person)
+			person.destination = person.home + Vector3.RIGHT * 6
+			locals.append(person)
+	elif distance > 175 and not locals.is_empty():
+		for person in locals:
+			if is_instance_valid(person):
+				person.queue_free()
+		locals.clear()
+
+
+static func trail_x(z: float) -> float:
+	for i in range(1, TRAIL.size()):
+		if z >= TRAIL[i].y:
+			var a: Vector2 = TRAIL[i - 1]
+			var b: Vector2 = TRAIL[i]
+			return lerpf(a.x, b.x, inverse_lerp(a.y, b.y, z))
+	return TRAIL.back().x
+
+
+func _ground() -> void:
+	# Match the city's 4 m triangle diagonal. Only the new intertidal shelf needs collision.
+	var patch := PlaneMesh.new()
+	patch.size = Vector2(448, 672)
+	patch.subdivide_width = 111
+	patch.subdivide_depth = 167
+	var arrays := patch.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var beach := PackedVector3Array()
+	for i in points.size():
+		var p := points[i] + Vector3(-6500, 0, -1112)
+		p.y = world.ground_height(Vector2(p.x, p.z)) + 0.024
+		var offset := Vector2(p.x + 6544, p.z + 1372)
+		var bank := -0.42 + (offset.y - offset.x) * 0.12 - 0.007 * pow(offset.x + offset.y, 2)
+		points[i] = Vector3(p.x, maxf(minf(bank, -0.46), p.y) if offset.length() < 40 else p.y, p.z)
+		uv[i] = Vector2(p.x - trail_x(p.z), p.z)
+	for i in range(113, points.size() - 113):
+		if i % 113 != 0 and i % 113 != 112:
+			normals[i] = (points[i + 113] - points[i - 113]).cross(points[i + 1] - points[i - 1]).normalized()
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, indices.size(), 3):
+		if points[indices[i]].distance_squared_to(Vector3(-6544, 0, -1372)) < 39 * 39:
+			for j in 3:
+				beach.append(points[indices[i + j]])
+	var collider := CollisionShape3D.new()
+	collider.shape = ConcavePolygonShape3D.new()
+	collider.shape.set_faces(beach)
+	add_child(collider)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	var floor_mesh := MeshInstance3D.new()
+	floor_mesh.mesh = ArrayMesh.new()
+	floor_mesh.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	floor_mesh.material_override = soil
+	add_child(floor_mesh)
+
+
+func _plant() -> void:
+	var cover := preload("res://assets/city/cover.png").get_image()
+	for i in 14700:
+		var z := rng.randf_range(-1330, -811)
+		var x := trail_x(z)
+		var offset := rng.randf_range(-1, 1)
+		offset *= 150 if i < 860 else 11
+		var p := site(x + offset, z)
+		if p.y < -0.1 or (p.z < -1268 and p.x > -6574 and p.x < -6520):
+			continue
+		if cover.get_pixel(int((p.x + 8192) / 2), int((p.z + 4096) / 2)).r > 0.14:
+			continue
+		var yaw := rng.randf() * TAU
+		var size := rng.randf_range(0.69, 1.23)
+		var colony := sin(z * 0.107 + offset * 0.47) + sin(z * 0.31 - offset)
+		if i < 860 and absf(offset) > 4.4 and z > -1264:
+			size *= 1.0 + 0.19 * colony
+			place("Pine" if i % 3 else "Cypress", p, yaw, size, 260)
+			solid(p + Vector3.UP * 2.6, Vector3(0.76 * size, 6, 0.76 * size))
+		elif absf(offset) > 1.83:
+			if i < 1200 and absf(offset) > 2.8:
+				place("Scrub", p, yaw, size, 56)
+			elif i < 4150 and colony > -0.4 and absf(offset) > 2.5:
+				place("Bracken", p, yaw, size * (0.76 + colony * 0.37), 66)
+			elif i % 5 == 1:
+				place("Grass", p, yaw, size * 3.2, 32)
+			else:
+				place("Oats", p, yaw, size * (0.83 + colony * 0.22), 52)
+	for i in 950:
+		var p := site(rng.randf_range(-6624, -6556), rng.randf_range(-1440, -1328))
+		if p.y > 0.16 and p.y < 0.9 and absf(p.x - trail_x(p.z)) > 2.0:
+			place("Oats", p, rng.randf() * TAU, rng.randf_range(0.37, 0.86), 68)
+
+
+func _plaza() -> void:
+	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18))
+	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20)
+	for building in [$Shop, $Bar, $Office]:
+		place("Barracks", building.position, PI)
+		var p: Vector3 = building.position + Vector3(6, 0, -2.2)
+		furnishing(BENCH, p, PI, Vector3(1.9, 0.84, 0.59))
+		furnishing(LAMP, p + Vector3.LEFT * 2, PI, Vector3(0.3, 5, 0.3))
+		furnishing(BINS, p + Vector3.RIGHT * 1.85, PI, Vector3(1.3, 1.2, 0.44))
