@@ -40,6 +40,8 @@ def buildings():
 
 def bake(cache):
     blocks = buildings()
+    # Reserve room for the 36 cm walking lanes and resident collision capsules.
+    walkable = FRAME.buffer(-0.7)
     junctions = defaultdict(set)
     segments = {}
     for shape, p in city(cache, "3psu-pn9h"):
@@ -78,7 +80,7 @@ def bake(cache):
                     continue
                 for i in blocks.query(path, predicate="dwithin", distance=0.85):
                     path = path.difference(blocks.geometries[i].buffer(0.85))
-                runs = [r for r in geo.get_parts(path) if r.length > 10]
+                runs = [r for r in geo.get_parts(path.intersection(walkable)) if r.length > 10]
                 if sum(r.length for r in runs) > sum(r.length for r in best) * 1.25:
                     best = runs
                 if path.length >= length - 23:
@@ -94,7 +96,8 @@ def bake(cache):
                 left, right = center - across * setback, center + across * setback
                 approach = direction * 9
                 turn = geo.LineString([left + approach, left, right, right + approach])
-                if (blocks.query(turn, predicate="dwithin", distance=18).size
+                if (walkable.covers(turn)
+                        and blocks.query(turn, predicate="dwithin", distance=18).size
                         and not blocks.query(turn, predicate="dwithin", distance=0.6).size):
                     # Encode the approach via winding: clockwise from the crossing.
                     store(*(right, left) if corner == a else (left, right), 0)
