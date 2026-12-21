@@ -8,6 +8,7 @@ const FRAME_COUNT := 72
 const SWITCH_FRAMES := [16, 35]
 const ANGLE_TOLERANCE := 0.002
 const POSITION_TOLERANCE := 0.0001
+const WORLD_HIPS_TOLERANCE := 0.001
 
 var _failures := 0
 var _worst_turn := 0.0
@@ -72,13 +73,15 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--capture-dir="):
 			capture_dir = arg.trim_prefix("--capture-dir=")
-	if not capture_dir.is_empty():
+	var preview := "--preview" in OS.get_cmdline_user_args()
+	if preview or not capture_dir.is_empty():
 		if not _check(DisplayServer.get_name() != "headless", "capture uses a rendered viewport"):
 			quit(1)
 			return
 		_build_preview()
 
 	var live_is_casual := true
+	var live_world_offset := live.global_position - casual_reference.global_position
 	var max_motion := 0.0
 	for frame in FRAME_COUNT:
 		var time := fposmod(float(frame) / FPS, length)
@@ -93,13 +96,17 @@ func _run() -> void:
 
 		if frame in SWITCH_FRAMES:
 			var before := Pose.capture(live_rig)
+			var world_hips_before := _world_hips(live_rig)
 			var time_before := player.current_animation_position
 			live_is_casual = not live_is_casual
 			var replacement := _actor(casual if live_is_casual else climbing, 2.0)
 			replacement.hide()
 			var replacement_rig := _rig(replacement)
-			_check(Pose.apply(replacement_rig, before), "carry the pose to the incoming rig")
+			_check(Pose.transfer(live_rig, replacement_rig, replacement), "carry the pose to the incoming rig")
 			var error := _compare(before, Pose.capture(replacement_rig), "switch continuity")
+			var world_jump := world_hips_before.distance_to(_world_hips(replacement_rig))
+			_check(world_jump <= WORLD_HIPS_TOLERANCE, "switch moved world-space hips %.6f m" % world_jump)
+			live_world_offset = world_hips_before - _world_hips(casual_rig if live_is_casual else climbing_rig)
 			_check(is_equal_approx(player.current_animation_position, time_before), "switch preserves animation time")
 			_check(_pose_error(rest, before).x > 0.1, "switch occurs in motion, not at bind pose")
 			_check(_pose_error(rest, Pose.capture(replacement_rig)).x > 0.1, "incoming outfit is already posed")
@@ -107,19 +114,28 @@ func _run() -> void:
 			live = replacement
 			live_rig = replacement_rig
 			live.show()
-			print("Switch at frame %d, clip %.3fs: %.6f rad turn, %.7f m hip delta." % [
-				frame, time_before, error.x, error.y])
+			print("Switch at frame %d, clip %.3fs: %.6f rad turn, %.7f m relative / %.7f m world hips delta." % [
+				frame, time_before, error.x, error.y, world_jump])
 
 		_compare(expected, Pose.capture(live_rig), "live outfit follows shared clip")
-		if not capture_dir.is_empty():
+		var reference_rig := casual_rig if live_is_casual else climbing_rig
+		var expected_world_hips := _world_hips(reference_rig) + live_world_offset
+		_check(expected_world_hips.distance_to(_world_hips(live_rig)) <= WORLD_HIPS_TOLERANCE,
+			"outfit retains its world-space hip alignment at frame %d" % frame)
+		if preview or not capture_dir.is_empty():
 			_status.text = "LIVE  •  %s  |  CLIP %.2fs" % ["CASUAL" if live_is_casual else "CLIMBING SUIT", time]
 			await RenderingServer.frame_post_draw
+			if preview and frame == 0:
+				await create_timer(1.25).timeout
+		if not capture_dir.is_empty():
 			var image := root.get_texture().get_image()
 			_check(image.save_png(capture_dir.path_join("frame_%03d.png" % frame)) == OK, "capture frame")
 
 	_check(max_motion > 0.5, "the shared clip actually animates the rigs")
 	print("Outfit walk: %d frames, %d switches; worst %.6f rad / %.7f m; %d failures." % [
 		FRAME_COUNT, SWITCH_FRAMES.size(), _worst_turn, _worst_offset, _failures])
+	if preview:
+		await create_timer(1.5).timeout
 	quit(int(_failures != 0))
 
 
@@ -134,6 +150,10 @@ func _actor(scene: PackedScene, x: float) -> Node3D:
 func _rig(actor: Node3D) -> Skeleton3D:
 	var skeletons := actor.find_children("*", "Skeleton3D", true, false)
 	return null if skeletons.is_empty() else skeletons.front() as Skeleton3D
+
+
+func _world_hips(skeleton: Skeleton3D) -> Vector3:
+	return skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone(Pose.HIPS)).origin)
 
 
 func _pose_error(expected: Dictionary, actual: Dictionary) -> Vector2:

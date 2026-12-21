@@ -38,6 +38,24 @@ static func apply(skeleton: Skeleton3D, pose: Dictionary) -> bool:
 	return true
 
 
+static func transfer(outgoing: Skeleton3D, incoming: Skeleton3D, visual_root: Node3D) -> bool:
+	if visual_root != incoming and not visual_root.is_ancestor_of(incoming):
+		return false
+	if visual_root == outgoing or visual_root.is_ancestor_of(outgoing):
+		return false
+	var pose := capture(outgoing)
+	if not apply(incoming, pose):
+		return false
+	# Keep the rig's hip offset across subsequent samples without moving the gameplay root.
+	visual_root.global_position += _world_hips(outgoing) - _world_hips(incoming)
+	return true
+
+
+static func _world_hips(skeleton: Skeleton3D) -> Vector3:
+	var hips := skeleton.find_bone(HIPS)
+	return skeleton.to_global(skeleton.get_bone_global_pose(hips).origin)
+
+
 static func _parent_bind_basis(skeleton: Skeleton3D, bone: int) -> Basis:
 	var parent := skeleton.get_bone_parent(bone)
 	return Basis.IDENTITY if parent == -1 else skeleton.get_bone_global_rest(parent).basis
