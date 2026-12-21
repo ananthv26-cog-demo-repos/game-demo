@@ -14,8 +14,10 @@ const MARINA := [Style.DECO, Style.MISSION, Style.ORIGINAL, Style.ORIEL, Style.S
 
 var _cache := {}
 var _parts: Dictionary[String, SurfaceTool] = {}
-var _unit := BoxMesh.new()
-var _pane := QuadMesh.new()
+var _pieces: Dictionary[String, Array] = {}
+# Read the primitives back from the renderer once; each read stalls the GPU queue.
+var _unit := BoxMesh.new().surface_get_arrays(0)
+var _pane := QuadMesh.new().surface_get_arrays(0)
 var _body: String
 var _trim: String
 var _iron: String
@@ -112,6 +114,9 @@ func _assemble(style: Style, floors: int) -> Mesh:
 	for floor_index in floors:
 		_floor(style, _spring + (floor_index + 0.5) * _pitch)
 	_crown(style)
+	for slot in _pieces:
+		_parts[slot].append_from(_merge(_pane if slot == _glass else _unit, _pieces[slot]), 0, Transform3D.IDENTITY)
+	_pieces.clear()
 	var result := ArrayMesh.new()
 	for part in _parts.values():
 		part.commit(result)
@@ -119,15 +124,56 @@ func _assemble(style: Style, floors: int) -> Mesh:
 	return result
 
 
+func _merge(shape: Array, placements: Array) -> ArrayMesh:
+	var points: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
+	var tangents: PackedFloat32Array = shape[Mesh.ARRAY_TANGENT]
+	var directions := PackedVector3Array()
+	for i in points.size():
+		directions.append(Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2]))
+	var out_points := PackedVector3Array()
+	var out_normals := PackedVector3Array()
+	var out_tangents := PackedFloat32Array()
+	var out_uvs := PackedVector2Array()
+	var out_indices := PackedInt32Array()
+	for placement: Transform3D in placements:
+		for index in shape[Mesh.ARRAY_INDEX]:
+			out_indices.append(out_points.size() + index)
+		out_points.append_array(placement * points)
+		var turn := Transform3D(placement.basis, Vector3.ZERO)
+		out_normals.append_array(turn * normals)
+		var turned := turn * directions
+		for i in turned.size():
+			var tangent := turned[i]
+			out_tangents.append_array([tangent.x, tangent.y, tangent.z, tangents[i * 4 + 3]])
+		out_uvs.append_array(shape[Mesh.ARRAY_TEX_UV])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = out_points
+	arrays[Mesh.ARRAY_NORMAL] = out_normals
+	arrays[Mesh.ARRAY_TANGENT] = out_tangents
+	arrays[Mesh.ARRAY_TEX_UV] = out_uvs
+	arrays[Mesh.ARRAY_INDEX] = out_indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _add(slot: String, placement: Transform3D) -> void:
+	if not _pieces.has(slot):
+		_pieces[slot] = []
+	_pieces[slot].append(placement)
+
+
 func _box(slot: String, at: Vector3, size: Vector3, yaw := 0.0, roll := 0.0) -> void:
 	var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, roll)
-	_parts[slot].append_from(_unit, 0, Transform3D(basis * Basis.from_scale(size), at))
+	_add(slot, Transform3D(basis * Basis.from_scale(size), at))
 
 
 func _window(at: Vector3, width: float, height: float, panes: int, yaw := 0.0) -> void:
 	var face := Basis(Vector3.UP, yaw)
 	var size := Vector3(width, height, 1)
-	_parts[_glass].append_from(_pane, 0, Transform3D(face * Basis.from_scale(size), at))
+	_add(_glass, Transform3D(face * Basis.from_scale(size), at))
 	for side: int in [-1, 1]:
 		_box(_trim, at + face.x * (side * width * 0.5), Vector3(0.11, height, 0.18), yaw)
 		_box(_trim, at + Vector3.UP * (side * height * 0.5), Vector3(width + 0.16, 0.12, 0.29), yaw)
