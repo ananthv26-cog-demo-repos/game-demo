@@ -83,6 +83,12 @@ func _bar() -> void:
 	_check(mina.get_meta("melee_defeated", false), "defeat after four hits")
 	_check(game.get_node("Melee").player_health < 100, "counterattack")
 	_check(police.level > 1, "witnesses escalate pursuit")
+	var facing: Vector3 = -player.camera.global_basis.z
+	facing.y = 0
+	Input.action_press("move_forward")
+	await _ticks(5)
+	Input.action_release("move_forward")
+	_check(player.velocity.normalized().dot(facing.normalized()) > 0.98, "walk along combat view")
 	await _walk(Vector2(-6548, -1286))
 	await _walk(Vector2(-6548, -1295))
 
