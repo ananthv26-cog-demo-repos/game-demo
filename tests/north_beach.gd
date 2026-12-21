@@ -114,6 +114,13 @@ func _test_court(district: Node3D) -> void:
 		at.y = world.ground_height(Vector2(at.x, at.z))
 		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.UP * 5, 1)
 		_check(space.intersect_ray(ray).is_empty(), "clear road under the garden at %d" % x)
+	for x in [106.1, 108, 109.9]:
+		var heights := []
+		for z in [98.95, 99.05]:
+			var at := court.to_global(Vector3(x, 71, z))
+			var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 5, 1)
+			heights.append(space.intersect_ray(ray).position.y)
+		_check(absf(heights[0] - heights[1]) < 0.05, "flush Chestnut approach at %s" % x)
 	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	player.position = court.to_global(Vector3(143, 51.52, 34.5))
 	root.add_child(player)

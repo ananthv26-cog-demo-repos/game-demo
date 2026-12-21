@@ -76,9 +76,13 @@ def rail(path):
             beam('Ink', [p, p+Vector((0, 1.06, 0))], .07, .07)
 
 
-def deck(rows, east=False):
+def deck(rows, east=False, end_crossfall=0):
     # Sections are station, finished elevation, left and right edges.
     def xyz(t, y, x):
+        if end_crossfall and t >= rows[-2][0]:
+            # Bank the last span into Chestnut's eastward slope.
+            end, _, left, right = rows[-1]
+            y -= (x-(left+right)/2)*end_crossfall*(t-rows[-2][0])/(end-rows[-2][0])
         return (t, y, x) if east else (x, y, t)
     for mat, drop, inset, thickness in [('Stone', 0, 0, .22), ('Ink', .22, .06, .57),
                                         ('Amber', .38, 0, .075), ('Oak', .79, .32, .1)]:
@@ -101,7 +105,8 @@ rail([(110.5, 60.7, 32.45), (110.5, 60.7, 32.1), (105.6, 60.7, 32.1), (105.6, 60
 deck([(37, 60.7, 105.5, 110.5), (48, 65.2, 105.5, 110.5)]
      + [(48+i/2, 65.2, 108-w, 108+w) for i in range(1, 33)
         for w in [2.5+6.6*sin(pi*i/32)**2]]
-     + [(78, 69.65, 105.5, 110.5), (91, 69.65, 105.5, 110.5), (99, 68.55, 105.5, 110.5)])
+     + [(78, 69.65, 105.5, 110.5), (91, 69.65, 105.5, 110.5), (99, 68.98, 105.5, 110.5)],
+     end_crossfall=.36)
 
 # Copper sun screen along the neighbouring rear walls. Spacing follows the climb.
 for i in range(42):
