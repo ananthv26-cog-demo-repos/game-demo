@@ -2,14 +2,16 @@ shader_type spatial;
 uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D arm;
+uniform vec2 origin;
+uniform vec2 extent;
 varying vec2 pos;
 
 void vertex() {
-	pos = VERTEX.xz + vec2(10.0, 6.0);
+	pos = VERTEX.xz - origin;
 }
 
 void fragment() {
-	vec2 border = vec2(19.0, 9.5) - abs(pos);
+	vec2 border = extent - abs(pos);
 	float edge = min(border.x, border.y);
 	if (edge < 0.0) discard;
 	vec2 tile = pos / 3.8;

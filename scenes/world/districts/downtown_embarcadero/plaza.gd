@@ -4,8 +4,13 @@ const City := preload("res://scenes/world/city_data.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 
 
-func build(world: World) -> void:
-	_paving(world)
+func build(world: World, hall: Node3D) -> void:
+	_paving(world, Vector2(-10, -6), Vector2(19, 9.5))
+	var offset := parent.to_local(hall.global_position)
+	var clock := Vector2(offset.x, offset.z)
+	_paving(world, clock + Vector2(0, 20.9), Vector2(104, 4.9))
+	_paving(world, clock + Vector2(111.2, -12), Vector2(6.15, 37.8))
+	_paving(world, clock + Vector2(83, -67), Vector2(28, 14.9))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 516
 	for i in 6:
@@ -52,13 +57,19 @@ func _tree(pos: Vector3, yaw: float, height: float) -> void:
 
 
 # Match terrain's four-metre grid and diagonal so the pavers stay flush on the grade.
-func _paving(world: World) -> void:
-	var center := parent.to_global(Vector3(-10, 0, -6))
-	var start := (Vector2(center.x, center.z) / City.STEP).floor() - Vector2(6, 6)
+func _paving(world: World, origin: Vector2, extent: Vector2) -> void:
+	var center := parent.to_global(Vector3(origin.x, 0, origin.y))
+	var radius := ceili(extent.length() / City.STEP) + 1
+	var start := (Vector2(center.x, center.z) / City.STEP).floor() - Vector2(radius, radius)
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row in 13:
-		for col in 13:
+	for row in radius * 2:
+		for col in radius * 2:
+			var mid := (start + Vector2(col + 0.5, row + 0.5)) * City.STEP
+			var local_mid := parent.to_local(Vector3(mid.x, 0, mid.y))
+			var delta := (Vector2(local_mid.x, local_mid.z) - origin).abs() - extent
+			if maxf(delta.x, delta.y) > City.STEP:
+				continue
 			for corner in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
 				var p: Vector2 = (start + Vector2(col, row) + corner) * City.STEP
 				var v := parent.to_local(Vector3(p.x, world.ground_height(p) + 0.009, p.y))
@@ -71,9 +82,11 @@ func _paving(world: World) -> void:
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("pavers.gdshader")
+	mat.set_shader_parameter("origin", origin)
+	mat.set_shader_parameter("extent", extent)
 	mat.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
 	mat.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	mat.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
 	surface.material_override = mat
-	surface.visibility_range_end = 125
+	surface.visibility_range_end = 180 + extent.length()
 	parent.add_child(surface)

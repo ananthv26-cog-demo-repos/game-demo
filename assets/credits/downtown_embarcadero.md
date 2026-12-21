@@ -16,6 +16,13 @@
   and price cards rasterized with Pillow and Liberation Sans, Sans Narrow,
   Serif and Mono (SIL OFL 1.1, link above). `contact.png` and `shade.png`
   are original soft occlusion masks for the plaza and carts.
+- `textures/downtown/vendor_row.jpg`: original fictional farm signs and price
+  cards rendered in Pillow with Liberation fonts (SIL OFL 1.1, link above).
+  Saturday market scale and zones reference [Foodwise](https://foodwise.org/markets/ferry-plaza-farmers-market/),
+  [south driveway and plaza notes](https://foodwise.org/articles/saturday-ferry-plaza-farmers-market-layout-changes/)
+  and the [Ferry Building site map](https://www.ferrybuildingmarketplace.com/wp-content/uploads/50.jpg).
+  The 120 positions are a reconstruction, not a vendor map. Saturday 8–noon
+  is the in-game schedule, not the real closing time.
 - Reuses existing local GLBs, residents, interiors and PBR maps; see
   [project asset credits](../CREDITS.md). Streetscape pack:
   Poly Haven [Tree Small 02](https://polyhaven.com/a/tree_small_02) and the

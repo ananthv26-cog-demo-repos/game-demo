@@ -1,8 +1,9 @@
 extends "kit.gd"
 
+const Browsing := preload("browsing.gd")
 const CLOTH := ["225649", "8a2c1b", "cd932f", "582937", "586838", "235b79"]
 const SHOPPERS := ["Jae", "Nico", "Kai", "Sam", "Juneau", "Ida"]
-const BROWSERS := [8, 0, 6, 2, 1, 3]
+const BROWSERS := [8, 0, 4, 2, 1, 3]
 const CRATE := "b7dbeb"
 var rng := RandomNumberGenerator.new()
 
@@ -31,12 +32,14 @@ func build(i: int, item: Array) -> void:
 	_garland(i)
 	_display(i, Color(item[2]))
 	_flowers(Vector3(-1.56, 0, 0.94), i)
-	resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
+	var farmer := resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
 		Vector3(1.83, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
+	Browsing.new().fit(farmer, i + 3, i * 7)
 	var browse := -0.89 if i % 2 else 0.91
-	resident(BROWSERS[i], SHOPPERS[i], "shopper", "Have you tried the " + item[1].to_lower() + "?",
+	var shopper := resident(BROWSERS[i], SHOPPERS[i], "shopper", "Have you tried the " + item[1].to_lower() + "?",
 		"I'll grab one for the ride home.", Vector3(browse, 0.1, rng.randf_range(2.0, 2.17)),
 		Vector3(-browse * rng.randf_range(0.77, 1.64), 0, 0.04), 0.0)
+	Browsing.new().fit(shopper, BROWSERS[i], i * 7 + 5)
 	finish()
 	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", false, false):
 		batch.visibility_range_end = 68

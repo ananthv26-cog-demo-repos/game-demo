@@ -32,6 +32,8 @@ func _run() -> void:
 		return
 	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
+	world.focus = Vector2.ZERO
 	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
 	_check(not get_nodes_in_group("npc").filter(district.is_ancestor_of).any(
@@ -47,8 +49,19 @@ func _run() -> void:
 	world.clock.set_time(Clock.Day.SATURDAY, 479)
 	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
 	_advance_minute(world.clock)
-	_check(plaza.has_node("SaturdayStalls") and plaza.get_node("SaturdayStalls").get_child_count() == 6,
-		"All six carts open at 08:00")
+	var market := plaza.get_node("SaturdayStalls")
+	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
+	var sections := {"front": 0, "driveway": 0, "bay": 0}
+	for booth: Node3D in market.get_children():
+		var pos := booth.position
+		if pos.x > 105:
+			sections.driveway += 1
+		elif pos.z < -40:
+			sections.bay += 1
+		else:
+			sections.front += 1
+			_check(absf(pos.x) > 18 and pos.z >= 17 and pos.z < 25, "Stay off central approach and road")
+	_check(sections == {"front": 60, "driveway": 24, "bay": 36}, "Saturday footprint")
 	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
 	var goodbyes := {"commuter": "See you on the boat.", "farmer": "We'll be here next Saturday too.",
 		"shopper": "I'll grab one for the ride home."}
@@ -76,6 +89,24 @@ func _advance_minute(clock: Clock) -> void:
 	clock.seconds_per_second = 60.0
 	clock._process(1.0)
 	clock.seconds_per_second = 0.0
+
+
+func _check_streaming(world: Node3D, market: Node3D) -> void:
+	var previous: Node3D
+	for zone in ["North", "Driveway", "Pier"]:
+		var booth := market.find_child(zone + "*", false, false) as Node3D
+		world.focus = Vector2(booth.global_position.x, booth.global_position.z)
+		# At most three booths populate per frame.
+		for i in 42:
+			await process_frame
+		var farmers := get_nodes_in_group("npc").filter(func(n): return n.role == "farmer")
+		_check(farmers.filter(booth.is_ancestor_of).size() == 1, zone + " has exactly one vendor")
+		_check(get_nodes_in_group("npc").filter(booth.is_ancestor_of).any(
+			func(n): return n.role == "shopper"), zone + " attracts shoppers")
+		if previous:
+			_check(get_nodes_in_group("npc").filter(previous.is_ancestor_of).is_empty(),
+				"Faraway crowds despawn")
+		previous = booth
 
 
 func _walk_through(venue: Node3D) -> void:

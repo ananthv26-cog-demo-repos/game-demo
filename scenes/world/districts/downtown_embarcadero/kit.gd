@@ -75,7 +75,7 @@ func lamp(pos: Vector3, radius: float, tint := AMBER, reach := 85.0) -> void:
 
 
 func resident(index: int, who: String, role: String, greeting: String, follow_up: String,
-		pos: Vector3, travel: Vector3, yaw := 0.0) -> void:
+		pos: Vector3, travel: Vector3, yaw := 0.0) -> Resident:
 	# Keep the shared cast's appearance fields and give each local their own dialogue.
 	var profile: Array = CAST[index % CAST.size()].duplicate()
 	profile[0] = who
@@ -96,6 +96,7 @@ func resident(index: int, who: String, role: String, greeting: String, follow_up
 	contact.distance_fade_enabled = true
 	contact.distance_fade_begin = 28
 	person.add_child(contact)
+	return person
 
 
 func room(kind: String, pos: Vector3, yaw := 0.0) -> Node3D:

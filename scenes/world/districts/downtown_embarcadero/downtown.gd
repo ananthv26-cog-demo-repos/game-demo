@@ -31,9 +31,9 @@ func _ready() -> void:
 	blocks.time_changed(world.clock.weekday, world.clock.minute)
 	ferry = Ferry.new(_anchor("FerryBuilding", City.CLOCK_TOWER, -0.933, 0.46))
 	ferry.build(world.clock)
-	Plaza.new(_anchor("FerryPlaza", City.MARKET, -0.933)).build(world)
+	Plaza.new(_anchor("FerryPlaza", City.MARKET, -0.933)).build(world, ferry.parent)
 	market = Market.new(_anchor("MarketHours", City.MARKET, -0.933))
-	market.install(world.clock)
+	market.install(world, ferry.parent)
 	# Spread the longer construction passes across the district prefetch window.
 	await get_tree().process_frame
 	Skyline.new(_anchor("Transamerica", PYRAMID, 0.154)).pyramid()
@@ -55,6 +55,7 @@ func _anchor(label: String, p: Vector2, yaw: float, y := INF) -> Node3D:
 
 func _process(_delta: float) -> void:
 	blocks.stream(self, world.focus)
+	market.stream(world.focus)
 	var distance := world.focus.distance_to(City.MARKET)
 	if not locals and distance < 235:
 		locals = _anchor("Plaza", Vector2.ZERO, 0.0, 0.0)
