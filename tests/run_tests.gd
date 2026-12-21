@@ -53,6 +53,7 @@ func _run() -> void:
 	_test_tuning(scene)
 	if is_instance_valid(scene):
 		_test_photo_controls(scene)
+		await _test_sound(scene)
 	_test_assets()
 	if is_instance_valid(scene):
 		current_scene = null
@@ -61,6 +62,8 @@ func _run() -> void:
 	root.add_child(patrol)
 	_check(await patrol.run(_check) == true, "street patrol suite completed")
 	patrol.free()
+	# Allow the audio thread to release stopped playbacks before engine shutdown.
+	await create_timer(0.12).timeout
 	print("Foundation suite: %d checks, %d failures." % [_checks, _failures])
 	quit(int(_failures != 0))
 
@@ -338,7 +341,7 @@ func _test_photo_controls(scene: Node) -> void:
 	_check(not rain.visible and not rain.emitting, "keyboard golden hour stops rain")
 	_press(&"move_right")
 	_check(rain.visible and rain.emitting, "next weather wraps to rainy dusk")
-	for shot in [&"skyline_low", &"wet_reflection", &"overhead_block", &"hero_street"]:
+	for shot in [&"skyline_low", &"wet_reflection", &"overhead_block", &"transit_shelter", &"rooftop", &"hero_street"]:
 		_press(&"camera_toggle_mode")
 		_check(lab.get_state().camera.preset == String(shot), "keyboard camera " + shot)
 	_press(&"toggle_hud")
@@ -357,6 +360,46 @@ func _test_photo_controls(scene: Node) -> void:
 	camera._process(0.5)
 	Input.action_release("move_back")
 	_check(is_equal_approx(camera.fov, 52.0), "zoom out")
+
+
+func _test_sound(scene: Node) -> void:
+	print("Test: live street audio, spatial cues, rain cover and dry weather")
+	var sound := scene.get_node_or_null("StreetSound")
+	if not _check(sound != null, "street sound installed"):
+		return
+	var camera := scene.get_node("LookdevCamera") as CameraScript
+	var bell := sound.get_node("CableCar") as AudioStreamPlayer3D
+	var music := sound.get_node("Rooftop") as AudioStreamPlayer3D
+	await create_timer(0.6).timeout
+	for player in sound.get_children():
+		_check(player.playing and player.stream.loop, "active loop: " + player.name)
+	var patrol := scene.get_node_or_null("SFPDPatrolDrone/PatrolSound") as AudioStreamPlayer3D
+	_check(patrol != null and patrol.playing and patrol.stream.loop, "motor follows the patrol drone")
+	_check(AudioServer.get_bus_peak_volume_left_db(0, 0) > -60.0, "street mix reaches Master")
+	_check(camera.to_local(bell.global_position).x < 0.0, "uphill bell to the left")
+	_check(camera.to_local(music.global_position).x > 0.0, "rooftop beat to the right")
+	var outside: float = sound.pavement.volume_linear
+	_check(outside > 0.0 and sound.sheltered.volume_linear < 0.001, "exposed rain")
+	camera.apply_camera_preset(&"transit_shelter")
+	sound._process(0.1)
+	_check(sound.pavement.volume_linear < outside and sound.sheltered.volume_linear > 0.0, "cover crossfade")
+	sound._process(0.5)
+	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "rain on metal canopy")
+	camera.global_position.x += 1.5
+	sound._process(0.5)
+	_check(is_equal_approx(sound.pavement.volume_linear, outside), "beside shelter is exposed")
+	camera.apply_camera_preset(&"transit_shelter")
+	sound._process(0.5)
+	_check(sound.sheltered.volume_linear > sound.pavement.volume_linear, "back under shelter")
+	camera.global_position.y += 2.0
+	sound._process(0.5)
+	_check(is_equal_approx(sound.pavement.volume_linear, outside), "above canopy is exposed")
+	camera.apply_camera_preset(&"rooftop")
+	_check(camera.global_position.distance_to(music.global_position) < music.unit_size, "local rooftop music")
+	camera.apply_environment_preset(&"sf_golden_optimism")
+	sound._process(0.6)
+	_check(sound.pavement.volume_linear < 0.001 and sound.sheltered.volume_linear < 0.001, "both rain layers off")
+	_check(music.playing and bell.playing, "dry weather keeps spatial cues")
 
 
 func _test_replay() -> void:

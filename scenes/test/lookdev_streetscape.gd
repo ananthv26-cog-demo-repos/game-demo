@@ -60,6 +60,11 @@ func _ready() -> void:
 	_build_street_furniture()
 	_build_vehicle()
 	_build_drone()
+	$SFPDPatrolDrone.add_child(preload("res://scenes/audio/patrol_sound.tscn").instantiate())
+	var sound := preload("res://scenes/audio/street_sound.tscn").instantiate()
+	sound.rain = $CoastalRain
+	sound.shelter = $StreetFixtures/TransitShelter
+	add_child(sound)
 
 
 func _setup_materials() -> void:

@@ -22,6 +22,17 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## Street audio
+
+- `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
+  tracks 1 and 4 respectively from [Rain (loopable)](https://opengameart.org/content/rain-loopable)
+  by Ylmir (2016), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  [Source archive](https://opengameart.org/sites/default/files/Rain%20OGG.zip).
+- The bell, bay, music and drone are synthesized. Bell tuning reference:
+  [San Francisco Cable Car bell. January 2019](https://freesound.org/people/Halfofthesky/sounds/494804/)
+  by Halfofthesky ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+  No audio from that recording is included.
+
 ## Street graphics and HUD
 
 Original sign artwork in `textures/signs/` uses Roboto Black, Medium and
