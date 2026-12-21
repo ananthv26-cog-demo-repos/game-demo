@@ -2,6 +2,7 @@ extends RefCounted
 
 const FOOTPRINT := Vector3(3.3, 0.24, 5.6)
 const Dynamics := preload("res://scenes/vehicles/ev_dynamics.gd")
+const AUTOPILOT := preload("res://assets/models/vehicles/autopilot.glb")
 static var contact_mask: ImageTexture
 
 # Both Blender exports use axle-local pivots, front pair first. Calipers
@@ -16,13 +17,20 @@ var _braking := false
 var _running_energy: float
 
 
-func _init(model: Node3D) -> void:
+func _init(model: Node3D, autonomous := false) -> void:
 	for i in 4:
 		wheels.append(model.get_node("Wheel%d" % i))
 		calipers.append(model.get_node_or_null("Caliper%d" % i))
 	_radius = wheels[0].position.y * model.scale.y
 	_wheelbase = (wheels[2].position.z - wheels[0].position.z) * model.scale.z
 	var shell: MeshInstance3D = model.get_node("Coachwork")
+	if autonomous:
+		var sensor := AUTOPILOT.instantiate() as Node3D
+		sensor.name = "Autopilot"
+		sensor.position = Vector3(0, shell.get_aabb().end.y - 0.01, 0.26)
+		model.add_child(sensor)
+		for mesh: MeshInstance3D in sensor.find_children("*", "MeshInstance3D"):
+			mesh.visibility_range_end = 75
 	for index in shell.mesh.get_surface_count():
 		var base := shell.mesh.surface_get_material(index) as StandardMaterial3D
 		match base.resource_name:

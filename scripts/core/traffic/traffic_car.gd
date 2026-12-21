@@ -10,7 +10,7 @@ var visuals: Visuals
 
 
 func start(path: Curve3D, offset: float) -> void:
-	visuals = Visuals.new(find_child("Coachwork", true, false).get_parent())
+	visuals = Visuals.new(find_child("Coachwork", true, false).get_parent(), true)
 	route = path
 	distance = offset
 	global_position = path.sample_baked(offset)

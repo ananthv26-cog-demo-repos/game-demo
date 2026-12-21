@@ -52,7 +52,7 @@ func setup(kind: int, paint: Color) -> void:
 				mesh.set_surface_override_material(index, tinted)
 	if not tram:
 		model.position.y = -0.04 # Seat the tires below the path's 35 mm clearance.
-		visuals = Visuals.new(model)
+		visuals = Visuals.new(model, true)
 		var patch := Visuals.shadow(Vector3(0.84, 1, 0.86) if kind == 0 else Vector3(1, 1, 0.93))
 		patch.position.y = -0.03
 		patch.distance_fade_enabled = true

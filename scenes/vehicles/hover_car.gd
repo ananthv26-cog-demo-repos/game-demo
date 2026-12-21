@@ -95,6 +95,7 @@ func _enter(player: CharacterBody3D) -> void:
 	_layers = Vector2i(driver.collision_layer, driver.collision_mask)
 	driver.collision_layer = 0
 	driver.collision_mask = 0
+	$Rig.seat(driver)
 	driver.hide()
 	freeze = false
 	sleeping = false
@@ -106,6 +107,7 @@ func _enter(player: CharacterBody3D) -> void:
 
 
 func _release(feet: Vector3) -> void:
+	$Rig.unseat()
 	driver.global_position = feet
 	driver.collision_layer = _layers.x
 	driver.collision_mask = _layers.y

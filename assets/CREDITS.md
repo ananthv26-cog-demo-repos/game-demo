@@ -63,7 +63,8 @@ lettering and registration plates.
 The civilian electric hatchback was also reworked in Blender with independent
 round wheels, reshaped roof and shoulders, sill trim, rails, plates and light
 guides. Both cars use heated rear glass, original embedded plate atlases
-and procedural trim maps.
+and procedural trim maps. The traffic-only `models/vehicles/autopilot.glb`
+is an original Blender roof sensor with a rasterized DejaVu Sans Bold display.
 
 These [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Poly Haven
 models use adapted geometry and repacked PBR textures. The window atlases

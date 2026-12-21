@@ -60,6 +60,7 @@ func _visuals() -> void:
 		first.setup(kind, Color.RED)
 		second.setup(kind, Color.BLUE)
 		var parts := first.visuals
+		_check(parts.wheels[0].get_parent().has_node("Autopilot"), "Driverless traffic has a roof sensor")
 		var hill := Transform3D(HILL, Vector3.FORWARD)
 		parts.travel(Transform3D.IDENTITY, hill)
 		for wheel in parts.wheels:
@@ -315,6 +316,9 @@ func _doors() -> void:
 	witness.add_to_group("npc")
 	root.add_child(witness)
 	var player := Pilot.new()
+	var outfit := preload("res://scenes/player/rig.gd").new()
+	outfit.name = "Rig"
+	player.add_child(outfit)
 	player.add_to_group("player")
 	player.collision_layer = 2
 	player.position = Vector3(0, 0, 15)
@@ -340,6 +344,10 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	var cabin = car.get_node("Rig")
+	_check(cabin.occupant.is_visible_in_tree() and cabin.occupant.scene_file_path.ends_with("protagonist_casual.glb"),
+		"Seated player is visible despite hidden on-foot controller")
+	_check(not cabin.visuals.wheels[0].get_parent().has_node("Autopilot"), "Player coupe has no autonomous marker")
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
@@ -347,7 +355,10 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(not cabin.occupant, "Seat empties on exit")
+	outfit.set_outfit("climbing-suit")
 	await _press_f()
+	_check(cabin.occupant.scene_file_path.ends_with("outfit_climbing_suit.glb"), "Seat uses current outfit")
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
