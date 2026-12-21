@@ -173,7 +173,8 @@ func _walk(to: Vector2, tolerance := 0.32) -> void:
 	Input.action_press("move_forward")
 	var max_step := 0.0
 	var previous := player.global_position
-	for i in 1500:
+	var travel_ticks := ceili((delta.length() / 1.5 + 2.0) * Engine.physics_ticks_per_second)
+	for i in travel_ticks:
 		delta = to - Vector2(player.position.x, player.position.z)
 		if delta.length() <= tolerance:
 			break
