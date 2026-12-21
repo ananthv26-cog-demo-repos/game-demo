@@ -40,10 +40,16 @@ func _physics_process(delta: float) -> void:
 	var sweep := PhysicsShapeQueryParameters3D.new()
 	sweep.shape = body.shape
 	sweep.transform = start
-	sweep.motion = motion * delta
 	sweep.collision_mask = car.collision_mask & ~8
 	sweep.exclude = [car.get_rid()]
+	# cast_motion ignores initial overlaps, including a corner rotated into a wall.
+	var contacts := space.collide_shape(sweep)
+	sweep.motion = motion * delta
 	var travel := space.cast_motion(sweep)[0]
+	for i in range(0, contacts.size(), 2):
+		if sweep.motion.dot(contacts[i + 1] - contacts[i]) < 0:
+			travel = 0.0
+			break
 	if travel < 1.0:
 		_query.transform = start.translated(sweep.motion * travel)
 		hits = space.intersect_shape(_query)

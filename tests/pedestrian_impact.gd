@@ -61,8 +61,9 @@ func _run() -> void:
 	person.free()
 	witness.free()
 	await _reverse(data, driver, wanted, origin, forward, across)
-	await _barrier(data, driver, origin, forward, across, false)
-	await _barrier(data, driver, origin, forward, across, true)
+	await _barrier(data, driver, origin, forward, across, 2.77, 0.0)
+	await _barrier(data, driver, origin, forward, across, 2.705, 2.0)
+	await _barrier(data, driver, origin, forward, across, 2.77, 2.0, true)
 	# Let the last vehicle audio mix finish, as in vehicle_test.gd.
 	OS.delay_msec(120)
 	await process_frame
@@ -101,18 +102,18 @@ func _reverse(data: City, driver: CharacterBody3D, wanted: Wanted,
 
 
 func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
-		forward: Vector3, across: Vector3, turning: bool) -> void:
+		forward: Vector3, across: Vector3, distance: float, yaw: float, post := false) -> void:
 	var car := EV.instantiate()
 	car.position = origin
 	car.basis = Basis.looking_at(forward)
 	root.add_child(car)
 	var wall := StaticBody3D.new()
-	wall.position = origin + forward * 2.77
+	wall.position = origin + forward * distance
 	wall.basis = car.basis
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(5, 4, 0.1)
-	if turning:
+	if post:
 		# With yaw the right corner clears the post, unlike a straight sweep.
 		wall.position += across * 1.09
 		box.size.x = 0.1
@@ -125,11 +126,10 @@ func _barrier(data: City, driver: CharacterBody3D, origin: Vector3,
 	car.driver = driver
 	car.freeze = false
 	car.linear_velocity = forward * 24
-	if turning:
-		car.angular_velocity = Vector3.UP * 2
+	car.angular_velocity = Vector3.UP * yaw
 	for tick in 5:
 		await physics_frame
-	if turning:
+	if post:
 		_check(car.linear_velocity.dot(forward) > 15 and person.state == Walker.State.FLEE,
 				"turning clear of a post still resolves pedestrian contact")
 	else:
