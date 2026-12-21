@@ -1,5 +1,6 @@
 extends "kit.gd"
 
+const STEUART := -1
 const City := preload("res://scenes/world/city_data.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 
@@ -9,6 +10,7 @@ func build(world: World, hall: Node3D) -> void:
 	var offset := parent.to_local(hall.global_position)
 	var clock := Vector2(offset.x, offset.z)
 	# Mark the turn from the tree walk, the crossing, and the two aisle mouths.
+	_steuart(world)
 	var turn := Vector2(-13.5, -6)
 	var start := _gateway(world, turn, true)
 	var end := _gateway(world, turn + Vector2(0, -15), false)
@@ -34,6 +36,9 @@ func build(world: World, hall: Node3D) -> void:
 	for i in 6:
 		for side in [-1, 1]:
 			var pos := Vector3(6.0 - 7.6 * i + side * 0.61, 0, -6 + side * 7.6)
+			# Set the first two curb trees back from the driver's view of the turn.
+			if side > 0 and i < 2:
+				pos.z = -10.8
 			var p := parent.to_global(pos)
 			pos.y = world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y
 			_tree(pos, i * 2.4 + side, 1.85 + sin(i * 9.0 + side) * 0.42)
@@ -68,7 +73,8 @@ func _gateway(world: World, at: Vector2, across: bool, entrance := false) -> Vec
 	center.y = world.ground_height(Vector2(pos.x, pos.z)) - parent.global_position.y
 	var yaw := PI / 2 if across else 0.0
 	var basis := Basis(Vector3.UP, yaw)
-	var height := 3.65 if across else 4.0
+	# The turn must clear the foreground canopy from the Embarcadero curb lane.
+	var height := 5.8 if across else 4.0
 	var top := center + Vector3.UP * height
 	var feet := [center - basis.x * 2.7, center + basis.x * 2.7]
 	if across:
@@ -112,17 +118,38 @@ func _festoons(start: Vector3, end: Vector3) -> void:
 	lamp(start.lerp(end, 0.5) - Vector3.UP * 1.15, 5.0)
 
 
+func _steuart(world: World) -> void:
+	var yaw := -PI / 4 - parent.global_rotation.y
+	var axis := Basis(Vector3.UP, yaw)
+	# Curbside mast, 11.2 m before Steuart and 10.6 m left of the tracks.
+	var base := Vector3(-10.6, 0, 11.2).rotated(Vector3.UP, -PI / 4)
+	base.y = world.ground_height(Vector2(base.x, base.z))
+	var foot := parent.to_local(base)
+	var top := foot + Vector3.UP * 6.25
+	block(foot + Vector3.UP * 1.2, Vector3(0.3, 2.4, 0.3))
+	beam(foot, top, 0.19, "22403f")
+	beam(top, top + axis.x * 5.45, 0.13, "22403f")
+	beam(top - Vector3.UP * 1.6, top + axis.x * 1.75, 0.085, BRASS)
+	var center := top + axis.x * 2.9 - Vector3.UP * 0.71
+	part(METAL, center, Vector3(4.95, 1.28, 0.09), INK, "box", Vector3(0, yaw, 0))
+	_banner(center + axis.z * 0.05, yaw, STEUART)
+
+
 func _banner(center: Vector3, yaw: float, row: int) -> void:
 	var sign := MeshInstance3D.new()
-	sign.name = "MarketGuide"
+	sign.name = "SteuartGuide" if row == STEUART else "MarketGuide"
 	var quad := QuadMesh.new()
 	quad.size = Vector2(4.88, 1.22)
 	var mat := _finish_material(HIDE)
 	mat.uv1_triplanar = false
 	mat.uv1_world_triplanar = false
-	mat.uv1_scale = Vector3(1.0, 0.248, 1)
-	mat.uv1_offset.y = row * 0.25 + 0.001
-	mat.albedo_texture = preload("res://assets/textures/downtown/market_guide.jpg")
+	if row == STEUART:
+		mat.uv1_scale = Vector3.ONE
+		mat.albedo_texture = preload("res://assets/textures/downtown/steuart.jpg")
+	else:
+		mat.uv1_scale = Vector3(1.0, 0.248, 1)
+		mat.uv1_offset.y = row * 0.25 + 0.001
+		mat.albedo_texture = preload("res://assets/textures/downtown/market_guide.jpg")
 	mat.normal_scale = 0.18
 	mat.metallic_specular = 0.04
 	mat.emission_enabled = true

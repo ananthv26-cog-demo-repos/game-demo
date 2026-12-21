@@ -90,17 +90,20 @@ func _toggle(open: bool) -> void:
 	_pair("South", Vector2(20.5, 20.9), 3)
 	for side in [-1, 1]:
 		for start in [35, 56, 77]:
-			_pair("North" if side < 0 else "South", Vector2(start * side, 20.9), 3, side)
+			_pair("North" if side < 0 else "South", Vector2(start * side, 20.9), 2 if start == 77 else 3, side)
 	# Wrap the front row around the pedestrian crossing, not the vehicle lanes.
 	var plaza := stalls.to_local(parent.global_position)
-	for x in [-30.5, -26.4, -22.3, -18.2, -9.1, -5.0, 10.6, 22.2]:
+	for x in [-30.5, -26.4, -22.3, -18.2, 10.6, 22.2, 26.3]:
 		_tent("Crossing", plaza.x + x, plaza.z - 1.95, -0.32 if x < 0 else -0.12)
-	# Two pairs flank the Market Street footpath between the transit shelters.
+	# Use the tree gap rather than crossing the diagonal view to the arrow.
+	_tent("Crossing", plaza.x - 5.6, plaza.z + 0.9, -0.23)
+	# Face Steuart from both sides of the pedestrian plaza, clear of the rails.
 	for side in [-1, 1]:
-		for distance in [6, 10]:
-			var pos: Vector3 = Vector3(16.5, 0, -16.5) + Vector3(1, 0, 1).normalized() * side * distance
-			var local := stalls.to_local(pos)
-			_tent("Crossing", local.x, local.z, 0.15 - side * 0.16)
+		for i in 3:
+			_street_tent("Steuart", 11.8 + 0.7 * i, side * (6.2 + 4.2 * i), 0.15 - side * 0.18)
+	# Satellite pair on the wide plaza-side sidewalk before the turn.
+	for along in [-24.0, -18.5]:
+		_street_tent("Corner", along, -16, 1.11)
 	for z in [16, -5, -26]:
 		_pair("Driveway", Vector2(111.2, z), 4, 1, true)
 	# The rear concourse opens onto a narrower apron north of the pier.
@@ -122,9 +125,15 @@ func _pair(zone: String, center: Vector2, count: int, direction := 1, along_pier
 				_tent(zone, center.x + offset, center.y + side * 3.45, PI if side > 0 else 0.0)
 
 
+# Market Street runs northeast from the tracks to the clock, with Steuart at the origin.
+func _street_tent(zone: String, along: float, across: float, yaw: float) -> void:
+	var local := stalls.to_local(Vector3(along, 0, across).rotated(Vector3.UP, PI / 4))
+	_tent(zone, local.x, local.z, yaw)
+
+
 func _tent(zone: String, x: float, z: float, yaw: float) -> void:
 	var stand := _place(zone, x, z, yaw)
-	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy, zone == "Crossing")
+	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy, zone)
 
 
 func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
@@ -152,7 +161,7 @@ func stream(focus: Vector2) -> void:
 		var vendor := vendors[i]
 		var p := vendor.global_position
 		var distance := focus.distance_squared_to(Vector2(p.x, p.z))
-		var radius := 85 if vendor.name.begins_with("Crossing") else 42
+		var radius := 85 if vendor.name.begins_with("Steuart") else 42
 		if occupied.has(i):
 			if distance > (radius + 12) ** 2:
 				occupied[i].queue_free()

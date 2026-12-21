@@ -12,7 +12,7 @@
   Pool signs drawn with Pillow for this project. Lettering rasterized with
   [Liberation Sans Bold](https://github.com/liberation-fonts/liberation-fonts)
   (SIL OFL 1.1); no font file or reference photography distributed.
-- `textures/downtown/farm_stands.jpg` and `market_guide.jpg`: original farm illustrations, banners
+- `textures/downtown/farm_stands.jpg`, `market_guide.jpg` and `steuart.jpg`: original farm illustrations, banners
   and price cards rasterized with Pillow and Liberation Sans, Sans Narrow,
   Serif and Mono (SIL OFL 1.1, link above). `contact.png` and `shade.png`
   are original soft occlusion masks for the plaza and carts.
