@@ -3,6 +3,7 @@ extends SceneTree
 const Crowd := preload("res://scripts/npc/crowd.gd")
 const Local := preload("res://scripts/npc/resident.gd")
 const Walker := preload("res://scripts/npc/pedestrian.gd")
+const Director := preload("res://scripts/core/traffic/street_director.gd")
 var failed := 0
 
 
@@ -16,6 +17,7 @@ func _run() -> void:
 	_check_cast(world)
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
+	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
 	world.add_child(crowd)
@@ -139,6 +141,37 @@ func _check_reversal(world: Node3D) -> void:
 	_check(absf(walker.position.y - 0.55) < 0.02, "stands on late-streamed sidewalk")
 	pavement.free()
 	walker.free()
+
+
+func _check_waterfront_yield(world: Node3D) -> void:
+	var director := Director.new()
+	world.add_child(director)
+	var route := Curve3D.new()
+	route.add_point(Vector3.ZERO)
+	route.add_point(Vector3.FORWARD * 30)
+	var car := Director.Car.new()
+	director.add_child(car)
+	director.fleet.fit(car, false)
+	car.start(route, 0)
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[0])
+	# Replay the last step into a stopped bumper: 2.5 m half-length + 0.28 m capsule.
+	walker.position = Vector3(-1, 0, -2.78)
+	director.add_child(walker)
+	walker.home = Vector3(-4, 0, -4)
+	walker.destination = Vector3(0, 0, -2.5)
+	walker._pause = 0
+	var contact := false
+	var held := true
+	for tick in 240:
+		await physics_frame
+		contact = contact or walker.is_on_wall()
+		if walker.position.x > -(1.2 + 0.28):
+			held = held and car.distance < 0.01
+	_check(contact and held, "traffic yields while the commuter is in front of the bumper")
+	_check(walker.position.distance_to(walker.home) < 0.5, "commuter backs out of the lane")
+	_check(car.distance > 5, "traffic resumes once the commuter clears")
+	director.free()
 
 
 func _check_dog_walk(world: Node3D) -> void:
