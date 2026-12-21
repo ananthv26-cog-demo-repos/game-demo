@@ -222,11 +222,22 @@ func _plaza() -> void:
 		trim.part(LIGHT,Vector3(-5.56,3,-6.1),Vector3(4.46,0.04,0.07),"ffda8b")
 		prop("bay_transit_bench",Vector3(-5.55,0,-5.5),1.3)
 		lamp(Vector3(-5.4,2.5,-4.5),"ffca76",5,1.6)
-	for pos in [Vector3(6.65,0,1.2), Vector3(6.5,0,-9.3), Vector3(-6.4,0,-11.9)]:
+	var trees := preload("res://scenes/props/street_tree.gd").new()
+	var planters := {
+		Vector3(6.65,0,1.2): &"TransitSpreading",
+		Vector3(6.5,0,-9.3): &"Vase",
+		Vector3(-6.4,0,-11.9): &"Compact",
+	}
+	for pos: Vector3 in planters:
 		trim.solid(STONE,pos+Vector3.UP*0.19,Vector3(2.22,0.38,2.22),NAVY)
 		trim.part("wood_floor",pos+Vector3.UP*0.415,Vector3(2.34,0.095,2.34),"c98954")
 		trim.part(STONE,pos+Vector3.UP*0.47,Vector3(1.83,0.06,1.83),"49352a")
-		prop("street_tree",pos+Vector3.UP*0.42,1.13,pos.z)
+		var tree := trees.create(planters[pos])
+		tree.position = pos + Vector3.UP*0.5
+		tree.scale *= 1.13
+		tree.rotation.y = pos.z
+		add_child(tree)
+		trim.block(pos+Vector3.UP*2,Vector3(0.46,4,0.46))
 	prop("coastal_pocket_planter",Vector3(6.7,0,-1.1),1.36,PI/2)
 	prop("curbside_bike_dock",Vector3(6.7,0,-5.6),1.12,PI/2)
 	prop("coastal_pocket_planter",Vector3(-6.87,0,-0.3),1.24,PI/2)

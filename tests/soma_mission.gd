@@ -105,6 +105,10 @@ func check_station(station: Node3D) -> void:
 	var street := station.to_local(walker.position)
 	check(street.z > 2 and absf(street.y)<0.04,id+" walk back to street: "+str(street))
 	if station.northeast:
+		var path := PhysicsRayQueryParameters3D.create(station.to_global(Vector3(4.92,1.2,-1.5)),
+			station.to_global(Vector3(4.92,1.2,2.85)),1)
+		check(walker.get_world_3d().direct_space_state.intersect_ray(path).is_empty(),
+			"Clear walk under the canopy from the bike dock")
 		walker.position = station.to_global(station.STREET+Vector3.UP*0.1)
 		await frames(16)
 		check(station._prompt.visible,"Lift prompt at street")
