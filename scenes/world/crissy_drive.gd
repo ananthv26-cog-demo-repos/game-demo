@@ -22,6 +22,9 @@ static func install(world: World) -> void:
 		material.set_shader_parameter(key, ground.get_shader_parameter(key))
 	var corners := [NW, NE, SE, SW]
 	var apron := Curve2D.new()
+	# Sample more finely than the 1 m paving rows so the inner curb
+	# doesn't fold back on itself around the 9 m bends.
+	apron.bake_interval = 0.5
 	for i in corners.size():
 		var a: Vector2 = corners[i]
 		var b: Vector2 = corners[(i + 1) % corners.size()]
@@ -34,7 +37,7 @@ static func install(world: World) -> void:
 		apron.add_point(a + axis * 9, -axis * 5)
 		apron.add_point(b - axis * 9, Vector2.ZERO, axis * 5)
 	apron.add_point(apron.get_point_position(0), apron.get_point_in(0))
-	_pave(world, apron, material)
+	_pave(world, apron, material).name = "BreakwaterApron"
 	for x in [-6564, -6540, -6533, -6526]:
 		parking.add_space(Vector2(x, -1310.8), PI / 2, abs(x) % 4, abs(x) % 16)
 	for x in [-6570, -6563, -6525]:
@@ -105,7 +108,7 @@ static func _link(traffic: Node, lane: PackedVector2Array) -> void:
 	traffic.add_lane(reverse)
 
 
-static func _pave(world: World, road: Curve2D, material: Material) -> void:
+static func _pave(world: World, road: Curve2D, material: Material) -> MeshInstance3D:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(material)
@@ -130,3 +133,4 @@ static func _pave(world: World, road: Curve2D, material: Material) -> void:
 	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	strip.visibility_range_end = 360
 	world.add_child(strip)
+	return strip
