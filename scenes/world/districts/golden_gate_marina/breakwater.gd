@@ -59,10 +59,10 @@ func _sound(source: AudioStreamPlayer3D, track: AudioStream, at: Vector3, radius
 
 func _process(delta: float) -> void:
 	var offset: Vector2 = world.focus - Vector2(global_position.x, global_position.z)
-	if DisplayServer.get_name() != "headless":
-		for source in [music, surf]:
-			var p: Vector3 = source.global_position
-			var close: bool = world.focus.distance_squared_to(Vector2(p.x, p.z)) < pow(source.max_distance + 5, 2)
+	var camera := get_viewport().get_camera_3d()
+	if camera and DisplayServer.get_name() != "headless":
+		for source: AudioStreamPlayer3D in [music, surf]:
+			var close := camera.global_position.distance_to(source.global_position) < source.max_distance + 5
 			if source.playing != close:
 				source.playing = close
 	if offset.length_squared() > 100 * 100:
