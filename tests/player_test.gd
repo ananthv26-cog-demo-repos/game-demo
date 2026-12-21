@@ -133,12 +133,44 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
 			outfit + " wrists stay near the hips and swing opposite the legs")
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
-	Input.action_release("move_forward")
+	await _check_turn(player)
+	player.rotation.y = 0
+	player.position = start
+
+
+func _check_turn(player: CharacterBody3D) -> void:
+	var rig: Skeleton3D = player.rig.skeleton
+	var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
+	var planted := 0
+	var clearance := INF
+	var lead_height := 0.0
+	Input.action_press("move_right")
+	for tick in 60:
+		if tick == 42:
+			Input.action_release("move_forward")
+		await physics_frame
+		var contact := false
+		for i in 2:
+			var side := "Left" if i == 0 else "Right"
+			var foot := _joint(rig, side + "Foot")
+			var local := player.to_local(foot)
+			clearance = minf(clearance, local.x * (-1 if i == 0 else 1))
+			if local.z < -0.22:
+				lead_height = maxf(lead_height, local.y)
+			if local.y < 0.17 and foot.distance_to(previous[i]) < 0.005:
+				contact = true
+			previous[i] = foot
+		planted += int(contact)
+	_check(clearance > 0.055 and lead_height < 0.2, "low strides stay on their own side while turning")
+	_check(planted >= 35, "support foot holds through the turn")
+	Input.action_release("move_right")
 	await _frames(15)
 	for side in ["Left", "Right"]:
-		var hand := _joint(player.rig.skeleton, side + "Hand")
-		_check(absf(hand.x - player.position.x) < 0.3, "hands relax at rest")
-	player.position = start
+		var shoulder := _joint(rig, side + "Arm")
+		var elbow := _joint(rig, side + "ForeArm")
+		var hand := _joint(rig, side + "Hand")
+		_check(absf(player.to_local(hand).x) < 0.3, "hands relax at rest")
+		_check((elbow - shoulder).angle_to(hand - elbow) > deg_to_rad(12), "elbows stay bent at rest")
 
 
 func _check_blur(camera: Camera3D, lab: Node) -> void:

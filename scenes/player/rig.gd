@@ -87,6 +87,7 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	_turn("Spine", Vector3(10 * gait + 24 * _duck + sin(_breath) * 0.8, -sin(_phase) * 12 * gait, 0))
 	_turn("Head", Vector3(-48 * stroke - 12 * _duck, 0, 0))
 	var punch := sin(PI * punch_time / 0.35)
+	var idle := (1.0 - smoothstep(0, 0.9, speed)) * float(on_foot)
 	for side: int in [1, -1]:
 		var prefix := "Left" if side == 1 else "Right"
 		var swing := side * sin(_phase) * gait
@@ -97,18 +98,20 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		_turn(prefix + "UpLeg", Vector3(lerpf(thigh - 18 * bend, swing * 15, stroke), 0, -side * 4))
 		_turn(prefix + "Leg", Vector3(50 * bend + 114 * _duck + 36 * airborne, 0, 0))
 		_turn(prefix + "Foot", Vector3(-50 * _duck - 8 * swing, 0, 0))
+		var relax := idle * (1.0 - reach)
 		var arm := lerpf(6 + side * 3 + 24 * gait + 42 * swing, -90, reach)
+		arm += (5 + 1.5 * sin(_breath)) * relax
 		arm = lerpf(arm, -90 + side * sin(_phase) * 80, stroke)
 		var spread := (69 if grip_suit else 62) - 27 * airborne - 32 * _swim - 20 * stroke * side * cos(_phase)
 		var drop := Quaternion(Vector3.BACK, deg_to_rad(-side * spread))
 		var turn := Quaternion(Vector3.RIGHT, deg_to_rad(arm)) * drop
 		_turn(prefix + "Arm", turn.get_euler() * 180 / PI)
-		var bend_arm := -(15 + 62 * gait - 9 * swing) * (1 - reach)
+		var bend_arm := -(15 + 62 * gait - 9 * swing + idle * (8 - 2 * side)) * (1 - reach)
 		# Bend about the elbow after lowering the arm from its bind pose.
 		var elbow := Quaternion(drop.inverse() * Vector3.RIGHT, deg_to_rad(bend_arm))
 		elbow *= Quaternion(Vector3.BACK, deg_to_rad(-side * 20))
 		_turn(prefix + "ForeArm", elbow.get_euler() * 180 / PI)
-		_turn(prefix + "Hand", Vector3(0, 0, -side * 10))
+		_turn(prefix + "Hand", Vector3(0, -side * 7 * relax, -side * (10 - 9 * relax)))
 	if _walk > 0:
 		_cycle.blend(skeleton, _phase, _walk, punch)
 		_model.position.y *= 1.0 - _walk
