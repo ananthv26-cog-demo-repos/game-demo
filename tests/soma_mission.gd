@@ -174,6 +174,10 @@ func run() -> void:
 	await interact()
 	check(host.voice.stream == preload("res://assets/audio/mission/cleo_back.ogg"),"Cleo's second line admits the rider")
 	check(site.to_local(walker.position).y >= 7.95,"Host admits on foot")
+	await frames(45)
+	check(host.panel.visible and "Up you go!" in host.subtitle.text,"Lift arrival keeps Cleo's farewell readable")
+	await frames(70)
+	check(not host.panel.visible,"Farewell clears upstairs")
 	await interact()
 	check(site.to_local(walker.position).y < 1,"Lift returns to street")
 	var curb := walker.position

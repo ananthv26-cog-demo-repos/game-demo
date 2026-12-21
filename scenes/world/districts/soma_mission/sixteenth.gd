@@ -18,10 +18,18 @@ var _roof_voices: Array[AudioStreamPlayer3D] = []
 class Host extends Resident:
 	signal admit(player: Node3D)
 
+	func prompt(active: bool) -> void:
+		# The lift moves the listener out of range on the same frame as the farewell.
+		if not active and state == State.TALK and voice.stream == Dialogue.CLEO[_lines[1]]:
+			_focus = false
+			return
+		super.prompt(active)
+
 	func interact(player: Node3D) -> String:
 		var familiar: bool = memory.get(player.get_instance_id(),"") == "met"
 		var answer := super.interact(player)
 		if familiar and not answer.is_empty() and state == State.TALK:
+			_until = maxf(1.6, voice.stream.get_length())
 			admit.emit(player)
 		return answer
 
