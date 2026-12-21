@@ -42,8 +42,6 @@ var cyan_light: StandardMaterial3D
 var amber_light: StandardMaterial3D
 var red_light: StandardMaterial3D
 var headlight: StandardMaterial3D
-var road_white: StandardMaterial3D
-var road_yellow: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -63,8 +61,6 @@ func _setup_materials() -> void:
 	silver = _pbr(true, Color("#8194a2"), 0.38, 0.85)
 	gold = _pbr(true, Color("#c18050"), 0.46, 0.78)
 	glass = _pbr(true, Color("#153445"), 0.19, 0.52)
-	road_white = _pbr(false, Color("#a8b7b6"), 0.61, 0.0)
-	road_yellow = _pbr(false, Color("#d48e3d"), 0.58, 0.0)
 	cyan_light = _emissive(CYAN, 3.2)
 	amber_light = _emissive(AMBER, 3.0)
 	red_light = _emissive(RED, 5.8)
@@ -144,33 +140,31 @@ func _sphere(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> 
 func _build_road() -> void:
 	var street := _group(self, "RussianHillGrade", Vector3(0, -51.0 * GRADE, -51))
 	street.rotation.x = -atan(GRADE)
+	$CoastalRain.transform = street.transform
 	var asphalt := ShaderMaterial.new()
 	asphalt.shader = ROAD_SHADER
 	asphalt.set_shader_parameter("base_map", ASPHALT_DIFF)
 	asphalt.set_shader_parameter("normal_map", ASPHALT_NORMAL)
 	asphalt.set_shader_parameter("rough_map", ASPHALT_ROUGH)
 	asphalt.set_shader_parameter("arm_map", ASPHALT_ARM)
+	var reflection := preload("res://scenes/test/road_reflection.gd").new()
+	street.add_child(reflection)
+	reflection.bind(asphalt, $LookdevCamera, $CoastalRain)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(15, 158)
-	_part(street, plane, Vector3.ZERO, asphalt)
+	var surface := _part(street, plane, Vector3.ZERO, asphalt)
+	surface.name = "Asphalt"
+	surface.layers = 2
 	var sidewalk := _sidewalk()
 	for side in [-1.0, 1.0]:
 		var paving := _box(street, Vector3(side * 9.3, 0.06, 0), Vector3(3.6, 0.24, 158), sidewalk)
 		paving.name = "WestWalk" if side < 0 else "EastWalk"
 		_box(street, Vector3(side * 7.53, 0.105, 0), Vector3(0.18, 0.20, 158), sidewalk)
-		_box(street, Vector3(side * 6.82, 0.015, 0), Vector3(0.10, 0.018, 145), road_white)
-		_box(street, Vector3(side * 0.2, 0.012, 0), Vector3(0.09, 0.015, 145), road_yellow)
-		for z in range(-66, 69, 6):
-			_box(street, Vector3(side * 3.82, 0.012, z), Vector3(0.12, 0.016, 2.45), road_white)
 		for z in range(-72, 72, 12):
 			_box(street, Vector3(side * 7.12, 0.026, z), Vector3(0.37, 0.04, 0.68), dark_metal)
 			for index in 4:
 				_box(street, Vector3(side * 7.12, 0.05, z - 0.22 + index * 0.14),
 					Vector3(0.29, 0.016, 0.022), silver)
-	for row in [36.0, -9.0]:
-		for index in range(-5, 6):
-			_box(street, Vector3(index * 1.2, 0.017, row), Vector3(0.54, 0.018, 2.34), road_white)
-		_box(street, Vector3(0, 0.018, row + 2.3), Vector3(13.4, 0.018, 0.1), road_white)
 
 
 func _sidewalk() -> ShaderMaterial:
