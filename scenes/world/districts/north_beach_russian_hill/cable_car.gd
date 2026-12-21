@@ -11,7 +11,7 @@ var dwell := 0.0
 var bell := AudioStreamPlayer3D.new()
 
 
-func _init(roads: Streets, a: Vector2, b: Vector2, offset: float) -> void:
+func _init(roads: Streets, a: Vector2, b: Vector2, offset: float, chime: AudioStreamWAV) -> void:
 	streets = roads
 	start = a
 	direction = a.direction_to(b)
@@ -28,7 +28,7 @@ func _init(roads: Streets, a: Vector2, b: Vector2, offset: float) -> void:
 	bell.position.y = 2.8
 	bell.max_distance = 78
 	bell.unit_size = 13
-	bell.stream = _chime()
+	bell.stream = chime
 	add_child(bell)
 	_place()
 
@@ -53,7 +53,8 @@ func _physics_process(delta: float) -> void:
 	_place()
 
 
-func _chime() -> AudioStreamWAV:
+## Synthesizes a second of audio; call from a worker thread.
+static func bake_chime() -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.mix_rate = 22050
 	stream.format = AudioStreamWAV.FORMAT_16_BITS

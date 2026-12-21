@@ -6,6 +6,8 @@ const Streets := preload("streets.gd")
 const COIT := Vector2(-981, -875)
 const SQUARE := Vector2(-1337, -643.4)
 const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
+# About 1.5 ms each for Jolt to index on the main thread.
+const COLLISION_VERTICES := 1500 * 3
 var finish := Faces.material()
 var frontages: Array[Faces.Lot] = []
 var material := ShaderMaterial.new()
@@ -98,9 +100,25 @@ func install(arrays: Array, cell: Vector2i) -> Node3D:
 		tile.mesh = ArrayMesh.new()
 		tile.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		tile.material_override = material
-		tile.create_trimesh_collision()
 		tile.add_child(Tile.new(frontages, cell, true, finish))
 	return tile
+
+
+func split_collision(arrays: Array) -> Array[PackedVector3Array]:
+	var parts: Array[PackedVector3Array] = []
+	if not arrays.is_empty():
+		var faces: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for start in range(0, faces.size(), COLLISION_VERTICES):
+			parts.append(faces.slice(start, start + COLLISION_VERTICES))
+	return parts
+
+
+func add_collision(body: StaticBody3D, faces: PackedVector3Array) -> void:
+	var collider := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	collider.shape = shape
+	body.add_child(collider)
 
 
 func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, bottom: float, height: float) -> void:

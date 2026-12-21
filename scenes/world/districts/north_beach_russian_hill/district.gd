@@ -45,6 +45,8 @@ var _square_requested := false
 var _square_assets := {}
 var loading_cell: Vector2i
 var baked: Array
+var _collision_parts: Array[PackedVector3Array] = []
+var _collision_body: StaticBody3D
 
 
 func _ready() -> void:
@@ -78,7 +80,7 @@ func _init_shrub_materials() -> void:
 
 
 func is_streaming_idle() -> bool:
-	return pending == -1 and _zone_jobs.is_empty()
+	return pending == -1 and _collision_parts.is_empty() and _zone_jobs.is_empty()
 
 
 func _process(_delta: float) -> void:
@@ -97,17 +99,31 @@ func _process(_delta: float) -> void:
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
 	installed_zone = _stream_async(Vector2(-1559.4, -576.45), "_mason", _bake_mason, _install_mason, 440.0, installed_zone)
 	installed_zone = _stream_async(Vector2(-1730, -897), "_valley", _bake_valley, _install_valley, 565.0, installed_zone)
+	var center := Vector2i((world.focus / CELL).floor())
 	if pending != -1 and not installed_zone:
 		if not WorkerThreadPool.is_task_completed(pending):
 			return
 		WorkerThreadPool.wait_for_task_completion(pending)
 		pending = -1
-		tiles[loading_cell] = blocks.install(baked, loading_cell)
-		add_child(tiles[loading_cell])
+		var tile := blocks.install(baked, loading_cell)
+		tiles[loading_cell] = tile
+		add_child(tile)
+		_collision_body = StaticBody3D.new()
+		tile.add_child(_collision_body)
 		baked = []
+		if (loading_cell - center).length_squared() > 2:
+			return
 	elif pending != -1:
 		return
-	var center := Vector2i((world.focus / CELL).floor())
+	if not _collision_parts.is_empty():
+		# Streets within reach become solid at once; distant tiles spread the cost.
+		var near := (loading_cell - center).length_squared() <= 2
+		if installed_zone and not near:
+			return
+		while not _collision_parts.is_empty():
+			blocks.add_collision(_collision_body, _collision_parts.pop_back())
+			if not near:
+				return
 	for cell in tiles.keys():
 		if (cell - center).length_squared() > 13:
 			tiles[cell].queue_free()
@@ -122,14 +138,13 @@ func _process(_delta: float) -> void:
 				nearest = d
 				next = center + offset
 	if next != Vector2i.MAX:
-		# Only the main thread reads the shared, seekable city archive.
 		loading_cell = next
-		var records := world.data.footprints_in_cell(next)
-		pending = WorkerThreadPool.add_task(_bake.bind(records), true)
+		pending = WorkerThreadPool.add_task(_bake.bind(world.data, next), true)
 
 
-func _bake(records: Array[Dictionary]) -> void:
-	baked = blocks.build(records)
+func _bake(data: Streets.CityData, cell: Vector2i) -> void:
+	baked = blocks.build(data.footprints_in_cell(cell))
+	_collision_parts = blocks.split_collision(baked)
 
 
 func _exit_tree() -> void:
@@ -354,6 +369,7 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 
 
 func _bake_hyde(out: Dictionary) -> void:
+	out["chime"] = CableCar.bake_chime()
 	out["park"] = streets.hyde_park_arrays()
 	out["road"] = streets.road_arrays(streets.line(TOP - NORTH * 432, TOP + NORTH * 505), false, true)
 	var rng := RandomNumberGenerator.new()
@@ -410,7 +426,7 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	var b := TOP + NORTH * 505
 	streets.road_install(parent, data["road"], false, true)
 	var right := (b - a).normalized().orthogonal() * -1.85
-	parent.add_child(CableCar.new(streets, a + right, b + right, 451))
+	parent.add_child(CableCar.new(streets, a + right, b + right, 451, data["chime"]))
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
@@ -420,6 +436,7 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 
 
 func _bake_mason(out: Dictionary) -> void:
+	out["chime"] = CableCar.bake_chime()
 	var start := Vector2(-1510.96, -284.66)
 	var end := Vector2(-1604.27, -844.57)
 	out["road"] = streets.road_arrays(streets.line(start, end), false, true)
@@ -430,7 +447,7 @@ func _install_mason(parent: Node3D, data: Dictionary) -> void:
 	var end := Vector2(-1604.27, -844.57)
 	streets.road_install(parent, data["road"], false, true)
 	var right := (end - start).normalized().orthogonal() * -1.85
-	parent.add_child(CableCar.new(streets, start + right, end + right, 106))
+	parent.add_child(CableCar.new(streets, start + right, end + right, 106, data["chime"]))
 
 
 func _bake_valley(out: Dictionary) -> void:

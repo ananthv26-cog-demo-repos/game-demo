@@ -15,6 +15,7 @@ var osm := false
 var _heights: PackedByteArray
 var _streets: Dictionary[Vector2i, Array] = {}
 var _blocks: Dictionary[Vector2i, int] = {}
+var _file_lock := Mutex.new()
 var _file := FileAccess.open("res://assets/city/city.sfdata", FileAccess.READ)
 
 
@@ -79,12 +80,15 @@ func roads_in(area: Rect2) -> Array[PackedVector2Array]:
 	return roads
 
 
-## Indexed by polygon centroid. First ring is the exterior, others are courtyards.
+## Safe on worker threads. Indexed by polygon centroid. First ring is the exterior, others are courtyards.
 func footprints_in_cell(cell: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if _blocks.has(cell):
+		_file_lock.lock()
 		_file.seek(_blocks[cell])
-		for record in JSON.parse_string(_unpack().get_string_from_utf8()):
+		var packed := _unpack()
+		_file_lock.unlock()
+		for record in JSON.parse_string(packed.get_string_from_utf8()):
 			result.append({"id": record[0], "rings": record[1].map(_path)})
 	return result
 
