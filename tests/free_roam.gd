@@ -39,6 +39,8 @@ func _run() -> void:
 		await _drive()
 	if not failed:
 		await _bay()
+	if not failed:
+		_check_lighting()
 	paused = false
 	game.queue_free()
 	await process_frame
@@ -47,6 +49,28 @@ func _run() -> void:
 		DirAccess.remove_absolute(economy.save_path)
 	print("Free roam: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _check_lighting() -> void:
+	var clock := game.get_node("SFWorld/Clock")
+	var sun := game.get_node("Sun") as DirectionalLight3D
+	var lighting := game.get_node("Environment") as WorldEnvironment
+	var env := lighting.environment
+	clock.set_time(4, 18 * 60)
+	var dusk := sun.light_energy
+	clock.set_time(4, 19 * 60)
+	var twilight := sun.light_energy
+	clock.set_time(4, 22 * 60)
+	var night := sun.light_energy
+	_check(dusk > twilight and twilight > night, "city clock dims the sun after plaza loading")
+	clock.set_time(5, 9 * 60)
+	_check(sun.light_energy > night and lighting.environment == env, "daylight returns in place")
+	var lab := root.get_node("TuningLab")
+	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism"}}), "select golden preset")
+	var golden := sun.light_energy
+	clock.set_time(5, 22 * 60)
+	_check(lighting.environment != env and golden > night and is_equal_approx(sun.light_energy, golden),
+			"explicit lookdev preset stays in control")
 
 
 func _bar() -> void:

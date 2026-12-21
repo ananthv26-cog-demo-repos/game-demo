@@ -22,10 +22,8 @@ func _ready() -> void:
 	player.reset_physics_interpolation()
 	$EmbarcaderoLaunches.reset_physics_interpolation()
 	$Environment.set_meta(&"tuning_sun", $Sun)
-	get_node("/root/TuningLab").apply_tuning.call_deferred({
-		"camera": {"motion_blur": 0.05},
-		"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}
-	})
+	# Environment tuning replaces the resource driven by SFWorld's clock.
+	get_node("/root/TuningLab").apply_tuning.call_deferred({"camera": {"motion_blur": 0.05}})
 	$Melee.npc_health_changed.connect(player.camera.frame_opponent)
 	atlas.visibility_changed.connect(_map_changed)
 	$StreetDirector.add_route(PackedVector3Array([
