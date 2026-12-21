@@ -45,6 +45,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_project()
+	await preload("res://tests/vehicle_audio_test.gd").run(self, _check)
 	_test_environment()
 	_test_theme()
 	var scene := _test_scene()
@@ -56,8 +57,12 @@ func _run() -> void:
 	if is_instance_valid(scene):
 		current_scene = null
 		scene.free()
-		# Allow the audio thread to release stopped playbacks before engine shutdown.
-		await create_timer(0.12).timeout
+	var patrol := preload("res://tests/patrol_test.gd").new()
+	root.add_child(patrol)
+	_check(await patrol.run(_check) == true, "street patrol suite completed")
+	patrol.free()
+	# Allow the audio thread to release stopped playbacks before engine shutdown.
+	await create_timer(0.12).timeout
 	print("Foundation suite: %d checks, %d failures." % [_checks, _failures])
 	quit(int(_failures != 0))
 
