@@ -56,11 +56,14 @@ void fragment() {
 		vec3 offset = ray * (min(depth, 1.5) / max(-ray.y, 0.1));
 		vec4 clip = PROJECTION_MATRIX * vec4(VERTEX + mat3(VIEW_MATRIX) * offset, 1.0);
 		vec2 warped = clip.xy / max(clip.w, 0.001) * 0.5 + 0.5;
-		vec2 edge = min(SCREEN_UV, 1.0 - SCREEN_UV);
-		float strength = refraction * smoothstep(0.0, 0.15, min(edge.x, edge.y));
-		strength *= 1.0 - smoothstep(3.0, 9.0, distance_in_water);
+		float strength = refraction * (1.0 - smoothstep(3.0, 9.0, distance_in_water));
 		vec2 shift = warped - SCREEN_UV;
-		warped = SCREEN_UV + shift * strength / (1.0 + length(shift) * 6.0);
+		shift *= strength / (1.0 + length(shift) * 6.0);
+		// Limit the warp to half the remaining margin so it can't flatten
+		// the sampled image into bands as it returns to the screen edge.
+		vec2 edge = min(SCREEN_UV, 1.0 - SCREEN_UV);
+		float margin = 0.5 * min(edge.x, edge.y);
+		warped = SCREEN_UV + shift * margin * inversesqrt(margin * margin + dot(shift, shift));
 		vec3 hit = scene_position(warped, INV_PROJECTION_MATRIX);
 		vec3 path = mat3(INV_VIEW_MATRIX) * (hit - VERTEX);
 		// A displaced UV can hit a dry rock, boat or swimmer in front.
