@@ -81,7 +81,8 @@ func _process(_delta: float) -> void:
 	var bounds := _caption.get_aabb().size
 	var corner := anchor + (lens.global_basis.x * bounds.x + lens.global_basis.y * bounds.y) * 0.5
 	var margin := (lens.unproject_position(corner) - center).abs() + Vector2.ONE * 10
-	if not frame.has_point(center) or margin.x * 2 > frame.size.x or margin.y * 2 > frame.size.y:
+	var visible_reply := state == State.TALK and frame.intersects(Rect2(center - margin, margin * 2))
+	if (not visible_reply and not frame.has_point(center)) or margin.x * 2 > frame.size.x or margin.y * 2 > frame.size.y:
 		_caption.transparency = 1.0
 		return
 	_caption.transparency = 0.0
