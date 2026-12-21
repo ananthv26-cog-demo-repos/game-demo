@@ -1,9 +1,13 @@
 extends RefCounted
 
+const Tile := preload("res://scenes/world/street_face_tile.gd")
+const Faces := preload("res://scenes/world/street_faces.gd")
 const Streets := preload("streets.gd")
 const COIT := Vector2(-981, -875)
 const SQUARE := Vector2(-1337, -643.4)
 const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
+var finish := Faces.material()
+var frontages: Array[Faces.Lot] = []
 var material := ShaderMaterial.new()
 var street: Streets
 
@@ -33,7 +37,7 @@ func reserved(p: Vector2) -> bool:
 func build(records: Array[Dictionary]) -> Array:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count := 0
+	frontages = []
 	for record in records:
 		var ring: PackedVector2Array = record.rings[0]
 		if ring.size() < 4:
@@ -62,10 +66,11 @@ func build(records: Array[Dictionary]) -> Array:
 			ring.resize(ring.size() - 1)
 		if Geometry2D.is_polygon_clockwise(ring):
 			ring.reverse()
-		mesh.set_color(Color(PAINTS[(seed_value / 7) % PAINTS.size()]).srgb_to_linear())
+		var paint := Color(PAINTS[(seed_value / 7) % PAINTS.size()]).srgb_to_linear()
+		mesh.set_color(paint)
 		_extrude(mesh, ring, grades.y + 0.12, grades.x - 1.0, floors * 3.4)
-		count += 1
-	return mesh.commit_to_arrays() if count else []
+		frontages.append(Faces.Lot.new(ring, bounds, grades.y + 0.12 + floors * 3.4, paint, seed_value))
+	return mesh.commit_to_arrays() if not frontages.is_empty() else []
 
 
 func _wall_grades(ring: PackedVector2Array, center: float) -> Vector2:
@@ -87,13 +92,14 @@ func _wall_grades(ring: PackedVector2Array, center: float) -> Vector2:
 	return grades
 
 
-func install(arrays: Array) -> Node3D:
+func install(arrays: Array, cell: Vector2i) -> Node3D:
 	var tile := MeshInstance3D.new()
 	if not arrays.is_empty():
 		tile.mesh = ArrayMesh.new()
 		tile.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		tile.material_override = material
 		tile.create_trimesh_collision()
+		tile.add_child(Tile.new(frontages, cell, true, finish))
 	return tile
 
 
