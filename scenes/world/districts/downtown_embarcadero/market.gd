@@ -1,6 +1,6 @@
 extends "kit.gd"
 
-const Kit := preload("kit.gd")
+const Stand := preload("stand.gd")
 const PRODUCE := [
 	["Ana", "DELTA  PEARS", "add645", "Golden pears. Picked yesterday in the Delta."],
 	["Omar", "BLOOD  ORANGE", "ff6925", "Take a slice. The juice stains, though."],
@@ -48,22 +48,10 @@ func _toggle(open: bool) -> void:
 		stand.position = Vector3(-4.8 - 4.6 * (i % 3), 0, -3 if i < 3 else -9)
 		stand.rotation.y = PI if i < 3 else 0.0
 		stalls.add_child(stand)
-		var cart := Kit.new(stand)
+		var cart := Stand.new(stand)
 		var local_ground: Vector3 = stand.global_position
 		var world := parent.get_tree().get_first_node_in_group("sf_world")
 		stand.global_position.y = world.ground_height(Vector2(local_ground.x, local_ground.z))
 		var item: Array = PRODUCE[i]
-		cart.prop("ferry_plaza_market_kiosk", Vector3.ZERO)
-		cart.block(Vector3(0, 1, 0), Vector3(2.8, 2, 1.72))
-		cart.solid(OAK, Vector3(0, 0.47, 1.26), Vector3(2.72, 0.94, 0.67), "ae7147")
-		for j in range(-1, 2):
-			cart.part(WALNUT, Vector3(0.87 * j, 1, 1.26), Vector3(0.82, 0.13, 0.63), BRASS)
-			for k in 24:
-				var fruit := Vector3(j * 0.87 - 0.31 + (k % 6) * 0.12, 1.105 + 0.018 * sin(k), 1.05 + floorf(k / 6.0) * 0.13)
-				cart.part(HIDE, fruit, Vector3(0.117, 0.125, 0.117), item[2], "oval")
-		for face in [-1, 1]:
-			cart.part(METAL, Vector3(0, 2.13, face * 1.12), Vector3(2.78, 0.44, 0.08), PATINA_BLUE)
-			cart.lettering(item[1], Vector3(0, 2.13, face * 1.18), 1.92, IVORY, PI if face < 0 else 0.0)
-		cart.resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
-			Vector3(1.85, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
-		cart.finish()
+		stand.name = item[1].to_pascal_case()
+		cart.build(i, item)

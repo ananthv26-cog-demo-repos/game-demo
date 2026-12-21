@@ -1,0 +1,77 @@
+extends "kit.gd"
+
+const City := preload("res://scenes/world/city_data.gd")
+const World := preload("res://scenes/world/sf_world.gd")
+
+
+func build(world: World) -> void:
+	_paving(world)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 516
+	for i in 6:
+		for side in [-1, 1]:
+			var pos := Vector3(6.0 - 7.6 * i + side * 0.61, 0, -6 + side * 7.6)
+			var p := parent.to_global(pos)
+			pos.y = world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y
+			_tree(pos, i * 2.4 + side, 1.85 + sin(i * 9.0 + side) * 0.42)
+			block(pos + Vector3.UP * 0.72, Vector3(0.56, 1.44, 0.56))
+			for j in range(-7, 8):
+				part(METAL, pos + Vector3(0.093 * j, 0.022, 0), Vector3(0.074, 0.045, 1.42), "574e3d")
+			for j in 36:
+				var leaf := pos + Vector3(rng.randfn(0, 1.5), 0, rng.randfn(0, 1.85))
+				var at := parent.to_global(leaf)
+				leaf.y = world.ground_height(Vector2(at.x, at.z)) - parent.global_position.y + 0.016
+				part(HIDE, leaf, Vector3(0.09, 0.006, 0.044), "b79248" if j % 3 else "826d35",
+					"oval", Vector3(0.08, rng.randf() * TAU, 0.04))
+			if i % 2 == 0:
+				prop("bay_transit_bench", pos + Vector3(-2.3, 0, 0), PI if side > 0 else 0.0)
+			else:
+				prop("coastal_pocket_planter", pos + Vector3(-1.9, 0, 0))
+	for x in [-21, -26]:
+		var p := parent.to_global(Vector3(x, 0, -6))
+		var spot := Vector3(x, world.ground_height(Vector2(p.x, p.z)) - parent.global_position.y, -6)
+		_tree(spot, x, 2.32)
+		prop("coastal_pocket_planter", spot)
+		block(spot + Vector3.UP * 0.4, Vector3(1.2, 0.8, 1.2))
+	finish()
+
+
+func _tree(pos: Vector3, yaw: float, height: float) -> void:
+	var tree := prop("street_tree", pos, yaw, 190)
+	tree.scale *= height
+	for mesh: MeshInstance3D in tree.find_children("*", "MeshInstance3D"):
+		for s in mesh.mesh.get_surface_count():
+			var mat: StandardMaterial3D = mesh.get_active_material(s)
+			if mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+				var leaves := mat.duplicate() as StandardMaterial3D
+				leaves.albedo_color = Color("e1c9b1").darkened(0.1 + 0.09 * sin(yaw))
+				leaves.emission_energy_multiplier *= 0.14
+				mesh.set_surface_override_material(s, leaves)
+
+
+# Match terrain's four-metre grid and diagonal so the pavers stay flush on the grade.
+func _paving(world: World) -> void:
+	var center := parent.to_global(Vector3(-10, 0, -6))
+	var start := (Vector2(center.x, center.z) / City.STEP).floor() - Vector2(6, 6)
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in 13:
+		for col in 13:
+			for corner in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+				var p: Vector2 = (start + Vector2(col, row) + corner) * City.STEP
+				var v := parent.to_local(Vector3(p.x, world.ground_height(p) + 0.009, p.y))
+				mesh.set_normal(Vector3.UP)
+				mesh.set_uv(Vector2(v.x, v.z))
+				mesh.add_vertex(v)
+	mesh.generate_tangents()
+	var surface := MeshInstance3D.new()
+	surface.mesh = mesh.commit()
+	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("pavers.gdshader")
+	mat.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
+	mat.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
+	mat.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
+	surface.material_override = mat
+	surface.visibility_range_end = 125
+	parent.add_child(surface)

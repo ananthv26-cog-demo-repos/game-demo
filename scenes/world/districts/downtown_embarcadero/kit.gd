@@ -89,6 +89,13 @@ func resident(index: int, who: String, role: String, greeting: String, follow_up
 	person.rotation.y = yaw
 	parent.add_child(person)
 	person.destination = person.home + parent.global_basis * travel
+	var contact := Decal.new()
+	contact.texture_albedo = preload("res://assets/textures/downtown/contact.png")
+	contact.size = Vector3(1.08, 0.44, 0.92)
+	contact.normal_fade = 0.75
+	contact.distance_fade_enabled = true
+	contact.distance_fade_begin = 28
+	person.add_child(contact)
 
 
 func room(kind: String, pos: Vector3, yaw := 0.0) -> Node3D:

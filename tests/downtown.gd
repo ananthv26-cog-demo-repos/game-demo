@@ -30,9 +30,13 @@ func _run() -> void:
 		push_error("Downtown failed to stream")
 		quit(1)
 		return
+	var district := world.get_node(DISTRICT)
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
-	world.clock.set_time(Clock.Day.SATURDAY, 720)
+	_advance_minute(world.clock)
 	_check(not plaza.has_node("SaturdayStalls"), "Noon closing")
+	_check(not get_nodes_in_group("npc").filter(district.is_ancestor_of).any(
+		func(n): return n.role in ["farmer", "shopper"]),
+		"Vendors and shoppers leave at noon")
 	var signs := 0
 	for node in plaza.get_children():
 		if node is MeshInstance3D and node.mesh is TextMesh and "8 AM – NOON" in node.mesh.text:
@@ -42,11 +46,12 @@ func _run() -> void:
 	_check(not plaza.has_node("SaturdayStalls"), "No Sunday market")
 	world.clock.set_time(Clock.Day.SATURDAY, 479)
 	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
-	world.clock.set_time(Clock.Day.SATURDAY, 480)
+	_advance_minute(world.clock)
 	_check(plaza.has_node("SaturdayStalls") and plaza.get_node("SaturdayStalls").get_child_count() == 6,
 		"All six carts open at 08:00")
-	var district := world.get_node(DISTRICT)
-	var roles := {"commuter": 0, "farmer": 0}
+	var roles := {"commuter": 0, "farmer": 0, "shopper": 0}
+	var goodbyes := {"commuter": "See you on the boat.", "farmer": "We'll be here next Saturday too.",
+		"shopper": "I'll grab one for the ride home."}
 	for person in get_nodes_in_group("npc").filter(district.is_ancestor_of):
 		if person.role not in roles:
 			continue
@@ -54,9 +59,8 @@ func _run() -> void:
 		var visual: Node = person.get_node_or_null("Visual")
 		_check(visual != null and visual.find_child("Skeleton3D", true, false) != null,
 			"%s has a rigged model" % person.name)
-		var goodbye := "See you on the boat." if person.role == "commuter" else "We'll be here next Saturday too."
-		_check(person._lines.size() == 2 and person._lines[1] == goodbye, "District dialogue for %s" % person.name)
-	_check(roles == {"commuter": 16, "farmer": 6}, "All 16 commuters and six farmers spawned")
+		_check(person._lines.size() == 2 and person._lines[1] == goodbyes[person.role], "District dialogue for %s" % person.name)
+	_check(roles == {"commuter": 16, "farmer": 6, "shopper": 6}, "Street and market crowds spawned")
 	var venues := get_nodes_in_group("enterable_interior").filter(world.get_node(DISTRICT).is_ancestor_of)
 	_check(venues.size() == 4, "Four walk-in venues")
 	for venue in venues:
@@ -66,6 +70,12 @@ func _run() -> void:
 	await process_frame
 	print("Downtown: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _advance_minute(clock: Clock) -> void:
+	clock.seconds_per_second = 60.0
+	clock._process(1.0)
+	clock.seconds_per_second = 0.0
 
 
 func _walk_through(venue: Node3D) -> void:

@@ -12,6 +12,10 @@
   Pool signs drawn with Pillow for this project. Lettering rasterized with
   [Liberation Sans Bold](https://github.com/liberation-fonts/liberation-fonts)
   (SIL OFL 1.1); no font file or reference photography distributed.
+- `textures/downtown/farm_stands.jpg`: original farm illustrations, banners
+  and price cards rasterized with Pillow and Liberation Sans, Sans Narrow,
+  Serif and Mono (SIL OFL 1.1, link above). `contact.png` and `shade.png`
+  are original soft occlusion masks for the plaza and carts.
 - Reuses existing local GLBs, residents, interiors and PBR maps; see
   [project asset credits](../CREDITS.md). Streetscape pack:
   Poly Haven [Tree Small 02](https://polyhaven.com/a/tree_small_02) and the
