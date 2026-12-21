@@ -102,8 +102,15 @@ func _test_environment() -> void:
 			_check(is_equal_approx(world.environment.tonemap_exposure, Presets.PRESETS[name].tonemap_exposure), "preset exposure")
 	_check(world.environment.sky != null and world.environment.sky.sky_material is ProceduralSkyMaterial, "golden hour sky")
 	_check(light.light_color.r > light.light_color.b, "golden hour sunlight")
+	_check(world.environment.sdfgi_enabled and not world.environment.ssil_enabled,
+		"golden hour bounces sunlight from off-screen surfaces")
+	_check(light.light_indirect_energy > 0.0 and light.light_angular_distance > 0.0,
+		"sun contributes indirect light and soft shadows")
 	_check(Presets.apply(world, &"sf_dusk_rain", light), "switch back to dusk")
 	_check(world.environment.sky == source.sky and light.light_color.r < light.light_color.b, "restores original sky and moonlight")
+	_check(world.environment.ssil_enabled and not world.environment.sdfgi_enabled,
+		"dusk restores screen-space bounce")
+	_check(is_zero_approx(light.light_angular_distance), "dusk restores moon shadow settings")
 	light.free()
 	world.free()
 
@@ -176,6 +183,9 @@ func _test_wayfinding(scene: Node) -> void:
 	for display in displays:
 		_check(display.get_meta(&"spill_color", null) is Color, "display supplies a light tint")
 		_check(display.find_children("*", "OmniLight3D", false, false).size() >= 2, "face and wall illumination")
+		var spill := display.get_node_or_null("StreetSpill") as SpotLight3D
+		if _check(spill != null, "sign lights the street"):
+			_check(spill.light_color == display.get_meta(&"spill_color"), "spill matches sign tint")
 	var letters := 0
 	for part in scene.get_node("Hotel").get_children():
 		if part is MeshInstance3D and part.mesh is TextMesh:
@@ -212,6 +222,13 @@ func _test_streetscape(scene: Node) -> void:
 			_check(entrance.scene_file_path.ends_with("/loft_storefront.glb"), "loft has display windows")
 			_test_frontage_materials(entrance)
 	_check(loft_count > 0, "loft storefronts populated")
+	var panes := shops.get_child(0).find_children("*", "SpotLight3D", false, false)
+	_check(panes.size() == 2, "near storefront casts light from both panes")
+	for pane: SpotLight3D in panes:
+		_check(pane.shadow_enabled and pane.distance_fade_enabled, "shop shadows fade with distance")
+		var direction := -pane.basis.z
+		_check(direction.y < 0.0 and direction.z > 0.0,
+			"window spill projects down and out toward the sidewalk")
 	for mount in ["Hotel", "Transit", "Diner", "Pier"]:
 		_check(scene.has_node("FacadeMounts/" + mount), mount + " sign support installed")
 
