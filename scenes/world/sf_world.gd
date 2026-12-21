@@ -19,6 +19,9 @@ var _loading: Dictionary[String, String] = {}
 
 func _ready() -> void:
 	_process(0.0)
+	var pedestrians := preload("res://scripts/npc/foot_traffic.gd").new()
+	pedestrians.name = "FootTraffic"
+	add_child(pedestrians)
 
 
 func _process(_delta: float) -> void:
