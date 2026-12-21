@@ -43,7 +43,8 @@ the two trajectories and brake-entry speeds may differ.
 ## Reading the evidence
 
 - All modes write paired per-tick CSVs and a summary. Each row records the
-  command and state at the start of the tick. Positive load means the tire
+  command and the state where Jolt first applies its forces, one physics
+  frame after issuing that input. Positive load means the tire
   supports the car; gap is the largest strut clearance. Slip is the largest
   absolute lateral contact velocity, not a friction coefficient. Lateral
   travel includes recovery. Stop distance sums 3D path segments from brake

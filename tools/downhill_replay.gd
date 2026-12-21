@@ -11,7 +11,7 @@ const END := 510
 
 var frames: FileAccess
 var last_us := 0
-var tick := -60
+var tick := -1
 
 
 func _initialize() -> void:
@@ -106,26 +106,28 @@ func _run() -> void:
 	process_frame.connect(_frame)
 	await physics_frame
 	chase.follow()
-	while tick < 0:
+	for i in 60:
 		await physics_frame
-		tick += 1
-	while tick < END:
-		car.throttle = 0.8 if tick < 150 else 0.0
+	for command in END:
+		car.throttle = 0.8 if command < 150 else 0.0
 		car.steer = 0.0
-		car.brake = tick >= BRAKE
+		car.brake = command >= BRAKE
 		var phase := "launch"
-		if tick >= BRAKE:
+		if command >= BRAKE:
 			phase = "brake"
-		elif tick >= RELEASE:
+		elif command >= RELEASE:
 			phase = "recover"
-		elif tick >= CORRECT:
+		elif command >= CORRECT:
 			phase = "correct"
 			car.steer = 0.7
-		elif tick >= TURN:
+		elif command >= TURN:
 			phase = "turn"
 			car.steer = -0.7
-		elif tick >= 80:
+		elif command >= 80:
 			phase = "crest"
+		# Jolt reads these inputs in _integrate_forces before the next physics_frame.
+		await physics_frame
+		tick = command
 		var p: Vector3 = car.position
 		var emitters := 0
 		for mist in rig.spray:
@@ -138,8 +140,7 @@ func _run() -> void:
 			car.slip, car.rotation.y, chase.rotation.y, chase.rotation.x,
 			car.loads[0], car.loads[1], car.loads[2], car.loads[3],
 			Array(car.clearance).max(), Array(car.water).max(), gain, emitters]))
-		await physics_frame
-		tick += 1
+	await physics_frame
 	process_frame.disconnect(_frame)
 	frames.close()
 	trace.close()
