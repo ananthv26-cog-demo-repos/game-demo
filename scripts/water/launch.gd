@@ -34,22 +34,29 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		motor.play()
 	add_child(wake)
-	wake.position = Vector3(0, 0.12, 2.9)
+	wake.position = Vector3(0, 0.055, 3.0)
 	wake.emitting = false
-	wake.amount = 160
-	wake.lifetime = 0.85
+	wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wake.amount = 130
+	wake.lifetime = 1.35
 	wake.local_coords = false
-	wake.direction = Vector3.BACK
-	wake.spread = 45
-	wake.initial_velocity_min = 1.5
-	wake.initial_velocity_max = 4.5
-	wake.gravity = Vector3.DOWN * 3
-	var foam := SphereMesh.new()
-	foam.radius = 0.22
-	foam.height = 0.44
-	foam.radial_segments = 8
-	foam.rings = 4
-	foam.material = Model.finish(Color("#d7f5ff"))
+	wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	wake.emission_box_extents = Vector3(0.81, 0.02, 0.25)
+	wake.direction = Vector3.RIGHT
+	wake.spread = 0
+	wake.initial_velocity_min = -2.2
+	wake.initial_velocity_max = 2.2
+	wake.gravity = Vector3.ZERO
+	wake.color_ramp = Gradient.new()
+	wake.color_ramp.colors = PackedColorArray([Color.WHITE, Color.TRANSPARENT])
+	var foam := PlaneMesh.new()
+	foam.size = Vector2(1.3, 2.5)
+	var spray := ShaderMaterial.new()
+	spray.shader = preload("res://shaders/launch_foam.gdshader")
+	spray.set_shader_parameter("foam", preload("res://assets/textures/concrete/diff.jpg"))
+	spray.set_shader_parameter("bump", preload("res://assets/textures/asphalt/nor_gl.png"))
+	spray.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
+	foam.material = spray
 	wake.mesh = foam
 
 
