@@ -3,13 +3,17 @@ extends RefCounted
 const City := preload("res://scenes/world/city_data.gd")
 const HEIGHTS := preload("heights.json")
 const SPECIAL := ["201006.0000058", "201006.0000687", "201006.0000548", "201006.0003806"]
-const FINISHES := ["8098aa", "a8c5c8", "e4d7bf", "79849e", "e8a383", "7897a9", "cfb9a4"]
+const Survey := preload("../survey_block.gd")
 
 var data: City
 var facade := ShaderMaterial.new()
+var streets := Survey.material()
 var tiles := {}
 var pending: Array[Vector2i] = []
 var center := Vector2i.MAX
+var _job := -1
+var _working: Vector2i
+var _block: Survey
 
 
 func _init(city: City) -> void:
@@ -23,7 +27,9 @@ func _init(city: City) -> void:
 
 
 func time_changed(_day: int, minute: int) -> void:
-	facade.set_shader_parameter("darkness", smoothstep(300, 420, abs(minute - 720)))
+	var night := smoothstep(300, 420, abs(minute - 720))
+	facade.set_shader_parameter("darkness", night)
+	streets.set_shader_parameter("darkness", night)
 
 
 func stream(parent: Node3D, focus: Vector2) -> void:
@@ -38,29 +44,51 @@ func stream(parent: Node3D, focus: Vector2) -> void:
 		for x in range(-6, 7):
 			for z in range(-6, 7):
 				var key := cell + Vector2i(x, z)
-				if not tiles.has(key) and key.distance_to(cell) < 6.5:
+				if not tiles.has(key) and key.distance_to(cell) < 6.5 and (_job == -1 or key != _working):
 					pending.append(key)
 		pending.sort_custom(func(a, b): return a.distance_to(cell) > b.distance_to(cell))
-	while not pending.is_empty():
-		var next := pending.pop_back() as Vector2i
-		var body := _tile(next)
-		parent.add_child(body)
-		tiles[next] = body
-		if body.get_child_count():
-			break
+	if _job != -1:
+		if not WorkerThreadPool.is_task_completed(_job):
+			return
+		finish_job()
+		if _working.distance_to(center) <= 7.5:
+			var body := _block.shell(streets, true)
+			parent.add_child(body)
+			tiles[_working] = body
+		_block = null
+	if not pending.is_empty():
+		_working = pending.pop_back()
+		# Only read the shared survey file cursor on the main thread.
+		var lots := data.footprints_in_cell(_working)
+		_block = Survey.new()
+		_job = WorkerThreadPool.add_task(_build.bind(_block, lots))
 
 
-func _tile(cell: Vector2i) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.collision_mask = 0
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count := 0
-	for lot in data.footprints_in_cell(cell):
+func finish_job() -> void:
+	if _job != -1:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+
+
+static func character(at: Vector2, height: float, key: int) -> int:
+	var transbay := at.distance_to(Vector2(-186, 522)) < 420
+	if height >= 42:
+		if transbay and key % 3 != 0:
+			return Survey.SOLAR
+		return Survey.DECO if key % 3 == 0 else Survey.CURTAIN
+	if height >= 24:
+		return Survey.DECO if key % 3 == 0 else Survey.CLASSICAL
+	if at.y < 0 or key % 4 == 0:
+		return Survey.MILL
+	return Survey.CLASSICAL if key % 3 else Survey.STUCCO
+
+
+func _build(block: Survey, lots: Array) -> void:
+	block.terrain = data
+	for lot in lots:
 		if lot.id in SPECIAL:
 			continue
-		var ring: PackedVector2Array = lot.rings[0]
-		ring.resize(ring.size() - 1)
+		var ring: PackedVector2Array = lot.rings[0].slice(0, -1)
 		var bounds := Rect2(ring[0], Vector2.ZERO)
 		for p in ring:
 			bounds = bounds.expand(p)
@@ -69,21 +97,10 @@ func _tile(cell: Vector2i) -> StaticBody3D:
 			continue
 		var seed_id: int = lot.id.hash()
 		var h := float(HEIGHTS.data.get(lot.id, 8 + seed_id % 16))
-		if h < 3 or data.height_at(at) < -1:
+		var grade := data.height_at(at)
+		if h < 3 or grade < -1:
 			continue
-		var tint := Color(FINISHES[seed_id % FINISHES.size()])
-		shell(st, ring, data.height_at(at), h, tint, seed_id % 37)
-		count += 1
-	if count:
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = st.commit()
-		mesh.material_override = facade
-		var shape := CollisionShape3D.new()
-		shape.shape = mesh.mesh.create_trimesh_shape()
-		shape.shape.backface_collision = true
-		body.add_child(mesh)
-		body.add_child(shape)
-	return body
+		block.building(ring, grade - 18.0, grade, h, character(at, h, seed_id), seed_id)
 
 
 ## Unwrap per street elevation, preserving metre-scale mullions around diagonal lots.

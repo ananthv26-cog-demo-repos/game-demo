@@ -69,6 +69,7 @@ func interact() -> void:
 func run() -> void:
 	world.focus = SITES.Sixteenth[0]
 	root.add_child(world)
+	_check_harrison()
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(4,1330)
 	var path := "Districts/soma_mission/Sixteenth"
@@ -167,3 +168,21 @@ func run() -> void:
 	world.free()
 	print("SoMa and Mission: %d failures" % failures)
 	quit(int(failures>0))
+
+
+func _check_harrison() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var first := Blocks.new()
+	var second := Blocks.new()
+	var lots: Array = []
+	for cell in [Vector2i(-1, 5), Vector2i(-2, 5), Vector2i(-2, 4)]:
+		lots.append_array(world.data.footprints_in_cell(cell))
+	first.build(world.data, lots)
+	second.build(world.data, lots)
+	check(first.vertices == second.vertices and first.parcel == second.parcel and first.colors == second.colors,
+		"Reloading Harrison preserves rooflines, materials and window seeds")
+	var styles := {}
+	for color in first.colors:
+		styles[roundi(color.a * 10)] = true
+	check(styles.has(Blocks.MILL) and styles.has(Blocks.SOLAR), "Brick and solar fronts share the Third Street corridor")
+	check(first.solid.size() > 0 and first.solid.size() < first.indices.size(), "Collision excludes applied trim")

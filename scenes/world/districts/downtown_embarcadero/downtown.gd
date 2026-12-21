@@ -27,6 +27,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	blocks = Blocks.new(world.data)
+	tree_exiting.connect(blocks.finish_job, CONNECT_ONE_SHOT)
 	world.clock.minute_changed.connect(blocks.time_changed)
 	blocks.time_changed(world.clock.weekday, world.clock.minute)
 	ferry = Ferry.new(_anchor("FerryBuilding", City.CLOCK_TOWER, -0.933, 0.46))

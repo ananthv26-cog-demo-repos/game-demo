@@ -35,7 +35,7 @@ func _ready() -> void:
 
 func _time(_day: int, minute: int) -> void:
 	var night := smoothstep(960,1200,minute) + 1 - smoothstep(330,480,minute)
-	facade.set_shader_parameter("lit_fraction", lerpf(0.04,0.63,night))
+	facade.set_shader_parameter("darkness", night)
 
 
 func _process(_delta: float) -> void:
