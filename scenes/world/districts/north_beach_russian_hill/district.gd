@@ -13,6 +13,7 @@ const SQUARE := Blocks.SQUARE
 const TREE := preload("res://assets/models/props/street_tree.glb")
 const LAMP := preload("res://assets/models/props/coastal_wayfinder_lamp.glb")
 const PLANTER := preload("res://assets/models/props/coastal_pocket_planter.glb")
+const CAST := "res://scripts/npc/crowd.gd"
 const CELL := 256
 const YAW := 0.164
 var world: World
@@ -22,6 +23,8 @@ var frontages := Frontages.new()
 var tiles: Dictionary[Vector2i, Node3D] = {}
 var zones := {}
 var pending := -1
+var cast_requested := false
+var cast: Script
 var loading_cell: Vector2i
 var baked: Array
 
@@ -40,6 +43,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_stream(TOP + EAST * 74, _lombard)
+	# Prefetch the nine resident models on approach, not for every hill crossing.
+	if not cast and not cast_requested and world.focus.distance_to(SQUARE) < 620:
+		cast_requested = ResourceLoader.load_threaded_request(CAST, "GDScript") == OK
 	_stream(SQUARE, _square)
 	_stream(Blocks.COIT, _pioneer)
 	_stream(TOP, _hyde, 555)
@@ -79,6 +85,8 @@ func _bake(records: Array[Dictionary]) -> void:
 
 
 func _exit_tree() -> void:
+	if cast_requested:
+		ResourceLoader.load_threaded_get(CAST)
 	if pending != -1:
 		WorkerThreadPool.wait_for_task_completion(pending)
 
@@ -271,7 +279,10 @@ func _square(parent: Node3D) -> void:
 		_light(parent, streets.at(p - NORTH * 6.2, 3.6), "ffba88")
 	_model(parent, preload("res://assets/models/props/neighborhood_newsrack.glb"), SQUARE + EAST * 17 - NORTH * 8, YAW)
 	_model(parent, preload("res://assets/models/props/curbside_bike_dock.glb"), SQUARE - EAST * 19 - NORTH * 8, YAW)
-	var crowd := preload("res://scripts/npc/crowd.gd").new()
+	if not cast:
+		cast = ResourceLoader.load_threaded_get(CAST) if cast_requested else load(CAST)
+		cast_requested = false
+	var crowd: Node3D = cast.new()
 	# Keep the shared crowd's conversation history alive across district unloads.
 	const REGULARS := &"north_beach_regulars"
 	if world.has_meta(REGULARS):
