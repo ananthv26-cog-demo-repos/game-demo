@@ -76,21 +76,22 @@ func _ready() -> void:
 func _sprayer() -> CPUParticles3D:
 	var mist := CPUParticles3D.new()
 	mist.emitting = false
-	mist.amount = 480
-	mist.lifetime = 0.23
-	mist.randomness = 0.18
-	mist.spread = 18
+	mist.amount = 720
+	mist.lifetime = 0.21
+	mist.randomness = 0.34
+	mist.spread = 32
 	mist.gravity = Vector3.DOWN * 9.81
 	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	mist.emission_box_extents = Vector3(0.13, 0.012, 0.075)
-	mist.scale_amount_min = 0.18
-	mist.scale_amount_max = 1.3
+	mist.emission_box_extents = Vector3(0.15, 0.02, 0.13)
+	mist.scale_amount_min = 0.12
+	mist.angle_min = -35
+	mist.angle_max = 35
 	mist.color_ramp = Gradient.new()
-	mist.color_ramp.colors = PackedColorArray([Color(0.72, 0.75, 0.76, 0.16), Color(0.72, 0.75, 0.76, 0)])
+	mist.color_ramp.colors = PackedColorArray([Color(0.72, 0.75, 0.76, 0.064), Color(0.72, 0.75, 0.76, 0)])
 	var drop := QuadMesh.new()
-	drop.size = Vector2(0.115, 0.05)
+	drop.size = Vector2(0.085, 0.035)
 	var mat := StandardMaterial3D.new()
-	# Keep red brake lights and blue shop lights from tinting each drop twice.
+	# Avoid saturating the spray with the overlapping brake and shop lights.
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.billboard_keep_scale = true
@@ -115,6 +116,7 @@ func _sprayer() -> CPUParticles3D:
 func _process(_delta: float) -> void:
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()
+	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))
 	for i in 4:
 		var center: Vector3 = car.REST[i] + Vector3.UP * car.RADIUS
 		# Undo the 30-degree steering pose baked into the front pair.
@@ -126,14 +128,13 @@ func _process(_delta: float) -> void:
 		hubs[i].transform = Transform3D(basis_wheel, center + Vector3.UP * (t[i] - sink)
 			- basis_wheel * (center / SCALE))
 		var mist := spray[i]
-		var trail := signf(car.global_basis.z.dot(-car.linear_velocity))
 		mist.position = car.REST[i] + Vector3(0, t[i] + 0.035, trail * 0.14)
 		mist.emitting = car.water[i] > 0 and car.loads[i] > 100 and speed > 2.5
 		if mist.emitting:
-			mist.direction = Vector3(signf(center.x) * 0.88, 0.36, trail * 0.32)
-			mist.initial_velocity_max = minf(speed * 0.24 + car.slip * 0.2, 3.6) * (0.5 + 0.5 * car.water[i])
-			mist.initial_velocity_min = mist.initial_velocity_max * 0.45
-			mist.scale_amount_max = 0.25 + car.water[i] * 1.25
+			mist.direction = Vector3(signf(center.x) * 0.88, 0.46, trail * 0.32)
+			mist.initial_velocity_max = minf(speed * 0.3 + car.slip * 0.2, 4.4) * (0.5 + 0.5 * car.water[i])
+			mist.initial_velocity_min = mist.initial_velocity_max * 0.2
+			mist.scale_amount_max = 0.38 + car.water[i]
 	patch.visible = car.freeze or car.loads.count(0.0) == 0
 	patch.position.y = (t[0] + t[1] + t[2] + t[3]) * 0.25 + 0.005
 	patch.rotation.x = atan((t[0] + t[1] - t[2] - t[3]) / 6.048)
