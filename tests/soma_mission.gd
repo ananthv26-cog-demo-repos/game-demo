@@ -79,6 +79,9 @@ func check_fronts(site: Node3D) -> void:
 		if not base or not trim:
 			continue
 		check(base.visibility_range_end == 0 and trim.visibility_range_end > 0, id+" keeps its silhouette")
+		check(trim.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			and trim.visibility_range_end_margin > 0 and trim.get_aabb().get_center().length() < 0.1,
+			id+" fades around the same center Godot uses for culling")
 		check(base.mesh.get_faces().size() < trim.mesh.get_faces().size(), id+" lighter beyond trim range")
 		var ray := PhysicsRayQueryParameters3D.create(base.to_global(Vector3(0,1,4)),base.to_global(Vector3(0,1,-1)),1)
 		var hit := space.intersect_ray(ray)

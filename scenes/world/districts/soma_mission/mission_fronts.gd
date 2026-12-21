@@ -28,14 +28,19 @@ func _init(world: Node3D, site: Array) -> void:
 	var model := MODEL.instantiate()
 	add_child(model)
 	for part: MeshInstance3D in model.get_children():
-		var at := transform * part.position
-		part.position.y = world.ground_height(Vector2(at.x, at.z))
+		var anchor := part.position
 		part.material_override = finish
 		if part.name.ends_with("Detail"):
+			var base := model.get_node(String(part.name).trim_suffix("Detail")) as Node3D
+			anchor = Vector3(base.position.x, 0, base.position.z)
+			part.set_instance_shader_parameter("anchor_offset", part.basis.inverse() * (part.position - anchor))
 			part.visibility_range_end = 95
 			part.visibility_range_end_margin = 8
+			part.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		else:
 			part.create_trimesh_collision()
+		var at := transform * anchor
+		part.position.y += world.ground_height(Vector2(at.x, at.z))
 		match part.name:
 			&"Sol":
 				_spill(part, Vector3(0,3.55,3.36), "ffb44a")

@@ -14,12 +14,13 @@ uniform sampler2D enamel : source_color, repeat_disable, filter_linear_mipmap_an
 uniform sampler2D pasteups : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D wear : repeat_enable;
 uniform float night;
+instance uniform vec3 anchor_offset = vec3(0.0);
 varying flat int kind;
 varying vec3 local;
 
 void vertex() {
 	kind = int(round(COLOR.a * 255.0));
-	local = VERTEX;
+	local = VERTEX + anchor_offset;
 }
 
 // Project onto the original wall so the tags follow its siding and grout.

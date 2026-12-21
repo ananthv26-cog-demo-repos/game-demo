@@ -9,6 +9,7 @@ from math import cos, pi, sin, sqrt
 from pathlib import Path
 
 import bpy
+from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 CREAM, INK, BRASS = "ffe6b9", "293436", "e2a454"
@@ -96,6 +97,11 @@ class Front:
             obj = bpy.data.objects[self.name+suffix]
             obj.location = (x, -z, 0)
             obj.rotation_euler.z = yaw
+            if suffix == "Detail":
+                # Godot culls by bounds center but fades by object origin.
+                center = sum((Vector(v) for v in obj.bound_box), Vector()) / 8
+                obj.data.transform(Matrix.Translation(-center))
+                obj.location += obj.rotation_euler.to_matrix() @ center
 
     def pane(self, x, y, z, w, h, frame, slot, angle=0, bars=1):
         def part(batch, u, v, d, width, height, depth, tint, finish=PAINT):
@@ -119,7 +125,7 @@ class Front:
         self.form.box(x, y, end, .31, h+.16, w+.18, INK, METAL)
         for side in (-1, 1):
             self.form.box(x+side*.17, y, w*.5+offset, w, h, .03, CREAM, SIGN+slot, -side*pi/2)
-            self.detail.box(x+side*.11, y, end+.03, .042, h, .04, light, NEON)
+            self.form.box(x+side*.11, y, end+.03, .042, h, .04, light, NEON)
 
     def shop(self, width, frame, sign, displays, z=0):
         self.form.box(0, 1.32, z+.09, width, 4.95, .18, frame, TILE)
@@ -155,7 +161,7 @@ def cinema():
         for i in range(3):
             px = side*(7.76-i*.54)
             form(px, 6, .32+i*.13, .51, 12.1+i*.38, .65, CREAM)
-            detail(px, 7.64, .36+i*.13, .09, 8.24+i*.15, .06, AMBER, NEON)
+            form(px, 7.64, .36+i*.13, .09, 8.24+i*.15, .06, AMBER, NEON)
         for i in range(7):
             form(side*4.86, 6.4+i*.59, .19, 2.48, .18, .26, "ffce89")
     form(-8.14, 7.17, -12.2, 20.21, 7.36, .09, CREAM, SIGN+12, pi/2)
@@ -165,14 +171,14 @@ def cinema():
         form(-8.25, 1.63, z, 1.74, 2.5, .12, BRASS, METAL, pi/2)
         poster = [PAPER, PAPER+1, SIGN+13, PAPER+2, PAPER+3, SIGN+14][i]
         form(-8.28, 1.63, z, 1.59, 2.35, .04, CREAM, poster, pi/2)
-        detail(-8.36, 3.06, z, 1.86, .08, .22, AMBER, NEON, pi/2)
+        form(-8.36, 3.06, z, 1.86, .08, .22, AMBER, NEON, pi/2)
     for i in range(5):
         form(0, 9, .3+i*.26, 7.1-i*1.16, 6.7+i*.94, .46, "ffd79e" if i%2 else CHILE)
     for i in range(13):
         angle = pi*(i+1)/14
-        detail_profile = [(r*cos(a), r*sin(a)) for r,a in
-                          ((1.2,angle-.035),(4.2,angle-.015),(4.2,angle+.015),(1.2,angle+.035))]
-        f.detail.prism(detail_profile, 0, 6.26, 1.42, 1.44, BRASS, METAL)
+        ray = [(r*cos(a), r*sin(a)) for r,a in
+               ((1.2,angle-.035),(4.2,angle-.015),(4.2,angle+.015),(1.2,angle+.035))]
+        f.form.prism(ray, 0, 6.26, 1.42, 1.44, BRASS, METAL)
     f.blade(0, 10.75, 1.76, 8.4, 8, "ff4826")
     form(0, 4.75, 3.18, 10.44, 1.78, 3.29, CHILE)
     for y, slot in [(4.37,0), (5.13,6)]:
@@ -214,7 +220,7 @@ def flats(market):
     f.blade(width*.43, 5.64, .91, 3.63, 11 if market else 10, AMBER if market else "4adfff")
     if market:
         for z in (-.47, -10.21, -11.52, -23.47):
-            detail(8.15, top/2, z, .102, top, .15, "776f5a", METAL, -pi/2)
+            form(8.15, top/2, z, .102, top, .15, "776f5a", METAL, -pi/2)
             for y in (.45, 2.83, 6.91, 10.24):
                 detail(8.18, y, z, .24, .047, .19, INK, METAL, -pi/2)
         for z in (-10.48, -11.19):
@@ -267,8 +273,8 @@ def flats(market):
     if market:
         for x, y, w, h, tint in [(-1.12,5.65,.72,.91,"ec7b4a"),(-.37,5.65,.58,.76,"eef7d9"),
                                   (-.28,8.98,1.25,1.18,"307c96")]:
-            detail(x, y, 1.32, w, .08, .24, tint)
-            detail(x, y-h/2, 1.32, w, h, .066, tint)
+            form(x, y, 1.32, w, .08, .24, tint)
+            form(x, y-h/2, 1.32, w, h, .066, tint)
             for dy in (.11,.19):
                 detail(x, y-h+dy, 1.33, w, .04, .03, "eec266" if tint!="eef7d9" else CHILE)
             for i in range(4):
@@ -280,12 +286,12 @@ def flats(market):
             for h in (.12, 1.03):
                 form(0, y+h, 1.22, 3.42, .053, .054, INK, METAL)
             for i in range(24):
-                detail(-1.67+i*.145, y+.55, 1.21, .027, 1.04, .03, INK, METAL)
+                form(-1.67+i*.145, y+.55, 1.21, .027, 1.04, .03, INK, METAL)
             for s in (-1,1):
-                detail(1.68*s, y+1.03, 1.22, .056, .056, 1.24, INK, METAL)
-                detail(.96+.28*s, y+1.66, 1.36, .056, 3.38, .074, INK, METAL)
+                form(1.68*s, y+1.03, 1.22, .056, .056, 1.24, INK, METAL)
+                form(.96+.28*s, y+1.66, 1.36, .056, 3.38, .074, INK, METAL)
             for k in range(11):
-                detail(.96, y+.29+k*.3, 1.34, .58, .043, .047, INK, METAL)
+                form(.96, y+.29+k*.3, 1.34, .58, .043, .047, INK, METAL)
     f.bake(-72.6 if market else -84.42, .08)
 
 
