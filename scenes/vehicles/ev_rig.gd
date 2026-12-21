@@ -2,16 +2,18 @@ extends Node3D
 
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const SCALE := Vector3(0.91, 1.08, 1.08)
+const FOOTPRINT := Vector3(3.3, 0.24, 5.6)
 const WHEEL_PARTS := ["Rim1", "Rim2", "Disc", "Brake", "Tireside", "Tiretread"]
 static var body_mesh: ArrayMesh
 static var wheels: Array[ArrayMesh] = []
 static var brake_index: int
+static var contact_mask: ImageTexture
 
 @onready var car := get_parent() as RigidBody3D
 var hubs: Array[MeshInstance3D] = []
 var spray: Array[CPUParticles3D] = []
 var brake_light: StandardMaterial3D
-var patch := MeshInstance3D.new()
+var patch := Decal.new()
 
 
 # The source batches the wheels by material, not by axle. Split once, keeping
@@ -61,16 +63,28 @@ func _ready() -> void:
 		add_child(wheel)
 		hubs.append(wheel)
 		spray.append(_sprayer())
-	var footprint := PlaneMesh.new()
-	footprint.size = Vector2(3.3, 5.6)
-	var shadow := ShaderMaterial.new()
-	shadow.shader = preload("res://shaders/lookdev_ev_contact.gdshader")
-	footprint.material = shadow
-	patch.mesh = footprint
-	patch.layers = 2
-	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Project onto the asphalt so TAA uses the road's velocity, not a moving quad's.
+	if not contact_mask:
+		contact_mask = _contact_mask()
+	patch.size = FOOTPRINT
+	patch.texture_albedo = contact_mask
+	patch.normal_fade = 0.6
 	add_child(patch)
 	_process(0)
+
+
+func _contact_mask() -> ImageTexture:
+	var image := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	for row in image.get_height():
+		var z := ((row + 0.5) / image.get_height() - 0.5) * FOOTPRINT.z
+		var axle: float = car.FRONT if z < 0 else car.REAR
+		for col in image.get_width():
+			var x := absf((col + 0.5) / image.get_width() - 0.5) * FOOTPRINT.x
+			var tread := Vector2(x - car.TRACK, z - axle) / Vector2(0.31, 0.43)
+			var chassis := (1.0 - smoothstep(0.64, 1.52, x)) * (1.0 - smoothstep(1.39, 2.68, absf(z)))
+			var alpha := lerpf(0.97, 0.74 * chassis, smoothstep(0.36, 1.0, tread.length()))
+			image.set_pixel(col, row, Color(0, 0, 0, alpha))
+	return ImageTexture.create_from_image(image)
 
 
 func _sprayer() -> CPUParticles3D:
