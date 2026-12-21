@@ -88,6 +88,9 @@ func _run() -> void:
 	player.queue_free()
 	world.queue_free()
 	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# Let the real-time mixer release the plaza birds' last flutter.
+		OS.delay_msec(120)
 	await process_frame
 	quit(int(failed))
 
