@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CREAM, INK, BRASS = "ffe6b9", "293436", "e2a454"
 JADE, CHILE, AMBER = "226359", "9c3430", "ffad48"
 PAINT, BRICK, METAL, NEON, TILE, LAP, ALLEY, CINEMA_TILE = range(8)
-ROOM, SHOP, DOOR, SIGN, PAPER = 8, 16, 24, 32, 48
+ROOM, SHOP, DOOR, PRODUCE, SIGN, PAPER = 8, 16, 24, 31, 32, 48
 
 
 class Batch:
@@ -126,9 +126,10 @@ class Front:
         pitch = (width-2.6)/len(displays)
         for i, slot in enumerate(displays):
             x = (i+.5-len(displays)/2)*pitch + (-1 if i<len(displays)/2 else 1)
-            self.pane(x, 1.68, z+.1, pitch-.23, 2.23, INK, SHOP+slot, bars=2)
+            self.pane(x, 1.68, z+.1, pitch-.23, 2.23, INK, slot, bars=2)
         for side in (-1, 1):
-            self.pane(.46*side, 1.36, z+.11, .74, 2.54, frame, DOOR+sign, bars=0)
+            door = PRODUCE if displays[0] == PRODUCE else DOOR+sign
+            self.pane(.46*side, 1.36, z+.11, .74, 2.54, frame, door, bars=0)
             self.detail.box(.13*side, 1.13, z+.36, .046, .56, .19, BRASS, METAL)
             self.detail.box(.46*side, .29, z+.25, .77, .39, .17, BRASS, METAL)
             self.detail.box(.46*side, 1.42, z+.24, .77, .045, .15, BRASS, METAL)
@@ -143,7 +144,7 @@ def cinema():
     form, detail = f.form.box, f.detail.box
     # The old theatre projects three metres beyond the neighbouring shop line.
     f.body.box(0, 1.63, 2.05, 6.92, 5.1, 2.12, CHILE, TILE)
-    f.shop(6.9, CHILE, 4, [0, 1], 2.05)
+    f.shop(6.9, CHILE, 4, [SHOP, SHOP+1], 2.05)
     for side in (-1, 1):
         x = side*5.79
         form(3.47*side, 1.67, 1.1, 1.41, 2.29, .09, BRASS, METAL, -side*pi/2)
@@ -209,7 +210,7 @@ def flats(market):
     f = Front("Este" if market else "Burbuja", width, top, 26.32 if market else 18.24,
               wall, ALLEY if market else LAP)
     form, detail = f.form.box, f.detail.box
-    f.shop(width, trim, 1 if market else 2, [4,5,2,6] if market else [3,7])
+    f.shop(width, trim, 1 if market else 2, [PRODUCE]*4 if market else [SHOP+3, SHOP+7])
     f.blade(width*.43, 5.64, .91, 3.63, 11 if market else 10, AMBER if market else "4adfff")
     if market:
         for z in (-.47, -10.21, -11.52, -23.47):
@@ -291,7 +292,7 @@ def flats(market):
 def hotel():
     f = Front("Orbital", 19, 17.72, 19.1, "ffe6ca", BRICK)
     form, detail = f.form.box, f.detail.box
-    f.shop(18.98, INK, 3, [0,1,4,2,5,6])
+    f.shop(18.98, INK, 3, [SHOP+i for i in (0,1,4,2,5,6)])
     f.blade(8.39, 11.1, 1.42, 9.65, 9, "ff6431")
     for side in (False, True):
         angle = -pi/2 if side else 0

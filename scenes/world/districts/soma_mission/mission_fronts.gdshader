@@ -9,6 +9,7 @@ uniform sampler2D brick_arm;
 uniform sampler2D steel;
 uniform sampler2D rooms : source_color, repeat_disable;
 uniform sampler2D shops : source_color, repeat_disable;
+uniform sampler2D produce : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D enamel : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D pasteups : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D wear : repeat_enable;
@@ -67,7 +68,14 @@ void fragment() {
 		vec2 scale = kind >= 24 ? vec2(0.19,0.79) : vec2(0.81);
 		vec2 p = clamp(0.5+(UV-0.5)*scale-ray*0.135, 0.018, 0.982);
 		vec2 atlas = (vec2(mod(slot,2.0), floor(slot*0.5)) + p) / vec2(2.0,4.0);
-		vec3 inside = shop ? texture(shops,atlas).rgb : texture(rooms,atlas).rgb;
+		vec3 inside;
+		if (kind == 31) {
+			// Continuous Blender bake behind all four display windows and both door panes.
+			vec2 counter = vec2(local.x, 1.62-height) - ray*0.21;
+			inside = texture(produce, 0.5+counter/vec2(16.4,2.81)).rgb;
+		} else {
+			inside = shop ? texture(shops,atlas).rgb : texture(rooms,atlas).rgb;
+		}
 		float phase = fract(slot*0.619 + floor((height-4.0)/3.33)*0.29);
 		float lit = smoothstep(0.22, 0.49, phase);
 		float slats = smoothstep(0.6, 0.9, fract(UV.y*24.0));
@@ -75,7 +83,8 @@ void fragment() {
 			inside = mix(inside,vec3(0.24,0.17,0.095),0.63+0.32*slats);
 		}
 		float light = shop ? 0.32+night*0.37 : 0.085+night*lit*0.65;
-		if (kind >= 24) { light *= 0.52; }
+		if (kind == 31) { light = 0.57+night*0.22; }
+		else if (kind >= 24) { light *= 0.52; }
 		vec2 edge = min(UV, 1.0-UV);
 		float shade = smoothstep(0.0, 0.065, min(edge.x,edge.y));
 		EMISSION = inside * light * shade;

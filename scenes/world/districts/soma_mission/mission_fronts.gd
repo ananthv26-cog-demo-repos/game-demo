@@ -21,6 +21,7 @@ func _init(world: Node3D, site: Array) -> void:
 	finish.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
 	finish.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	finish.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
+	finish.set_shader_parameter("produce", preload("res://assets/textures/soma_mission/mercado.jpg"))
 	finish.set_shader_parameter("enamel", preload("res://assets/textures/soma_mission/sixteenth_enamel.png"))
 	finish.set_shader_parameter("pasteups", preload("res://assets/textures/soma_mission/sixteenth_pasteups.webp"))
 	finish.set_shader_parameter("wear", preload("res://assets/textures/soma_mission/sixteenth_wear.webp"))
