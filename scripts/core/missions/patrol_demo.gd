@@ -13,6 +13,8 @@ func _ready() -> void:
 	$Street/SFPDPatrolDrone.free()
 	$Street/LookdevHUD.hide()
 	camera.make_current()
+	for reflection in $Street/RussianHillGrade.find_children("*", "SubViewport", false, false):
+		reflection.source = camera
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.8
@@ -71,7 +73,6 @@ func _physics_process(delta: float) -> void:
 	runner.velocity = movement * (9 if Input.is_action_pressed("sprint") else 4)
 	runner.velocity.y = fall
 	runner.move_and_slide()
-	$Street/CoastalRain.global_position = runner.position + Vector3.UP * 9
 
 
 func _process(_delta: float) -> void:
