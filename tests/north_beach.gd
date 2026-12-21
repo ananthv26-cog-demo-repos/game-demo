@@ -37,6 +37,7 @@ func _run() -> void:
 	_check(district != null, "district loads over Hyde")
 	if district:
 		_check(district.has_node("CoitTower"), "landmark retained across cells")
+		_test_foundation()
 		await _test_street(district)
 		await _test_square(district)
 		world.focus = Vector2(0, 1400)
@@ -46,6 +47,21 @@ func _run() -> void:
 	world.free()
 	print("North Beach: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+
+func _test_foundation() -> void:
+	var blocks := Blocks.new(Streets.new(world.data))
+	for record in world.data.footprints_in_cell(Vector2i(-10, -3)):
+		if record.id != "201006.0121033":
+			continue
+		var mesh := blocks.build([record])
+		_check(not mesh.is_empty(), "surveyed hillside building")
+		if not mesh.is_empty():
+			var vertices: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+			var dip := world.ground_height(Vector2(-2441.42, -743.885))
+			_check(vertices[0].y < dip, "foundation covers a dip between corners")
+		return
+	_check(false, "surveyed hillside footprint missing")
 
 
 func _test_street(district: Node3D) -> void:
