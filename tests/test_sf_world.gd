@@ -304,8 +304,59 @@ func _test_map() -> void:
 	click.pressed = false
 	root.push_input(click, true)
 	_check(world.waypoint == CityData.MARKET, "Saturday market wins over nearby Ferry Building")
+	_check(world.pinned_activity().is_empty(), "ordinary landmark pins stay separate")
+	if not world.data.osm:
+		_test_route(atlas)
 	_press(&"pause")
 	_check(not world.is_map_open(), "Esc closes")
+
+
+func _test_route(atlas: Control) -> void:
+	const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+	const Route := preload("res://scenes/ui/street_route.gd")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	for i in atlas.activities.size():
+		click.position = atlas._activity_row(i).get_center()
+		root.push_input(click, true)
+		if world.pinned_activity() == "Chispa":
+			break
+	_check(world.pinned_activity() == "Chispa", "activity row selects a named destination")
+	var pin := world.waypoint
+	var start := Streets.TOP - Streets.EAST * 15
+	var route := Route.new(world.get_node("StreetTraffic").exits)
+	route.update(start, pin, false, Streets.EAST, 0.1)
+	_check(route.remaining > start.distance_to(pin) and route.remaining < 5000, "walk distance follows streets")
+	route.update(start, pin, true, Streets.EAST, 0.1)
+	_check(route.turn > 0 and absf(route.turn_distance - 15) < 1, "right onto Hyde before the flowerbeds")
+	_check(route.path.has(Streets.TOP) and not route.path.has(Streets.BASE), "avoid crooked block")
+	var distance := route.remaining
+	route.update(Streets.TOP - Streets.HYDE * 19, pin, true, -Streets.HYDE, 0.1)
+	_check(route.remaining < distance - 25 and route.rerouted == 0, "progress past first turn")
+	var missed := Vector2(-2148, -541.43) - Streets.HYDE * 20
+	route.update(missed, pin, true, -Streets.HYDE, 0.1)
+	_check(route.rerouted > 0 and route.remaining < 4900 and route.course.dot(-Streets.HYDE) > 0.9,
+			"missed turn reroutes on the current street, not back up one-way Hyde")
+	var dry := true
+	for i in range(1, route.path.size()):
+		var a := route.path[i - 1]
+		var b := route.path[i]
+		for step in ceili(a.distance_to(b) / 4.0):
+			dry = dry and world.ground_height(a.move_toward(b, step * 4)) > -2
+	_check(dry, "road route stays on land")
+	route.update(pin + Vector2.UP * 10, pin, true, Vector2.RIGHT, 0.1)
+	_check(route.final_leg and not route.arrived and route.path.is_empty(), "stop at the curb")
+	route.update(pin + Vector2.UP * 8, pin, false, Vector2.RIGHT, 0.1)
+	_check(not route.arrived and route.course == Vector2.DOWN, "walk from the car to the sidewalk")
+	route.update(pin, pin, false, Vector2.RIGHT, 0.1)
+	_check(route.arrived and route.course.is_zero_approx(), "arrival stops turn cues")
+	route.update(Vector2(500, -1500), pin, false, Vector2.RIGHT, 0.1)
+	_check(route.path.is_empty() and route.remaining == INF and not route.arrived, "no shortcut over water")
+	click.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(click, true)
+	route.update(start, world.waypoint, false, Streets.EAST, 0.1)
+	_check(world.pinned_activity().is_empty() and route.path.is_empty(), "clear pin and guidance")
 
 
 func _test_air_patrol() -> void:

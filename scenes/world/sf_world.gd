@@ -131,3 +131,10 @@ func district_name_at(xz: Vector2) -> String:
 
 func is_map_open() -> bool:
 	return $DistrictMap.visible
+
+
+func pinned_activity() -> String:
+	for activity: Resource in $DistrictMap/Atlas.activities:
+		if waypoint == activity.get_meta("position"):
+			return String(activity.get_meta("title")).get_slice(" · ", 0)
+	return ""
