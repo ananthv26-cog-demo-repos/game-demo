@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_businesses(north, Vector2i(-10, -2))
 	_check_businesses(north, Vector2i(-5, -2))
 	_check_dense_block()
+	_check_seam()
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
 	_check_faces(mission.frontages, false)
@@ -65,8 +66,8 @@ func _check_tile(north: North, block: Array) -> void:
 	world.free()
 
 
-func _bake(lots: Array, north: bool) -> Array:
-	var faces := Faces.new()
+func _bake(lots: Array, north: bool, center := Vector2.INF) -> Array:
+	var faces := Faces.new(center)
 	for lot in lots:
 		faces.add_lot(data, lot, north)
 	return faces.bake()
@@ -90,14 +91,23 @@ func _check_dense_block() -> void:
 	# All names occupied: the preferred shop is next door, another is 13 m away.
 	for i in 16:
 		faces._origin = Vector3(0, 0, 6.0 + 7.0 * i / 15.0)
-		faces._business(2.0, i)
+		faces._business(2.0, i, true)
 	faces._origin = Vector3.ZERO
-	_check(faces._business(2.0, 0) == 15, "reuse the most distant name on a full block")
+	_check(faces._business(2.0, 0, true) == 15, "reuse the most distant name on a full block")
+
+
+func _check_seam() -> void:
+	var west := Faces.new(Vector2(-128, 128))
+	var east := Faces.new(Vector2(128, 128))
+	west._origin = Vector3(-3, 0, 128)
+	east._origin = Vector3(3, 0, 128)
+	for i in 8:
+		_check(west._business(6, 8, true) != east._business(6, 8, true), "separate names across tiles")
 
 
 func _check_businesses(north: North, cell: Vector2i) -> void:
 	north.build(data.footprints_in_cell(cell))
-	var arrays := _bake(north.frontages, true)
+	var arrays := _bake(north.frontages, true, (Vector2(cell) + Vector2.ONE * 0.5) * City.CELL)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var rooms: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]

@@ -36,9 +36,11 @@ var _origin: Vector3
 var _right: Vector3
 var _out: Vector3
 var _neighbors := {}
+var _tile_center: Vector2
 
 
-func _init() -> void:
+func _init(tile_center := Vector2.INF) -> void:
+	_tile_center = tile_center
 	_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_mesh.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
 	_mesh.set_custom(0, Color.TRANSPARENT)
@@ -108,7 +110,7 @@ func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2A
 
 # Reserve names across lots, not just along a single polygon. This index lives
 # only for the tile bake, so concurrent workers never race for a name.
-func _business(w: float, preferred: int) -> int:
+func _business(w: float, preferred: int, has_sign: bool) -> int:
 	var center := _origin + _right * w * 0.5
 	var point := Vector2(center.x, center.z)
 	var cell := Vector2i((point / SEPARATION).floor())
@@ -121,12 +123,20 @@ func _business(w: float, preferred: int) -> int:
 				var distance := point.distance_squared_to(Vector2(neighbor.x, neighbor.y))
 				var name := int(neighbor.z)
 				nearest[name] = minf(nearest[name], distance)
+	# Near a streaming seam, adjacent tiles use opposite halves of the catalog.
+	# Unsigned windows take the other half so they can't crowd out signs.
+	var stride := 1
+	var offset := (point - _tile_center).abs()
+	if _tile_center.is_finite() and maxf(offset.x, offset.y) >= City.CELL * 0.5 - 2.0 * SEPARATION:
+		var tile := Vector2i((_tile_center / City.CELL).floor())
+		preferred = (preferred & 14) | ((tile.x + tile.y + int(not has_sign)) & 1)
+		stride = 2
 	# If every name is taken, maximize separation rather than wrapping to preferred.
 	var slot := preferred
-	for i in range(1, 16):
+	for i in range(1, 16 / stride):
 		if nearest[slot] >= SEPARATION * SEPARATION:
 			break
-		var candidate := (preferred + 5 * i) % 16
+		var candidate := (preferred + 5 * stride * i) % 16
 		if nearest[candidate] > nearest[slot]:
 			slot = candidate
 	if not _neighbors.has(cell):
@@ -150,7 +160,8 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
 	var accent: Color = (_trim[key % 6] if north else _tile[key % 6]).srgb_to_linear()
 	var foot := -0.32 - slope
 	var sill := 0.53 + slope
-	var slot := _business(w, key % 16) if north else -1
+	var has_sign := w > 1.95 and key % 3 != 0
+	var slot := _business(w, key % 16, has_sign) if north else -1
 	_front(0, foot, w, 3.42 - foot, 0.03, PLASTER, accent)
 	if w >= 1.15 and (key + edge) % 5 == 0:
 		var x := (w - 1.06) * 0.5
@@ -161,7 +172,7 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool) -> void:
 		_panel(0.08, sill, w - 0.16, 2.67 - sill, 0.05, display, accent, slot, 0, w)
 		_box(0, sill - 0.1, w, 0.1, 0.16, METAL, IVORY)
 	_box(0, 2.67, w, 0.68, 0.12, METAL, accent)
-	if w > 1.95 and key % 3 != 0:
+	if has_sign:
 		_front(0.07, 2.78, w - 0.14, 0.46, 0.13, LETTERS + (slot if north else key % 16 + 16), accent)
 		if slot == BARBER:
 			_barber_pole(0.08)
@@ -188,7 +199,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 	var x := reveal + 1.08 if left_door else reveal
 	var span := w - 2 * reveal - 1.08
 	var head := 2.68 + slope * 0.35
-	var slot := _business(w, key % 16) if north else -1
+	var slot := _business(w, key % 16, shop) if north else -1
 	_panel(door, foot, 1.08, head - foot, 0.045, GLASS_DOOR if shop else WOOD, accent, slot, reveal, w - 2 * reveal)
 	_box(door + (0.86 if left_door else 0.18), 0.91, 0.04, 0.34, 0.105, METAL, IVORY)
 	_box(x if left_door else door - 0.09, foot, 0.09, head - foot, 0.13, METAL, accent)
