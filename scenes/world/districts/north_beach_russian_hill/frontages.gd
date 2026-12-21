@@ -43,7 +43,7 @@ func _materials(parent: Node3D, index: int) -> Dictionary:
 	}
 
 
-func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) -> void:
+func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) -> Node3D:
 	var style := posmod(index, Blocks.PAINTS.size())
 	if not finishes.has(style):
 		finishes[style] = _materials(parent, style)
@@ -64,6 +64,7 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	cellar.block(Vector3(0, 5, -6), Vector3(8.99, 15 if index % 4 == 0 else 19, 12))
 	cellar.finish()
 	parent.add_child(model)
+	return model
 
 
 func tower(parent: Node3D, base: Vector3) -> void:
@@ -181,3 +182,112 @@ func _stoop(kit: Fitout, style: int) -> void:
 			kit.part("metal", p + Vector3.BACK * 0.13, Vector3(1.16, 1.82, 0.07), "648098")
 			kit.part("concrete", p + Vector3.BACK * 0.2, Vector3(1.24, 0.065, 0.055))
 			kit.part("concrete", p + Vector3(0, -1.03, 0.24), Vector3(1.54, 0.16, 0.52))
+
+
+# The two rows face each other. Rotate into the exposed end's frame so +Z faces Leavenworth.
+func _end(house: Node3D, side: int) -> Node3D:
+	var wall := Node3D.new()
+	wall.name = "Leavenworth"
+	wall.position = Vector3(side * 4.5, 0, -6)
+	wall.rotation.y = side * PI / 2
+	house.add_child(wall)
+	return wall
+
+
+# Above each shorter terrace roof the adjoining third floor gets borrowed light.
+func clerestory(house: Node3D, side: int) -> void:
+	var wall := _end(house, side)
+	var kit := Fitout.new(wall)
+	for x in [-3.8, -1.5, 1.5, 3.8]:
+		var p := Vector3(x, 13.15, 0)
+		kit.part("concrete", p, Vector3(1.74, 1.15, 0.26), "efdcb5")
+		kit.part("metal", p + Vector3.BACK * 0.14, Vector3(1.53, 0.92, 0.07), "395168")
+		for bar in [-1, 1]:
+			kit.part("concrete", p + Vector3(bar * 0.26, 0, 0.19), Vector3(0.052, 1, 0.05))
+	kit.part("concrete", Vector3(0, 14.13, 0), Vector3(12, 0.16, 0.42), "ead8b6")
+	kit.finish()
+
+
+func corner(house: Node3D, side: int, border: Mesh) -> void:
+	var wall := _end(house, side)
+	var kit := Fitout.new(wall)
+	var floors := 3 if side < 0 else 2
+	var cornice := 4.1 + floors * 3.4
+	var ivory := "f2d5ad" if side < 0 else "fff1d5"
+	var iron := "35434a" if side < 0 else "37565a"
+	var glass := SurfaceTool.new()
+	glass.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pane := QuadMesh.new()
+	var pots: Array[Transform3D] = []
+	for i in floors + 1:
+		var y := 4.02 + i * 3.4
+		kit.part("concrete", Vector3(0, y, 0), Vector3(12, 0.16, 0.41), ivory)
+		kit.part("metal", Vector3(0, y - 0.13, 0), Vector3(12, 0.065, 0.27), iron)
+	for edge in [-1, 1]:
+		kit.part("concrete", Vector3(5.77 * edge, cornice / 2, 0), Vector3(0.36, cornice, 0.24), ivory)
+	for i in 24:
+		kit.part("concrete", Vector3(i * 0.49 - 5.64, cornice - 0.36, 0.12), Vector3(0.18, 0.30, 0.22), ivory)
+	var bays := 4 if side < 0 else 3
+	for column in bays:
+		var x := (column - (bays - 1) * 0.5) * (2.77 if side < 0 else 3.48)
+		for floor_index in floors + 1:
+			var p := Vector3(x, 1.93 if not floor_index else 2.3 + floor_index * 3.4, 0)
+			var width := 1.32 if side < 0 else 2.28
+			var height := 1.45 if not floor_index else 2.1
+			var size := Vector3(width, height, 1)
+			kit.part("metal", p, Vector3(width + 0.23, height + 0.22, 0.15), iron)
+			glass.append_from(pane, 0, Transform3D(Basis.from_scale(size), p + Vector3.BACK * 0.09))
+			for edge in [-1, 1]:
+				kit.part("concrete", p + Vector3(edge * (width * 0.5 + 0.08), 0, 0.1), Vector3(0.14, height + 0.18, 0.24), ivory)
+				kit.part("concrete", p + Vector3(0, edge * (height * 0.5 + 0.09), 0.11), Vector3(width + 0.53, 0.17, 0.42), ivory)
+			kit.part("concrete", p + Vector3(0, 0.22, 0.14), Vector3(width, 0.056, 0.08), ivory)
+			kit.part("concrete", p + Vector3.BACK * 0.14, Vector3(0.054, height, 0.072), ivory)
+			if side > 0 and floor_index > 0:
+				_balustrade(kit, p - Vector3.UP * 1.15, iron)
+			if (column + floor_index * 2) % 3 == 1:
+				var trough := p + Vector3(0, -height / 2, 0.39)
+				kit.part("wood_table_001", trough, Vector3(1.43, 0.28, 0.31), "df9569")
+				kit.part("metal", trough + Vector3.UP * 0.09, Vector3(1.46, 0.045, 0.33), iron)
+				for i in 4:
+					var herb := Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * 0.52)
+					pots.append(Transform3D(herb, trough + Vector3((i - 1.5) * 0.35, 0.11, 0)))
+	var rooms := MeshInstance3D.new()
+	rooms.name = "Rooms"
+	rooms.mesh = glass.commit()
+	rooms.material_override = _window(2 + side, false)
+	wall.add_child(rooms)
+	var herbs := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = border
+	mm.instance_count = pots.size()
+	for i in pots.size():
+		mm.set_instance_transform(i, pots[i])
+	herbs.multimesh = mm
+	wall.add_child(herbs)
+	_services(kit, side, cornice, iron)
+	kit.finish()
+
+
+func _balustrade(kit: Fitout, sill: Vector3, iron: String) -> void:
+	kit.part("concrete", sill, Vector3(2.93, 0.15, 1.54), "ead0b0")
+	for edge in [-1, 1]:
+		kit.part("metal", sill + Vector3(1.37 * edge, 0.93, 0.38), Vector3(0.08, 0.08, 0.73), iron)
+		kit.part("metal", sill + Vector3(1.22 * edge, -0.29, 0.31), Vector3(0.08, 0.08, 0.83), iron, "box", Vector3(-0.68, 0, 0))
+	for i in 17:
+		kit.part("metal", sill + Vector3((i - 8) * 0.17, 0.48, 0.72), Vector3(0.037, 0.92, 0.037), iron)
+	kit.part("metal", sill + Vector3(0, 0.93, 0.72), Vector3(2.82, 0.085, 0.09), iron)
+
+
+func _services(kit: Fitout, side: int, height: float, iron: String) -> void:
+	var drain := Vector3(-side * 5.24, 0, 0.26)
+	kit.part("metal", drain + Vector3.UP * (height - 3) / 2, Vector3(0.13, height + 3, 0.13), "82978b", "round")
+	for i in 7:
+		kit.part("metal", drain + Vector3.UP * (i * height / 7), Vector3(0.17, 0.055, 0.17), "bd995b", "round")
+	kit.part("concrete", Vector3(0, -1.45, 0), Vector3(12, 3.6, 0.18), "978479")
+	kit.part("concrete", Vector3(0, 0.39, 0), Vector3(12, 0.16, 0.34), "d7c2a5")
+	for i in 3:
+		var meter := Vector3((1.74 if side > 0 else 0.0) + (i - 1) * 0.32, 0.85, 0.18)
+		kit.part("metal", meter, Vector3(0.29, 0.39, 0.22), "83918b")
+		kit.part("metal", meter + Vector3.BACK * 0.13, Vector3(0.2, 0.1, 0.2), iron, "round", Vector3.RIGHT * PI / 2)
+		kit.part("metal", meter + Vector3.DOWN * 1.72, Vector3(0.05, 3.18, 0.05), "a0a097", "round")
