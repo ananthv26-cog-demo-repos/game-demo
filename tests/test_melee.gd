@@ -241,8 +241,13 @@ func _check_contact() -> void:
 				var wrist: Vector3 = player.to_local(bones.global_transform * bones.get_bone_global_pose(hand).origin)
 				_check(absf(wrist.x) < 0.10 and wrist.z < -0.50 and wrist.y > 1.25,
 					"%s %s wrist lines up at contact: %s" % [outfit, side, wrist])
-		_check(body.mesh != original and body.mesh.get_aabb().size.x < original.get_aabb().size.x - 0.08,
-			"both hands curl in guard: " + outfit)
+		var bounds := body.mesh.get_aabb()
+		for side in ["Right", "Left"]:
+			var tip := bones.find_bone("mixamorig_" + side + "HandMiddle4")
+			var reach := absf(bones.get_bone_global_rest(tip).origin.x)
+			var edge := -bounds.position.x if side == "Right" else bounds.end.x
+			_check(edge < reach - 0.02 and bounds.size.x < original.get_aabb().size.x - 0.01,
+				"%s %s fingers tuck into guard" % [outfit, side])
 		_check(body.mesh.surface_get_material(0) == original.surface_get_material(0), "preserve outfit PBR")
 		await _frames(60)
 		_check(body.mesh == original, "return to the open hand mesh")

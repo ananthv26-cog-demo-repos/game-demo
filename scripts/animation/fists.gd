@@ -1,6 +1,6 @@
 extends RefCounted
-## The T-pose meshes have a wrist but no finger joints. Curl the last 10 cm
-## of each hand around the knuckles on a private, close-range mesh.
+## These outfits have no weighted finger joints. Curl the fingers around
+## the knuckles on a private mesh, or tighten an already curved hand.
 
 var _body: MeshInstance3D
 var _open: Mesh
@@ -31,13 +31,16 @@ func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
 	var pivots: Array[Vector3] = []
+	var fingertip_span := 0.0
 	const RADIUS := 0.023
 	for side in ["Right", "Left"]:
 		var wrist := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "Hand")).origin
 		var tip := rig.get_bone_global_rest(rig.find_bone("mixamorig_" + side + "HandMiddle4")).origin
+		fingertip_span += absf(tip.x)
 		var pivot := wrist.lerp(tip, 0.45)
 		pivot.y -= RADIUS
 		pivots.append(pivot)
+	var curled := mesh.get_aabb().size.x < fingertip_span
 	for i in vertices.size():
 		var v := vertices[i]
 		var pivot := pivots[int(v.x > 0)]
@@ -45,6 +48,11 @@ func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
 		if distance < -0.045:
 			continue
 		var local := v - pivot
+		if curled:
+			# Imported relaxed hands already wrap underneath the knuckles.
+			var squeeze := smoothstep(-0.045, 0.0, distance)
+			vertices[i] = pivot + local * (1 - 0.22 * squeeze)
+			continue
 		# Only the short digit branches out here. Keep the index in the knuckle arc.
 		var thumb := smoothstep(0.044, 0.063, local.z) * smoothstep(-0.045, 0.0, distance)
 		thumb *= 1 - smoothstep(0.035, 0.055, distance)

@@ -58,9 +58,10 @@ func apply(rig: Skeleton3D, delta: float, remaining: float, defending := false) 
 		var shoulder := Quaternion(Vector3.RIGHT, lerpf(-0.52, -1.64, jab)) * spread
 		var elbow := Quaternion(spread.inverse() * Vector3.RIGHT, lerpf(-1.92, -0.12, jab))
 		elbow *= Quaternion(Vector3.BACK, -side * lerpf(0.41, 0.12, jab))
+		elbow *= Quaternion(Vector3.RIGHT, 0.45 * jab)
 		_pose(rig, hand + "Arm", shoulder)
 		_pose(rig, hand + "ForeArm", elbow)
-		_pose(rig, hand + "Hand", Quaternion(Vector3.RIGHT, 0.45 * jab))
+		_pose(rig, hand + "Hand", Quaternion.IDENTITY)
 
 
 func _pose(rig: Skeleton3D, joint: String, turn: Quaternion) -> void:

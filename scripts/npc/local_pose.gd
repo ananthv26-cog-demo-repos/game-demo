@@ -52,7 +52,6 @@ func relax() -> void:
 		var drop := 0.87 if sign_x < 0 else 1.18
 		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
 		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.06, 0), fall)
-		_turn(side + "Hand", Vector3.ZERO, fall)
 		_turn(side + "UpLeg", Vector3(0, 0, sign_x * 0.1), fall)
 		_turn(side + "Leg", Vector3.ZERO, fall)
 
