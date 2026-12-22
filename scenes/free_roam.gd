@@ -6,9 +6,9 @@ const PARKING := {
 	"WestBeach": Vector3(-6555, -1301, PI / 2),
 	"PresidioDrive": Vector3(-6521, -1237, 0.22),
 	"Marina": Vector3(-4463.78, -1176.34, -1.405),
-	"UnionStreet": Vector3(-1337, -643, 1.74),
+	"UnionStreet": Vector3(-1337.82, -647.90, 1.73634),
 	"Market": Vector3(-64, 73, -2.35),
-	"Mission": Vector3(-2153, 3279, 1.65),
+	"Mission": Vector3(-2153.51, 3272.79, 1.65289),
 }
 
 @onready var player := $Player
