@@ -26,6 +26,14 @@ CORRIDORS = (
     ("BROADWAY", {"3169101": "B", "3169201": "B"}),
     ("FILLMORE ST", {"5568101": "T", "5568201": "F"}),
     ("FILLMORE ST", {"5567000": "B"}),
+    ("MARINA BLVD", {"8701000": "B"}),
+    ("MARINA BLVD", {"8702101": "T", "8702201": "F"}),
+    ("MARINA BLVD", {"8703101": "T", "8703201": "F", "8703202": "F"}),
+    ("MARINA BLVD", {"8704101": "T", "8704201": "F"}),
+    ("MARINA BLVD", {"8705101": "T", "8705201": "F"}),
+    ("MARINA BLVD", {"8706101": "T", "8706201": "F"}),
+    ("MARINA BLVD", {"8707101": "T", "8707201": "F"}),
+    ("MARINA BLVD", {"8708101": "T", "8708201": "F"}),
 )
 
 
@@ -56,7 +64,31 @@ def survey():
     return roads, geo.MultiLineString(network["transit"]).buffer(4)
 
 
-def corridor(paths):
+def harbor_bend(paths):
+    # The westbound survey splits at the yacht harbor entrance. Its stations
+    # don't line up with the eastbound curve: sample both at every bend.
+    east, first, second = paths
+    if not np.array_equal(first[-1], second[0]):
+        return None
+    west = np.vstack((first, second[1:]))
+    a, b = east[[0, -1]]
+    if not np.array_equal(west[[0, -1]], [a, b]):
+        return None
+    length = np.linalg.norm(b - a)
+    axis = (b - a) / length
+    sections = [((path - a) @ axis, (path - a) @ [-axis[1], axis[0]]) for path in (east, west)]
+    if any(np.min(np.diff(t)) < 5 or np.max(np.abs(x)) > 33 for t, x in sections):
+        return None
+    stations = np.unique(np.concatenate([t[1:-1] for t, _ in sections]))
+    south, north = [np.interp(stations, t, x) for t, x in sections]
+    if np.min(north - south) < 8:
+        return None
+    knots = list(zip(stations, (north + south) / 2, (north - south) / 2))
+    knots.append((length - 6.5, 0, 0))
+    return a, b, length, knots
+
+
+def corridor(paths, marina=False):
     """Fit one cross-section per survey station, in the block's chord frame."""
     a, b = paths[0][[0, -1]]
     length = np.linalg.norm(b - a)
@@ -68,7 +100,7 @@ def corridor(paths):
         if path.shape != paths[0].shape or not np.array_equal(path[[0, -1]], [a, b]):
             return None
         along, lateral = (path - a) @ axis, (path - a) @ [-axis[1], axis[0]]
-        if np.min(np.diff(along)) < 8 or np.max(np.abs(lateral)) > 9:
+        if np.min(np.diff(along)) < (5 if marina else 8) or np.max(np.abs(lateral)) > 9:
             return None
         stations.append((along[1:-1], lateral[1:-1]))
     along, lateral = np.stack(stations, axis=1)
@@ -76,7 +108,7 @@ def corridor(paths):
         return None
     if len(paths) == 2:
         separation = lateral[0] - lateral[1]
-        if np.min(np.abs(separation)) < 7 or separation.min() < 0 < separation.max():
+        if np.min(np.abs(separation)) < (6 if marina else 7) or separation.min() < 0 < separation.max():
             return None
     # Leave the perpendicular street and its gutters open. Flare out from
     # that throat to the surveyed carriageways, not two overlapping caps.
@@ -136,7 +168,7 @@ def profiles(cache):
         paths = [candidates.get((name, cnn, direction)) for cnn, direction in ids.items()]
         if any(path is None for path in paths):
             continue
-        fit = corridor(paths)
+        fit = harbor_bend(paths) if "8703202" in ids else corridor(paths, name == "MARINA BLVD")
         if fit is not None:
             a, b, length, knots = fit
             for path in paths:

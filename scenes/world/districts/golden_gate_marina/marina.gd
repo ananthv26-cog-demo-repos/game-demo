@@ -15,7 +15,8 @@ func build() -> void:
 	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
 		site(pickup.x, pickup.z), GRID, site(first.x, first.z) + Vector3.UP * 13,
 		site(second.x, second.z) + Vector3.UP * 13))
-	place("Boulevard", ORIGIN, GRID)
+	if world.data.osm:
+		place("Boulevard", ORIGIN, GRID)
 	var streets: Array[int] = [-146, 0, 149, 295]
 	for i in streets.size():
 		var post := ORIGIN + east * (streets[i] + 7) + south * 10

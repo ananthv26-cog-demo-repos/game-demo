@@ -106,6 +106,7 @@ func _test_data() -> void:
 		# Mission crosses Z=3072 on the next block north.
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
 		_test_skewed_blocks()
+		_test_marina()
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
 		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
 		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
@@ -228,6 +229,32 @@ func _test_skewed_blocks() -> void:
 	for entry in _profiles(split):
 		cover_edge = minf(cover_edge, entry[2])
 	_check(cover_edge >= 3.0 and _keeps_mask(split), "no resurfacing beyond the Fillmore block")
+
+
+func _test_marina() -> void:
+	# Surveyed carriageways share a single painted surface, including the
+	# split around the harbor entrance and the transition back to two-way.
+	for point in [
+		Vector2(-4560, -1168), Vector2(-4410, -1194), Vector2(-4225, -1218),
+		Vector2(-4100, -1237), Vector2(-4100, -1251), Vector2(-3890, -1272),
+		Vector2(-3890, -1286), Vector2(-3683, -1306), Vector2(-3683, -1318),
+		Vector2(-3648, -1298), Vector2(-3550, -1222), Vector2(-3550, -1237),
+		Vector2(-3380, -1156),
+	]:
+		var road := _street_at(point)
+		_check(not road.is_empty() and road.interiors == 1 and road.edge < -2.5,
+				"one Marina roadway at %s" % point)
+	for seam in [Vector2(-4096, -1244), Vector2(-3840, -1287), Vector2(-3584, -1257)]:
+		var west := _street_at(seam - Vector2.RIGHT * 0.01)
+		var east := _street_at(seam + Vector2.RIGHT * 0.01)
+		_check(not west.is_empty() and not east.is_empty() and absf(west.edge - east.edge) < 0.03,
+				"Marina tile seam at %s" % seam)
+	_check(_keeps_mask(Vector2(-3900, -1360)), "keep harbor access loop open")
+	var center := Vector2(-3991.8, -1261.91)
+	var axis := center.direction_to(Vector2(-3768.6, -1299.26))
+	for side in [-1, 1]:
+		var edge := _street_at(center + axis * 100 + axis.orthogonal() * (13.04 * side))
+		_check(not edge.is_empty() and absf(edge.edge) < 0.05, "curb outside both carriageways")
 
 
 func _test_leg(node: Vector2, other: Vector2, left: float, right: float) -> void:
@@ -527,6 +554,19 @@ func _test_stop_offsets(stream: Traffic) -> void:
 			var setback := (car.junction - car.path.sample_baked(car.yield_at)).dot(axis)
 			matched = setback - Vector2(2.4, 1.025).length() > 11.18 and setback < 14.4
 		_check(matched, "yield just behind the chord-frame stop bar from %s" % ends[0])
+	for route in [
+		[Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89), Vector2(-3768.6, -1299.26)],
+		[Vector2(-3648.84, -1310.76), Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89)],
+		[Vector2(-3275.32, -1062.9), Vector2(-3445.21, -1150.48), Vector2(-3295.03, -1168.73)],
+	]:
+		var clear := false
+		for approach: PackedVector2Array in stream.exits[route[0]]:
+			if approach[-1] == route[1]:
+				stream._route(car, approach, 0)
+				var axis: Vector2 = route[2].direction_to(car.junction)
+				var setback := (car.junction - car.path.sample_baked(car.yield_at)).dot(axis)
+				clear = setback > 13.79
+		_check(clear, "Marina bumper clears the painted crossing from %s" % route[0])
 	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
 	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
 	car.free()

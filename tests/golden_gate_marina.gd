@@ -36,7 +36,7 @@ func _run() -> void:
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
 	if marina:
-		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_check_waterfront(marina)
 		_test_flats(marina)
 		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
 		if not marina.lamps.is_empty():
@@ -52,6 +52,26 @@ func _run() -> void:
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _check_waterfront(marina: Node) -> void:
+	var overlays := 0
+	for batch in marina.find_children("*", "MultiMeshInstance3D", true, false):
+		if batch.multimesh.mesh == marina.meshes.Boulevard:
+			overlays += 1
+	_check(overlays == int(world.data.osm), "only the mask-only OSM build needs the old paint")
+	var wheel := marina.get_node_or_null("Green/Tidewheel") as MeshInstance3D
+	_check(wheel != null, "stream the kinetic sculpture with the boulevard")
+	if not wheel:
+		return
+	var green := wheel.get_parent()
+	var approach := Vector3(-3994.0, 1.0, -1273.5)
+	var end := wheel.position + Vector3(0.7, 0.8, 4.0)
+	var space := wheel.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(approach, end, 1)
+	_check(space.intersect_ray(query).is_empty(), "clear trail from the curb to the sculpture")
+	_check(wheel.position.distance_to(approach) > 80 and green.lamps.size() > 20,
+			"open Green with lights on the perimeter")
 
 
 func _test_flats(marina: Node) -> void:
