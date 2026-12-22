@@ -51,6 +51,20 @@ func _init(city: World) -> void:
 			_index_fork(lane)
 
 
+func _lane_path(lane: PackedVector2Array) -> Curve2D:
+	var path := Curve2D.new()
+	path.bake_interval = 0.5
+	var heading := lane[0].direction_to(lane[1])
+	path.add_point(lane[0] + heading * CORNER - heading.orthogonal() * LANE_OFFSET)
+	for i in range(1, lane.size() - 1):
+		if lane[i].distance_to(lane[0]) > CORNER and lane[i].distance_to(lane[-1]) > CORNER:
+			var tangent := lane[i - 1].direction_to(lane[i + 1])
+			path.add_point(lane[i] - tangent.orthogonal() * LANE_OFFSET)
+	var incoming := lane[-2].direction_to(lane[-1])
+	path.add_point(lane[-1] - incoming * CORNER - incoming.orthogonal() * LANE_OFFSET)
+	return path
+
+
 func _index_fork(lane: PackedVector2Array) -> void:
 	# At shallow forks the two right-hand lanes cross well beyond the
 	# junction. Keep them exclusive until even angled bumpers can pass.
@@ -277,20 +291,6 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.fork_approach = fork_stops.has(lane)
 	car.yield_at = _yield_offset(car, incoming, fork_stops.get(lane, STOP_CENTER))
 	car.path.add_point(end, -outgoing * handle)
-
-
-func _lane_path(lane: PackedVector2Array) -> Curve2D:
-	var path := Curve2D.new()
-	path.bake_interval = 0.5
-	var heading := lane[0].direction_to(lane[1])
-	path.add_point(lane[0] + heading * CORNER - heading.orthogonal() * LANE_OFFSET)
-	for i in range(1, lane.size() - 1):
-		if lane[i].distance_to(lane[0]) > CORNER and lane[i].distance_to(lane[-1]) > CORNER:
-			var tangent := lane[i - 1].direction_to(lane[i + 1])
-			path.add_point(lane[i] - tangent.orthogonal() * LANE_OFFSET)
-	var incoming := lane[-2].direction_to(lane[-1])
-	path.add_point(lane[-1] - incoming * CORNER - incoming.orthogonal() * LANE_OFFSET)
-	return path
 
 
 func _yield_offset(car: Driver, incoming: Vector2, setback: float) -> float:
