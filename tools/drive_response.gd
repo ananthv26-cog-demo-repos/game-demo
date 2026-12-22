@@ -70,7 +70,15 @@ func _run() -> void:
 	car.free()
 	OS.delay_msec(120)
 	await process_frame
+	_end_stuck_exit()
 	quit()
+
+
+# Godot 4.4.1 sometimes waits forever on its worker threads while shutting down.
+# The results are printed by then, so end this process if it is still here in 15 s.
+func _end_stuck_exit() -> void:
+	OS.create_process("sh", ["-c", "exec >/dev/null 2>&1; sleep 15; grep -q drive_response /proc/$0/cmdline && kill -9 $0",
+		str(OS.get_process_id())])
 
 
 func _flat_road() -> void:
