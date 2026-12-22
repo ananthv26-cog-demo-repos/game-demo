@@ -1,6 +1,8 @@
 extends Node3D
 ## Register three screens at the co-op. Only the finished edition survives streaming.
 const Fitout := preload("res://scenes/interiors/fitout.gd")
+const Dialogue := preload("dialogue.gd")
+const Voice := preload("res://scripts/npc/voice.gd")
 const PLATES := preload("res://assets/textures/soma_mission/dolores_print.jpg")
 const EDITION := &"colibri_edition"
 const INKS := ["Marigold", "Vermilion", "Midnight"]
@@ -16,6 +18,9 @@ var proof := StandardMaterial3D.new()
 var edition: MeshInstance3D
 var blade := Node3D.new()
 var pull := AudioStreamPlayer3D.new()
+var guide := Voice.new(Dialogue.LIDIA)
+var speaking := 0.0
+var coached := false
 var meter := Meter.new()
 var plate := -1
 var phase := 0.0
@@ -33,6 +38,8 @@ func _ready() -> void:
 	pull.position = blade.position
 	pull.max_distance = 11
 	add_child(pull)
+	guide.position = Vector3(-1.02,1.5,0.36)
+	add_child(guide)
 	var hud := CanvasLayer.new()
 	hud.layer = 4
 	add_child(hud)
@@ -184,11 +191,17 @@ func _at_press() -> bool:
 func _process(delta: float) -> void:
 	meter.visible = _at_press()
 	if not meter.visible:
+		if speaking > 0:
+			guide.stop()
+			speaking = 0
 		if plate >= 0 and not pressing:
 			plate = -1
 			missed = 0
 			_show_plate(3 if site.city.has_meta(EDITION) else 1)
 		return
+	speaking = maxf(0,speaking-delta)
+	if speaking == 0:
+		meter.subtitle = ""
 	if plate == -1:
 		meter.caption = "E    Print a Mission poster" if not site.city.has_meta(EDITION) else "E    Run another edition"
 	elif plate == 3:
@@ -207,6 +220,13 @@ func _process(delta: float) -> void:
 	meter.queue_redraw()
 
 
+func _coach(line: String) -> void:
+	if not meter.visible:
+		return
+	speaking = guide.say(line)
+	meter.subtitle = "Lidia: " + line
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact") or not _at_press():
 		return
@@ -214,12 +234,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if pressing or missed > 0:
 		return
 	if plate == -1 or plate == 3:
+		coached = false
+		if speaking == 0:
+			_coach(Dialogue.LIDIA_AGAIN if site.city.has_meta(EDITION) else Dialogue.LIDIA_START)
 		plate = 0
 		meter.pointer = 0
 		phase = 0
 		missed = 0
 		_show_plate(0)
 	elif absf(meter.pointer-MARKS[plate]) > Meter.HALF_WIDTH:
+		if not coached and speaking == 0:
+			_coach(Dialogue.LIDIA_MISS)
+			coached = true
 		missed = 0.28
 		phase = 0
 	else:
@@ -240,6 +266,7 @@ func _transfer() -> void:
 	missed = 0
 	_show_plate(plate)
 	if plate == 3:
+		_coach(Dialogue.LIDIA_REPRINT if site.city.has_meta(EDITION) else Dialogue.LIDIA_HUNG)
 		site.city.set_meta(EDITION,true)
 		edition.show()
 
@@ -249,11 +276,15 @@ class Meter extends Control:
 	const HALF_WIDTH := 0.12
 	var active := false
 	var caption := ""
+	var subtitle := ""
 	var pointer := 0.0
 	var target := 0.0
 	var ink := Color.WHITE
 
 	func _draw() -> void:
+		if not subtitle.is_empty():
+			draw_rect(Rect2(-360,-55,720,51),Color("102c34f5"))
+			draw_string(FONT,Vector2(-350,-21),subtitle,HORIZONTAL_ALIGNMENT_CENTER,700,24,Color.WHITE)
 		draw_rect(Rect2(-328,0,656,110 if active else 58),Color("102c34f5"))
 		draw_string(FONT,Vector2(-320,38),caption,HORIZONTAL_ALIGNMENT_CENTER,640,26,Color("ffecc4"))
 		if active:

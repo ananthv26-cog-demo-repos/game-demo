@@ -756,7 +756,7 @@ func _build_vehicle() -> void:
 	for side in [-1.0, 1.0]:
 		_spot(car, Vector3(side * 0.62, 0.68, -2.52), Vector3(side * 1.7, -0.95, -19),
 			ICE, 18.0, 27.0, 22.0, 0.52)
-	_omni(car, Vector3(0, 0.72, 2.31), RED, 1.8, 4.8, 0.52)
+	_omni(car, Vector3(0, 0.72, 2.31), RED, 0.18, 3.2, 0.08)
 
 
 func _build_drone() -> void:

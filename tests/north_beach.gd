@@ -40,6 +40,7 @@ func _run() -> void:
 		_test_foundation()
 		_test_elevations(district)
 		await _test_street(district)
+		await _test_court(district)
 		await _test_square(district)
 		world.focus = Vector2(0, 1400)
 		for i in 5:
@@ -69,7 +70,7 @@ func _test_street(district: Node3D) -> void:
 	var path := Streets.new(world.data).crooked()
 	var length := path.get_baked_length()
 	_check(length > 166 and length < 230, "surveyed switchbacks, not the straight 147 m chord")
-	var tram := district.find_children("*", "AnimatableBody3D", true, false)
+	var tram := district.get_node("_hyde").find_children("*", "AnimatableBody3D", true, false)
 	_check(not tram.is_empty(), "Hyde car loaded")
 	var before: Vector3 = tram[0].position if not tram.is_empty() else Vector3.ZERO
 	for i in 12:
@@ -104,10 +105,100 @@ func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
 		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
 
 
+func _test_court(district: Node3D) -> void:
+	var court := district.get_node("_fog_court") as Node3D
+	_check(court.has_node("Headlands/Room/Counter"), "Fog Court has a working shop")
+	var space := world.get_world_3d().direct_space_state
+	for x in range(99, 118):
+		var at := court.to_global(Vector3(x, 0, 56))
+		at.y = world.ground_height(Vector2(at.x, at.z))
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.UP * 5, 1)
+		_check(space.intersect_ray(ray).is_empty(), "clear road under the garden at %d" % x)
+	for x in [106.1, 108, 109.9]:
+		var heights := []
+		for z in [98.95, 99.05]:
+			var at := court.to_global(Vector3(x, 71, z))
+			var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 5, 1)
+			heights.append(space.intersect_ray(ray).position.y)
+		_check(absf(heights[0] - heights[1]) < 0.05, "flush Chestnut approach at %s" % x)
+	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
+	player.position = court.to_global(Vector3(143, 51.52, 34.5))
+	root.add_child(player)
+	for i in 15:
+		await physics_frame
+	var corner := Vector2(108, 34.5)
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for goal: Vector2 in [corner, Vector2(108, 102), corner, Vector2(143, 34.5)]:
+		var reached := false
+		for i in 650:
+			await physics_frame
+			var pos := court.to_local(player.global_position)
+			var delta := goal - Vector2(pos.x, pos.z)
+			if delta.length() < 0.85:
+				reached = true
+				break
+			player.get_node("Camera").yaw = court.rotation.y + atan2(-delta.x, -delta.y)
+		_check(reached, "walk both ways without jumping: %s from %s" % [goal, court.to_local(player.global_position)])
+		if not reached:
+			break
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	var shop := court.get_node("Headlands") as Node3D
+	var crowd = world.get_children().filter(func(child):
+		return child.get_script() == preload("res://scripts/npc/crowd.gd"))[0]
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -3.1))
+	_check(crowd._nearest(player) == shop.get_node("Nell"), "ask for directions across counter")
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -6.42))
+	_check(crowd._nearest(player) == null and player.global_position.distance_to(
+		shop.get_node("Room/Counter").global_position) < 2.0, "buy gear by the register")
+	player.queue_free()
+	await process_frame
+
+
+func _test_columbus() -> void:
+	# Keep these survey points independent of the plaza's placement.
+	var junction := Vector2(-1365.14, -638.78)
+	var along := junction.direction_to(Vector2(-1259.61, -547.83))
+	var space := world.get_world_3d().direct_space_state
+	var car := BoxShape3D.new()
+	car.size = Vector3(2.14, 0.94, 4.84)
+	var walker := CapsuleShape3D.new()
+	walker.radius = 0.34
+	walker.height = 1.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	for offset: float in [-7.5, -1.85, 0.0, 1.85, 7.5]:
+		var sidewalk := absf(offset) > 6
+		query.shape = walker if sidewalk else car
+		var blocked := ""
+		for step in range(-40, 121):
+			var p := junction + along * (step * 0.5) + along.orthogonal() * offset
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if not hit or absf(hit.position.y - ground.y) > 0.05:
+				blocked = "grade at %s" % p
+				break
+			query.transform = Transform3D(Basis.looking_at(Vector3(along.x, 0, along.y)),
+				ground + Vector3.UP * (0.95 if sidewalk else 0.635))
+			var bodies := space.intersect_shape(query, 1)
+			if not bodies.is_empty():
+				blocked = "%s at %s" % [bodies[0].collider.get_path(), p]
+				break
+		_check(blocked.is_empty(), "Columbus at %.2f m offset: %s" % [offset, blocked])
+
+
 func _test_square(district: Node3D) -> void:
 	world.focus = Blocks.SQUARE
-	for i in 12:
+	var cell := Vector2i((Blocks.SQUARE / 256).floor())
+	for i in 240:
 		await process_frame
+		if district.tiles.has(cell) and district.find_child(ID + "_shop", true, false):
+			break
+	_check(district.tiles.has(cell), "surveyed Union lots installed alongside the plaza")
+	await physics_frame
+	_test_columbus()
 	var walker := CharacterBody3D.new()
 	walker.collision_layer = 2
 	walker.collision_mask = 1

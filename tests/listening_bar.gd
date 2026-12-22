@@ -1,6 +1,8 @@
 extends SceneTree
 ## Rehearse the 16th Street set at 60 Hz. Pass -- breakwater for Crissy Field, -- walk for control.
 
+const MIN_WALK_SPEED := 1.3 # m/s, lower bound in player_test.gd
+
 var world := preload("res://scenes/world/sf_world.tscn").instantiate()
 var player := preload("res://scenes/player/player.tscn").instantiate()
 var bar: Node3D
@@ -124,9 +126,13 @@ func _face(x: float, z: float) -> void:
 
 func _walk(x: float, z: float) -> void:
 	await _face(x, z)
+	var target := Vector3(x, 0, z)
+	var start := bar.to_local(player.global_position)
+	start.y = 0
+	var max_ticks := ceili(start.distance_to(target) / MIN_WALK_SPEED * Engine.physics_ticks_per_second)
 	Input.action_press("move_forward")
-	for i in 165:
-		var offset: Vector3 = bar.to_global(Vector3(x, 0, z)) - player.global_position
+	for i in max_ticks:
+		var offset: Vector3 = bar.to_global(target) - player.global_position
 		offset.y = 0
 		if offset.length() < 0.23:
 			break
@@ -134,7 +140,7 @@ func _walk(x: float, z: float) -> void:
 		await physics_frame
 	Input.action_release("move_forward")
 	await _ticks(15)
-	_check(bar.to_local(player.global_position).distance_to(Vector3(x, 0, z)) < 0.46, "walk to %s" % Vector2(x, z))
+	_check(bar.to_local(player.global_position).distance_to(target) < 0.46, "walk to %s" % Vector2(x, z))
 
 
 func _press() -> void:

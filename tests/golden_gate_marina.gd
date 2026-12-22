@@ -32,6 +32,7 @@ func _run() -> void:
 		await physics_frame
 		_crossing(span)
 	if park:
+		_test_grass(park)
 		await _visit(park)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
@@ -52,6 +53,24 @@ func _run() -> void:
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _test_grass(park: Node) -> void:
+	var grove := preload("res://assets/models/props/presidio_grove.glb").instantiate()
+	var oats: Mesh = park.meshes["Oats"]
+	_check(oats != grove.get_node("Oats").mesh, "Leave the shared grove mesh untouched")
+	var material := oats.surface_get_material(0) as ShaderMaterial
+	_check(material != null, "Wild oats have a ground-blending material")
+	if material:
+		for map in ["blades", "blade_normal", "arm", "meadow"]:
+			_check(material.get_shader_parameter(map) is Texture2D, "Wild oats bind " + map)
+	var fine_grass: Mesh = grove.get_node("Grass").mesh
+	var layers := {}
+	for field in park.get_children():
+		if field is MultiMeshInstance3D and field.multimesh.instance_count > 0:
+			layers[field.multimesh.mesh] = true
+	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
+	grove.free()
 
 
 func _test_flats(marina: Node) -> void:
