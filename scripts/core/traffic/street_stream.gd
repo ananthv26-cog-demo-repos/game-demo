@@ -16,6 +16,7 @@ var world: World
 var exits: Dictionary[Vector2, Array] = {}
 var cells: Dictionary[Vector2i, Array] = {}
 var reservations: Dictionary[Vector2, Driver] = {}
+var opposing: Dictionary[Vector2, Driver] = {}
 var cars: Array[Driver] = []
 var track := Curve2D.new()
 var tram: Driver
@@ -46,6 +47,17 @@ func _eligible(car: Driver) -> bool:
 	return true
 
 
+# Drain the short block before the queue behind it misses its green.
+func _priority(car: Driver) -> float:
+	var priority := car.waited
+	if car.approach == Lights.COLUMBUS:
+		for waiting in cars:
+			if waiting.junction == car.approach and waiting.waited > 0 \
+					and waiting.next_lane[-1] == car.junction:
+				priority = maxf(priority, waiting.waited)
+	return priority
+
+
 func _admit_queues(delta: float) -> void:
 	var leaders: Dictionary[Vector2, Driver] = {}
 	var departing: Driver = reservations.get(Lights.COLUMBUS)
@@ -54,7 +66,7 @@ func _admit_queues(delta: float) -> void:
 		if not controlled.has(car.junction):
 			continue
 		var gap := car.yield_at - car.distance
-		if gap < 0.2 and car.speed < 0.1:
+		if gap < BRAKING_DISTANCE and car.speed < 0.1:
 			car.waited += delta
 		if gap >= BRAKING_DISTANCE or reservations.has(car.junction):
 			continue
@@ -68,13 +80,27 @@ func _admit_queues(delta: float) -> void:
 		if signals.has(car.junction) and signals[car.junction].leading_turn and not car.turning:
 			continue
 		var first: Driver = leaders.get(car.junction)
-		if not first or car.waited > first.waited or (car.waited == first.waited
+		var priority := _priority(car)
+		var best := _priority(first) if first else -1.0
+		if priority > best or (priority == best
 				and gap < first.yield_at - first.distance):
 			leaders[car.junction] = car
 	if clearing_wait > 0 and leaders.has(departing.approach) \
 			and leaders[departing.approach].waited < clearing_wait:
 		leaders.erase(departing.approach)
 	reservations.merge(leaders)
+	# Only reciprocal through lanes can share the box. Both retain their
+	# own exit and pedestrian checks, and both must clear before a turn.
+	for junction in leaders:
+		var first := leaders[junction]
+		if not signals.has(junction) or first.turning or first.waited == 0:
+			continue
+		for other in cars:
+			if other.junction == junction and not other.turning and other.waited > 0 \
+					and other.approach == first.next_lane[-1] and other.next_lane[-1] == first.approach \
+					and _eligible(other):
+				opposing[junction] = other
+				break
 
 
 func _init(city: World) -> void:
@@ -121,10 +147,11 @@ func _physics_process(delta: float) -> void:
 		lights.advance(delta, owner_car != null, cars)
 		# Only the holder already past the bar or too close to stop on
 		# amber may finish. Never strand the next phase behind a red owner.
-		if owner_car and not _green(owner_car):
-			var gap := owner_car.yield_at - owner_car.distance
-			if gap >= owner_car.speed * owner_car.speed / 10.0:
-				_release(owner_car)
+		for holder: Driver in [owner_car, opposing.get(lights.junction)]:
+			if holder and not _green(holder):
+				var gap := holder.yield_at - holder.distance
+				if gap >= holder.speed * holder.speed / 10.0:
+					_release(holder)
 	refresh -= delta
 	if refresh <= 0.0 or world.focus.distance_to(last_focus) > 40.0:
 		_stream(world.focus)
@@ -151,7 +178,8 @@ func _physics_process(delta: float) -> void:
 		var remaining := car.stop_line - car.distance
 		var to_stop := car.yield_at - car.distance
 		var target := car.cruise
-		if to_stop < BRAKING_DISTANCE and (reservations.get(car.junction) != car or _yield_to_tram(car)):
+		var admitted: bool = reservations.get(car.junction) == car or opposing.get(car.junction) == car
+		if to_stop < BRAKING_DISTANCE and (not admitted or _yield_to_tram(car)):
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			var corner_speed := 4.7 if signals.has(car.junction) else 4.0
@@ -203,6 +231,11 @@ func _yield_to_tram(car: Driver) -> bool:
 func _release(car: Driver) -> void:
 	if reservations.get(car.junction) == car:
 		reservations.erase(car.junction)
+		if opposing.has(car.junction):
+			reservations[car.junction] = opposing[car.junction]
+			opposing.erase(car.junction)
+	elif opposing.get(car.junction) == car:
+		opposing.erase(car.junction)
 
 
 func _stream(focus: Vector2) -> void:

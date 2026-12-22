@@ -35,6 +35,8 @@ func _run() -> void:
 	_test_blocked_turn(stream)
 	_test_adjacent_crossing(stream)
 	_test_feeder_priority(stream)
+	_test_opposing_queue(stream)
+	_test_exit_priority(stream)
 	foot.free()
 	stream.free()
 	city.free()
@@ -126,6 +128,14 @@ func _test_turn_priority(lights: Lights) -> void:
 	lights.advance(3, false, [])
 	lights.advance(1, false, [])
 	_check(lights.walk(false), "cross street still gets WALK after queue extension")
+	driver.on_broadway = false
+	lights.advance(lights.remaining, false, [driver])
+	_check(lights.extended and lights.phase == Lights.SIDE_GO, "waiting driver gets discharge time")
+	lights.advance(0.02, true, [])
+	_check(lights.phase == Lights.SIDE_WARN and lights.remaining == 3,
+			"end unused extension with full amber once the queue has entered")
+	lights.advance(4, true, [])
+	_check(lights.phase == Lights.ALL_RED, "committed driver retains clearance")
 	driver.free()
 
 
@@ -200,6 +210,86 @@ func _test_feeder_priority(stream: Stream) -> void:
 	side.free()
 
 
+func _test_opposing_queue(stream: Stream) -> void:
+	var lights := stream.signals[Lights.POLK]
+	lights.phase = Lights.SIDE_GO
+	lights.leading_turn = false
+	lights.walk_enabled = false
+	var north := Vector2(-2397.6, -253.34)
+	var south := Vector2(-2363.02, -45.8)
+	var a := Driver.new()
+	var b := Driver.new()
+	for car: Driver in [a, b]:
+		car.junction = lights.junction
+		car.approach = north if car == a else south
+		car.next_lane = PackedVector2Array([lights.junction, south if car == a else north])
+		car.waited = 27 if car == a else 26
+		stream.cars.append(car)
+	b.turning = true
+	stream._admit_queues(0)
+	_check(stream.opposing.is_empty(), "no pairing through a turn")
+	stream._release(a)
+	b.turning = false
+	var blocker := Driver.new()
+	blocker.approach = lights.junction
+	blocker.junction = north
+	stream.cars.append(blocker)
+	stream._admit_queues(0)
+	_check(stream.opposing.is_empty(), "opposing queue still checks its own exit")
+	stream._release(a)
+	stream.cars.erase(blocker)
+	blocker.free()
+	stream._admit_queues(0)
+	_check(stream.reservations.get(lights.junction) == a and stream.opposing.get(lights.junction) == b,
+			"both through queues start on the same green")
+	stream._release(a)
+	_check(stream.reservations.get(lights.junction) == b and stream.opposing.is_empty(),
+			"last through car still holds the junction")
+	stream._release(b)
+	stream.cars.clear()
+	a.free()
+	b.free()
+
+
+func _test_exit_priority(stream: Stream) -> void:
+	var lights := stream.signals[Lights.COLUMBUS]
+	var exit := Vector2(-1082.52, -363.94)
+	var waiting := Driver.new()
+	waiting.on_broadway = true
+	waiting.approach = Vector2(-1013.49, -375.25)
+	waiting.junction = lights.junction
+	waiting.next_lane = PackedVector2Array([lights.junction, exit])
+	waiting.waited = 4
+	var clearing := Driver.new()
+	clearing.approach = lights.junction
+	clearing.junction = exit
+	clearing.next_lane = PackedVector2Array([exit, Vector2(-1223.48, -341.44)])
+	var side := Driver.new()
+	side.junction = exit
+	side.approach = Vector2(-1075.97, -324.77)
+	side.next_lane = clearing.next_lane
+	side.waited = 5
+	stream.cars.assign([side, clearing, waiting])
+	lights.phase = Lights.SIDE_GO
+	stream._admit_queues(0)
+	_check(stream.reservations.get(exit) == side, "older side driver retains priority")
+	stream._release(side)
+	waiting.waited = 12
+	stream._admit_queues(0)
+	_check(stream.reservations.get(exit) == clearing and not stream.reservations.has(lights.junction),
+			"drain the short block before the next green without admitting on red")
+	stream._release(clearing)
+	lights.phase = Lights.BROADWAY_GO
+	stream._admit_queues(0)
+	_check(stream.reservations.get(exit) == clearing and not stream.reservations.has(lights.junction),
+			"clear the exit first, without admitting into a blocked lane")
+	stream._release(clearing)
+	stream.cars.clear()
+	waiting.free()
+	clearing.free()
+	side.free()
+
+
 func _test_blocked_turn(stream: Stream) -> void:
 	var lights := stream.signals[Lights.COLUMBUS]
 	var driver := Driver.new()
@@ -210,6 +300,7 @@ func _test_blocked_turn(stream: Stream) -> void:
 	lights.phase = Lights.BROADWAY_GO
 	lights.remaining = 16
 	lights.leading_turn = true
+	lights.extended = false
 	lights.walk_enabled = false
 	lights.turn_time = 0
 	stream.reservations[lights.junction] = driver

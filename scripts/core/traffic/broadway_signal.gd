@@ -49,6 +49,8 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		leading_turn = false
 		walk_enabled = true
 	remaining -= delta
+	if extended and phase in [BROADWAY_GO, SIDE_GO] and remaining > 0 and not _needs_extension(cars):
+		remaining = 0
 	if remaining <= 0:
 		if not extended and phase in [BROADWAY_GO, SIDE_GO] and _needs_extension(cars):
 			remaining += DISCHARGE_TIME
