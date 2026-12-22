@@ -3,6 +3,7 @@ extends Node3D
 
 const Walker := preload("pedestrian.gd")
 const Cast := preload("crowd.gd")
+const Dialogue := preload("city_dialogue.gd")
 enum CastPool { ALL, STREET, NIGHT }
 const LIMIT := 36
 const RANGE := 125.0
@@ -13,18 +14,6 @@ const NAMES := ["Alex", "Ari", "Robin", "Sam", "Casey", "Quinn", "Kim", "Max",
 	"Brook", "Shelby", "Lin", "Jess", "Nicky", "Shay", "Drew", "Pat", "Kris", "Mel",
 	"Jody", "Morgan", "Ellis", "Toni", "Terry", "Eden", "Dana", "Jackie", "Maxie",
 	"Frankie", "Joey", "Jin", "Ash", "Jessie", "Remy", "Chris", "Dani", "Jan"]
-const GREETINGS := [
-	["My bus is two blocks away. Think I'll make it?", "Still waiting on that bus."],
-	["I always forget how steep the walk back is.", "Taking the long way home?"],
-	["Know a good place for coffee around here?", "Still looking for that coffee."],
-	["I can hear the foghorns from my apartment.", "You hear them too?"],
-	["The wind off the bay cuts right through this jacket.", "Stay warm."],
-	["Just catching up with a friend.", "See you around."],
-]
-const NIGHT_GREETINGS := [
-	["We come here after closing to watch the ships.", "Still watching the lights?"],
-	["The last band just wrapped. We're walking home.", "See you at the next show."],
-]
 
 var _cells: Dictionary
 var _active: Dictionary[int, Walker] = {}
@@ -42,6 +31,11 @@ func _ready() -> void:
 	var size := file.get_32()
 	var bytes := file.get_buffer(file.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
 	_cells = JSON.parse_string(bytes.get_string_from_utf8())
+
+
+func add_sidewalk(a: Vector2, b: Vector2, spacing: int) -> void:
+	var cell := Vector2i(((a + b) / 512).floor())
+	_cells.get_or_add("%d,%d" % [cell.x, cell.y], []).append([a.x, a.y, b.x, b.y, spacing, false])
 
 
 func _physics_process(delta: float) -> void:
@@ -209,6 +203,9 @@ func _spawn(slot: Dictionary) -> void:
 	var person := Walker.new()
 	person.path = slot.path
 	person.portal = slot.portal
+	if not person.portal and person.path.size() == 2:
+		var center := (person.path[0] + person.path[1]) * 0.5
+		person._passing.set_sidewalk(person.path, world.data.roads_in(Rect2(center, Vector2.ZERO).grow(10)))
 	var look := person.path[1] - Vector2(pos.x, pos.z)
 	person.rotation.y = atan2(-look.x, -look.y)
 	person.position = pos
@@ -222,15 +219,19 @@ func _spawn(slot: Dictionary) -> void:
 		person.model_index = _choose_model(pos, id, slot.pool)
 	while has_node(NAMES[index]):
 		index = (index + 1) % NAMES.size()
-	var voice: String = ["steady", "restless", "bold", "wary"][id % 4]
-	var line: Array = GREETINGS[-1 if person.portal else id % (GREETINGS.size() - 1)]
+	var temperament: String = ["steady", "restless", "bold", "wary"][id % 4]
+	var model: Array = _models[person.model_index]
 	var role := "local"
+	var topic := "walk" if (id >> 4) % 2 == 0 else "errand"
 	if slot.pool == CastPool.NIGHT:
 		role = "night_visitor"
-		line = NIGHT_GREETINGS[id % NIGHT_GREETINGS.size()]
-	person.configure([NAMES[index], role, voice, _models[person.model_index][3]] + line)
-	if slot.wide and (id >> 8) % 8 == 0:
+		topic = "ships" if id % 2 == 0 else "band"
+	elif person.portal:
+		topic = "door"
+	elif slot.wide and (id >> 8) % 8 == 0:
+		topic = "dog"
 		person.add_to_group(&"dog_walker")
+	person.configure([NAMES[index], role, temperament, model[3], Dialogue.walker(model[0], topic)])
 	add_child(person)
 	person._pause = (id % 31) * 0.01
 	_active[id] = person

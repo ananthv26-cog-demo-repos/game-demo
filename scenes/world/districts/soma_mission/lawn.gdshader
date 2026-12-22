@@ -1,4 +1,10 @@
 shader_type spatial;
+#include "res://shaders/grass_steps.gdshaderinc"
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+}
 
 uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_n : hint_normal, filter_linear_mipmap_anisotropic;
@@ -20,6 +26,7 @@ void fragment() {
 	vec3 finish = mix(texture(arm, uv).rgb, texture(meadow_arm, turf).rgb, lawn);
 	ALBEDO = mix(texture(paving, uv).rgb * vec3(1.24, 1.07, .78), soil, lawn);
 	NORMAL_MAP = mix(texture(paving_n, uv).rgb, texture(meadow_n, turf).rgb, lawn);
+	press_turf(world, lawn, ALBEDO, NORMAL_MAP);
 	NORMAL_MAP_DEPTH = .47 + .4 * lawn;
 	AO = finish.r;
 	SPECULAR = mix(.32, .18, lawn);
