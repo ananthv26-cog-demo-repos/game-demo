@@ -225,7 +225,10 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		Input.action_press("sprint")
 		player.position.z = 12
 		_check(player.set_outfit(outfit), "equip " + outfit)
-		await _frames(20)
+		var grass := preload("res://scenes/world/grass_steps.gd").new()
+		for tick in 20:
+			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
 		var rig: Skeleton3D = player.rig.skeleton
 		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
 		# The mesh AABB includes the open hand target. Check the grip itself.
@@ -240,8 +243,17 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		var lowest := INF
 		var drive := [0.0, 0.0]
 		var stance := 0.0
+		var contacts := 0
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			var before := grass.steps
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				var old: Vector4 = before[slot]
+				var current: Vector4 = grass.steps[slot]
+				if current.w > 0 and current.z != old.z:
+					_check(old.w == 0, "Sprint never replaces a still-bent footprint")
+					contacts += 1
 			var hips := _joint(rig, "Hips")
 			stance = maxf(stance, _joint(rig, "RightFoot").x - _joint(rig, "LeftFoot").x)
 			for i in 2:
@@ -250,6 +262,7 @@ func _check_sprint(player: CharacterBody3D) -> void:
 				lowest = minf(lowest, wrist.y)
 				drive[i] = maxf(drive[i], wrist.y)
 		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
+		_check(contacts >= 3, outfit + " sprint leaves successive contacts")
 		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
 			outfit + " sprint wrists drive from waist to chest")
 		Input.action_release("sprint")
