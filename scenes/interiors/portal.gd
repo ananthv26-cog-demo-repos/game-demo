@@ -11,6 +11,7 @@ const Layout := preload("res://scenes/interiors/layout.gd")
 @export var venue_name: String
 ## Narrow hillside shop: keep its window displays live with the district.
 @export var glazed_loft := false
+@export var through_shop := false
 
 var room: Node3D
 var _opening := 0.0
@@ -20,7 +21,7 @@ var _open := false
 
 func _ready() -> void:
 	var shell := Fitout.new(self)
-	shell.enclosure(interior_type, glazed_loft, venue_name)
+	shell.enclosure(interior_type, glazed_loft, venue_name, through_shop)
 	shell.finish()
 	for leaf in [$Left, $Right]:
 		var panel := Fitout.new(leaf)
@@ -53,7 +54,13 @@ func _sync() -> void:
 			room.name = "Room"
 			room.add_to_group("interior_room")
 			room.set_meta("interior_type", interior_type)
-			Layout.new(room).furnish(interior_type, venue_name, glazed_loft)
+			if through_shop:
+				# Turn the sales counter along the side wall, clear of both thresholds.
+				room.position = Vector3(4.46, 0, -4.5)
+				room.rotation.y = PI / 2
+				Layout.new(room).passage(venue_name)
+			else:
+				Layout.new(room).furnish(interior_type, venue_name, glazed_loft)
 			room.visible = glazed_loft or _open or _inside
 			add_child(room)
 			room_loaded.emit(room)

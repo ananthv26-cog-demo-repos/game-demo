@@ -10,16 +10,36 @@ var portal: WeakRef
 var model_index: int
 var pose_interval := 0.0
 var _elapsed := 0.0
+var _distance := 0.0
 var _waiting := false
 var _chat := false
 
 
+func check_pavement() -> void:
+	# Raised sidewalks can stream in after walkers have landed on the terrain below.
+	if state != State.ROUTINE or portal:
+		return
+	var pos := global_position
+	var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.75, pos + Vector3.UP * 0.08, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or hit.normal.y < 0.85:
+		return
+	var landing := global_transform
+	landing.origin = hit.position + Vector3.UP * 0.05
+	if not test_move(landing, Vector3.ZERO, null, safe_margin, true):
+		global_transform = landing
+		velocity.y = 0.0
+
+
 func _animate(delta: float, speed: float) -> void:
 	_elapsed += delta
+	_distance += speed * delta
 	if state == State.ROUTINE and _elapsed < pose_interval:
 		return
-	_visual.animate(_elapsed, speed, state == State.TALK or (state == State.ROUTINE and _chat), state == State.WARN)
+	var talking := state == State.TALK or (state == State.ROUTINE and _chat)
+	_visual.animate(_elapsed, _distance / _elapsed, talking, state == State.WARN)
 	_elapsed = 0.0
+	_distance = 0.0
 
 
 func is_crossing() -> bool:
@@ -58,7 +78,7 @@ func _routine(delta: float) -> Vector3:
 			_heading = atan2(-crossing.x, -crossing.y) + 0.8 * direction
 		waypoint += direction
 		return Vector3.ZERO
-	return Vector3(gap.x, 0, gap.y).normalized() * pace
+	return _approach(Vector3(gap.x, 0, gap.y), pace)
 
 
 func _blocked() -> void:
