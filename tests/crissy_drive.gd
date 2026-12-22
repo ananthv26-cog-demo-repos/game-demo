@@ -1,5 +1,5 @@
 extends "res://tests/free_roam.gd"
-## Walk from Breakwater, take the first EV and follow the waterfront with normal controls.
+## Walk from Breakwater to the player's EV. Use --theft to steal WestBeach instead.
 
 const Drive := preload("res://scenes/world/crissy_drive.gd")
 const SHOWCASE_TICKS := 600
@@ -22,18 +22,48 @@ func _run() -> void:
 	var apron := game.world.get_node("BreakwaterApron") as MeshInstance3D
 	_check(_faces_up(apron.mesh), "plaza paving has no folded or collapsed triangles")
 	await _ticks(90)
+	var theft := OS.get_cmdline_user_args().has("--theft")
+	var wanted: Node = game.get_node("StreetDirector").wanted
 	var car := game.get_node("WestBeach") as RigidBody3D
+	_check(not car.owned, "WestBeach is unowned")
+	if not theft:
+		car = _park_player_ev()
+		wanted.level_changed.connect(func(level): _check(level == 0, "unexpected wanted level %d" % level))
+		wanted.busted.connect(func(_fine): _check(false, "unexpected bust"))
 	await _walk(Vector2(car.position.x, car.position.z + 1.7))
+	if not theft:
+		# Leave the door prompt readable and keep the same cross-traffic encounter
+		# despite the shorter walk and the new bay being closer to the bend.
+		await _ticks(120)
+	_check(car.owned == (not theft) and car.prompt.visible, "correct EV available at the door")
 	_tap("enter_exit_vehicle")
 	await _ticks(25)
 	if _check(car.driver == player and car.get_node("Chase").current, "entered from plaza"):
-		await _follow(car)
+		if theft:
+			_check(wanted.level == 2 and wanted.suspect() == car, "WestBeach theft starts pursuit")
+			for i in 600:
+				if wanted.fine > 0:
+					break
+				await physics_frame
+			_check(wanted.fine > 0 and wanted.level == 0, "patrol busts the stationary thief")
+		else:
+			await _follow(car)
+			_check(wanted.level == 0 and wanted.fine == 0, "ordinary drive without pursuit or fine")
 	game.queue_free()
 	await process_frame
 	await process_frame
 	if FileAccess.file_exists(economy.save_path):
 		DirAccess.remove_absolute(economy.save_path)
 	quit(int(failed))
+
+
+func _park_player_ev() -> RigidBody3D:
+	var car := preload("res://tests/fixtures/player_ev.tscn").instantiate() as RigidBody3D
+	var spot := Vector2(-6548, -1301)
+	car.position = Vector3(spot.x, game.world.ground_height(spot) + 0.03, spot.y)
+	car.rotation.y = -PI / 2
+	game.add_child(car)
+	return car
 
 
 func _faces_up(mesh: Mesh) -> bool:
@@ -68,6 +98,8 @@ func _follow(car: RigidBody3D) -> void:
 	for tick in range(SHOWCASE_TICKS if showcase else drive_ticks):
 		var pos := Vector2(car.position.x, car.position.z)
 		distance = path.get_closest_offset(pos)
+		if tick == 0 and not marina:
+			goal += distance # The player's bay is partway along the approach.
 		var speed := car.linear_velocity.length()
 		var ahead := path.sample_baked_with_rotation(distance + 6 + speed * 0.35)
 		var aim := ahead.origin - ahead.x.orthogonal() * 1.85
