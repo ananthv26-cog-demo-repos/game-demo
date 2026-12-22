@@ -475,6 +475,14 @@ func _doors() -> void:
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	var other_wall := _road(Transform3D(Basis.IDENTITY, Vector3(1.6, 1, 12)), Vector3(0.2, 2, 2))
+	var bench := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 9.2)), Vector3(7, 0.5, 0.2))
+	var rail := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 14.4)), Vector3(7, 0.5, 0.2))
+	await physics_frame
+	var landing: Vector3 = car._exit_point()
+	_check(not landing.is_finite() or (landing.z > 9.2 and landing.z < 14.4),
+		"Emergency exit must not cross a low barrier")
+	bench.free()
+	rail.free()
 	await _press_f()
 	_check(not car.driver and absf(player.position.z - 12) > 1.43,
 		"Clear both 2 m barriers with room for the player capsule: %s" % player.position)

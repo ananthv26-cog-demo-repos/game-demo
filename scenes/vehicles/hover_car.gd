@@ -159,6 +159,8 @@ func _exit_point() -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var center: Vector3 = $Body.global_position
 	var query := _standing_space(driver)
+	var path := _standing_space(driver)
+	path.exclude = [get_rid(), driver.get_rid()]
 	for radius in [2.0, 3.4, 5.0]:
 		for i in 12:
 			var step := center + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 12) * float(radius)
@@ -169,9 +171,12 @@ func _exit_point() -> Vector3:
 			query.transform.origin = hit.position + Vector3.UP * 1.045
 			if not space.intersect_shape(query, 1).is_empty():
 				continue
-			var path := PhysicsRayQueryParameters3D.create(center, query.transform.origin, 15,
-				[get_rid(), driver.get_rid()])
-			if space.intersect_ray(path).is_empty():
+			# Sweep back along the grade, including obstacles below waist height.
+			path.transform = query.transform
+			var normal: Vector3 = hit.normal
+			var offset := center - path.transform.origin
+			path.motion = offset - Vector3.UP * offset.dot(normal) / normal.y
+			if space.cast_motion(path)[0] >= 1.0:
 				return hit.position + Vector3.UP * 0.055
 	return Vector3.INF
 
