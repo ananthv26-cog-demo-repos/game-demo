@@ -79,6 +79,33 @@ func set_follow_pitch(degrees: float) -> void:
 	pitch = clampf(degrees, -55, 12)
 
 
+func guide_forward(direction: Vector3, delta: float) -> Vector3:
+	if $Sidearm.aiming or (_press_time >= 0 and _dragging) or Input.is_action_pressed("camera_look_back"):
+		return direction
+	for walk: Path3D in get_tree().get_nodes_in_group(&"elevated_walk"):
+		var local := walk.to_local(get_parent().global_position)
+		var curve := walk.curve
+		var offset := curve.get_closest_offset(local)
+		var center := curve.sample_baked(offset)
+		if absf(local.y - center.y) > 0.5 or local.distance_to(center) > 1.8:
+			continue
+		var before := curve.sample_baked(maxf(0, offset - 3.0))
+		var after := curve.sample_baked(minf(curve.get_baked_length(), offset + 3.0))
+		var along := (walk.global_basis * (after - before)).slide(Vector3.UP).normalized()
+		if direction.dot(along) < 0:
+			along = -along
+		if direction.normalized().dot(along) < cos(deg_to_rad(40)):
+			continue
+		# Start walking along the path immediately; let the camera catch up smoothly.
+		yaw = lerp_angle(yaw, atan2(-along.x, -along.z), 1.0 - exp(-6.0 * delta))
+		var right := along.cross(Vector3.UP)
+		var lateral := (walk.global_basis * (center - local)).dot(right)
+		# Leave room to pick a lane, steering inward only near the railings.
+		var correction := lateral - clampf(lateral, -0.5, 0.5)
+		return (along + right * correction * 0.4).normalized() * direction.length()
+	return direction
+
+
 func camera_tuning() -> Dictionary:
 	return {"preset": mode, "fov": base_fov, "shake": shake, "motion_blur": motion_blur,
 		"pitch": pitch, "yaw": rad_to_deg(yaw), "distance": distance}
