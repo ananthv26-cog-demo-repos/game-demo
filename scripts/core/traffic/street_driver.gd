@@ -25,6 +25,7 @@ var speed := 0.0
 var cruise := 0.0
 var brake: OmniLight3D
 var visuals: Visuals
+var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
 
@@ -91,7 +92,8 @@ func setup(kind: int, paint: Color) -> void:
 		light.distance_fade_begin = 36
 		light.distance_fade_length = 18
 		add_child(light)
-	add_child(preload("res://scripts/audio/pass_by.gd").new(kind))
+	sound = preload("res://scripts/audio/pass_by.gd").new(kind)
+	add_child(sound)
 
 
 func xz() -> Vector2:
