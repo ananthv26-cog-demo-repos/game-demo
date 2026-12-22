@@ -49,13 +49,28 @@ func _palm(crown: ArrayMesh, leaves: Material, p: Vector3, h: float) -> void:
 	add_child(foliage)
 
 
+func _in_lawn(corner: Vector3) -> bool:
+	return absf(corner.x) <= 87 and absf(corner.z) <= 164
+
+
+func ground_cover_at(point: Vector3) -> StringName:
+	var corner := (point / 4.0).floor() * 4.0
+	if not _in_lawn(to_local(corner)):
+		return &""
+	# Match the two paved trails blended into lawn.gdshader in site-local metres.
+	var uv := to_local(point)
+	var path := minf(absf(uv.x - sin(uv.z * 0.025) * 19.0), absf(uv.z + uv.x * 0.6))
+	return &"grass" if path > 1.9 else &"paving"
+
+
 func _lawn() -> void:
+	add_to_group(&"terrain_cover")
 	# Use the same grid and diagonal as the 4 m terrain; blend walking paths at grade.
 	var lawn := Blocks.new()
 	for x in range(-2932,-2704,4):
 		for z in range(3676,4060,4):
 			var p := to_local(Vector3(x,0,z))
-			if absf(p.x)>87 or absf(p.z)>164:
+			if not _in_lawn(p):
 				continue
 			var i := lawn.vertices.size()
 			for v in [Vector2(x,z),Vector2(x+4,z),Vector2(x,z+4),Vector2(x+4,z+4)]:
@@ -68,9 +83,10 @@ func _lawn() -> void:
 			lawn.indices.append_array(PackedInt32Array([i,i+1,i+2,i+1,i+3,i+2]))
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("lawn.gdshader")
-	mat.set_shader_parameter("grass",preload("res://assets/textures/soma_mission/grass_diffuse.jpg"))
-	mat.set_shader_parameter("relief",preload("res://assets/textures/soma_mission/grass_nor_gl.jpg"))
-	mat.set_shader_parameter("rough",preload("res://assets/textures/soma_mission/grass_rough.jpg"))
+	mat.set_shader_parameter("meadow", preload("res://assets/textures/presidio/meadow_diff.jpg"))
+	mat.set_shader_parameter("meadow_n", preload("res://assets/textures/presidio/meadow_nor_gl.jpg"))
+	mat.set_shader_parameter("meadow_arm", preload("res://assets/textures/presidio/meadow_arm.jpg"))
+	mat.set_shader_parameter("paving_n", preload("res://assets/textures/concrete/nor_gl.png"))
 	mat.set_shader_parameter("paving",preload("res://assets/textures/concrete/diff.jpg"))
 	mat.set_shader_parameter("arm",preload("res://assets/textures/concrete/arm.jpg"))
 	add_child(lawn.surface(mat))
