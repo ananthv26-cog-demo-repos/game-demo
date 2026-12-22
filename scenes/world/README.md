@@ -61,7 +61,9 @@ side-street curbs from extending across excluded roads.
 For shaped blocks the end crossing stores `4 * knot_texel + style`.
 The extra texels before the overflow list hold longitudinal station, lateral
 centre offset and added half-width in metres, with the count in the first
-texel's alpha. Interpolate from zero offset and widening at 6.5 m to the
+texel's alpha. The second alpha stores the maximum lateral survey offset
+so the old asphalt mask cannot bleed through behind a flared curb.
+Interpolate from zero offset and widening at 6.5 m to the
 survey stations and back to zero 6.5 m before the far junction. Use the
 same chord frame on every tile, including for stripe spacing.
 Only confirmed continental intersections get zebra paint.

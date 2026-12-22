@@ -47,7 +47,8 @@ vec2 section_at(int offset, float t) {
 	return vec2(0.0);
 }
 
-Street street_at(vec2 p) {
+Street street_at(vec2 p, out float cover_edge) {
+	cover_edge = 100.0;
 	Street s = Street(100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false);
 	if (textureSize(streets, 0).y <= 64) {
 		return s;
@@ -71,13 +72,19 @@ Street street_at(vec2 p) {
 		float axis = dot(d, vec2(-line.w, line.z));
 		float x = axis;
 		float width = abs(profile.y);
+		float end_dist = min(t, profile.x - t);
 		if (profile.w >= 4.0) {
-			vec2 section = section_at(int(profile.w) / 4, t);
+			int offset = int(profile.w) / 4;
+			vec2 section = section_at(offset, t);
+			// The coarse asphalt mask follows the original splay beyond the
+			// new curb. Replace it over the whole surveyed footprint.
+			int pos = offset + 1;
+			float reach = texelFetch(streets, ivec2(pos % 64, pos / 64), 0).w;
+			cover_edge = min(cover_edge, length(vec2(axis, min(end_dist, 0.0))) - width - reach);
 			x -= section.x;
 			width += section.y;
 			profile.w = mod(profile.w, 4.0);
 		}
-		float end_dist = min(t, profile.x - t);
 		float distance_to_line = length(vec2(x, min(end_dist, 0.0)));
 		float edge = distance_to_line - width;
 		if (profile.z < 0.0) {
@@ -95,6 +102,7 @@ Street street_at(vec2 p) {
 	// Where corridors overlap, keep the closer centreline's paint, never a curb.
 	if (mask_dist < 100.0 && (mask_dist < s.edge + s.width || s.edge >= -0.4)) {
 		s.edge = 100.0;
+		cover_edge = 100.0;
 	}
 	return s;
 }
@@ -112,13 +120,15 @@ void fragment() {
 	vec3 tint = mix(vec3(0.23, 0.55, 0.22), vec3(0.83, 0.79, 0.76), max(mask.g, waterfront));
 	tint *= 1.0 - mask.b * 0.24;
 
-	Street s = street_at(xz);
+	float cover_edge;
+	Street s = street_at(xz, cover_edge);
 	float aa = clamp(0.48 * length(fwidth(xz)), 0.003, 0.23);
 	float detail = 1.0 - smoothstep(1.6, 3.0, s.edge);
 	float ramp = stripe(s.end_dist - 8.5, 1.6, aa + 0.45) * step(0.5, s.crossing);
 	float gutter = stripe(s.edge + 0.19, 0.23, aa);
 	float curb = stripe(s.edge - 0.09, 0.11, aa);
-	road = mix(road, 1.0 - smoothstep(-0.40 - aa, -0.40 + aa, s.edge), detail);
+	float pavement = 1.0 - smoothstep(-0.40 - aa, -0.40 + aa, s.edge);
+	road = mix(road, pavement, 1.0 - smoothstep(1.6, 3.0, min(s.edge, cover_edge)));
 	tint = mix(tint, vec3(0.82, 0.79, 0.72), detail);
 	vec3 tar = texture(asphalt, tile).rgb;
 	vec3 arm = mix(texture(concrete_arm, tile).rgb, texture(asphalt_arm, tile).rgb, road);
@@ -173,7 +183,7 @@ void fragment() {
 			white = max(white, max(crosswalk, stop));
 		}
 		float wear = smoothstep(0.25, 0.91, arm.r) * (0.76 + 0.24 * arm.g);
-		float paint = max(yellow, white) * wear * road * (1.0 - 0.28 * rub);
+		float paint = max(yellow, white) * wear * pavement * (1.0 - 0.28 * rub);
 		albedo = mix(albedo, mix(vec3(0.74, 0.73, 0.66), vec3(0.94, 0.54, 0.035), yellow), paint);
 		rough = mix(rough, arm.g * 0.64, paint);
 	}

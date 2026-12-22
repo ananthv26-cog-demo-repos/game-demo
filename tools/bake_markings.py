@@ -209,6 +209,7 @@ def bake(cache):
                     lines[i, 7] += 4 * cursor
                     table[cursor:cursor + len(knots), :3] = knots
                     table[cursor, 3] = len(knots)
+                    table[cursor + 1, 3] = reach[i]
                     cursor += len(knots)
             table[len(grid):end].reshape(-1, 8)[:] = lines
             square, profile = np.nonzero(near)

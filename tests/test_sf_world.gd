@@ -132,10 +132,13 @@ func _profiles(point: Vector2) -> Array:
 		var address := Vector2i(2 * (id % 32), 64 + id / 32)
 		var line := image.get_pixelv(address)
 		var profile := image.get_pixelv(address + Vector2i.RIGHT)
+		var cover_edge := INF
 		if profile.a >= 4:
 			var direction := Vector2(line.b, line.a)
 			var along := direction.dot(point - Vector2(line.r, line.g))
 			var knot := int(profile.a) / 4
+			var reach := image.get_pixel((knot + 1) % 64, (knot + 1) / 64).a
+			cover_edge = absf(direction.cross(point - Vector2(line.r, line.g))) - profile.g - reach
 			profile.a = int(profile.a) % 4
 			var previous := Vector3(6.5, 0, 0)
 			for j in int(image.get_pixel(knot % 64, knot / 64).a):
@@ -149,7 +152,7 @@ func _profiles(point: Vector2) -> Array:
 					profile.g += section.z
 					break
 				previous = current
-		profiles.append([line, profile])
+		profiles.append([line, profile, cover_edge])
 	return profiles
 
 
@@ -198,6 +201,17 @@ func _test_skewed_blocks() -> void:
 	_test_leg(CHESTNUT, Vector2(-3750.55, -664.93), -5.85, 5.85)
 	_test_leg(CHESTNUT, Vector2(-3639.64, -572.31), -7.68, 4.42)
 	_test_leg(CHESTNUT, Vector2(-3698.48, -881.02), -13.80, 14.18)
+	# The raw cover texture still contains both original carriageways here.
+	var north := CHESTNUT.direction_to(Vector2(-3698.48, -881.02))
+	for side in [-1, 1]:
+		var corner := CHESTNUT + north * 8.5 + north.orthogonal() * (float(side) * 13.0)
+		var covered := false
+		for entry in _profiles(corner):
+			if entry[2] < 0:
+				covered = true
+		var outside := _street_at(corner)
+		_check(covered and not outside.is_empty() and outside.edge > 1.6,
+			"replace coarse asphalt outside the Fillmore zebra at %s" % corner)
 	# Both joins of the streamed lookup must preserve the centre and width.
 	for seam in [Vector2(-2304, -160.21), Vector2(-3676.86, -768)]:
 		var axis := Vector2.RIGHT if seam.x == -2304 else Vector2.DOWN
