@@ -5,6 +5,8 @@ const BLEND_TIME := 0.16
 var height: float
 var _rig: Skeleton3D
 var _player: AnimationPlayer
+var _model: Node3D
+var back_depth: float
 var _from: Array[Transform3D] = []
 var _blend := 0.0
 var _phase := 0.0
@@ -15,14 +17,15 @@ var holding_leash := false
 
 
 func dress(scene: PackedScene) -> void:
-	var model := scene.instantiate() as Node3D
-	add_child(model)
-	model.rotation.y = PI
-	_rig = model.get_node("Armature/Skeleton3D")
+	_model = scene.instantiate() as Node3D
+	add_child(_model)
+	_model.rotation.y = PI
+	_rig = _model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
 	height = mesh.get_aabb().size.y
+	back_depth = -mesh.get_aabb().position.z
 	_phase = height * 19.0
-	_player = model.get_node("AnimationPlayer")
+	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip in [&"Walking", &"Running"]:
 		_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -41,19 +44,40 @@ func punch() -> void:
 	_strike = 0.36
 
 
-func relax() -> void:
+func cancel_punch() -> void:
 	_strike = 0.0
+
+
+func limp(weight: float) -> void:
+	_model.rotation.z = 0.095 * weight
+	_model.position.y = -0.055 * absf(weight)
+
+
+func relax() -> void:
+	cancel_punch()
+	limp(0)
 	var fall := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	_melee.reset()
 	_turn("Spine", Vector3.ZERO, fall)
 	_turn("Head", Vector3(0.0, 0.45, 0.0), fall)
+	fall.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	# Release the running clip's hip translation and twist before landing.
+	var hips := _rig.find_bone("mixamorig_Hips")
+	var settle := func(p: Vector3): _rig.set_bone_pose_position(hips, p)
+	fall.tween_method(settle, _rig.get_bone_pose_position(hips), _rig.get_bone_rest(hips).origin, 0.36)
+	for joint in ["Hips", "Spine1", "Spine2", "Neck"]:
+		_turn(joint, Vector3.ZERO, fall)
 	for sign_x in [-1.0, 1.0]:
 		var side := "Right" if sign_x < 0 else "Left"
-		var drop := 0.87 if sign_x < 0 else 1.18
+		var drop := 0.72 if sign_x < 0 else 1.12
+		var bend := 0.58 if sign_x < 0 else 0.15
+		_turn(side + "Shoulder", Vector3.ZERO, fall)
+		_turn(side + "Foot", Vector3(-0.18, sign_x * 0.4, 0), fall)
 		_turn(side + "Arm", Vector3(0, 0, -drop * sign_x), fall)
-		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.06, 0), fall)
-		_turn(side + "UpLeg", Vector3(0, 0, sign_x * 0.1), fall)
-		_turn(side + "Leg", Vector3.ZERO, fall)
+		_turn(side + "ForeArm", Vector3(0, -sign_x * 0.14, -sign_x * 0.64), fall)
+		_turn(side + "Hand", Vector3.ZERO, fall)
+		_turn(side + "UpLeg", Vector3(-bend * 0.52, sign_x * 0.22, sign_x * (0.06 + bend * 0.28)), fall)
+		_turn(side + "Leg", Vector3(bend, 0, 0), fall)
 
 
 func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
@@ -112,6 +136,6 @@ func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:
 	var pose := (rest * bind.inverse() * turn * bind).normalized()
 	if transition:
 		var apply := func(q: Quaternion): _rig.set_bone_pose_rotation(id, q)
-		transition.tween_method(apply, _rig.get_bone_pose_rotation(id), pose, 0.52)
+		transition.tween_method(apply, _rig.get_bone_pose_rotation(id), pose, 0.39)
 	else:
 		_rig.set_bone_pose_rotation(id, pose)

@@ -5,6 +5,7 @@ signal swimming_changed(active: bool)
 @onready var camera := $Camera
 @onready var rig := $Rig
 @onready var capsule := $CollisionShape3D
+@onready var sidearm := $Camera/Sidearm
 
 var controls_enabled := true
 var _swimming := false
@@ -31,6 +32,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	if enabled:
 		camera.make_current()
 	else:
+		sidearm.holster()
 		camera.clear_effects()
 
 
@@ -132,6 +134,8 @@ func _physics_process(delta: float) -> void:
 	var speed := 1.05 if _crouched else 1.65
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
+	elif sidearm.aiming:
+		rotation.y = camera.yaw
 	elif fast and not _crouched:
 		speed = 7.5 * float(get_meta(&"sprint_multiplier", 1.0))
 	var acceleration := 8.0 if _swimming else (29.0 if is_on_floor() else 11.0)
