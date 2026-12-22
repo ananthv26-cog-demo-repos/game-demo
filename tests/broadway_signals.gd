@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_turn_priority(stream.signals[Lights.COLUMBUS])
 	_test_blocked_turn(stream)
 	_test_adjacent_crossing(stream)
+	_test_feeder_priority(stream)
 	foot.free()
 	stream.free()
 	city.free()
@@ -159,6 +160,44 @@ func _test_adjacent_crossing(stream: Stream) -> void:
 	_check(stream._crossing_speed(driver, [person]) == 0, "yield along the skew southwest crossing")
 	person.free()
 	driver.free()
+
+
+func _test_feeder_priority(stream: Stream) -> void:
+	var feeder := Vector2(-1082.52, -363.94)
+	var west := Vector2(-1223.48, -341.44)
+	var departing := Driver.new()
+	departing.approach = feeder
+	departing.junction = Lights.COLUMBUS
+	departing.yield_at = 10
+	departing.distance = 11
+	departing.speed = 2
+	var head := Driver.new()
+	head.approach = west
+	head.junction = feeder
+	head.next_lane = PackedVector2Array([feeder, Lights.COLUMBUS])
+	head.waited = 29
+	var side := Driver.new()
+	side.approach = Vector2(-1075.97, -324.77)
+	side.junction = feeder
+	side.next_lane = PackedVector2Array([feeder, west])
+	side.turning = true
+	stream.cars.assign([side, head, departing])
+	stream.reservations[Lights.COLUMBUS] = departing
+	stream._admit_queues(0)
+	_check(not stream.reservations.has(feeder), "wait for the full exit without queue jumping")
+	departing.speed = 0
+	stream._admit_queues(0)
+	_check(stream.reservations.get(feeder) == side, "stalled exit must not hold side traffic")
+	stream.reservations.erase(feeder)
+	departing.speed = 3
+	departing.distance = 13.1
+	stream._admit_queues(0)
+	_check(stream.reservations.get(feeder) == head, "oldest waiting feeder car resumes first")
+	stream.reservations.clear()
+	stream.cars.clear()
+	departing.free()
+	head.free()
+	side.free()
 
 
 func _test_blocked_turn(stream: Stream) -> void:

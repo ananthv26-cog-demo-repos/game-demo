@@ -48,13 +48,22 @@ func _eligible(car: Driver) -> bool:
 
 func _admit_queues(delta: float) -> void:
 	var leaders: Dictionary[Vector2, Driver] = {}
+	var departing: Driver = reservations.get(Lights.COLUMBUS)
+	var clearing_wait := 0.0
 	for car in cars:
 		if not controlled.has(car.junction):
 			continue
 		var gap := car.yield_at - car.distance
 		if gap < 0.2 and car.speed < 0.1:
 			car.waited += delta
-		if gap >= BRAKING_DISTANCE or reservations.has(car.junction) or not _eligible(car):
+		if gap >= BRAKING_DISTANCE or reservations.has(car.junction):
+			continue
+		if not _eligible(car):
+			# Keep the feeder head's place while the departing car pulls
+			# past its bar. Don't reserve the box until the exit is clear.
+			if departing and departing.approach == car.junction and car.next_lane[-1] == Lights.COLUMBUS \
+					and departing.speed > 1.0 and departing.distance > departing.yield_at:
+				clearing_wait = maxf(clearing_wait, car.waited)
 			continue
 		if signals.has(car.junction) and signals[car.junction].leading_turn and not car.turning:
 			continue
@@ -62,6 +71,9 @@ func _admit_queues(delta: float) -> void:
 		if not first or car.waited > first.waited or (car.waited == first.waited
 				and gap < first.yield_at - first.distance):
 			leaders[car.junction] = car
+	if clearing_wait > 0 and leaders.has(departing.approach) \
+			and leaders[departing.approach].waited < clearing_wait:
+		leaders.erase(departing.approach)
 	reservations.merge(leaders)
 
 
