@@ -150,3 +150,14 @@ pause={
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/use_taa=true
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+grass_steps={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+grass_axes={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}

@@ -20,21 +20,28 @@ const GUIDE := ["Cal", "guide", "steady", "Dez", "Watch the tide on West Beach."
 var locals: Array[Node] = []
 
 
+func _understory(mesh: Mesh) -> ShaderMaterial:
+	var source: StandardMaterial3D = mesh.surface_get_material(0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("bracken.gdshader")
+	material.set_shader_parameter("leaves", source.albedo_texture)
+	material.set_shader_parameter("relief", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	return material
+
+
 func _ready() -> void:
 	super()
-	# The grove shares the fern atlas with tree crowns; don't relight the trees.
-	var source: StandardMaterial3D = meshes["Bracken"].surface_get_material(0)
-	var fern := ShaderMaterial.new()
-	fern.shader = preload("bracken.gdshader")
-	fern.set_shader_parameter("leaves", source.albedo_texture)
-	fern.set_shader_parameter("relief", source.normal_texture)
-	fern.set_shader_parameter("arm", source.roughness_texture)
+	var fern := _understory(meshes["Bracken"])
+	var grass := _understory(meshes["Grass"])
 	var plants := [meshes["Grass"], meshes["Oats"], meshes["Bracken"], meshes["Scrub"]]
 	for field in get_children():
 		if field is MultiMeshInstance3D and field.multimesh.mesh in plants:
 			field.layers |= UNDERSTORY
 			if field.multimesh.mesh == meshes["Bracken"]:
 				field.material_override = fern
+			elif field.multimesh.mesh == meshes["Grass"]:
+				field.material_override = grass
 	# Soft sky bounce under the cypresses, not a second sun on the city or fog.
 	var bounce := DirectionalLight3D.new()
 	bounce.name = "UnderstoryBounce"

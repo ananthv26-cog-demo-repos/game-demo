@@ -1,9 +1,14 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/grass_steps.gdshaderinc"
 
 uniform sampler2D leaves : source_color, repeat_disable;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D arm;
+
+void vertex() {
+	VERTEX = bend_grass(VERTEX, MODEL_MATRIX, .24);
+}
 
 void fragment() {
 	vec4 leaf = texture(leaves, UV);
