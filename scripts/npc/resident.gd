@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const Voice := preload("res://scripts/npc/voice.gd")
+const CityDialogue := preload("res://scripts/npc/city_dialogue.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -28,6 +29,7 @@ var _focus := false
 var _returning := false
 var _pause := 0.0
 var _walk_speed := 0.0
+var _passing := preload("res://scripts/npc/passing.gd").new()
 var _until := 0.0
 var _source: Vector3
 var _listener: Node3D
@@ -49,12 +51,16 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
+	var recordings: Dictionary
 	if profile[4] is Dictionary:
-		voice = Voice.new(profile[4])
-		add_child(voice)
-		_lines = voice.recordings.keys()
+		recordings = profile[4]
+		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
+		recordings = CityDialogue.resident(profile[0], _lines[0])
+	if not recordings.is_empty():
+		voice = Voice.new(recordings)
+		add_child(voice)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -95,6 +101,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Keep a reply above the speaker when a different prompt takes the panel.
+	if state == State.TALK and panel:
+		_caption.visible = not panel.visible and voice.stream != null
 	if not _caption.visible:
 		return
 	var lens := get_viewport().get_camera_3d()
@@ -400,7 +409,7 @@ func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
 	if voice:
-		_until = maxf(seconds, voice.say(line))
+		_until = maxf(seconds, voice.say(line, mode == State.TALK))
 	_caption.text = "%s: %s" % [name, line]
 	if panel:
 		panel.visible = mode == State.TALK
@@ -481,6 +490,7 @@ func _physics_process(delta: float) -> void:
 	if not normal.is_equal_approx(up):
 		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
 	_visual.floor_normal = up
+	_visual.passing_glance = _passing.glance if state == State.ROUTINE else 0.0
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
@@ -511,9 +521,12 @@ func _routine(delta: float) -> Vector3:
 	return _approach(offset, 1.65 if temperament == "restless" else 1.05)
 
 
-func _approach(offset: Vector3, pace: float) -> Vector3:
+func _approach(offset: Vector3, pace: float, allow_passing := true) -> Vector3:
 	var braking_speed := sqrt(2.0 * 4.0 * maxf(0.0, offset.length() - 0.14))
-	return offset.normalized() * minf(pace, braking_speed)
+	var speed := minf(pace, braking_speed)
+	if not allow_passing:
+		return offset.normalized() * speed
+	return _passing.steer(self, offset, speed) * speed
 
 
 func _face(offset: Vector3) -> void:

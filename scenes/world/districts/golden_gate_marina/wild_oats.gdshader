@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/grass_steps.gdshaderinc"
 
 uniform sampler2D blades : source_color, repeat_disable;
 uniform sampler2D blade_normal : hint_normal;
@@ -12,6 +13,7 @@ void vertex() {
 	// Pull the five card feet inward, keeping the spread of the seed heads.
 	VERTEX.xz *= mix(1.0, 0.45, UV.y);
 	turf = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / 5.0;
+	VERTEX = bend_grass(VERTEX, MODEL_MATRIX, .36);
 }
 
 void fragment() {

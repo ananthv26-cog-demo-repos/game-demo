@@ -807,9 +807,14 @@ func _test_stop_offsets(stream: Traffic) -> void:
 
 
 func _test_traffic() -> void:
+	for kind in 2:
+		_test_tires(kind, Vector2(-2175.438, 3282.698), Vector2(0.082, 0.997))
+		_test_tires(kind, Vector2(-2160.242, 3275.991), Vector2(-0.997, 0.082))
 	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
 	await physics_frame
 	await physics_frame
+	var streams := world.get_children().filter(func(child): return child is Traffic)
+	_check(streams.size() == 1, "expected one traffic system, found %d" % streams.size())
 	var stream: Traffic = world.get_node("StreetTraffic")
 	_check(stream.cars.size() >= 12 and not stream.tram, "Polk traffic without cable cars")
 	var starts := {}
@@ -835,9 +840,18 @@ func _test_traffic() -> void:
 	var tilted := false
 	for car in stream.cars:
 		_check(car.collision_layer == 8 and car.xz().distance_to(world.focus) < 245, "local NPC")
-		_check(absf(car.position.y - world.ground_height(car.xz())) < 0.05, "wheel contact on grade")
+		_check(absf(car.position.y - world.ground_height(car.xz()) - 0.035) < 0.001, "collider datum on grade")
 		tilted = tilted or absf(car.basis.z.y) > 0.08
 	_check(tilted, "drivers pitch with the hill")
+	_check(await _wait_for_district("north_beach_russian_hill/Neighborhood/_hyde"), "Hyde deck loaded")
+	_check(await _wait_for_district("north_beach_russian_hill/Neighborhood/_lombard"), "Lombard deck loaded")
+	var hill := Vector2(-2203.418, -863.347)
+	_check(world.data.pavement_height(hill) > world.ground_height(hill) + 0.04, "raised asphalt at Hyde")
+	_test_hyde_deck(hill)
+	for kind in 2:
+		_test_tires(kind, hill, Vector2(0.163578, 0.98653))
+		_test_tires(kind, Vector2(-2208.11, -815.839), Vector2(0.987, -0.16))
+		_test_tires(kind, Vector2(-2193.46, -802.97), Vector2(0.164, 0.986))
 	world.focus = Vector2(-2281.14, 447.33) # California & Polk
 	for i in 3:
 		await physics_frame
@@ -901,6 +915,79 @@ func _test_market_boulevard() -> void:
 					and coverage.call(paint, junction + side * 12, across) == 0
 					and coverage.call(paint, junction + side * 14, across) == 0,
 					"no raised geometry over asphalt crossing at %s, offset %s" % [junction, across])
+
+
+func _test_hyde_deck(hill: Vector2) -> void:
+	var zone := world.get_node("Districts/north_beach_russian_hill/Neighborhood/_hyde")
+	var samples := 0
+	for road in zone.get_children():
+		if not road is MeshInstance3D or not road.material_override is ShaderMaterial:
+			continue
+		if not road.material_override.get_shader_parameter("cable"):
+			continue
+		for vertex: Vector3 in road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var point := Vector2(vertex.x, vertex.z)
+			if point.distance_to(hill) < 3:
+				_check(absf(world.data.pavement_height(point) - vertex.y) < 0.001, "Hyde mesh vertex height")
+				samples += 1
+	_check(samples > 0, "sampled the installed Hyde cable deck")
+
+
+func _test_tires(kind: int, center: Vector2, heading: Vector2) -> void:
+	var focus := world.focus
+	world.focus = center
+	var car := Traffic.Driver.new()
+	car.setup(kind, Color.WHITE)
+	world.add_child(car)
+	car.path = Curve2D.new()
+	car.path.add_point(center - heading * 12)
+	car.path.add_point(center + heading * 12)
+	car.distance = car.path.get_baked_length() * 0.5
+	car.place(world)
+	var tread: Array[PackedVector3Array] = []
+	for node in car.visuals.wheels:
+		var wheel := node as MeshInstance3D
+		var vertices := PackedVector3Array()
+		for s in wheel.mesh.get_surface_count():
+			vertices.append_array(wheel.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+		tread.append(vertices)
+	for travel in [0.0, 0.61, 2.38]:
+		for i in 4:
+			car.visuals.pose(i, 0, 0, car.wheel_heights[i])
+		car.distance = 12 + travel
+		car.place(world)
+		_check_tread_gaps(car, tread, kind, center, travel, false)
+		var previous := car.transform
+		previous.origin += previous.basis.z * 0.5
+		previous.basis = previous.basis * Basis(Vector3.UP, 0.09 if travel < 1 else -0.09)
+		car.visuals.travel(previous, car.transform)
+		var rolled := car.visuals.wheels[0].basis
+		car._fit_model(world)
+		_check(absf(rolled.z.y) > 0.1 and car.visuals.wheels[0].basis.is_equal_approx(rolled),
+			"tread fit retains wheel spin")
+		for i in 4:
+			var caliper := car.visuals.calipers[i]
+			if caliper:
+				_check(is_equal_approx(caliper.position.y, car.visuals.wheels[i].position.y)
+					and caliper.basis.y.is_equal_approx(Vector3.UP), "caliper follows height without rolling")
+		_check(absf(car.visuals.wheels[0].basis.x.z) > 0.1 and
+			car.visuals.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
+			"tread fit retains front-only steering")
+		_check_tread_gaps(car, tread, kind, center, travel, true)
+	car.free()
+	world.focus = focus
+
+
+func _check_tread_gaps(car: Traffic.Driver, tread: Array[PackedVector3Array], kind: int,
+		center: Vector2, travel: float, steered: bool) -> void:
+	for i in 4:
+		var gap := INF
+		var pose := car.visuals.wheels[i].global_transform
+		for p in tread[i]:
+			var q := pose * p
+			gap = minf(gap, q.y - world.data.pavement_height(Vector2(q.x, q.z)))
+		_check(absf(gap) < 0.001, "model %d at %s + %.2f m, steered=%s, wheel %d: tire gap %.4f m"
+			% [kind, center, travel, steered, i, gap])
 
 
 func _test_downtown_clearance() -> bool:
@@ -1040,6 +1127,136 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+	if not world.data.osm:
+		await _test_mission_frontages()
+
+
+func _test_mission_curbs(district: Node, cells: Array) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var expected := {}
+	# Include the original obstructions even when lane clearance alone handles them.
+	for number in [
+		"0008473", "0006422", "0135206", "0022213", "0004749", "0009225", "0006040",
+		"0002424", "0018285", "0003323", "0014425", "0019459", "0022543", "0162887",
+		"0158189", "0147420", "0066786", "0011260", "0022223", "0003609", "0002556",
+		"0012984", "0006373", "0148096", "0011080", "0046534", "0097984",
+	]:
+		var id := "201006." + String(number)
+		expected[id.hash()] = id
+	var fronts := []
+	for cell in cells:
+		var tile := district._cells[cell].get_node("StreetFaces") as Blocks.Tile
+		for lot in tile._lots:
+			if expected.has(lot.key):
+				fronts.append(lot)
+	_check(fronts.size() == expected.size(), "all Mission storefronts retained")
+	for lot: Blocks.Faces.Lot in fronts:
+		if lot.key == "201006.0008473".hash():
+			var faces := Blocks.Faces.new()
+			faces.add_lot(world.data, lot, false)
+			var mesh := faces.bake()
+			var signed_corner := false
+			if not mesh.is_empty():
+				for i in mesh[Mesh.ARRAY_VERTEX].size():
+					var kind := roundi(mesh[Mesh.ARRAY_COLOR][i].a * 255)
+					if kind == Blocks.Faces.LETTERS + 18 and mesh[Mesh.ARRAY_VERTEX][i].z > 3270:
+						signed_corner = true
+						break
+			_check(signed_corner, "Flor de Sal sign retained at the alley entrance")
+		var gap := INF
+		for i in lot.ring.size():
+			var a := lot.ring[i - 1]
+			var b := lot.ring[i]
+			# Include intersecting streets and the rounded ends of the baked curbs.
+			for step in ceili(a.distance_to(b)):
+				var point := a.move_toward(b, step)
+				for entry in _profiles(point):
+					var line: Color = entry[0]
+					var profile: Color = entry[1]
+					if profile.b < 0:
+						continue
+					var start := Vector2(line.r, line.g)
+					var end := start + Vector2(line.b, line.a) * profile.r
+					var pair := Geometry2D.get_closest_points_between_segments(a, b, start, end)
+					gap = minf(gap, pair[0].distance_to(pair[1]) - absf(profile.g) - 0.20)
+		_check(is_finite(gap) and gap >= 1.69, "Mission curb to wall %.3f m at %s" % [gap, expected[lot.key]])
+
+
+func _test_mission_turns() -> void:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.82
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.collision_mask = 1
+	var space := world.get_world_3d().direct_space_state
+	# Follow the walking strip 0.75 m behind the lip, including both legs of each turn.
+	for turn in [
+		[Vector2(-2228.50, 3276.45), Vector2(-2241.15, 3277.49), Vector2(-2242.08, 3266.19)],
+		[Vector2(-2349.59, 3208.70), Vector2(-2336.28, 3207.61), Vector2(-2335.55, 3216.80)],
+		[Vector2(-2337.95, 3186.60), Vector2(-2337.07, 3197.74), Vector2(-2350.42, 3198.84)],
+		[Vector2(-2163.97, 3483.82), Vector2(-2162.93, 3496.46), Vector2(-2174.22, 3497.39)],
+		[Vector2(-2173.39, 3507.26), Vector2(-2162.11, 3506.33), Vector2(-2161.06, 3519.00)],
+	]:
+		var corner: Vector2 = turn[1]
+		for end: Vector2 in [turn[0], turn[2]]:
+			var steps := ceili(corner.distance_to(end) / 0.1)
+			for step in steps + 1:
+				var p := corner.lerp(end, float(step) / steps)
+				query.transform.origin = Vector3(p.x, world.ground_height(p) + 1.02, p.y)
+				if not space.intersect_shape(query, 1).is_empty():
+					_check(false, "Mission sidewalk blocks player at %s" % p)
+					return
+
+
+func _test_mission_frontages() -> void:
+	const CROSSING := Vector2(-2331.74, 3202.27)
+	const WEST := Vector2(-2376.52, 3205.95)
+	const SOUTH_WEST := Vector2(-2350.86, 3516.9)
+	const SOUTH_EAST := Vector2(-2155.54, 3500.82)
+	var district := world.get_node("Districts/soma_mission")
+	var deadline := Time.get_ticks_msec() + 10000
+	const CELLS := [Vector2i(-9, 12), Vector2i(-10, 12), Vector2i(-9, 13), Vector2i(-10, 13)]
+	while not district._cells.has_all(CELLS):
+		if Time.get_ticks_msec() >= deadline:
+			_check(false, "Mission storefronts streamed")
+			return
+		await process_frame
+	await physics_frame
+	_test_mission_curbs(district, CELLS)
+	_test_mission_turns()
+	var stream: Traffic = world.get_node("StreetTraffic")
+	var car := Traffic.Driver.new()
+	car.setup(1, Color.WHITE)
+	car.collision_mask = 1 # Isolate static clearance from live traffic.
+	world.add_child(car)
+	var state := stream.rng.state
+	# Distances along each route where a solid wall borders the walking strip.
+	for route in [
+		[Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96), [20, 145]],
+		[Vector2(-2324.66, 3291.38), CROSSING, [80]],
+		[CROSSING, Vector2(-2338.96, 3111.43), [25, 45]],
+		[CROSSING, WEST, [15]],
+		[WEST, CROSSING, [15]],
+		[Vector2(-2346.16, 3023.9), Vector2(-2338.96, 3111.43), [66]],
+		[Vector2(-2300.92, 3427.09), Vector2(-2312.16, 3290.36), [3]],
+		[SOUTH_WEST, SOUTH_EAST, [15, 47, 62, 111, 125, 140, 148, 165]],
+		[SOUTH_EAST, SOUTH_WEST, [15, 54, 105, 165]],
+	]:
+		stream._route(car, PackedVector2Array([route[0], route[1]]), 0)
+		for meter in ceili(car.path.get_baked_length()):
+			car.distance = meter
+			car.place(world)
+			if car.test_move(car.global_transform, -car.basis.z * 1.15, null, 0.001, true):
+				_check(false, "Mission storefront blocks coupe at %s" % car.position)
+				break
+		for meter in route[2]:
+			car.distance = meter
+			car.place(world)
+			_check(car.test_move(car.global_transform, car.basis.x * 6),
+				"solid storefront beside coupe at %s" % car.position)
+	stream.rng.state = state
+	car.free()
 
 
 func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
@@ -1169,8 +1386,10 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 				var p := Vector2(base.origin.x, base.origin.z)
 				if focus == BREAKWATER:
 					_check(p.distance_to(Vector2(-6555, -1301)) >= 9, "West Beach EV exit clear")
-					_check(p.distance_to(Vector2(-6521, -1237)) >= 9, "Presidio EV exit clear")
+					_check(p.distance_to(Vector2(-6505.2, -1285)) >= 9, "Presidio EV exit clear")
 					if p.distance_to(focus) <= 20:
+						_check(absf(p.y + 1306) >= 4.4 and absf(base.basis.z.x) > 0.99,
+								"park parallel and clear of the Breakwater travel lanes")
 						_check(p.y < -1301, "off Breakwater promenade")
 						_check_tires(tires[shape], base)
 						nearby += 1
