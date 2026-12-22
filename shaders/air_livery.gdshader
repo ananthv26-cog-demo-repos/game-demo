@@ -21,9 +21,9 @@ void fragment() {
 	finish = mix(finish, vec3(0.9, 0.53, 0.12), 1.0 - smoothstep(0.014, 0.021, trim));
 	ALBEDO = finish * texture(paint, UV).rgb;
 	vec3 coat = texture(arm, UV).rgb;
-	METALLIC = coat.b * mix(0.59, 0.22, door);
-	ROUGHNESS = coat.g * 0.24;
+	METALLIC = coat.b * mix(0.31, 0.12, door);
+	ROUGHNESS = coat.g * 0.35;
 	NORMAL_MAP = texture(relief, UV).rgb;
-	CLEARCOAT = 0.45;
-	CLEARCOAT_ROUGHNESS = 0.18;
+	CLEARCOAT = 0.32;
+	CLEARCOAT_ROUGHNESS = 0.26;
 }
