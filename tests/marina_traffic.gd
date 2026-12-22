@@ -133,6 +133,14 @@ func _test_player_approach(stream: Traffic) -> void:
 	_check(diagonal.distance > diagonal.yield_at, "diagonal proceeds after the player passes")
 	for tick in 600:
 		await physics_frame
+	_check(turning.junction == DIAGONAL or (stream.reservations.get(FORK) == turning
+			and turning.distance > turning.stop_line and turning.speed > 0),
+			"east turn follows the diagonal into the junction")
+	# The shaped approach can still be rounding the bend at 4 m/s.
+	for tick in 120:
+		if turning.junction == DIAGONAL:
+			break
+		await physics_frame
 	_check(turning.junction == DIAGONAL, "east turn clears after the player passes")
 	ev.free()
 	player.free()
