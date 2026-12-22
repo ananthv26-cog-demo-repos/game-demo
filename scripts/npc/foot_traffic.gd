@@ -34,6 +34,11 @@ func _ready() -> void:
 	_cells = JSON.parse_string(bytes.get_string_from_utf8())
 
 
+func add_sidewalk(a: Vector2, b: Vector2, spacing: int) -> void:
+	var cell := Vector2i(((a + b) / 512).floor())
+	_cells.get_or_add("%d,%d" % [cell.x, cell.y], []).append([a.x, a.y, b.x, b.y, spacing, false])
+
+
 func _physics_process(delta: float) -> void:
 	var focus: Vector2 = world.focus
 	_refresh -= delta

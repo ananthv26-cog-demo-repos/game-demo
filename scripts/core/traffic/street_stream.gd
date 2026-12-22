@@ -42,6 +42,7 @@ var tram: Driver
 var rng := RandomNumberGenerator.new()
 var refresh := 0.0
 var last_focus := Vector2.INF
+var park_lanes: Dictionary[PackedVector2Array, bool] = {}
 var signals: Dictionary[Vector2, Lights] = {}
 var controlled: Dictionary[Vector2, bool] = {}
 
@@ -145,13 +146,7 @@ func _init(city: World) -> void:
 		# A red queue can fill the entire short feeder blocks on Columbus.
 		if lane[-1] == Lights.COLUMBUS and lane[0].distance_to(lane[-1]) < 55:
 			controlled[lane[0]] = true
-		if not exits.has(lane[0]):
-			exits[lane[0]] = []
-		exits[lane[0]].append(lane)
-		var cell := Vector2i((lane[0].lerp(lane[-1], 0.5) / CELL).floor())
-		if not cells.has(cell):
-			cells[cell] = []
-		cells[cell].append(lane)
+		add_lane(lane, false)
 	for p in network[1]:
 		track.add_point(Vector2(p[0], p[1]))
 	for links: Array in exits.values():
@@ -212,6 +207,18 @@ func _fork_clearance(path: Curve2D, other: Curve2D, reverse: bool) -> float:
 			return CORNER + distance
 		distance += path.bake_interval
 	return CORNER + length
+
+
+func add_lane(lane: PackedVector2Array, park := true) -> void:
+	if park:
+		park_lanes[lane] = true
+	if not exits.has(lane[0]):
+		exits[lane[0]] = []
+	exits[lane[0]].append(lane)
+	var cell := Vector2i((lane[0].lerp(lane[-1], 0.5) / CELL).floor())
+	if not cells.has(cell):
+		cells[cell] = []
+	cells[cell].append(lane)
 
 
 func _physics_process(delta: float) -> void:
@@ -391,9 +398,10 @@ func _stream(focus: Vector2) -> void:
 	for entry in nearby:
 		var lane: PackedVector2Array = entry[1]
 		var length := lane[0].distance_to(lane[-1])
-		if length < 44:
+		var park := park_lanes.has(lane)
+		if length < 44 and not (park and arrival and length >= 36):
 			continue
-		var offset := rng.randf_range(12, length - 32)
+		var offset := rng.randf_range(12, length - 32) if length >= 44 else length / 2 - CORNER
 		if offset + CORNER < fork_exits.get(lane, 0.0):
 			continue
 		var p := lane[0].lerp(lane[-1], (offset + CORNER) / length)
@@ -409,7 +417,9 @@ func _stream(focus: Vector2) -> void:
 			continue
 		p = car.path.sample_baked(offset)
 		radius = p.distance_to(focus)
-		if radius < (16 if arrival else 138) or radius > 220 or not _clear(p):
+		# A single access road cannot absorb the downtown grid's arrival rate.
+		var gap := 30.0 if not arrival and park else 14.0
+		if radius < (16 if arrival else 138) or radius > 220 or not _clear(p, gap):
 			car.free()
 			continue
 		car.cruise = rng.randf_range(7.4, 11.8)
@@ -425,11 +435,11 @@ func _stream(focus: Vector2) -> void:
 			break
 
 
-func _clear(p: Vector2) -> bool:
+func _clear(p: Vector2, gap := 14.0) -> bool:
 	if tram and tram.xz().distance_to(p) < 12:
 		return false
 	for car in cars:
-		if car.xz().distance_to(p) < 14:
+		if car.xz().distance_to(p) < gap:
 			return false
 	return true
 
@@ -441,7 +451,9 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	var incoming := lane[-2].direction_to(lane[-1])
 	car.on_broadway = absf(incoming.x) > 0.9
 	var best := -INF
-	for candidate: PackedVector2Array in exits[car.junction]:
+	var junction_exits: Array = exits[car.junction]
+	var park_access := junction_exits.size() > 2 and junction_exits.any(func(link): return park_lanes.has(link))
+	for candidate: PackedVector2Array in junction_exits:
 		if candidate[-1] == lane[0]:
 			continue
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
@@ -452,6 +464,10 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 				if (candidate[-1] == Lights.COLUMBUS and other.next_lane == candidate) or (
 						other.approach == car.junction and other.junction == candidate[-1]):
 					score -= 1.4
+		# Prefer the through lanes at the park entrance. The short connector
+		# cannot hold even one car between the two junction stop zones.
+		if park_access and candidate[0].distance_to(candidate[-1]) < STOP_CENTER * 2 + 4.8:
+			score -= 4
 		if score > best:
 			car.next_lane = candidate
 			best = score
