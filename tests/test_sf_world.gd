@@ -335,10 +335,18 @@ func _test_route(atlas: Control) -> void:
 	route.update(Streets.TOP - Streets.HYDE * 19, pin, true, -Streets.HYDE, 0.1)
 	_check(route.remaining < distance - 25 and route.rerouted == 0, "progress past first turn")
 	var corner := Vector2(-2148, -541.43)
+	var alley := Vector2(-2239.18, -526.2)
+	var next_right := Vector2(-2142.8, -509.97)
+	_check(not route.path.has(alley) and route.path.has(next_right),
+			"drive past the impassable Pacific Print bend to the next right on Hyde")
 	for meters in range(-250, 9, 2):
 		route.update(corner - Streets.HYDE * meters, pin, true, -Streets.HYDE, 0.1)
-	_check(route.rerouted > 0 and route.turn_distance < 25 and route.course.dot(-Streets.HYDE) > 0.9,
-			"missed turn reroutes on the current street, not back up one-way Hyde")
+	_check(route.rerouted == 0 and route.turn_distance < 25 and route.course.dot(-Streets.HYDE) > 0.9,
+			"passing the alley on one-way Hyde is the default route, not a missed turn")
+	for meters in range(0, 17, 2):
+		route.update(next_right + Streets.EAST * meters, pin, true, Streets.EAST, 0.1)
+	_check(route.rerouted > 0 and route.course.dot(Streets.EAST) > 0.9,
+			"taking the left instead of the right reroutes forward on the current street")
 	var dry := true
 	for i in range(1, route.path.size()):
 		var a := route.path[i - 1]
@@ -351,6 +359,12 @@ func _test_route(atlas: Control) -> void:
 	var south := Vector2(-east.y, east.x)
 	var stop := mission + east * 24.5
 	_check(route.path[-1].distance_to(stop) < 0.1, "driving endpoint stays clear of the red curb")
+	route.update(alley + Streets.EAST * 20, alley - Streets.HYDE * 20, false, -Streets.EAST, 0.1)
+	_check(route.path.has(alley) and route.remaining < 42, "Pacific Print stays walkable")
+	var clear_corner := Vector2(-2158.51, -164.6)
+	route.update(Vector2(-2146.07, -84.07).lerp(clear_corner, 0.5),
+			clear_corner.lerp(Vector2(-2097.49, -173.84), 0.5), true, Streets.HYDE, 0.1)
+	_check(route.path.has(clear_corner) and route.remaining < 75, "leave drivable square bends open")
 	route.update(Vector2(-2079.2, 3255), pin, false, Vector2.UP, 0.1)
 	_check(route.remaining < 110 and route.course.y > 0.9 and route.turn_distance < 17
 			and route.path.has(Vector2(-2088.45, 3271.94)), "walk back to 16th via its short crossing")

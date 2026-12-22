@@ -6,6 +6,8 @@ const SIDEWALK := 13.0
 const CURB := 6.5
 const DIVIDED_WIDTH := 26.0
 const CityData := preload("res://scenes/world/city_data.gd")
+const Dynamics := preload("res://scenes/vehicles/ev_dynamics.gd")
+const TURN_RADIUS := (Dynamics.REAR - Dynamics.FRONT) / tan(0.55)
 # The marked curb is red for the first 16 m (ground.gdshader). Leave
 # room for the full EV and a few metres of stopping error either way.
 const STOP_MARGIN := 19.0
@@ -37,14 +39,24 @@ var _walk := AStar2D.new()
 var _ids: Dictionary[Vector2, int] = {}
 var _segments: Array[PackedVector2Array] = []
 var _opposite: Dictionary[Vector2, PackedVector2Array] = {}
+var _city: CityData
+var _bends: Dictionary[Vector2, PackedVector2Array] = {}
 var _turns: Dictionary[Vector2, float] = {}
 var _last_search := Vector2.INF
 var _end := PackedVector2Array()
 
 
 func _init(exits: Dictionary, city: CityData) -> void:
+	_city = city
 	for lanes: Array in exits.values():
 		for lane: PackedVector2Array in lanes:
+			# Only an internal lane bend forces the car through the corner.
+			# A junction may also have a straight-through movement.
+			for i in range(1, lane.size() - 1):
+				var incoming := lane[i - 1].direction_to(lane[i])
+				var outgoing := lane[i].direction_to(lane[i + 1])
+				if not exits.has(lane[i]) and incoming.dot(outgoing) < 0.5:
+					_bends[lane[i]] = PackedVector2Array([incoming, outgoing])
 			# Only pair lanes sharing both junctions. Nearby parallel streets
 			# and standalone one-ways must still detect wrong-way travel.
 			for reverse: PackedVector2Array in exits.get(lane[-1], []):
@@ -123,6 +135,31 @@ func _driving_start(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 	return edge
 
 
+func _blocked_bend(points: PackedVector2Array) -> bool:
+	# Check only bends the route uses. Footprints live in compressed city
+	# tiles indexed by centroid, so include buildings across tile boundaries.
+	for p in points:
+		if not _bends.has(p):
+			continue
+		var directions := _bends[p]
+		_bends.erase(p)
+		var incoming := directions[0]
+		var angle := incoming.angle_to(directions[1])
+		var radius := incoming.orthogonal() * signf(angle) * TURN_RADIUS
+		var center := p - incoming * TURN_RADIUS * tan(absf(angle) / 2) - radius
+		# Sweep the rear axle through a full-lock, low-speed turn.
+		var arc := PackedVector2Array()
+		for step in range(1, 8):
+			arc.append(center + radius.rotated(angle * step / 8.0))
+		for cell in CityData._cells(Rect2(p, Vector2.ZERO).grow(64)):
+			for lot in _city.footprints_in_cell(cell):
+				for sample in arc:
+					if CityData.distance_to(sample, lot.rings[0]) < 1.07:
+						_car.set_point_disabled(_ids[p])
+						return true
+	return false
+
+
 func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 	var start := _driving_start(origin, forward) if driving else _nearest(origin, SIDEWALK)
 	var end := _end
@@ -138,7 +175,7 @@ func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 		start = [start[1], start[0], start[2]]
 	var a := _ids[start[0]]
 	var b := _ids[start[1]]
-	var ahead := graph.are_points_connected(a, b, false)
+	var ahead := graph.are_points_connected(a, b, false) and not graph.is_point_disabled(b)
 	if ahead:
 		graph.connect_points(START, b, false)
 	if graph.are_points_connected(b, a, false):
@@ -156,6 +193,10 @@ func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 					end[2] - start[2]).dot(end[1 - i] - end[i]) >= 0:
 				graph.connect_points(START, END, false)
 	var points := graph.get_point_path(START, END)
+	while driving and _blocked_bend(points):
+		if graph.is_point_disabled(b) and blocked:
+			graph.connect_points(START, a, false)
+		points = graph.get_point_path(START, END)
 	if blocked:
 		graph.connect_points(b, a, false)
 	graph.remove_point(START)
