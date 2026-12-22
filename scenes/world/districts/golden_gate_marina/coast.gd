@@ -41,6 +41,8 @@ func _process(_delta: float) -> void:
 					node.rotation.y = 0.075
 					_bridge_walks(node)
 				add_child(node)
+				if section == "Span":
+					node.add_child(preload("bridge_traffic.gd").new())
 		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
 			pending[section] = true
 

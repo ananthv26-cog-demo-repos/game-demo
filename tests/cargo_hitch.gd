@@ -55,6 +55,16 @@ func _visit(section: String, drop: float) -> void:
 		return
 	if section == "Marina":
 		player.position = drone.pickup + Vector3.UP * 0.3
+	else:
+		var spawn: Vector3 = player.position
+		player.position = drone.pickup + Vector3.BACK * 1.0 + Vector3.UP * 0.04
+		drone.time = 2.8
+		player.set_controls_enabled(true)
+		await _ticks(60)
+		_check("Catch" in player.cargo.hint and player.camera.is_position_in_frustum(drone.frame.global_position),
+			"Terrace catch prompt keeps the rail in view")
+		player.set_controls_enabled(false)
+		player.position = spawn
 	drone.time = 1.8
 	await _press("cargo_grab")
 	_check(not player.cargo.ride and player.cargo.hint.is_empty(), "No boarding outside on-foot mode")
