@@ -37,6 +37,7 @@ func _run() -> void:
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
+	await _road_weather()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -237,6 +238,37 @@ func _crest(wet: bool, rounded: bool) -> float:
 	_check(absf(camera.rotation.y - car.rotation.y) < 0.03, "Camera catches up after correction")
 	car.free()
 	return minimum
+
+
+# The lab still reports its rainy default here, as it does when the city clock lights the road.
+func _road_weather() -> void:
+	const Presets := preload("res://scripts/core/environment_presets.gd")
+	var lab := root.get_node("TuningLab")
+	_check(lab.get_state().environment.preset == "sf_dusk_rain", "Lab preset stays rainy")
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	Presets.apply(sky, &"sf_midnight_neon")
+	root.add_child(sky)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 60)
+	car.freeze = false
+	root.add_child(car)
+	car.linear_velocity = Vector3(0, 0, -15)
+	for preset in [&"sf_midnight_neon", &"sf_dusk_rain", &"sf_golden_optimism"]:
+		Presets.apply(sky, preset)
+		lab.tuning_changed.emit(lab.get_state())
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var wet := float(preset == &"sf_dusk_rain")
+		_check(car.wetness == wet and Presets.road_wetness(sky.environment) == wet, "EV follows %s road" % preset)
+		_check(car.water.count(0.0) == (0 if wet else 4), "Tire water on %s road" % preset)
+	car.wetness = 1.0
+	await process_frame
+	await process_frame
+	_check(car.wetness == 1.0, "Pinned wetness holds until the road changes")
+	car.free()
+	sky.free()
 
 
 func _measure(wet: bool) -> Dictionary:
