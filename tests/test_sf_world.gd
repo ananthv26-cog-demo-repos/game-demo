@@ -470,6 +470,7 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_parallel_routes(stream)
 	_test_junction_queue(stream)
 	_test_exit_crosswalk(stream)
 
@@ -498,6 +499,23 @@ func _test_exit_crosswalk(stream: Traffic) -> void:
 	walker._waiting = false
 	_check(stream._crossing_occupied(car), "yield as soon as the walker commits")
 	walker.free()
+	car.free()
+
+
+func _test_parallel_routes(stream: Traffic) -> void:
+	var lane := PackedVector2Array([Vector2(-486.98, 1316.3), Vector2(-439.04, 1363.83)])
+	var car := Traffic.Driver.new()
+	var state := stream.rng.state
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	var expected := car.next_lane
+	car.next_lane = lane
+	stream.cars.append(car)
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	_check(car.next_lane == expected, "an active car does not count its own provisional route")
+	stream.rng.state = state
+	stream.cars.clear()
 	car.free()
 
 

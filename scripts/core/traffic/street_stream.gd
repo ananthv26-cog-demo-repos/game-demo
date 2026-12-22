@@ -291,6 +291,7 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.waited = 0
 	var incoming := lane[-2].direction_to(lane[-1])
 	var best := -INF
+	var chosen := PackedVector2Array()
 	for candidate: PackedVector2Array in exits[car.junction]:
 		if candidate[-1] == lane[0]:
 			continue
@@ -302,8 +303,9 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 			demand = maxi(demand, _traffic_load(next))
 		score -= 0.4 * demand
 		if score > best:
-			car.next_lane = candidate
+			chosen = candidate
 			best = score
+	car.next_lane = chosen
 	var outgoing := car.next_lane[0].direction_to(car.next_lane[1])
 	car.turning = incoming.dot(outgoing) < 0.8
 	car.distance = offset
