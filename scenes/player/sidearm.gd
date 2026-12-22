@@ -86,9 +86,9 @@ func holster() -> void:
 	camera.fov = camera.base_fov
 
 
-func sight() -> Transform3D:
+func sight(recoil := _recoil) -> Transform3D:
 	var eye: Vector3 = player.get_global_transform_interpolated().origin + Vector3.UP * (player.capsule.shape.height - 0.17)
-	var angles := Vector3(deg_to_rad(camera.pitch + _recoil), camera.yaw, 0)
+	var angles := Vector3(deg_to_rad(camera.pitch + recoil), camera.yaw, 0)
 	return Transform3D(Basis.from_euler(angles), eye)
 
 
@@ -109,14 +109,16 @@ func _physics_process(delta: float) -> void:
 		else:
 			_reload()
 		_tap = false
+	_recoil *= exp(-10.0 * delta)
 
 
 func _process(delta: float) -> void:
 	if not aiming:
 		return
-	_recoil *= exp(-10.0 * delta)
 	_animate(delta)
-	camera.global_transform = sight()
+	# Shots use the tick's recoil; the drawn view keeps settling between ticks.
+	var since := Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
+	camera.global_transform = sight(_recoil * exp(-10.0 * since))
 
 
 func _reload() -> void:
