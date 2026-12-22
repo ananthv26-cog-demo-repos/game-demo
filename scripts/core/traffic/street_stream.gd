@@ -100,6 +100,11 @@ func _init(city: World) -> void:
 func _physics_process(delta: float) -> void:
 	for lights: Lights in signals.values():
 		var owner_car: Driver = reservations.get(lights.junction)
+		# A blocked driver still at the bar must not hold WALK indefinitely.
+		if owner_car and lights.leading_turn and lights.turn_time >= 2.0 \
+				and owner_car.speed < 0.1 and owner_car.distance <= owner_car.yield_at + 0.01:
+			_release(owner_car)
+			owner_car = null
 		lights.advance(delta, owner_car != null, cars)
 		# Only the holder already past the bar or too close to stop on
 		# amber may finish. Never strand the next phase behind a red owner.

@@ -32,6 +32,7 @@ func _run() -> void:
 		for cycle in 2:
 			await _queue(stream, lights, cycle)
 	_test_turn_priority(stream.signals[Lights.COLUMBUS])
+	_test_blocked_turn(stream)
 	foot.free()
 	stream.free()
 	city.free()
@@ -120,6 +121,27 @@ func _test_turn_priority(lights: Lights) -> void:
 	_check(lights.aspect(true) == Lights.GREEN and not lights.walk(true), "extend for held queue")
 	lights.advance(3, false, [driver])
 	_check(lights.aspect(true) == Lights.AMBER, "only one extension")
+	driver.free()
+
+
+func _test_blocked_turn(stream: Stream) -> void:
+	var lights := stream.signals[Lights.COLUMBUS]
+	var driver := Driver.new()
+	driver.junction = lights.junction
+	driver.on_broadway = true
+	driver.turning = true
+	driver.distance = driver.yield_at + 0.001
+	lights.phase = Lights.BROADWAY_GO
+	lights.remaining = 16
+	lights.leading_turn = true
+	lights.walk_enabled = false
+	lights.turn_time = 0
+	stream.reservations[lights.junction] = driver
+	for i in 180:
+		stream._physics_process(1.0 / 60)
+	_check(not stream.reservations.has(lights.junction), "blocked turn at the bar yields its slot")
+	_check(lights.walk(true), "blocked turn cannot freeze WALK")
+	stream.reservations.erase(lights.junction)
 	driver.free()
 
 
