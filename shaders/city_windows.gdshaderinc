@@ -15,7 +15,7 @@ vec3 street_glint(vec2 eye, float facing, float distance_m, float night) {
 	float lod = clamp(log2(1.0 + 0.14 * distance_m + 2.0 * dot(dir, dir)), 1.1, 4.5);
 	vec3 across = textureLod(window_returns, vec2(uv.x, 0.5 + uv.y * 0.5), lod).rgb;
 	float fresnel = 1.0 - clamp(facing, 0.0, 1.0);
-	float reflectance = 0.115 + 0.75 * fresnel * fresnel;
+	float reflectance = 0.069 + 0.41 * fresnel * fresnel;
 	return across * reflectance * mix(vec3(0.79, 0.93, 1.0), vec3(0.18, 0.24, 0.37), night);
 }
 
@@ -35,7 +35,7 @@ vec3 window_light(vec2 pane_uv, vec2 eye, float facing, float distance_m,
 	vec2 travel = (0.5 - sign(ray) * (entry - 0.5)) / max(abs(ray), vec2(0.0001));
 	float depth = min(1.0, min(travel.x, travel.y));
 	vec2 hit = entry + ray * depth;
-	float lod = clamp(log2((distance_m + 1.0) * 0.17 / max(0.24, facing)), 0.0, 4.5);
+	float lod = clamp(log2((distance_m + 1.0) * 0.115 / max(0.32, facing)), 0.0, 4.5);
 	vec3 room;
 	if (depth >= 1.0) {
 		room = textureLod(window_layers, window_tile(slot, hit, lod) / vec2(4.0, 8.0), lod).rgb;
@@ -47,7 +47,7 @@ vec3 window_light(vec2 pane_uv, vec2 eye, float facing, float distance_m,
 		room = textureLod(window_returns, window_tile(finish, surface, lod) * 0.25, lod).rgb;
 		room *= 0.46 + 0.41 * smoothstep(0.0, 0.48, depth);
 	}
-	float front = 0.22 + 0.17 * seed;
+	float front = 0.15 + 0.13 * seed;
 	if (depth > front) {
 		vec2 layer = entry + ray * front;
 		if (seed > 0.56) layer.x = 1.0 - layer.x;
@@ -62,5 +62,5 @@ vec3 window_light(vec2 pane_uv, vec2 eye, float facing, float distance_m,
 	room = mix(room, tint * (0.12 + 0.12 * seed) * slat, blind);
 	float jamb = smoothstep(0.0, 0.08, depth);
 	vec3 through = room * mix(vec3(1.0), tint, 0.44) * light * (0.22 + 0.78 * jamb);
-	return mix(through * smoothstep(0.04, 0.68, facing) + street_glint(eye, facing, distance_m, night), average, far);
+	return mix(through * smoothstep(0.04, 0.50, facing) + street_glint(eye, facing, distance_m, night), average, far);
 }

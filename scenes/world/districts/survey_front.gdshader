@@ -30,6 +30,12 @@ float bar(float d, float width, float aa) {
 	return 1.0 - smoothstep(width - aa, width + aa, abs(d));
 }
 
+float aperture(vec2 p, float width, float height, float arch) {
+	float x = abs(p.x - 0.5);
+	float rise = arch * (1.0 - sqrt(max(0.0, 1.0 - (x*x)/(width*width))));
+	return max(x-width, max(p.y-0.5-height, 0.5-height+rise-p.y));
+}
+
 void fragment() {
 	bool mill = style == 3;
 	bool stone = style == 4;
@@ -60,32 +66,39 @@ void fragment() {
 		float floor_use = noise_at(vec2(id, cell.y + 105.0));
 		float width = 0.285 + 0.07 * elevation;
 		float height = 0.305;
-		float sash = bar(p.y - 0.47, 0.011, aa.y);
+		vec2 eye = vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW));
+		float facing = abs(dot(NORMAL, VIEW));
+		// Intersect the masonry opening, then the inset frame. The gap is
+		// roughly 35 cm in a mill, shallower in curtain wall construction.
+		float setback = mill ? 0.085 : (office || future ? 0.017 : 0.057);
+		vec2 frame = p - eye * setback / max(0.105, facing);
+		float sash = bar(frame.y - 0.47, 0.011, aa.y);
 		if (mill) {
 			width = 0.379;
 			height = 0.347;
-			sash = max(bar(fract(p.x*8.0)-0.5,0.033,aa.x*8.0),bar(fract(p.y*6.0),0.04,aa.y*6.0));
+			sash = max(bar(fract(frame.x*8.0)-0.5,0.033,aa.x*8.0),bar(fract(frame.y*6.0),0.04,aa.y*6.0));
 		} else if (stone || deco) {
 			width = stone ? 0.352 : 0.306;
 			height = stone ? 0.32 : 0.419;
-			sash = max(bar(d.x,0.013,aa.x), bar(p.y-0.345,0.01,aa.y));
+			sash = max(bar(frame.x-0.5,0.013,aa.x), bar(frame.y-0.345,0.01,aa.y));
 		} else if (office || future) {
 			width = future ? 0.483 : 0.468;
 			height = future ? 0.425 : 0.34;
-			sash = bar(p.y-0.265,0.007,aa.y);
+			sash = bar(frame.y-0.265,0.007,aa.y);
 		}
 		if (retail) {
 			width = 0.439;
 			height = 0.34;
-			sash = max(bar(d.x,0.009,aa.x),bar(p.y-0.32,0.012,aa.y));
+			sash = max(bar(frame.x-0.5,0.009,aa.x),bar(frame.y-0.32,0.012,aa.y));
 		}
 		// Segmental lintels in converted warehouses; round heads on the attic of the Rialto type.
 		float arch = mill ? 0.174 : (stone && cell.y == 0.0 ? 0.26 : 0.0);
-		float rise = arch * (1.0-sqrt(max(0.0,1.0-pow(d.x/width,2.0))));
-		float opening = max(d.x-width, max(p.y-0.5-height, 0.5-height+rise-p.y));
+		float opening = aperture(p, width, height, arch);
+		float inset = aperture(frame, width, height, arch);
 		float blend = max(aa.x,aa.y)*0.65;
-		float trim = bar(opening,0.024,blend);
-		float pane = (1.0-smoothstep(-blend,blend,opening+0.012)) * (1.0-sash);
+		float cut = 1.0 - smoothstep(-blend, blend, opening);
+		float trim = bar(inset,0.018,blend);
+		float pane = cut * (1.0-smoothstep(-blend,blend,inset+0.018)) * (1.0-sash);
 		float course = bar(p.y-0.903,0.018,aa.y);
 		vec3 casing = paint * (mill || office ? 0.19 : 2.65);
 		if (style == 1) {
@@ -101,8 +114,12 @@ void fragment() {
 		if (office) ALBEDO *= 0.28+course;
 		else ALBEDO *= 1.0 + course*0.42 - 0.41*bar(p.y-0.946,0.018,aa.y);
 		ALBEDO *= 0.59 + 0.41*smoothstep(0.0,0.16,UV.y);
-		ALBEDO = mix(ALBEDO,casing,max(trim,sash*step(opening,0.0)));
-		vec2 eye = vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW));
+		float edge_depth = clamp(-opening / max(0.001, inset-opening), 0.0, 1.0);
+		float sill = step(0.5+height,frame.y);
+		vec3 jamb = ALBEDO * mix(0.84,0.19,edge_depth) * (0.67+1.4*sill);
+		ALBEDO = mix(ALBEDO, jamb, cut * smoothstep(-blend,blend,inset));
+		ALBEDO = mix(ALBEDO,casing,cut*max(trim,sash*step(inset,0.0)));
+		ALBEDO *= 1.0 + 0.42*bar(opening-0.009,0.007,blend);
 		vec2 inner = p - eye * 0.127 / max(0.22,abs(dot(NORMAL,VIEW)));
 		float reveal = smoothstep(0.0,0.055,min(width-abs(inner.x-0.5),height-abs(inner.y-0.5)));
 		float shade = step(inner.y,room*0.95-0.1);
@@ -115,22 +132,22 @@ void fragment() {
 		vec3 glow = lamp * lit * detail * (0.14+0.49*darkness);
 		float distance_m = length(VERTEX);
 		if (pane > 0.0 && (retail || distance_m < 104.0)) {
-			float facing = abs(dot(NORMAL, VIEW));
 			vec2 sight = vec2(-eye.x, eye.y);
+			vec2 glass_uv = 0.5 + (frame-0.5) / (2.0*vec2(width,height));
 			if (retail) {
 				float bays = mill ? 1.0 : 2.0;
 				float shop = floor(cell.x / bays);
 				float slot = mod((mod(round(UV2.x), 8.0) + shop) * 3.0, 8.0);
 				float tenant = noise_at(vec2(id, shop + 139.0));
-				vec2 entry = vec2(1.0 - (mod(cell.x, bays) + p.x) / bays, p.y);
-				float light = 0.22 + darkness * mix(-0.16, 0.79, smoothstep(0.19, 0.52, tenant));
+				vec2 entry = vec2(1.0 - (mod(cell.x, bays) + glass_uv.x) / bays, glass_uv.y);
+				float light = 0.33 + darkness * mix(-0.27, 0.68, smoothstep(0.19, 0.52, tenant));
 				glow = window_light(entry, sight, facing, distance_m, mill ? 1.42 : 1.66,
 					slot, tenant, darkness, light);
 			} else {
 				bool work = office || stone || deco;
 				float slot = (work ? 12.0 : 8.0) + mod(floor(elevation * 4.0) + cell.x + 3.0 * cell.y, 4.0);
 				float light = 0.067 + lit * (0.23 + darkness * 1.08);
-				vec3 near_room = window_light(vec2(1.0-p.x, p.y), sight, facing, distance_m,
+				vec3 near_room = window_light(vec2(1.0-glass_uv.x, glass_uv.y), sight, facing, distance_m,
 					mill ? 1.38 : 0.78, slot, room, darkness, light);
 				glow = mix(near_room, glow, smoothstep(60.0, 104.0, distance_m));
 			}
@@ -142,8 +159,9 @@ void fragment() {
 			EMISSION += darkness * ALBEDO * vec3(1.0,0.51,0.21) * (0.14+uplight);
 		}
 		NORMAL_MAP_DEPTH = mix(0.61,0.025,pane);
-		METALLIC = mix(METALLIC,texture(alloy,tile).r * 0.66,pane);
-		ROUGHNESS = mix(ROUGHNESS,0.105+room*0.067,pane);
+		METALLIC = mix(METALLIC,texture(alloy,tile).r * 0.09,pane);
+		SPECULAR = mix(0.5,0.20,pane);
+		ROUGHNESS = mix(ROUGHNESS,0.245+room*0.05,pane);
 		if (future) {
 			float ribbon = bar(UV.y-0.062,0.021,aa.y);
 			float blade = bar(d.x,0.038,aa.x) * step(0.55,room);
