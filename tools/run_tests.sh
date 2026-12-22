@@ -9,6 +9,7 @@ godot_bin="${GODOT:-godot}"
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/lane_clearance.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/marina_traffic.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/helicopter.gd
+"$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/soma_mission.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/residents.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/vehicle_test.gd
 "$godot_bin" --headless --path . --fixed-fps 60 --script res://tests/chispa_approach.gd
