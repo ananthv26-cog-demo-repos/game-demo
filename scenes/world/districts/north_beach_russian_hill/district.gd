@@ -33,6 +33,7 @@ var world: World
 var streets: Streets
 var blocks: Blocks
 var frontages := Frontages.new()
+var _homes: Frontages
 var trees: StreetTrees
 var _shrub_leaves_mat: StandardMaterial3D
 var tiles: Dictionary[Vector2i, Node3D] = {}
@@ -62,7 +63,8 @@ func _ready() -> void:
 	var traffic := world.get_node_or_null("StreetTraffic")
 	if traffic:
 		blocks.lanes = traffic.exits.values()
-	trees = StreetTrees.new()
+	if not trees:
+		trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
 	streets.ridgeline(self, world.get_node("Terrain").material)
@@ -91,6 +93,8 @@ func is_streaming_idle() -> bool:
 func _process(_delta: float) -> void:
 	streets.set_wetness(World.Presets.road_wetness(get_world_3d().environment))
 	var installed_zone := false
+	if not _homes and world.focus.distance_to(TOP + EAST * 74) < 310.0:
+		_homes = frontages.fork()
 	installed_zone = _stream_async(TOP + EAST * 74, "_lombard", _bake_lombard, _install_lombard, 310.0, installed_zone)
 	# Prefetch the nine resident models and square assets on approach, not for every hill crossing.
 	if world.focus.distance_to(SQUARE) < 620:
@@ -324,37 +328,57 @@ func _bake_lombard(out: Dictionary) -> void:
 	out["approach_road"] = streets.road_arrays(streets.line(Vector2(-2339.02, -792.79), TOP))
 	out["flower_beds"] = streets.flower_beds_arrays(path)
 	out["garden"] = Garden.new().bake(streets, path)
-
-
-func _install_lombard(parent: Node3D, data: Dictionary) -> void:
-	streets.road_install(parent, data["brick_road"], true)
-	streets.road_install(parent, data["approach_road"])
-	frontages.signpost(parent, streets.at(TOP - EAST * 6.4 + NORTH * 6.4), YAW)
-	for side: int in [-1, 1]:
-		for i in 7:
-			var p := TOP - EAST * (14 + i * 14) + NORTH * side * 7.4
-			_tree(parent, p, i * 1.4, 2.55 - i * 0.13, i * 2 + (0 if side < 0 else 1))
-			_model(parent, LAMP, p - EAST * 6, YAW)
-			_light(parent, streets.at(p - EAST * 6, 3.6), "ffca84")
-		_tree(parent, TOP + EAST * 9 + NORTH * side * 10, side, 2.42, 0 if side < 0 else 1)
-	streets.planting_install(parent, data["flower_beds"])
-	var border := Garden.install(parent, data.garden)
-	frontages.begin_house_batch(parent)
+	var homes := []
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
-			var house := frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true)
-			if i == 13:
-				frontages.corner(house, side, border)
-			elif (i * 3 + side) % 4 == 1:
-				frontages.clerestory(house, side)
+			homes.append([streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side])
+	_homes.bake_facades(homes)
+
+
+func _install_lombard(parent: Node3D, data: Dictionary) -> void:
+	frontages.adopt(_homes)
+	streets.road_install(parent, data["brick_road"], true)
+	streets.road_install(parent, data["approach_road"])
+	streets.planting_install(parent, data["flower_beds"])
+	_later(parent, TOP, frontages.signpost.bind(parent, streets.at(TOP - EAST * 6.4 + NORTH * 6.4), YAW))
+	for side: int in [-1, 1]:
+		for i in 7:
+			var p := TOP - EAST * (14 + i * 14) + NORTH * side * 7.4
+			_later(parent, p, _tree.bind(parent, p, i * 1.4, 2.55 - i * 0.13, i * 2 + (0 if side < 0 else 1)))
+			_later(parent, p, _lombard_lamp.bind(parent, p - EAST * 6, 3.6, "ffca84"))
+		var corner := TOP + EAST * 9 + NORTH * side * 10
+		_later(parent, corner, _tree.bind(parent, corner, side, 2.42, 0 if side < 0 else 1))
+	_later(parent, TOP + EAST * 74, _lombard_garden.bind(parent, data))
+	_later(parent, TOP, frontages.begin_house_batch.bind(parent))
+	for side: int in [-1, 1]:
+		for i in 14:
+			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
+			_later(parent, p, _lombard_house.bind(parent, p, side, i, data))
 			var tree := p - NORTH * side * 3.2
 			if i % 3 == 1:
-				_tree(parent, tree, i, 1.65, i + (0 if side < 0 else 2))
+				_later(parent, tree, _tree.bind(parent, tree, i, 1.65, i + (0 if side < 0 else 2)))
 			elif i % 4 == 0:
-				_model(parent, LAMP, tree, YAW)
-				_light(parent, streets.at(tree, 3.7), "ffce8f")
-	frontages.end_house_batch()
+				_later(parent, tree, _lombard_lamp.bind(parent, tree, 3.7, "ffce8f"))
+	# Queued with the district so a batch that was begun always ends.
+	_later(self, TOP, frontages.end_house_batch)
+
+
+func _lombard_garden(parent: Node3D, data: Dictionary) -> void:
+	data["border"] = Garden.install(parent, data["garden"])
+
+
+func _lombard_house(parent: Node3D, p: Vector2, side: int, i: int, data: Dictionary) -> void:
+	var house := frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true)
+	if i == 13:
+		frontages.corner(house, side, data["border"])
+	elif (i * 3 + side) % 4 == 1:
+		frontages.clerestory(house, side)
+
+
+func _lombard_lamp(parent: Node3D, p: Vector2, height: float, color: String) -> void:
+	_model(parent, LAMP, p, YAW)
+	_light(parent, streets.at(p, height), color)
 
 
 func _bake_hyde(out: Dictionary) -> void:

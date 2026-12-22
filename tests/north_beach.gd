@@ -253,6 +253,7 @@ func _test_square(district: Node3D) -> void:
 		_check(door.get_node("Inside").overlaps_body(walker), "inside " + id)
 		await _walk(walker, door.global_basis.z)
 		_check(door.to_local(walker.global_position).z > 5.5, "back to street " + id)
+	var kits: int = district.frontages.elevations._kits.size()
 	world.focus = Streets.TOP
 	for i in 4:
 		await process_frame
@@ -267,6 +268,8 @@ func _test_square(district: Node3D) -> void:
 	var bartender := bar.get_node_or_null("Room/Sal")
 	_check(bartender != null and bartender.memory.get(walker.get_instance_id()) == "met",
 		"returning visitors remembered after a trip to Lombard")
+	_check(district.frontages.elevations._kits.size() == kits,
+		"plaza reloads keep no facade meshes behind")
 	walker.free()
 
 
@@ -303,7 +306,10 @@ func _test_terraces(zone: Node3D, path: Curve2D) -> void:
 
 func _test_elevations(district: Node3D) -> void:
 	var shapes := {}
+	var baked: Array = district._homes.shells.values()
 	for house in district.get_node("_lombard").get_children():
+		if house.scene_file_path.get_file() in ["painted_bays.glb", "terrace_cafe.glb"]:
+			_check(house.get_child(0).mesh in baked, "Lombard homes are built off the main thread")
 		if not house.scene_file_path.ends_with("painted_bays.glb"):
 			continue
 		var facade := house.get_child(0) as MeshInstance3D
@@ -314,6 +320,26 @@ func _test_elevations(district: Node3D) -> void:
 		_check(slots.get("Room") is ShaderMaterial and not slots.has("Shop"), "residential glass above a stoop")
 		shapes[facade.mesh.get_faces().size()] = true
 	_check(shapes.size() >= 6, "Lombard varies upper-floor geometry, not just paint")
+	var expected := 0
+	var houses := AABB()
+	var merged := 0
+	var facades := AABB()
+	var baked_facades: Array = district.frontages._facade_meshes.values()
+	for child in district.get_node("_lombard").get_children():
+		if child is MeshInstance3D and child.mesh in baked_facades:
+			merged += child.mesh.surface_get_array_len(0)
+			var box: AABB = child.global_transform * child.mesh.get_aabb()
+			facades = box if facades.size == Vector3.ZERO else facades.merge(box)
+		elif child.scene_file_path.get_file() in ["painted_bays.glb", "terrace_cafe.glb"]:
+			var facade := child.get_child(0) as MeshInstance3D
+			_check(not facade.visible, "batched Lombard facades are hidden on the house")
+			for s in facade.mesh.get_surface_count():
+				if not facade.get_active_material(s) is ShaderMaterial:
+					expected += facade.mesh.surface_get_array_len(s)
+			var box: AABB = facade.global_transform * facade.mesh.get_aabb()
+			houses = box if houses.size == Vector3.ZERO else houses.merge(box)
+	_check(expected > 0 and merged == expected, "Lombard's merged facades keep every painted vertex")
+	_check(facades.get_center().distance_to(houses.get_center()) < 1.0, "Lombard's merged facades sit on the houses")
 	var blocks := Blocks.new(Streets.new(world.data))
 	var records := world.data.footprints_in_cell(Vector2i((Streets.TOP / 256).floor()))
 	var tile := blocks.build(records)

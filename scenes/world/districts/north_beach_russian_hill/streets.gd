@@ -188,7 +188,7 @@ func road_install(parent: Node3D, road_data: Dictionary, brick := false, cable :
 		var entrance: CityData.BrickEntry = road_data["entrance"]
 		data.brick_entries.append(entrance)
 		road_mesh.tree_exiting.connect(func(): data.brick_entries.erase(entrance))
-		road_mesh.create_trimesh_collision()
+		_solid(road_mesh, road_data["deck"])
 		_install_curbs(parent, road_data["curbs"])
 	elif road_data.has("strip"):
 		var strip: CityData.AsphaltStrip = road_data["strip"]
@@ -253,7 +253,21 @@ func _install_curbs(parent: Node3D, arrays: Array) -> void:
 	concrete.orm_texture = preload("res://assets/textures/concrete/arm.jpg")
 	curb.material_override = concrete
 	parent.add_child(curb)
-	curb.create_trimesh_collision()
+	_solid(curb, arrays)
+
+
+# `create_trimesh_collision` would read the mesh back from the GPU.
+func _solid(visual: MeshInstance3D, arrays: Array) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var faces := PackedVector3Array()
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		faces.append(points[index])
+	var collider := CollisionShape3D.new()
+	collider.shape = ConcavePolygonShape3D.new()
+	collider.shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.add_child(collider)
+	visual.add_child(body)
 
 
 func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> void:

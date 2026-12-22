@@ -12,12 +12,15 @@ const HILL := [Style.ORIEL, Style.ITALIANATE, Style.ORIGINAL, Style.EDWARDIAN,
 const MARINA := [Style.DECO, Style.MISSION, Style.ORIGINAL, Style.ORIEL, Style.SOLAR,
 	Style.ORIGINAL, Style.EDWARDIAN, Style.ORIGINAL, Style.DECO]
 
+# Reading a constant array from two threads at once is unsafe, so each builder has a copy.
+var _hill := HILL.duplicate()
 var _cache := {}
-var _parts: Dictionary[String, SurfaceTool] = {}
+var _kits := {}
+var _parts: Dictionary[String, Array] = {}
+var _materials: Dictionary[String, Material] = {}
 var _pieces: Dictionary[String, Array] = {}
-# Read the primitives back from the renderer once; each read stalls the GPU queue.
-var _unit := BoxMesh.new().surface_get_arrays(0)
-var _pane := QuadMesh.new().surface_get_arrays(0)
+var _unit := BoxMesh.new().get_mesh_arrays()
+var _pane := QuadMesh.new().get_mesh_arrays()
 var _body: String
 var _trim: String
 var _iron: String
@@ -28,8 +31,25 @@ var _spring: float
 var _roof: float
 
 
+## Surfaces of a mesh as [material, arrays]. The first read of an imported mesh waits for
+## the GPU, so do it on the main thread before a worker builds from the same kit.
+func surfaces(mesh: Mesh) -> Array:
+	if not _kits.has(mesh):
+		var kit := []
+		for i in mesh.get_surface_count():
+			kit.append([mesh.surface_get_material(i), mesh.surface_get_arrays(i)])
+		_kits[mesh] = kit
+	return _kits[mesh]
+
+
+## Share finished meshes and kit surfaces with a builder on another thread.
+func adopt(other: RefCounted) -> void:
+	_cache.merge(other._cache)
+	_kits.merge(other._kits)
+
+
 func hill(source: Mesh, parcel: int) -> Mesh:
-	return _build(source, HILL[posmod(parcel, HILL.size())], false)
+	return _build(source, _hill[posmod(parcel, _hill.size())], false)
 
 
 func marina(source: Mesh, parcel: int) -> Mesh:
@@ -47,11 +67,10 @@ func above_shop(facade: MeshInstance3D, finishes: Dictionary, index: int) -> voi
 	_iron = "Steel"
 	_glass = "Room"
 	for slot in [_body, _trim, _iron, _glass]:
-		var part := SurfaceTool.new()
-		part.begin(Mesh.PRIMITIVE_TRIANGLES)
-		part.set_material(finishes[slot])
-		_parts[slot] = part
+		_parts[slot] = _blank()
+		_materials[slot] = finishes[slot]
 	facade.mesh = _assemble(style, 2)
+	_kits.erase(facade.mesh) # Rebuilt on every visit, so never read again.
 	if style == Style.ORIEL:
 		var points := PackedVector3Array()
 		for y in [_spring, _roof]:
@@ -82,11 +101,9 @@ func _build(source: Mesh, style: Style, coastal: bool) -> Mesh:
 	_trim = "Lime" if coastal else "Trim"
 	_iron = "Bronze" if coastal else "Steel"
 	_glass = "Glass" if coastal else "Room"
-	_parts.clear()
-	for i in source.get_surface_count():
-		var part := SurfaceTool.new()
-		var material := source.surface_get_material(i)
-		var arrays := source.surface_get_arrays(i)
+	for surface: Array in surfaces(source):
+		var material: Material = surface[0]
+		var arrays: Array = surface[1].duplicate()
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var retained := PackedInt32Array()
@@ -99,13 +116,9 @@ func _build(source: Mesh, style: Style, coastal: bool) -> Mesh:
 			var spans_deck := minf(a.z, minf(b.z, c.z)) < -1.5
 			if street_level or behind or spans_deck:
 				retained.append_array(indices.slice(j, j + 3))
-		if retained.is_empty():
-			part.begin(Mesh.PRIMITIVE_TRIANGLES)
-		else:
-			arrays[Mesh.ARRAY_INDEX] = retained
-			part.create_from_arrays(arrays)
-		part.set_material(material)
-		_parts[material.resource_name] = part
+		arrays[Mesh.ARRAY_INDEX] = retained
+		_parts[material.resource_name] = _blank() if retained.is_empty() else arrays
+		_materials[material.resource_name] = material
 	_cache[key] = _assemble(style, 2 if coastal else 3)
 	return _cache[key]
 
@@ -115,27 +128,45 @@ func _assemble(style: Style, floors: int) -> Mesh:
 		_floor(style, _spring + (floor_index + 0.5) * _pitch)
 	_crown(style)
 	for slot in _pieces:
-		_parts[slot].append_from(_merge(_pane if slot == _glass else _unit, _pieces[slot]), 0, Transform3D.IDENTITY)
+		_merge(_parts[slot], _pane if slot == _glass else _unit, _pieces[slot])
 	_pieces.clear()
 	var result := ArrayMesh.new()
-	for part in _parts.values():
-		part.commit(result)
+	var kit := []
+	for slot in _parts:
+		if _parts[slot][Mesh.ARRAY_INDEX].is_empty():
+			continue
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _parts[slot])
+		result.surface_set_material(kit.size(), _materials[slot])
+		kit.append([_materials[slot], _parts[slot]])
+	_kits[result] = kit
 	_parts.clear()
+	_materials.clear()
 	return result
 
 
-func _merge(shape: Array, placements: Array) -> ArrayMesh:
+func _blank() -> Array:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array()
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array()
+	arrays[Mesh.ARRAY_TANGENT] = PackedFloat32Array()
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array()
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array()
+	return arrays
+
+
+func _merge(target: Array, shape: Array, placements: Array) -> void:
 	var points: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = shape[Mesh.ARRAY_TANGENT]
 	var directions := PackedVector3Array()
 	for i in points.size():
 		directions.append(Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2]))
-	var out_points := PackedVector3Array()
-	var out_normals := PackedVector3Array()
-	var out_tangents := PackedFloat32Array()
-	var out_uvs := PackedVector2Array()
-	var out_indices := PackedInt32Array()
+	var out_points: PackedVector3Array = target[Mesh.ARRAY_VERTEX]
+	var out_normals: PackedVector3Array = target[Mesh.ARRAY_NORMAL]
+	var out_tangents: PackedFloat32Array = target[Mesh.ARRAY_TANGENT]
+	var out_uvs: PackedVector2Array = target[Mesh.ARRAY_TEX_UV]
+	var out_indices: PackedInt32Array = target[Mesh.ARRAY_INDEX]
 	for placement: Transform3D in placements:
 		for index in shape[Mesh.ARRAY_INDEX]:
 			out_indices.append(out_points.size() + index)
@@ -147,16 +178,11 @@ func _merge(shape: Array, placements: Array) -> ArrayMesh:
 			var tangent := turned[i]
 			out_tangents.append_array([tangent.x, tangent.y, tangent.z, tangents[i * 4 + 3]])
 		out_uvs.append_array(shape[Mesh.ARRAY_TEX_UV])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = out_points
-	arrays[Mesh.ARRAY_NORMAL] = out_normals
-	arrays[Mesh.ARRAY_TANGENT] = out_tangents
-	arrays[Mesh.ARRAY_TEX_UV] = out_uvs
-	arrays[Mesh.ARRAY_INDEX] = out_indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	target[Mesh.ARRAY_VERTEX] = out_points
+	target[Mesh.ARRAY_NORMAL] = out_normals
+	target[Mesh.ARRAY_TANGENT] = out_tangents
+	target[Mesh.ARRAY_TEX_UV] = out_uvs
+	target[Mesh.ARRAY_INDEX] = out_indices
 
 
 func _add(slot: String, placement: Transform3D) -> void:
