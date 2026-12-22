@@ -125,12 +125,20 @@ func draw(report := Callable()) -> void:
 		add_child(swatch)
 		if report:
 			report.call(float(get_child_count()) / swatches.size())
-		await get_tree().process_frame
-	await get_tree().process_frame
+		await _drawn()
+	await _drawn()
 	for swatch in get_children():
 		swatch.free()
 	meshes.clear()
 	tinted.clear()
+
+
+## A minimized window processes frames without drawing them, so wait for a drawn one.
+func _drawn() -> void:
+	var before := Engine.get_frames_drawn()
+	await get_tree().process_frame
+	while Engine.get_frames_drawn() == before and DisplayServer.get_name() != "headless":
+		await get_tree().process_frame
 
 
 func _swatches() -> Array[GeometryInstance3D]:
