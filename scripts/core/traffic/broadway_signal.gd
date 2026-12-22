@@ -4,13 +4,18 @@ extends Node3D
 const POLK := Vector2(-2379.98, -147.56)
 const COLUMBUS := Vector2(-1051.89, -368.83)
 enum { RED, AMBER, GREEN }
-enum { WALK, FINISH, BROADWAY_GO, BROADWAY_WARN, CLEAR, SIDE_GO, SIDE_WARN, ALL_RED }
-# The longest crossing is 17 m; even the 1.12 m/s walkers get time to finish.
-const SECONDS := [7, 16, 16, 3, 2, 16, 3, 2]
+enum { BROADWAY_GO, BROADWAY_WARN, CLEAR, SIDE_GO, SIDE_WARN, ALL_RED }
+# Parallel crossings: 4 s to step off, then 16 s to finish (16.72 m at
+# 1.12 m/s), including amber and all-red. Never release into a late walker.
+const WALK_TIME := 4.0
+const SECONDS := [16, 3, 1, 16, 3, 1]
 
 var junction: Vector2
-var phase := WALK
-var remaining := float(SECONDS[WALK])
+var phase := ALL_RED
+var remaining := 1.0
+var walk_enabled := false
+var deferred := [false, false]
+var crossing_now: Array[Node] = []
 var hardware := preload("res://scenes/props/signal_hardware.gd").new()
 
 
@@ -28,18 +33,46 @@ func install(world: Node) -> void:
 			[Vector2(0.987, -0.158), Vector2(0.758, 0.653), Vector2(-0.986, 0.165), Vector2(-0.758, -0.653)])
 
 
-func advance(delta: float, occupied: bool) -> void:
+func advance(delta: float, occupied: bool, cars: Array) -> void:
+	for i in range(crossing_now.size() - 1, -1, -1):
+		var person := crossing_now[i]
+		if not is_instance_valid(person) or not person.is_crossing():
+			crossing_now.remove_at(i)
 	remaining -= delta
 	if remaining <= 0:
-		if occupied and phase in [CLEAR, ALL_RED]:
+		if phase in [CLEAR, ALL_RED] and (occupied or not crossing_now.is_empty()):
 			remaining = 0
 			return
 		phase = (phase + 1) % SECONDS.size()
 		remaining += SECONDS[phase]
+		if phase in [BROADWAY_GO, SIDE_GO]:
+			var road := int(phase == SIDE_GO)
+			# Serve a queued turn before inviting parallel pedestrians. Never
+			# defer a pedestrian phase twice for a continuous stream of turns.
+			walk_enabled = deferred[road] or not _turn_waiting(cars)
+			deferred[road] = not walk_enabled
 	hardware.display(0, aspect(true))
 	hardware.display(1, aspect(false))
-	var blink := phase == FINISH and fmod(remaining, 1.0) < 0.45
-	hardware.display(2, 4 if phase == WALK else -1 if blink else 3)
+	for road in 2:
+		var parallel := walk_enabled and road == int(phase >= SIDE_GO)
+		var blink := parallel and fmod(remaining, 1.0) < 0.45
+		hardware.display(road + 2, 4 if walk(road == 0) else -1 if blink else 3)
+
+
+func _turn_waiting(cars: Array) -> bool:
+	for car in cars:
+		if car.junction == junction and car.turning and aspect(car.on_broadway) == GREEN \
+				and car.yield_at - car.distance < 12:
+			return true
+	return false
+
+
+func walk(broadway: bool) -> bool:
+	return walk_enabled and aspect(broadway) == GREEN and remaining > SECONDS[phase] - WALK_TIME
+
+
+func turns_blocked() -> bool:
+	return walk(true) or walk(false) or not crossing_now.is_empty()
 
 
 func aspect(broadway: bool) -> int:

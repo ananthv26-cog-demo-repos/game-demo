@@ -25,7 +25,7 @@ func _run() -> void:
 	for junction: Vector2 in [Lights.POLK, Lights.COLUMBUS]:
 		var lights := stream.signals[junction]
 		_check_clearance(foot, lights)
-		_check(lights.hardware.heads[2].size() == 8, "both ends of all four crossings")
+		_check(lights.hardware.heads[2].size() == 4 and lights.hardware.heads[3].size() == 4, "both ends of all four crossings")
 		_check(lights.hardware.heads[0].size() == 2 and lights.hardware.heads[1].size() == 2,
 				"vehicle signals face both directions on both roads")
 		await _test_walker(lights)
@@ -69,9 +69,12 @@ func _test_walker(lights: Lights) -> void:
 	root.add_child(person)
 	person.set_physics_process(false)
 	person._routine(4)
-	lights.phase = Lights.FINISH
+	lights.phase = Lights.SIDE_GO
+	lights.walk_enabled = true
+	lights.remaining = 10
 	_check(person._routine(4).is_zero_approx(), "flashing hand forbids a new departure")
-	lights.phase = Lights.WALK
+	lights.remaining = 15
+	_check(lights.walk(false) and not lights.walk(true), "only parallel walking allowed")
 	var blocker := Driver.new()
 	blocker.setup(0, Color.WHITE)
 	blocker.position = Vector3(middle.x, 0, middle.y)
@@ -81,17 +84,23 @@ func _test_walker(lights: Lights) -> void:
 	blocker.free()
 	await physics_frame
 	_check(not person._routine(1).is_zero_approx(), "WALK releases a waiting pedestrian")
-	lights.phase = Lights.FINISH
+	lights.remaining = 9
+	_check(lights.turns_blocked(), "protect the walker after WALK ends")
 	_check(not person._routine(1).is_zero_approx(), "finish crossing after WALK ends")
-	person.free()
 	lights.phase = Lights.ALL_RED
 	lights.remaining = 0.01
-	lights.advance(0.02, true)
+	lights.advance(0.02, false, [])
+	_check(lights.phase == Lights.ALL_RED, "a late walker holds cross traffic")
+	person.free()
+	lights.remaining = 0.01
+	lights.advance(0.02, true, [])
 	_check(lights.phase == Lights.ALL_RED, "a late turn holds WALK")
-	lights.advance(0.02, false)
+	lights.advance(0.02, false, [])
 
 
 func _queue(stream: Stream, lights: Lights, cycle: int) -> void:
+	lights.phase = Lights.ALL_RED
+	lights.remaining = 1.0
 	var junction := lights.junction
 	var queued := 0
 	var turns := 0
@@ -118,26 +127,32 @@ func _queue(stream: Stream, lights: Lights, cycle: int) -> void:
 	var phases := {}
 	var passed := 0
 	var previous: Driver
+	var stopped := {}
+	var longest := 0
 	for tick in 60 * 75:
 		await physics_frame
 		phases[lights.phase] = true
 		if tick == 180:
 			for car in stream.cars:
-				_check(car.distance <= car.yield_at + 0.01 and car.speed < 0.1, "red queue behind bar")
+				if not car.on_broadway:
+					_check(car.distance <= car.yield_at + 0.01 and car.speed < 0.1, "red queue behind bar")
 		var holder: Driver = stream.reservations.get(junction)
 		if holder and holder != previous:
 			_check(lights.aspect(holder.on_broadway) == Lights.GREEN, "only green admits a new driver")
-			_check(not lights.phase in [Lights.WALK, Lights.FINISH], "walkers have exclusive use")
+			_check(not holder.turning or not lights.turns_blocked(), "only protected turns")
 			_check(lights.hardware.active[int(not holder.on_broadway)] == Lights.GREEN, "lamps agree")
 		previous = holder
 		for car in stream.cars.duplicate():
+			stopped[car] = stopped.get(car, 0) + 1 if car.speed < 0.1 else 0
+			longest = maxi(longest, stopped[car])
 			if car.junction != junction:
 				passed += 1
 				stream.cars.erase(car)
 				car.queue_free()
-		if phases.has(Lights.ALL_RED) and lights.phase == Lights.WALK:
+		if phases.has(Lights.SIDE_WARN) and lights.phase == Lights.ALL_RED and stream.cars.is_empty():
 			break
-	print(junction, " cycle ", cycle + 1, ": ", passed, "/", queued, " cleared, ", turns, " turns")
+	print(junction, " cycle ", cycle + 1, ": ", passed, "/", queued, " cleared, ", turns, " turns; max stopped ticks ", longest)
+	_check(longest <= 1800, "no continuous stop over 30 s")
 	_check(phases.size() == Lights.SECONDS.size(), "all phases including amber and clearance")
 	_check(queued == 6 and passed == queued and turns > 0, "both approaches, turns and followers clear")
 

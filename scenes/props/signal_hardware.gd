@@ -9,8 +9,8 @@ const DIFF := preload("res://assets/textures/metal/diff.jpg")
 const NORMAL := preload("res://assets/textures/metal/nor_gl.png")
 const ROUGH := preload("res://assets/textures/metal/rough.jpg")
 
-var heads := [[], [], []]
-var active := [-1, -1, -1]
+var heads := [[], [], [], []]
+var active := [-1, -1, -1, -1]
 
 
 func install(world: Node, junction: Vector2, corners: Array, directions: Array) -> void:
@@ -28,8 +28,9 @@ func install(world: Node, junction: Vector2, corners: Array, directions: Array) 
 		shape.position.y = 3.2
 		post.add_child(shape)
 		_fit(post, MAST, -directions[i], 0.0, i % 2, finishes)
-		for other in [i - 1, (i + 1) % 4]:
-			_fit(post, CROSSING, corners[other] - corners[i], 2.55, 2, finishes)
+		for edge in [(i + 3) % 4, i]:
+			var other: int = edge if edge != i else (i + 1) % 4
+			_fit(post, CROSSING, corners[other] - corners[i], 2.55, 2 + edge % 2, finishes)
 
 
 func _fit(post: Node3D, model: PackedScene, face: Vector2, height: float, group: int, finishes: Dictionary) -> void:

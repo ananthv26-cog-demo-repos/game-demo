@@ -22,6 +22,11 @@ func _animate(delta: float, speed: float) -> void:
 	_elapsed = 0.0
 
 
+func is_crossing() -> bool:
+	return not _waiting and path.size() == 4 and ((waypoint == 2 and direction == 1)
+			or (waypoint == 1 and direction == -1))
+
+
 func _routine(delta: float) -> Vector3:
 	_pause -= delta
 	if _pause > 0:
@@ -34,10 +39,13 @@ func _routine(delta: float) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var gap := path[waypoint] - here
 	if _waiting:
-		if (lights and lights.phase != Lights.WALK) or not _safe_to_cross():
+		var parallel := absf(path[1].direction_to(path[2]).x) > 0.9
+		if (lights and not lights.walk(parallel)) or not _safe_to_cross():
 			_pause = 0.32
 			return Vector3.ZERO
 		_waiting = false
+		if lights:
+			lights.crossing_now.append(self)
 	if gap.length() < 0.15:
 		if waypoint == 0 or waypoint == path.size() - 1:
 			direction = -direction

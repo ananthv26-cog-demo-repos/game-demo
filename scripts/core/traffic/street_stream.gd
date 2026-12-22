@@ -32,7 +32,7 @@ func _green(car: Driver) -> bool:
 
 func _eligible(car: Driver) -> bool:
 	var exit := car.next_lane[-1]
-	if not _green(car):
+	if not _green(car) or (car.turning and signals.has(car.junction) and signals[car.junction].turns_blocked()):
 		return false
 	# Columbus has a 31 m block. Don't queue back through either end of
 	# it, or let a follower claim the junction while its leader is held.
@@ -98,7 +98,7 @@ func _init(city: World) -> void:
 func _physics_process(delta: float) -> void:
 	for lights: Lights in signals.values():
 		var owner_car: Driver = reservations.get(lights.junction)
-		lights.advance(delta, owner_car != null)
+		lights.advance(delta, owner_car != null, cars)
 		# Only the holder already past the bar or too close to stop on
 		# amber may finish. Never strand the next phase behind a red owner.
 		if owner_car and not _green(owner_car):
