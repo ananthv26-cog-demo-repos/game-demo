@@ -51,8 +51,23 @@ func _run() -> void:
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	world.free()
+	await _bay_walk_atlas()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _bay_walk_atlas() -> void:
+	var walk := preload("res://scenes/world/districts/golden_gate_marina/bay_walk.tscn").instantiate()
+	root.add_child(walk)
+	var city := walk.get_node("SFWorld")
+	var atlas := city.get_node("DistrictMap/Atlas")
+	atlas.toggle()
+	_check(paused and atlas.can_process(), "Bay Walk pauses gameplay but keeps the atlas interactive")
+	city.waypoint = Vector2(-2158.09, 3287.805)
+	await atlas._teleport()
+	_check(not paused and not city.is_map_open() and city.focus.distance_to(city.waypoint) < 10,
+			"Bay Walk reaches Chispa: " + atlas._travel_error)
+	walk.free()
 
 
 func _test_grass(park: Node) -> void:
