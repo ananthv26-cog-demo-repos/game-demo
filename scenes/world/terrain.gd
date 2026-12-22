@@ -40,6 +40,9 @@ var _offsets: Dictionary[Vector2i, int] = {}
 
 
 func _ready() -> void:
+	if material is ShaderMaterial:
+		material.set_shader_parameter("market_axis", CityData.MARKET_SIXTH.normalized())
+		material.set_shader_parameter("market_junctions", CityData.market_junctions())
 	while _markings.get_position() < _markings.get_length():
 		var key := Vector2i(_markings.get_32(), _markings.get_32())
 		_offsets[key] = _markings.get_position()

@@ -490,6 +490,11 @@ func _test_market_boulevard() -> void:
 			elif piece[1] == Color("bec9c5"):
 				rails.append(box.affine_inverse())
 	anchor.free()
+	var ground: ShaderMaterial = world.get_node("Terrain").material
+	var axis: Vector2 = ground.get_shader_parameter("market_axis")
+	var junctions: Vector3 = ground.get_shader_parameter("market_junctions")
+	_check(axis.is_equal_approx(direction), "crossings perpendicular to Market")
+	_check(junctions.distance_to(Vector3(1652.12, 1762.46, 1928.85)) < 0.01, "Market crossings on survey nodes")
 	var coverage := func(boxes: Array[Transform3D], along: float, across: float) -> int:
 		var p := direction * along + direction.orthogonal() * across
 		var sample := Vector3(p.x, world.ground_height(p) + 0.005, p.y)
@@ -509,10 +514,10 @@ func _test_market_boulevard() -> void:
 				_check(coverage.call(rails, junction, side * offset) == 1, "rail through %s" % junction)
 			_check(coverage.call(paint, junction, side * 8.2) == 0, "open Market junction at %s" % junction)
 			for across in [-8.1, -4.92, 0.0, 4.92, 8.1]:
-				_check(coverage.call(paint, junction + side * 11, across) == 1
+				_check(coverage.call(paint, junction + side * 11, across) == 0
 					and coverage.call(paint, junction + side * 12, across) == 0
-					and coverage.call(paint, junction + side * 14, across) == 1,
-					"single parallel crossing at %s, offset %s" % [junction, across])
+					and coverage.call(paint, junction + side * 14, across) == 0,
+					"no raised geometry over asphalt crossing at %s, offset %s" % [junction, across])
 
 
 func _test_streaming() -> void:

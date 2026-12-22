@@ -1,10 +1,9 @@
 extends "kit.gd"
 
 const PATINA := "285854"
-const SIXTH := Vector2(-1360.01, 1367.78)
+const CityData := preload("res://scenes/world/city_data.gd")
+const SIXTH := CityData.MARKET_SIXTH
 const STOPS := [0, 108, 193, 218, 327, 436, 546, 584, 665, 822, 907, 1008, 1077, 1220, 1375, 1562]
-# Shared nodes of the paired DataSF carriageways. The 1,562 m split has no side street.
-const JUNCTIONS := [Vector2(-1165.27, 1171.17), Vector2(-1242.76, 1249.73), SIXTH]
 const EDGE := 8.2
 const DIVIDER := 4.92
 
@@ -114,8 +113,9 @@ func _market(entry: Vector2) -> void:
 	var across := direction.orthogonal()
 	_tracks(SIXTH, entry)
 	var start := entry.length()
-	for node: Vector2 in JUNCTIONS:
-		var junction := node.dot(direction)
+	var junctions := CityData.market_junctions()
+	for i in 3:
+		var junction := junctions[i]
 		var end := junction - 15.0
 		for side: int in [-1, 1]:
 			var edge := across * (side * EDGE)
@@ -126,12 +126,6 @@ func _market(entry: Vector2) -> void:
 			while dash + 3.0 <= end:
 				_paint(direction * dash + divider, direction * (dash + 3.0) + divider, 0.12, IVORY)
 				dash += 12.0
-			# The terrain already marks the side streets. Only cross Market here.
-			if node == SIXTH and side > 0:
-				continue
-			for distance: float in [11.0, 14.0]:
-				var center := direction * (junction + side * distance)
-				_paint(center - edge, center + edge, 0.22, IVORY)
 		start = junction + 15.0
 
 
