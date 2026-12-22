@@ -27,13 +27,14 @@ var _drag := Vector2.ZERO
 var _dragging := false
 var _clearance := 4.1
 var _probe := PhysicsShapeQueryParameters3D.new()
-var _buffer := SphereShape3D.new()
+var _buffer := BoxShape3D.new()
+var _wall_side := 0.0
 
 
 func _ready() -> void:
 	process_priority = $PhantomCameraHost.process_priority + 1
 	_probe.collision_mask = phantom.collision_mask
-	_buffer.radius = 0.75
+	_buffer.size = Vector3(2.28, 0.36, 0.36)
 
 
 func _notification(what: int) -> void:
@@ -179,39 +180,54 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
 	phantom.follow_offset = _offset
 	if not swimming and not get_parent().is_climbing() and not is_instance_valid(cargo.ride):
-		var framing := _frame_near_walls(delta, orbit, length)
-		orbit.x = framing.x
-		phantom.spring_length = framing.y
+		orbit = _frame_near_walls(delta, orbit, length)
 	else:
+		_wall_side = 0.0
 		_clearance = length
 		phantom.spring_length = lerpf(phantom.spring_length, length, blend)
 	phantom.set_third_person_rotation(orbit)
 	set_process(true)
 
 
-func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector2:
+func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	var space := get_world_3d().direct_space_state
+	var heading := Basis(Vector3.UP, orbit.y)
 	var direction := Basis.from_euler(orbit).z
-	_probe.transform = Transform3D(Basis.IDENTITY, get_parent().global_position + _offset)
-	_probe.motion = direction * length
+	var pivot: Vector3 = get_parent().global_position + Vector3.UP * _offset.y
+	# A change in requested distance (e.g. a passing cargo drone) isn't a collision.
+	var reach := maxf(length, _clearance)
+	_probe.transform = Transform3D(heading, get_parent().global_position + _offset)
+	_probe.motion = direction * reach
 	_probe.shape = phantom.shape
 	var hit := space.cast_motion(_probe)[0]
-	var limit := length if hit == 1.0 else maxf(0.04, length * hit - phantom.margin - 0.05)
-	# A wider sweep sees the edge of a doorway before the lens reaches it.
+	var limit := reach if hit == 1.0 else maxf(0.04, reach * hit - phantom.margin - 0.05)
+	# Sense the jamb before the lens reaches it, without probing the floor or lintel.
+	_probe.transform = Transform3D(heading, pivot)
 	_probe.shape = _buffer
 	var edge := space.cast_motion(_probe)[0]
-	var target := limit
-	if edge < 1.0 and orbit.x < 0.0:
-		target = minf(target, length * edge + _buffer.radius - phantom.shape.radius - phantom.margin)
-	_clearance = minf(limit, move_toward(_clearance, target, delta * (12.0 if target < _clearance else 4.5)))
-	# Trade horizontal distance for height without changing the player's heading.
-	var close := 1.0 - smoothstep(0.7, minf(length, 3.2), _clearance)
+	var target := minf(length, limit)
+	if edge < 1.0:
+		target = minf(target, maxf(0.04, reach * edge - phantom.margin))
+	var speed := minf(5.4, distance * 1.55) if target < _clearance else 3.4
+	_clearance = move_toward(_clearance, target, delta * speed)
+	var close := 1.0 - smoothstep(0.55, distance, _clearance)
 	if close <= 0:
-		return Vector2(orbit.x, _clearance)
-	phantom.follow_offset = _offset.lerp(Vector3.UP * (_offset.y - 0.18), close)
-	var back := _clearance * cos(orbit.x)
-	var rise := lerpf(-_clearance * sin(orbit.x), 1.93, close)
-	return Vector2(-atan2(rise, back), Vector2(back, rise).length())
+		_wall_side = 0.0
+		phantom.spring_length = _clearance
+		return orbit
+	# Slide along the wall rather than looking straight down. Keep the chosen
+	# side until the obstacle clears, even when the player reverses direction.
+	if _wall_side == 0.0:
+		_wall_side = -1.0 if get_parent().velocity.dot(heading.x) >= 0 else 1.0
+	var side := _wall_side * 1.45 * close
+	var ahead := 0.78 * close
+	var back := _clearance * cos(orbit.x) + ahead
+	var rise := lerpf(-_clearance * sin(orbit.x), 0.9, close)
+	phantom.follow_offset = _offset.lerp(Vector3.UP * _offset.y, close) - heading.z * ahead
+	phantom.spring_length = Vector3(side, rise, back).length()
+	orbit.x = -atan2(rise, Vector2(side, back).length())
+	orbit.y += atan2(side, back)
+	return orbit
 
 
 func _process(_delta: float) -> void:

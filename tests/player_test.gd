@@ -19,7 +19,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	create_timer(35).timeout.connect(func(): quit(1))
+	create_timer(50).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
 	root.add_child(bay)
 	current_scene = bay
@@ -121,22 +121,24 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
 	bay.free()
-	await _check_doorway()
+	for preset in ["follow", "shoulder", "wide"]:
+		await _check_doorway(preset)
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
 
 
-func _check_doorway() -> void:
+func _check_doorway(preset: String) -> void:
 	var bar := preload("res://scenes/interiors/bar.tscn").instantiate()
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	player.position = Vector3(0, 0.02, -1.05)
 	bar.add_child(player)
 	root.add_child(bar)
-	await _frames(70)
 	var camera := player.get_node("Camera") as Camera3D
+	camera.apply_camera_tuning({"preset": preset})
+	await _frames(70)
 	var closest := INF
 	var largest_step := 0.0
-	var previous := camera.global_position
+	var positions: Array[Vector3] = []
 	var lost := 0
 	for action in ["move_right", "move_left"]:
 		Input.action_press(action)
@@ -144,19 +146,23 @@ func _check_doorway() -> void:
 			await physics_frame
 			var head: Vector3 = player.global_position + Vector3.UP * 1.68
 			var chest: Vector3 = player.global_position + Vector3.UP * 1.15
+			var ahead := chest + Vector3.FORWARD * 3.0
 			var ray := PhysicsRayQueryParameters3D.create(camera.global_position, chest, 1)
 			ray.hit_from_inside = true
 			if not camera.is_position_in_frustum(head) or not camera.is_position_in_frustum(chest) \
+					or not camera.is_position_in_frustum(ahead) \
 					or not camera.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 				lost += 1
 			closest = minf(closest, camera.global_position.distance_to(head))
-			largest_step = maxf(largest_step, previous.distance_to(camera.global_position))
-			previous = camera.global_position
+			# Cover four physics ticks per draw on a busy T4.
+			if positions.size() == 4:
+				largest_step = maxf(largest_step, camera.global_position.distance_to(positions.pop_front()))
+			positions.append(camera.global_position)
 		Input.action_release(action)
 		if action == "move_right":
 			_check(player.position.x > 1.9, "Reached Breakwater planter beside doorway")
-	_check(lost == 0 and closest > 0.8, "Doorway framing: %d lost, %.2f m from head" % [lost, closest])
-	_check(largest_step < 0.5, "Doorway camera step %.2f m" % largest_step)
+	_check(lost == 0 and closest > 1.0, "%s framing: %d lost, %.2f m from head" % [preset, lost, closest])
+	_check(largest_step < 0.5, "%s doorway camera step %.2f m" % [preset, largest_step])
 	bar.free()
 
 
