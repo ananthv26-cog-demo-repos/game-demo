@@ -73,19 +73,36 @@ func _populate(ref: WeakRef) -> void:
 	var room := ref.get_ref() as Node3D
 	if not room or not room.is_inside_tree() or not room.is_in_group(&"interior_room"):
 		return
-	if room.get_meta(&"interior_type", "") != "bar" or room.has_node("Sal"):
+	var kind: String = room.get_meta(&"interior_type", "")
+	if kind not in ["bar", "shop"]:
 		return
-	for marker in BAR:
+	var cast := BAR
+	if kind == "shop":
+		# Districts may already have placed their own clerk on room_loaded.
+		for child in room.get_children():
+			if child is Local:
+				return
+		var clerk: Array = STREET[2].duplicate()
+		clerk[0] = "Val"
+		clerk[1] = "clerk"
+		clerk[2] = "steady"
+		clerk[-2] = "Heading out to the launches? We've got fins."
+		clerk[-1] = "How's the water?"
+		cast = {"Staff": clerk}
+	for marker in cast:
 		var spot := room.get_node_or_null(marker) as Node3D
-		if not spot:
+		if not spot or room.has_node(cast[marker][0]):
+			continue
+		var key := str(room.get_path()) + "/" + str(marker)
+		var memory: Dictionary = _regulars.get_or_add(key, {})
+		if memory.get(&"defeated", false):
 			continue
 		var person := Local.new()
+		person.memory = memory
 		person.position = room.to_local(spot.global_position)
-		var key := str(room.get_path()) + "/" + str(marker)
-		person.memory = _regulars.get_or_add(key, {})
 		if marker == "Staff" or marker == "Patron1":
 			person.rotation.y = PI
-		person.configure(BAR[marker])
+		person.configure(cast[marker])
 		room.add_child(person)
 		if marker == "Staff":
 			person.destination += room.global_basis.x * 1.5

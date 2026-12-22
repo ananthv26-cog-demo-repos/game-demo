@@ -19,7 +19,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	create_timer(25).timeout.connect(func(): quit(1))
+	create_timer(35).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
 	root.add_child(bay)
 	current_scene = bay
@@ -30,6 +30,13 @@ func _run() -> void:
 	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
 		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
 	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	var contacts: Node3D = player._contacts
+	_check(contacts.is_visible_in_tree() and contacts.get_child_count() == 2, "grounded shoe contacts")
+	for outfit in ["climbing-suit", "casual"]:
+		_check(player.set_outfit(outfit), "equip " + outfit)
+		await _frames(2)
+		_check(contacts.get_child_count() == 2 and contacts._skeleton == player.rig.skeleton,
+			"outfit rebinds the same pair of contacts")
 	var skeleton: Skeleton3D = player.rig.skeleton
 	if skeleton:
 		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
@@ -37,6 +44,19 @@ func _run() -> void:
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	await _check_walk(player)
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	var opponent := CharacterBody3D.new()
+	bay.add_child(opponent)
+	opponent.global_position = player.global_position + Vector3.FORWARD
+	var heading: float = camera.yaw
+	camera.frame_opponent(opponent, 75)
+	await _frames(20)
+	_check(absf(angle_difference(heading, camera.yaw)) > 0.5, "melee side angle")
+	Input.action_press("camera_look_back")
+	await _frames(10)
+	Input.action_release("camera_look_back")
+	await _frames(100)
+	_check(absf(angle_difference(heading, camera.yaw)) < 0.01, "rear view preserves orbit recovery")
+	opponent.free()
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
 		Engine.physics_ticks_per_second = rate
@@ -50,6 +70,7 @@ func _run() -> void:
 	await _frames(12)
 	Input.action_release("jump")
 	_check(player.position.y > -0.4, "jump")
+	_check(not contacts.visible, "no shoe contacts in flight")
 	await _frames(50)
 	Input.action_press("crouch")
 	await _frames(8)
@@ -64,6 +85,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	await _frames(50)
 	_check(player.is_swimming() and absf(player.position.y + 3.34) < 0.04, "buoyancy on ramp entry")
+	_check(not contacts.visible, "no shoe contacts while swimming")
 	var start: Vector3 = player.position
 	_check(lab.apply_tuning({"camera": {"preset": "shoulder", "pitch": -15, "yaw": 180,
 		"distance": 3, "fov": 58, "shake": 0.8, "motion_blur": 0.4}}), "tune orbit")
@@ -78,7 +100,9 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	await _frames(20)
 	_check(not player.is_swimming() and player.is_on_floor(), "exit via ramp")
+	_check(contacts.visible, "contacts return after exiting water")
 	player.set_controls_enabled(false)
+	_check(not contacts.visible, "no stale contacts during possession")
 	start = player.position
 	Input.action_press("move_forward")
 	await _frames(15)
@@ -171,9 +195,10 @@ func _check_stops(player: CharacterBody3D) -> void:
 		await _frames(45)
 		_check(_joint(rig, "LeftFoot").distance_to(feet[0]) < 0.001
 			and _joint(rig, "RightFoot").distance_to(feet[1]) < 0.001, outfit + " planted while breathing")
+		var walking_mesh := body.mesh
 		player.punch()
 		await _frames(10)
-		_check(body.get_blend_shape_value(relax) < 0.02
+		_check(body.mesh != walking_mesh and body.mesh.get_aabb().size.x < walking_mesh.get_aabb().size.x
 			and _joint(rig, "RightHand").z < player.position.z - 0.35, outfit + " closed punch reaches forward")
 		await _frames(13)
 

@@ -15,6 +15,7 @@ func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
 	_check_cast(world)
+	await _check_contacts(world)
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
@@ -49,6 +50,18 @@ func _run() -> void:
 	crowd._unhandled_input(action)
 	_check(june.state == Local.State.TALK and kit.state != Local.State.TALK, "E selects nearest")
 	_check("sunrise?" in june.interact(player), "repeat greeting")
+	var lens := Camera3D.new()
+	world.add_child(lens)
+	lens.make_current()
+	await process_frame
+	var screen := root.get_visible_rect()
+	var edge := Vector2(-4, screen.size.y / 2)
+	var anchor := june.global_position + Vector3.UP * (june._visual.height + 0.3)
+	lens.global_position += anchor - lens.project_position(edge, 4)
+	june._process(0)
+	_check(june._caption.transparency == 0 and screen.has_point(lens.unproject_position(
+			june._caption.global_position)), "reply remains readable as speaker crosses edge")
+	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))
 	await physics_frame
 	_check(not june.can_witness(player.position) and not june.can_talk(player), "wall occludes")
@@ -258,6 +271,58 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _check_contacts(world: Node3D) -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 4)
+	world.add_child(camera)
+	var ramp := _box(world, Vector3(0, -0.5, 0), Vector3(6, 1, 16)) as StaticBody3D
+	ramp.rotation.x = 0.18
+	var person := Local.new()
+	person.configure(Crowd.STREET[2])
+	person.position.y = 0.1
+	world.add_child(person)
+	var contacts := person._visual.contacts
+	for i in 25:
+		await physics_frame
+	_check(contacts.visible and contacts.get_child_count() == 2, "standing pair on grade")
+	for patch: Decal in contacts.get_children():
+		_check(patch.is_visible_in_tree() and patch.global_basis.y.dot(ramp.basis.y) > 0.999,
+			"project along the grade normal")
+		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
+	var left := contacts.get_child(0) as Decal
+	var planted := left.position
+	person._visual.turn_angle = PI / 4.8
+	person._visual.animate(0.1, 0, false, false)
+	var pivot := left.position
+	person._visual.update_contacts()
+	_check(pivot.is_equal_approx(left.position) and not pivot.is_equal_approx(planted),
+		"standing pivot updates the lifted shoe before walking")
+	person._visual.animate(0.1, 0, false, false)
+	person._visual._turn("LeftLeg", Vector3(0.25, 0, 0))
+	person._visual.update_contacts()
+	_check(left.position.distance_to(planted) > 0.05, "dancing updates feet without body travel")
+	person._visual._turn("LeftLeg", Vector3.ZERO)
+	person.destination = person.home + Vector3.FORWARD * 4
+	person._pause = 0.0
+	var stride := 0.0
+	for i in 80:
+		await physics_frame
+		for patch: Decal in contacts.get_children():
+			stride = maxf(stride, absf(patch.position.z))
+	_check(stride > 0.2, "projection follows the stride, not just the body")
+	camera.position.z = 40
+	await physics_frame
+	_check(not contacts.visible, "distant crowd culled")
+	camera.position.z = 4
+	await physics_frame
+	_check(contacts.visible, "nearby contacts restored")
+	person.on_defeated()
+	_check(not contacts.visible, "no standing contacts during knockdown")
+	person.free()
+	ramp.free()
+	camera.free()
 
 
 func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:
