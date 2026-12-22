@@ -17,13 +17,19 @@ import numpy as np
 import shapely as geo
 from PIL import Image, ImageChops, ImageDraw
 from pyproj import Transformer
+from shapely.affinity import rotate, translate
 
 CITY = Path(__file__).resolve().parents[1] / "assets/city"
 UTM = Transformer.from_crs(4326, 26910, always_xy=True)
 CELL = 64
 # Keep the six free-roam EVs and their door landings clear.
-RESERVED = [(-6555, -1301), (-6521, -1237), (-4480, -1177),
-            (-1337, -643), (-64, 73), (-2153, 3279)]
+RESERVED = [(-6555, -1301), (-6521, -1237), (-4463.78, -1176.34),
+            (-1337.82, -647.90), (-64, 73), (-2153.51, 3272.79)]
+# The ground shader paints the first 16 m red. Allow half a van plus jitter.
+SETBACK = 19.0
+PITCH = 6.25
+HYDE_TOP = np.array([-2194.49, -819.92])
+HYDE_NORTH = np.array([-0.163578, -0.98653])
 
 
 def records(cache, file, query):
@@ -49,7 +55,9 @@ def obstacles():
         if network["osm"]:
             raise ValueError("Expected DataSF streets")
         roads = [geo.LineString(path) for path in network["roads"]]
-        buildings = []
+        # Project Aurora's red curb opposite Taller Colibrí onto its parking line.
+        red = geo.LineString([(10, 7.5), (16, 7.5)])
+        buildings = [translate(rotate(red, -0.082, (0, 0), use_radians=True), -2145.884, 3264.677)]
         while f.read(8):
             for _, rings in unpack(f):
                 if len(rings[0]) >= 3:
@@ -66,6 +74,20 @@ def bake(cache):
     cells = defaultdict(bytearray)
     lanes = Image.new("L", (9216, 9216))
     draw = ImageDraw.Draw(lanes)
+
+    def park(p, forward, rng):
+        if any(math.dist(p, q) < 9 for q in RESERVED):
+            return False
+        if buildings.query(geo.Point(p), predicate="dwithin", distance=3).size:
+            return False
+        yaw = math.atan2(-forward[0], -forward[1]) + rng.uniform(-0.013, 0.013)
+        model = rng.choices(range(4), weights=[30, 36, 26, 8])[0]
+        paint = rng.randrange(4 if model == 3 and rng.random() < 0.65 else 16)
+        cell = tuple(np.floor(p / CELL).astype(int))
+        local = np.rint((p - np.array(cell) * CELL) * 1000)
+        cells[cell] += struct.pack("<HHhBB", *local.astype(int), round(yaw * 10000), model, paint)
+        return True
+
     for r in sorted(streets, key=lambda row: row["cnn"]):
         supply = counts.get(r["cnn"], 0)
         if (not 0 < supply < 5555 or r["layer"] != "STREETS"
@@ -78,7 +100,10 @@ def bake(cache):
         points = np.round(np.column_stack((np.array(x) - 553287.75292, 4183185.00560 - np.array(y))), 2)
         start, end = points[[0, -1]]
         length = np.linalg.norm(end - start)
-        if length < 30 or geo.hausdorff_distance(geo.LineString(points), geo.LineString([start, end])) > 0.25:
+        hyde = r["cnn"] in ("7137000", "7138000")
+        if length < 2 * SETBACK and not hyde:
+            continue
+        if geo.hausdorff_distance(geo.LineString(points), geo.LineString([start, end])) > 0.25:
             continue
         line = geo.LineString(points)
         hits = roads.query(line)
@@ -89,31 +114,35 @@ def bake(cache):
         rng = random.Random(r["cnn"])
         along = (end - start) / length
         right = np.array([-along[1], along[0]])
-        bays = int((length - 28) / 6.25) + 1
+        # Between Union and Green, three alternating T junctions split Hyde
+        # into 18–34 m pieces. Only the curb opposite each mouth continues.
+        # Project onto the district's straight cable-car deck (streets.gd).
+        if hyde:
+            # Northbound survey: Russell opens west, Warner and Delgado east.
+            runs = [(start, -1), (end, 1)] if r["cnn"] == "7137000" else [(end, -1)]
+            east = np.array([-HYDE_NORTH[1], HYDE_NORTH[0]])
+            for junction, side in runs:
+                distance = (junction - HYDE_TOP) @ HYDE_NORTH
+                curb = HYDE_TOP + HYDE_NORTH * distance + east * side * 4.45
+                for offset in (-PITCH / 2, PITCH / 2):
+                    park(curb + HYDE_NORTH * offset, HYDE_NORTH * side, rng)
+            continue
+        bays = int((length - 2 * SETBACK) / PITCH) + 1
         occupied = min(round(supply * rng.uniform(0.75, 0.97)), 2 * bays)
         slots = rng.sample(range(2 * bays), occupied)
-        stagger = min(2.1, (length - 27 - (bays - 1) * 6.25) / 2)
+        stagger = min(2.1, (length - 2 * SETBACK - (bays - 1) * PITCH) / 2)
         for slot in slots:
             side = 1 if slot < bays else -1
             forward = along * (side if r["oneway"] == "B" else (1 if r["oneway"] == "F" else -1))
-            distance = length / 2 + (slot % bays - (bays - 1) / 2) * 6.25
+            distance = length / 2 + (slot % bays - (bays - 1) / 2) * PITCH
             distance += side * stagger + rng.uniform(-0.32, 0.32)
             p = start + along * distance + side * right * rng.uniform(4.42, 4.49)
             center = geo.Point(p)
-            if any(math.dist(p, q) < 9 for q in RESERVED):
-                continue
-            if len(buildings.query(center, predicate="dwithin", distance=3)):
-                continue
             if any(roads.query(center, predicate="dwithin", distance=13) != source):
                 continue
-            yaw = math.atan2(-forward[0], -forward[1]) + rng.uniform(-0.013, 0.013)
-            model = rng.choices(range(4), weights=[30, 36, 26, 8])[0]
-            paint = rng.randrange(4 if model == 3 and rng.random() < 0.65 else 16)
-            cell = tuple(np.floor(p / CELL).astype(int))
-            local = np.rint((p - np.array(cell) * CELL) * 1000)
-            cells[cell] += struct.pack("<HHhBB", *local.astype(int), round(yaw * 10000), model, paint)
-            # Extend narrow asphalt masks under both wheels, not the Jolt heightfield.
-            draw.line([tuple(q + (8192, 4096)) for q in points], 255, 13)
+            if park(p, forward, rng):
+                # Extend narrow asphalt masks under both wheels, not the Jolt heightfield.
+                draw.line([tuple(q + (8192, 4096)) for q in points], 255, 13)
     with (CITY / "parking.sfdata").open("wb") as out:
         for cell, data in sorted(cells.items()):
             out.write(struct.pack("<hhH", *cell, len(data) // 8))

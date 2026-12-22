@@ -73,42 +73,22 @@ func _ready() -> void:
 		if not part:
 			part = car.find_children("*", "MeshInstance3D", true, false)[0]
 		var offset := part.get_parent().transform * part.transform as Transform3D
-		var finish := part.get_active_material(0) as StandardMaterial3D
-		var paint := ShaderMaterial.new()
-		paint.shader = preload("curb_paint.gdshader")
-		paint.set_shader_parameter("finish", finish.albedo_texture)
-		paint.set_shader_parameter("bump", finish.normal_texture)
-		paint.set_shader_parameter("metal_rough", finish.roughness_texture)
-		paint.set_shader_parameter("vermilion", scene == MODELS[0])
-		# Only the enamel uses per-instance paint. Leave lamps, plates and trim intact.
-		var shell := part.mesh.duplicate() as Mesh
-		shell.surface_set_material(0, paint)
-		var parked := shell
+		var mesh := part.mesh.duplicate() as ArrayMesh
+		for i in mesh.get_surface_count():
+			var finish := part.get_active_material(i) as StandardMaterial3D
+			if mesh.get_surface_count() == 1 or finish.resource_name == "Enamel":
+				mesh.surface_set_material(i, _paint(finish, scene == MODELS[0]))
+		_shells.append(mesh)
 		if car.has_node("Wheel0"):
-			parked = _with_wheels(car, part, paint)
+			# Only the parked copy bakes the wheels into the mesh.
+			mesh = mesh.duplicate() as ArrayMesh
+			_add_wheels(mesh, car, part.transform)
 		var box := BoxShape3D.new()
-		box.size = (offset * parked.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
+		box.size = (offset * mesh.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
 		_shapes.append(box)
-		_meshes.append(parked)
-		_shells.append(shell)
+		_meshes.append(mesh)
 		_offsets.append(offset)
 		car.free()
-
-
-# The split export shares its enamel atlas with four axle-local wheels.
-# Bake their parked poses once so taking a car removes every part of it.
-static func _with_wheels(car: Node3D, body: MeshInstance3D, paint: ShaderMaterial) -> Mesh:
-	var atlas := SurfaceTool.new()
-	atlas.append_from(body.mesh, 0, Transform3D.IDENTITY)
-	for i in 4:
-		var wheel: MeshInstance3D = car.get_node("Wheel%d" % i)
-		atlas.append_from(wheel.mesh, 0, body.transform.affine_inverse() * wheel.transform)
-	atlas.set_material(paint)
-	var result := atlas.commit()
-	for i in range(1, body.mesh.get_surface_count()):
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body.mesh.surface_get_arrays(i))
-		result.surface_set_material(i, body.get_active_material(i))
-	return result
 
 
 func closest(feet: Vector3) -> Space:
@@ -156,6 +136,29 @@ func body_mesh(space: Space) -> MultiMeshInstance3D:
 	var shell := MultiMeshInstance3D.new()
 	shell.multimesh = batch
 	return shell
+
+
+func _paint(finish: StandardMaterial3D, vermilion: bool) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("curb_paint.gdshader")
+	paint.set_shader_parameter("finish", finish.albedo_texture)
+	paint.set_shader_parameter("bump", finish.normal_texture)
+	paint.set_shader_parameter("metal_rough", finish.roughness_texture)
+	paint.set_shader_parameter("vermilion", vermilion)
+	return paint
+
+
+# The parked wheels share an atlas and never steer. Batch them as one extra
+# surface in shell space, leaving the imported traffic model untouched.
+func _add_wheels(mesh: ArrayMesh, car: Node3D, shell: Transform3D) -> void:
+	var wheels := SurfaceTool.new()
+	wheels.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var first: MeshInstance3D = car.get_node("Wheel0")
+	wheels.set_material(first.get_active_material(0))
+	for wheel: MeshInstance3D in car.find_children("Wheel*", "MeshInstance3D", false, false):
+		wheels.append_from(wheel.mesh, 0, shell.affine_inverse() * wheel.transform)
+	mesh.shadow_mesh = null
+	wheels.commit(mesh)
 
 
 func _process(_delta: float) -> void:

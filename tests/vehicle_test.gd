@@ -367,8 +367,8 @@ func _curb_theft() -> void:
 			await physics_frame
 		_check(cars._preview and cars._preview.prompt.visible, "Reachable " + cars.TYPES[space.model])
 	_check(wanted.level == 0 and cars._drivable.is_empty(), "Walking past cars is not theft")
-	# Southbound sedan next to a gap on Polk.
-	var point := Vector2(-2397.019, -222.534)
+	# Northbound sedan next to a gap on Polk.
+	var point := Vector2(-2389.011, -229.087)
 	var spot := parking.closest(Vector3(point.x, block.data.height_at(point), point.y))
 	if not spot:
 		_check(false, "Polk parking loaded")
@@ -455,7 +455,7 @@ func _curb_theft() -> void:
 	_check(van and van.vehicle_label == "van" and wanted.level == 0,
 		"Unseen van theft does not summon police")
 	await _press_f()
-	var hatch := parking.closest(Vector3(-2397.948, 42.0921, -228.202))
+	var hatch := parking.closest(Vector3(-2397.793, 42.09, -227.286))
 	if not hatch or hatch.model != 0:
 		_check(false, "Polk hatchback loaded")
 		block.free()
@@ -473,15 +473,18 @@ func _curb_theft() -> void:
 	var source := parking.MODELS[0].instantiate()
 	if stolen and source.has_node("Wheel0"):
 		var body: MeshInstance3D = source.get_node("Coachwork")
-		var vertices: int = body.mesh.surface_get_array_len(0)
+		var vertices := 0
 		for i in 4:
 			var original: MeshInstance3D = source.get_node("Wheel%d" % i)
 			vertices += original.mesh.surface_get_array_len(0)
 			var wheel := stolen.get_node_or_null("Wheels/Wheel%d" % i) as MeshInstance3D
 			_check(wheel and wheel.mesh == original.mesh and wheel.position.distance_to(original.position) < 0.03,
 				"Drivable hatch retains wheel %d at the axle" % i)
-		_check(parked_mesh.surface_get_array_len(0) == vertices, "Parked atlas includes all wheel geometry")
-		for i in range(1, body.mesh.get_surface_count()):
-			_check(parked_mesh.surface_get_material(i) == body.get_active_material(i), "Preserve hatch trim")
+		_check(parked_mesh.surface_get_array_len(body.mesh.get_surface_count()) == vertices,
+			"Parked batch includes all wheel geometry")
+		var shell := parking.body_mesh(hatch)
+		_check(shell.multimesh.mesh.get_surface_count() == body.mesh.get_surface_count(),
+			"Drivable shell omits the parked wheel batch")
+		shell.free()
 	source.free()
 	block.free()
