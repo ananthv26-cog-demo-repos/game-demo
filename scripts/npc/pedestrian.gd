@@ -60,6 +60,10 @@ func _blocked() -> void:
 	_pause = 0.45
 
 
+func waiting_at_curb() -> bool:
+	return state == State.ROUTINE and _waiting
+
+
 func _safe_to_cross() -> bool:
 	var center := (path[1] + path[2]) * 0.5
 	var query := PhysicsShapeQueryParameters3D.new()

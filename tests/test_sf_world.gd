@@ -477,7 +477,8 @@ func _test_traffic() -> void:
 func _test_exit_crosswalk(stream: Traffic) -> void:
 	_check(not stream.curb_clear(Vector2(-926.515, -250.5027)), "diagonal sidewalk ends in traffic")
 	_check(stream.curb_clear(Vector2(-1285.45, -660.36)), "Union crossing has a safe waiting area")
-	var walker := CharacterBody3D.new()
+	var walker := Traffic.Walker.new()
+	walker.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
 	world.get_node("FootTraffic").add_child(walker)
 	var car := Traffic.Driver.new()
 	car.path = Curve2D.new()
@@ -490,6 +491,12 @@ func _test_exit_crosswalk(stream: Traffic) -> void:
 	walker.collision_layer = 8
 	walker.velocity = -walker.velocity
 	_check(not stream._crossing_occupied(car), "allow car when walker moves away")
+	walker.position = Vector3(9, 0, 4)
+	walker.velocity = Vector3.ZERO
+	walker._waiting = true
+	_check(not stream._crossing_occupied(car), "skewed curb: avoid reciprocal waiting")
+	walker._waiting = false
+	_check(stream._crossing_occupied(car), "yield as soon as the walker commits")
 	walker.free()
 	car.free()
 

@@ -2,6 +2,7 @@ extends Node3D
 
 const World := preload("res://scenes/world/sf_world.gd")
 const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+const Walker := preload("res://scripts/npc/pedestrian.gd")
 const LIMIT := 40
 const CELL := 128.0
 const CORNER := 7.0
@@ -105,8 +106,9 @@ func _crossing_occupied(car: Driver) -> bool:
 		return false
 	var exit := car.path.get_point_position(car.path.point_count - 1)
 	exit += car.junction.direction_to(exit) * 2.0
-	for person in foot.get_children():
-		if person.collision_layer == 0:
+	for person: Walker in foot.get_children():
+		# A waiting walker checks this car before stepping off the curb.
+		if person.collision_layer == 0 or person.waiting_at_curb():
 			continue
 		var here := Vector2(person.position.x, person.position.z)
 		if here.distance_squared_to(exit) > 64:
