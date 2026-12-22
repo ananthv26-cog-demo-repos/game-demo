@@ -11,9 +11,13 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Each step costs tens of milliseconds, so take one per frame.
 	if _content:
-		set_process(false)
-		add_child(_content)
+		if _content.trees:
+			set_process(false)
+			add_child(_content)
+		else:
+			_content.trees = _content.StreetTrees.new()
 		return
 	if ResourceLoader.load_threaded_get_status(CONTENT) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		return
@@ -21,8 +25,6 @@ func _process(_delta: float) -> void:
 	if script and script.can_instantiate():
 		_content = script.new() as Node3D
 		_content.name = "Neighborhood"
-		# The canopy shader compiles here. Leave the rest of the district to the next frame.
-		_content.trees = script.StreetTrees.new()
 	else:
 		set_process(false)
 		push_error("Unable to load North Beach")
