@@ -524,7 +524,7 @@ func _physics_process(delta: float) -> void:
 		# Plant and pivot before walking back along the route.
 		var facing := -global_basis.z.dot(motion.normalized())
 		var desired := motion.length() * smoothstep(0.65, 1.0, facing)
-		_walk_speed = move_toward(_walk_speed, desired, delta * 5.5)
+		_walk_speed = move_toward(_walk_speed, desired, delta * _passing.WALK_ACCELERATION)
 		motion = motion.normalized() * _walk_speed
 	else:
 		_walk_speed = 0.0
