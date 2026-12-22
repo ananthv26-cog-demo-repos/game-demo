@@ -65,7 +65,8 @@ func _plan(focus: Vector2) -> void:
 		if not portal is Node3D or not portal.is_visible_in_tree():
 			continue
 		for sign_x in [-1, 1]:
-			var pos: Vector3 = portal.to_global(Vector3(2.85 + 0.58 * sign_x, 0, 1.45))
+			# Leave room for the storefront planters and each friend's clearance capsule.
+			var pos: Vector3 = portal.to_global(Vector3(2.85 + 0.58 * sign_x, 0, 1.85))
 			var front: Vector3 = portal.global_basis.x * -sign_x + portal.global_basis.z * 0.18
 			var start := Vector2(pos.x, pos.z)
 			_offer(focus, hash(start), PackedVector2Array([start, start + Vector2(front.x, front.z)]),
