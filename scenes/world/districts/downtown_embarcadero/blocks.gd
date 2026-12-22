@@ -4,6 +4,25 @@ const City := preload("res://scenes/world/city_data.gd")
 const HEIGHTS := preload("heights.json")
 const SPECIAL := ["201006.0000058", "201006.0000687", "201006.0000548", "201006.0003806"]
 const FINISHES := ["8098aa", "a8c5c8", "e4d7bf", "79849e", "e8a383", "7897a9", "cfb9a4"]
+# Survey endpoints and terrain half-widths where roof outlines cross the street.
+const FRONTAGES := [
+	[Vector2(-827.79, -141.38), Vector2(-862.45, -135.35), 4.0],
+	[Vector2(-821.76, -170.51), Vector2(-827.79, -141.38), 4.0],
+	[Vector2(-821.76, -170.51), Vector2(-867.12, -163.07), 4.0],
+	[Vector2(-891.97, -36.42), Vector2(-899.48, -88.2), 6.05],
+	[Vector2(-680.85, -253.8), Vector2(-776.47, -238.18), 4.0],
+	[Vector2(-632.03, -261.78), Vector2(-680.85, -253.8), 4.0],
+	[Vector2(-675.43, -225.87), Vector2(-680.85, -253.8), 4.0],
+	[Vector2(-704.66, -119.49), Vector2(-720.77, -218.46), 4.0],
+	[Vector2(-720.77, -218.46), Vector2(-771.67, -210.04), 5.85],
+	[Vector2(-675.43, -225.87), Vector2(-720.77, -218.46), 5.85],
+	[Vector2(-765.99, -361.73), Vector2(-774.99, -415.35), 4.0],
+	[Vector2(-718.64, -319.01), Vector2(-735.9, -421.73), 4.0],
+]
+const SIDEWALK := 2.25
+# This small freestanding footprint lies entirely inside the two-way street.
+# Shift it 15 m along the street normal into the open plaza instead of clipping it away.
+const PLAZA_OFFSETS := {"201006.0160392": Vector2(-2.415, -14.804)}
 
 ## Most collider triangles registered per frame. Jolt indexes each strip as it enters the tree.
 const STRIP := 400
@@ -43,10 +62,18 @@ var center := Vector2i.MAX
 var _job := -1
 var _working: Vector2i
 var _tile: Tile
+var setbacks: Dictionary[Rect2, PackedVector2Array] = {}
 
 
 func _init(city: City) -> void:
 	data = city
+	for frontage in FRONTAGES:
+		for street in city.roads_in(Rect2(frontage[0], Vector2.ZERO)):
+			if street[0] != frontage[0] or street[-1] != frontage[1]:
+				continue
+			for cut in Geometry2D.offset_polyline(street, frontage[2] + SIDEWALK,
+					Geometry2D.JOIN_MITER, Geometry2D.END_SQUARE):
+				setbacks[_bounds(cut)] = cut
 	facade.shader = preload("facade.gdshader")
 	facade.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	facade.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
@@ -123,6 +150,28 @@ func _advance(parent: Node3D, wait := false) -> void:
 			tiles[_working] = null
 
 
+static func _bounds(ring: PackedVector2Array) -> Rect2:
+	var bounds := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		bounds = bounds.expand(p)
+	return bounds
+
+
+func _at_grade(ring: PackedVector2Array, bounds: Rect2) -> Array[PackedVector2Array]:
+	var parts: Array[PackedVector2Array] = [ring]
+	for area in setbacks:
+		if not bounds.intersects(area):
+			continue
+		# A single surveyed roof can span the road. Keep the wings on both sides.
+		var remaining: Array[PackedVector2Array] = []
+		for part in parts:
+			for wing in Geometry2D.clip_polygons(part, setbacks[area]):
+				if _bounds(wing).get_area() >= 26:
+					remaining.append(wing)
+		parts = remaining
+	return parts
+
+
 func _build(tile: Tile, record: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -132,9 +181,9 @@ func _build(tile: Tile, record: Array) -> void:
 			continue
 		var ring: PackedVector2Array = lot.rings[0]
 		ring.resize(ring.size() - 1)
-		var bounds := Rect2(ring[0], Vector2.ZERO)
-		for p in ring:
-			bounds = bounds.expand(p)
+		if PLAZA_OFFSETS.has(lot.id):
+			ring = Transform2D(0.0, PLAZA_OFFSETS[lot.id]) * ring
+		var bounds := _bounds(ring)
 		var at := bounds.get_center()
 		if bounds.get_area() < 26 or data.district_at(at).get("id") != "downtown_embarcadero":
 			continue
@@ -143,8 +192,9 @@ func _build(tile: Tile, record: Array) -> void:
 		if h < 3 or data.height_at(at) < -1:
 			continue
 		var tint := Color(FINISHES[seed_id % FINISHES.size()])
-		shell(st, ring, data.height_at(at), h, tint, seed_id % 37)
-		count += 1
+		for part in _at_grade(ring, bounds):
+			shell(st, part, data.height_at(at), h, tint, seed_id % 37)
+			count += 1
 	if not count:
 		return
 	tile.arrays = st.commit_to_arrays()
