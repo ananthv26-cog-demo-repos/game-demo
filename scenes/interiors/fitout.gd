@@ -144,7 +144,7 @@ func gallery(kind: String, luna: bool) -> String:
 	return "art/contours" if kind == "shop" else "art/strait"
 
 
-func enclosure(kind: String, loft := false, venue := "") -> void:
+func enclosure(kind: String, loft := false, venue := "", passage := false) -> void:
 	# Prewarm room textures before a body can reach the approach volume.
 	var luna := venue == "Luna"
 	var finishes := [HIDE, gallery(kind, luna)]
@@ -159,7 +159,12 @@ func enclosure(kind: String, loft := false, venue := "") -> void:
 	var roof := 0.14 if loft else 0.4
 	solid(OAK, Vector3(0, -0.1, -4.5), Vector3(width, 0.2, 9), "b4b7b9")
 	solid(STONE, Vector3(0, 3.6 + roof / 2, -4.5), Vector3(width, roof, 9), "6e7883")
-	solid(STONE, Vector3(0, 1.8, -8.9), Vector3(width, 3.6, 0.2), "738583")
+	if passage:
+		for side in [-1, 1]:
+			solid(STONE, Vector3(side * 3.13, 1.8, -8.9), Vector3(2.66, 3.6, 0.2), "435354")
+			part(LIGHT, Vector3(side * 1.82, 1.8, -8.78), Vector3(0.05, 3.6, 0.04), "76ffe8")
+	else:
+		solid(STONE, Vector3(0, 1.8, -8.9), Vector3(width, 3.6, 0.2), "738583")
 	for side in [-1, 1]:
 		solid(STONE, Vector3(side * (width / 2 - 0.1), 1.8, -4.5), Vector3(0.2, 3.6, 9), "567080")
 		if loft:
