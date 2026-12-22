@@ -504,7 +504,10 @@ func _test_exit_crosswalk(stream: Traffic) -> void:
 
 func _test_parallel_routes(stream: Traffic) -> void:
 	var lane := PackedVector2Array([Vector2(-486.98, 1316.3), Vector2(-439.04, 1363.83)])
+	_check(stream._forced_exit(lane) == Vector2(-355.02, 1362.09),
+			"parallel lanes still feed a single downstream queue")
 	var car := Traffic.Driver.new()
+	var previous_seed := stream.rng.seed
 	var state := stream.rng.state
 	stream.rng.seed = 3
 	stream._route(car, lane, 0)
@@ -514,6 +517,7 @@ func _test_parallel_routes(stream: Traffic) -> void:
 	stream.rng.seed = 3
 	stream._route(car, lane, 0)
 	_check(car.next_lane == expected, "an active car does not count its own provisional route")
+	stream.rng.seed = previous_seed
 	stream.rng.state = state
 	stream.cars.clear()
 	car.free()

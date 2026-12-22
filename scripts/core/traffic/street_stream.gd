@@ -249,7 +249,7 @@ func _forced_exit(lane: PackedVector2Array) -> Vector2:
 	for link: PackedVector2Array in exits.get(lane[-1], []):
 		if link[-1] == lane[0]:
 			continue
-		if next != Vector2.INF:
+		if next != Vector2.INF and next != link[-1]:
 			return Vector2.INF
 		next = link[-1]
 	return next
