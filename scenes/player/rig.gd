@@ -4,6 +4,8 @@ const SteeringGrip := preload("res://scripts/animation/steering_grip.gd")
 const DIRECTORY := "res://assets/models/characters/"
 const WalkCycle := preload("res://scenes/player/walk_cycle.gd")
 
+@export var holstered_sidearm: PackedScene
+
 var punch_time := 0.0
 var grip_suit := false
 var outfit_id := "casual"
@@ -54,6 +56,8 @@ func set_outfit(id: String) -> bool:
 		move_child(next, 0)
 		skeleton = next.find_children("*", "Skeleton3D")[0]
 		_body = skeleton.find_children("*", "MeshInstance3D")[0]
+		if holstered_sidearm:
+			_attach_holster()
 		var fabric := _body.get_active_material(0) as StandardMaterial3D
 		fabric.metallic_specular = 0.35 if grip_suit else 0.24
 		_relax = _body.find_blend_shape_by_name("Relax")
@@ -68,6 +72,18 @@ func set_outfit(id: String) -> bool:
 		animate(0, 0, false, false, true)
 		return true
 	return false
+
+
+func _attach_holster() -> void:
+	var belt := BoneAttachment3D.new()
+	belt.name = "Belt"
+	skeleton.add_child(belt)
+	belt.bone_name = &"mixamorig_Hips"
+	var holster := holstered_sidearm.instantiate() as Node3D
+	# The imported skeleton faces +Z; cant the grip around the right hip.
+	holster.position = Vector3(-0.065, 0.005, -0.157 if grip_suit else -0.174)
+	holster.rotation.y = PI + 0.35
+	belt.add_child(holster)
 
 
 # Convert model-space joint turns into each outfit's own local bind frame.

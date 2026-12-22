@@ -1,10 +1,34 @@
 global uniform mat4 grass_steps;
 global uniform mat4 grass_axes;
+global uniform sampler2D grass_tracks : filter_nearest, repeat_disable;
+global uniform vec4 grass_region;
+
+// Convert absolute expiry to remaining pressure before filtering across empty cells.
+vec3 track_sample(ivec2 cell, float height) {
+	vec4 track = texelFetch(grass_tracks, cell, 0);
+	float remaining = abs(height - track.z) < .32 ? max(0., track.w - grass_region.w) : 0.;
+	return vec3(track.xy * remaining, remaining);
+}
 
 // xy: lay direction in the horizontal plane; z: compression. Short blades
 // take a shoe-shaped impression; taller blades brush against the lower leg.
 vec3 grass_pressure(vec3 p, float reach) {
 	vec3 result = vec3(0.0);
+	vec2 tracks_uv = (p.xz - grass_region.xy) * grass_region.z;
+	if (min(tracks_uv.x, tracks_uv.y) > 0. && max(tracks_uv.x, tracks_uv.y) < 1.) {
+		ivec2 last = textureSize(grass_tracks, 0) - ivec2(1);
+		vec2 coord = clamp(tracks_uv * vec2(last + ivec2(1)) - .5, vec2(0.), vec2(last));
+		ivec2 lo = ivec2(coord);
+		ivec2 hi = min(lo + ivec2(1), last);
+		vec2 f = fract(coord);
+		vec3 track = mix(
+			mix(track_sample(lo, p.y), track_sample(ivec2(hi.x, lo.y), p.y), f.x),
+			mix(track_sample(ivec2(lo.x, hi.y), p.y), track_sample(hi, p.y), f.x), f.y);
+		if (track.z > 0.) {
+			float weight = smoothstep(0., 1.6, track.z);
+			result = vec3(track.xy / track.z, mix(weight * weight, sqrt(weight), min(1., reach * 3.)));
+		}
+	}
 	for (int i = 0; i < 4; i++) {
 		vec4 sole = grass_steps[i];
 		vec3 d = p - sole.xyz;

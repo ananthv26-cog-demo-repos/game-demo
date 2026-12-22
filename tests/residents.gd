@@ -155,6 +155,55 @@ func _ticks(count: int) -> void:
 		await physics_frame
 
 
+func _check_foreground(world: Node3D, speaker: Local) -> void:
+	var lens := Camera3D.new()
+	world.add_child(lens)
+	lens.make_current()
+	var anchor := speaker.global_position + Vector3.UP * (speaker._visual.height + 0.3)
+	lens.global_position = anchor + Vector3(0, -1, 6)
+	var passer := Local.new()
+	passer.configure(Crowd.STREET[2])
+	world.add_child(passer)
+	var edge := anchor + Vector3.RIGHT * speaker._caption.get_aabb().size.x * 0.4
+	var head := lens.global_position.lerp(edge, 0.5)
+	passer.global_position = head - Vector3.UP * (passer._visual.height - 0.12)
+	speaker._process(0)
+	var bottom := speaker._caption.global_position - Vector3.UP * speaker._caption.get_aabb().size.y * 0.5
+	_check(lens.unproject_position(bottom).y < lens.unproject_position(head + Vector3.UP * 0.12).y,
+		"full reply clears the nearer walker's head")
+	passer.position.x += 3.0
+	speaker._process(0)
+	_check(speaker._caption.global_position.is_equal_approx(anchor), "caption returns after passerby leaves")
+	var screen := root.get_visible_rect()
+	var top := Vector2(screen.size.x * 0.5, 4)
+	passer.global_position = lens.project_position(top, 2) - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	var label := lens.unproject_position(speaker._caption.global_position)
+	var half_width := speaker._caption.get_aabb().size.x * 0.5
+	var side := lens.unproject_position(speaker._caption.global_position + Vector3.RIGHT * half_width)
+	var shoulder := lens.unproject_position(passer.global_position + Vector3.RIGHT * 0.3)
+	_check(absf(label.x - top.x) > shoulder.x - top.x + side.x - label.x and screen.has_point(side),
+		"reply moves beside a nearer walker when no space remains above")
+	lens.rotation_degrees.x = 30
+	lens.near = 1.2
+	lens.global_position = anchor + lens.global_basis.z * 6
+	head = lens.project_position(screen.get_center(), 1.6)
+	passer.global_position = head - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	_check(lens.is_position_behind(passer.global_position) and not lens.is_position_behind(head)
+		and lens.unproject_position(speaker._caption.global_position).y < screen.get_center().y,
+		"visible head clears the reply even with feet behind the near plane")
+	lens.rotation_degrees.x = -30
+	lens.near = 0.05
+	lens.global_position = anchor + lens.global_basis.z * 6
+	passer.global_position = lens.to_global(Vector3(2, -1, -0.65))
+	speaker._process(0)
+	_check(speaker._caption.global_position.is_equal_approx(anchor),
+		"offscreen walker with a clipped head leaves the reply in place")
+	passer.free()
+	lens.free()
+
+
 func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	var portal := Node3D.new()
 	portal.position.x = -20
@@ -178,6 +227,7 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	await _ticks(160)
 	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
 			and not pair[0].speaking(), "friends take turns")
+	_check_foreground(world, pair[1])
 	await _ticks(170)
 	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
 			"both resume routines without looping")
@@ -337,7 +387,83 @@ func _check_passing(world: Node3D) -> void:
 	local.free()
 	wall.free()
 	await _check_curb(world, player)
+	player.collision_mask = 13
+	await _check_crossing_player(world, player)
+	await _check_crossing_priority(world, player)
+	(shape.shape as CapsuleShape3D).radius = 0.32
+	await _check_crossing_from_rest(world, player, Vector3(0.52, 0, 1.55), Vector3(0.1, 0, -1.647))
+	await _check_crossing_from_rest(world, player, Vector3(1.85, 0, 2.2), Vector3(-0.87, 0, -1.4))
 	player.free()
+
+
+func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2(-2, 0), Vector2(5, 0)])
+	walker.position.x = -2
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	walker._pause = 0
+	player.position = Vector3(0, 0, 2.1)
+	var gap := INF
+	for tick in 240:
+		player.velocity = Vector3.FORWARD * 1.65 if tick < 110 else Vector3.ZERO
+		player.move_and_slide()
+		await physics_frame
+		gap = minf(gap, player.position.distance_to(walker.position))
+	_check(gap > 0.85 and player.position.z < -0.9, "leaves room for the player to cross to the curb")
+	_check(walker.position.x > 1.5, "continues along the sidewalk after the player crosses")
+	walker.free()
+
+
+func _check_crossing_priority(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[0])
+	world.add_child(walker)
+	player.position = Vector3(1.1, 0, 1.5)
+	player.velocity = Vector3(-1, 0, -1.4)
+	await physics_frame
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).x > 0,
+			"doesn't stop in the path of a player crossing behind")
+	var bystander := Local.new()
+	bystander.configure(Crowd.STREET[3])
+	bystander.position = Vector3(1, 0, -0.6)
+	world.add_child(bystander)
+	player.position.x = 10
+	var crossing := player.duplicate() as CharacterBody3D
+	crossing.add_to_group(&"player")
+	world.add_child(crossing)
+	crossing.position = Vector3(1.8, 0, 1.6)
+	crossing.velocity = Vector3.FORWARD * 1.65
+	await _ticks(7)
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).is_zero_approx(),
+			"yields to a crossing player before passing a nearer bystander")
+	crossing.free()
+	bystander.free()
+	walker.free()
+
+
+func _check_crossing_from_rest(world: Node3D, player: CharacterBody3D,
+		start: Vector3, motion: Vector3) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(5, 0)])
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	player.position = start
+	await physics_frame
+	walker._pause = 0
+	var contact := false
+	for tick in 120:
+		player.velocity = motion
+		player.move_and_slide()
+		for i in player.get_slide_collision_count():
+			contact = contact or player.get_slide_collision(i).get_collider() == walker
+		await physics_frame
+	_check(not contact, "avoids contact when starting from rest with a player at %s" % start)
+	walker.free()
 
 
 func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
@@ -514,6 +640,13 @@ func _check_contacts(world: Node3D) -> void:
 			"project along the grade normal")
 		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
 	var left := contacts.get_child(0) as Decal
+	var tracks := preload("res://scenes/world/grass_tracks.gd").new()
+	tracks.advance(self, Vector2.ZERO, 0.05)
+	var pressed := left.global_position
+	_check(tracks.remaining(pressed) > 1.0, "The resident's planted foot presses the grass")
+	_check(tracks.remaining(pressed + Vector3.UP) == 0, "No impression on another level")
+	tracks.advance(self, Vector2(3, 0), 0.05)
+	_check(tracks.remaining(pressed) > 1.0, "Impressions stay in place across streamed cells")
 	var planted := left.position
 	person._visual.turn_angle = PI / 4.8
 	person._visual.animate(0.1, 0, false, false)
@@ -542,6 +675,9 @@ func _check_contacts(world: Node3D) -> void:
 	_check(contacts.visible, "nearby contacts restored")
 	person.on_defeated()
 	_check(not contacts.visible, "no standing contacts during knockdown")
+	tracks.advance(self, Vector2.ZERO, 2.0)
+	_check(tracks.remaining(pressed) == 0, "The old footprint recovers after the resident leaves")
+	tracks.clear()
 	person.free()
 	ramp.free()
 	camera.free()

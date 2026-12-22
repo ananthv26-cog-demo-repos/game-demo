@@ -10,7 +10,8 @@ Purchases and cash persist. Residents remember encounters for this session.
 
 Hold **↑** to walk forward. **↓** backs up and **←/→**
 move sideways. **WASD** also works. **Shift** sprints, **Space** jumps and
-**Ctrl/C** crouches. **J** or left click punches at close range. Watch the
+**Ctrl/C** crouches. **Left-click** or press **J** to turn and step into a punch
+at the nearest person within 2.5 m, even behind you. Watch the
 upper-right search timer and break drone sightlines to avoid a fine.
 **M** opens the city map and pauses play. **V** changes the camera,
 **B** looks back, **Esc** releases the mouse and click recaptures it.

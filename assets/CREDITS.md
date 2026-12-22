@@ -116,7 +116,7 @@ are perspective crops of 2K panoramas under the same license.
 | `models/props/lantern.glb` | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) |
 | `models/props/hydrant.glb` | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) |
 | `models/props/fire_escape.glb` | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) |
-| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) bark and leaf PBR maps on four original street-tree profiles and four sign-clearance variants |
+| `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) leaf PBR maps on four original street-tree profiles and four sign-clearance variants; [bark and leaf atlas](credits/trees.md) |
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
 
@@ -133,7 +133,8 @@ Derived from City and County of San Francisco [street centerlines](https://data.
 The Embarcadero patrol loop is sketched from the City and County of San
 Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
 (segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
-The rotor, traction and dispatch loops are original synthesized audio.
+The rotor and dispatch loops are original synthesized audio. The four mono
+loops in `audio/traffic/` are original synthesis by `tools/render_traffic_audio.py`.
 
 ## Curb parking
 
