@@ -550,7 +550,39 @@ func _test_terrain(data: CityData) -> void:
 	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
 		for offset in [-0.01, 0.0, 0.01]:
 			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	if not data.osm:
+		await _test_optica_court(terrain, data)
 	terrain.free()
+
+
+func _test_optica_court(terrain: Terrain, data: CityData) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const JUNCTION := Vector2(-2302.13, 2470.63)
+	var along := Vector2(-2243.64, 2411.68).direction_to(JUNCTION)
+	var walk := JUNCTION + along * 8.5
+	terrain.stream(data, walk)
+	var blocks := Blocks.new()
+	blocks.build(data, data.footprints_in_cell(Vector2i(-10, 9)))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for offset in range(-9, 10):
+		var curb := walk - along.orthogonal() * offset
+		_check_ground(space, data, curb)
+		var start := Vector3(curb.x, data.height_at(curb) + 1, curb.y)
+		var end := start + Vector3(along.x, 0, along.y) * 14
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+		_check(hit.is_empty(), "clear view into Óptica court at %s" % curb)
+		_check_ground(space, data, curb + along * 14)
+	for pair in [[Vector2(-2321, 2490), Vector2(-2321, 2498)],
+			[Vector2(-2346, 2482), Vector2(-2356, 2482)]]:
+		var y := data.height_at(pair[0]) + 1
+		var start := Vector3(pair[0].x, y, pair[0].y)
+		var end := Vector3(pair[1].x, y, pair[1].y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+		_check(hit.get("collider") == shell, "solid courtyard wall from %s" % start)
+	shell.free()
 
 
 func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:

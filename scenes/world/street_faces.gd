@@ -15,6 +15,8 @@ class Lot:
 	var key: int
 	# Stop the detail layer below upper stories already modeled by the shell.
 	var shell_upper := INF
+	var courtyard := Rect2()
+	var court_upper := INF
 
 	func _init(plan: PackedVector2Array, area: Rect2, roof: float, color: Color, id: int):
 		ring = plan
@@ -69,8 +71,11 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			continue
 		var axis := a.direction_to(b)
 		var normal := Vector2(-axis.y, axis.x)
-		if not _faces_street((a + b) * 0.5, normal, roads):
+		var center := (a + b) * 0.5
+		var faces_court := lot.courtyard.has_point(center) and normal.dot(lot.courtyard.get_center() - center) > 0
+		if not faces_court and not _faces_street(center, normal, roads):
 			continue
+		var upper := lot.court_upper if faces_court else lot.shell_upper
 		_right = Vector3(axis.x, 0, axis.y)
 		_out = Vector3(normal.x, 0, normal.y)
 		var units := maxi(1, roundi(length / (6.4 if north else 8.4)))
@@ -85,7 +90,7 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			if width < 3.6:
 				_facet(width, slope, lot.key, i, north)
 				continue
-			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, lot.shell_upper - base)
+			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, upper - base)
 
 
 func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2Array]) -> bool:

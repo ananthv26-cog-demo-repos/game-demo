@@ -54,7 +54,12 @@ func build(data: CityData, lots: Array) -> void:
 		var top := grade + 3.5 * stories
 		extrude(plan, base - 1.5, top, color)
 		if vertices.size() > start:
-			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
+			var frontage := Faces.Lot.new(plan, bounds, top, color, key)
+			if lot.id in ["201006.0001085", "201006.0001119"]:
+				# The pedestrian court beside Óptica has no street centerline.
+				frontage.courtyard = Rect2(-2355, 2467, 56, 31)
+				frontage.court_upper = grade + 3.5
+			frontages.append(frontage)
 
 
 func shell(mat: Material) -> StaticBody3D:
