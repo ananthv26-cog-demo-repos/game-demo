@@ -24,7 +24,7 @@ UTM = Transformer.from_crs(4326, 26910, always_xy=True)
 CELL = 64
 # Keep the six free-roam EVs and their door landings clear.
 RESERVED = [(-6555, -1301), (-6521, -1237), (-4463.78, -1176.34),
-            (-1337, -643), (-64, 73), (-2153, 3279)]
+            (-1337.82, -647.90), (-64, 73), (-2153.51, 3272.79)]
 # The ground shader paints the first 16 m red. Allow half a van plus jitter.
 SETBACK = 19.0
 PITCH = 6.25

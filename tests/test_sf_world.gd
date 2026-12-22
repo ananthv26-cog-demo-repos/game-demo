@@ -625,11 +625,11 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 					var delta := p - COLUMBUS
 					var local := Vector2(delta.dot(Streets.EAST), -delta.dot(Streets.HYDE))
 					_check(not FRONTAGE.grow(2.75).has_point(local), "east lot and ramp clear")
-					_check(p.distance_to(Vector2(-1337, -643)) >= 9, "Union EV approach clear")
+					_check(p.distance_to(Vector2(-1337.82, -647.90)) >= 9, "Union EV approach clear")
 				elif focus == MISSION:
 					var local := (p - Vector2(-2145.884, 3264.677)).rotated(0.082)
 					_check(not Rect2(7.5, 6, 11, 3).has_point(local), "red curb opposite Colibrí clear")
-					_check(p.distance_to(Vector2(-2153, 3279)) >= 9, "Mission EV approach clear")
+					_check(p.distance_to(Vector2(-2153.51, 3272.79)) >= 9, "Mission EV approach clear")
 				else:
 					var offset := (p - Streets.TOP).dot(Streets.EAST)
 					if absf(offset) > 6:
