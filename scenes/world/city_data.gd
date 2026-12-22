@@ -2,6 +2,7 @@ extends RefCounted
 
 const FRAME := Rect2(-8192, -4096, 9216, 9216)
 const STEP := 4
+const ASPHALT_HALF_WIDTH := 5.65
 const SIDE := 2305
 const CELL := 256
 const CLOCK_TOWER := Vector2(101.145, -106.867)
@@ -11,8 +12,10 @@ const MARKET_SIXTH := Vector2(-1360.01, 1367.78)
 const BAY_WALK := Vector2(-4321.45, 168.29)
 const DISTRICTS := preload("res://scenes/world/districts.json")
 
+var brick_entries: Array[BrickEntry] = []
 var districts: Array[Dictionary] = []
 var transit: Array[PackedVector2Array] = []
+var asphalt_strips: Array[AsphaltStrip] = []
 var osm := false
 var _heights: PackedByteArray
 var _streets: Dictionary[Vector2i, Array] = {}
@@ -133,6 +136,29 @@ func footprints_in_cell(cell: Vector2i) -> Array[Dictionary]:
 	return result
 
 
+## Only the flared entrance has a shader offset above the brick collider.
+class BrickEntry:
+	var faces := PackedVector3Array()
+	var bounds: AABB
+
+	func add_vertex(point: Vector3) -> void:
+		if faces.is_empty():
+			bounds = AABB(point, Vector3.ZERO)
+		bounds = bounds.expand(point)
+		faces.append(point)
+
+	func height_at(point: Vector3) -> float:
+		const RANGE := Vector3.UP * 0.15
+		if not bounds.grow(RANGE.y).has_point(point):
+			return -INF
+		for k in range(0, faces.size(), 3):
+			var hit = Geometry3D.segment_intersects_triangle(point + RANGE,
+				point - RANGE, faces[k], faces[k + 1], faces[k + 2])
+			if hit != null:
+				return hit.y
+		return -INF
+
+
 func sample(x: int, z: int) -> float:
 	if x < 0 or z < 0 or x >= SIDE or z >= SIDE:
 		return -7.0
@@ -151,6 +177,51 @@ func height_at(xz: Vector2) -> float:
 	if weight.x + weight.y <= 1:
 		return a + (b - a) * weight.x + (c - a) * weight.y
 	return d + (c - d) * (1 - weight.x) + (b - d) * (1 - weight.y)
+
+
+static func asphalt_lift(lateral: float) -> float:
+	return lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(lateral)))
+
+
+## Regular vertex grid of a straight road overlay, including the road crown.
+class AsphaltStrip:
+	var origin: Vector2
+	var axis: Vector2
+	var stride: int
+	var heights: PackedFloat32Array
+
+	func _init(start: Vector2, end: Vector2, columns: int, samples: PackedFloat32Array) -> void:
+		origin = start
+		axis = end - start
+		stride = columns
+		heights = samples
+
+	func height_at(p: Vector2) -> float:
+		var offset := p - origin
+		var along := axis.dot(offset) / axis.length_squared()
+		if along < 0 or along > 1:
+			return -INF
+		var across := axis.cross(offset) / axis.length()
+		if absf(across) > ASPHALT_HALF_WIDTH:
+			return -INF
+		var rows := heights.size() / stride
+		var x := (0.5 + across / (2 * ASPHALT_HALF_WIDTH)) * (stride - 1)
+		var y := along * (rows - 1)
+		var col := mini(floori(x), stride - 2)
+		var row := mini(floori(y), rows - 2)
+		var k := row * stride + col
+		x -= col
+		y -= row
+		# The mesh joins the top left and bottom right corners of each quad.
+		var edge := heights[k + 1] if x > y else heights[k + stride]
+		return heights[k] * (1 - maxf(x, y)) + edge * absf(x - y) + heights[k + stride + 1] * minf(x, y)
+
+
+func pavement_height(xz: Vector2, strips: Array[AsphaltStrip] = asphalt_strips) -> float:
+	var height := height_at(xz)
+	for strip in strips:
+		height = maxf(height, strip.height_at(xz))
+	return height
 
 
 func district_at(xz: Vector2) -> Dictionary:
