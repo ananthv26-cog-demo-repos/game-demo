@@ -8,6 +8,8 @@ const RISE := 0.00009
 const BRIDGE := Rect2(-7560, -4120, 380, 2840)
 const COIT := Vector2(-981, -875)
 const FERRY := Vector2(101, -107)
+const BAY_WALK := preload("res://scenes/world/city_data.gd").BAY_WALK
+const QUIET_RADIUS := 250.0
 
 var _rng := RandomNumberGenerator.new()
 var _wait := _rng.randf_range(3.0, 7.0)
@@ -40,13 +42,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		_wait -= delta
-		if _wait > 0.0:
+		# Let an existing pass finish, but don't schedule a flyover of Bay Walk.
+		if _wait > 0.0 or _world.focus.distance_to(BAY_WALK) < QUIET_RADIUS:
 			return
 		var camera := get_viewport().get_camera_3d()
 		if not camera:
 			return
 		var forward := -camera.global_basis.z
 		_start(Vector2(forward.x, forward.z).normalized())
+		if not visible:
+			return
 	_elapsed += delta
 	var distance := _elapsed * _speed - HALF_RUN
 	if distance >= HALF_RUN:
@@ -67,6 +72,12 @@ func _start(forward: Vector2) -> void:
 	_course = forward.orthogonal().rotated(_rng.randf_range(-0.32, 0.32))
 	if _rng.randf() < 0.5:
 		_course = -_course
+	# Reject crossing passes from adjacent blocks. Allow half a sample
+	# interval plus the bend between samples.
+	for d in range(-int(HALF_RUN), int(HALF_RUN) + 1, 16):
+		if _track(d).distance_to(BAY_WALK) < QUIET_RADIUS + 9.0:
+			_wait = 10.0
+			return
 	_altitude = _clearance()
 	# Keep waterfront traffic over the piers rather than above the FiDi spires.
 	if _altitude > 300.0 and _world.focus.distance_to(FERRY) < 380.0:
