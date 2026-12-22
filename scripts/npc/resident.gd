@@ -93,6 +93,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Keep a reply above the speaker when a different prompt takes the panel.
+	if state == State.TALK and panel:
+		_caption.visible = not panel.visible and voice.stream != null
 	if not _caption.visible:
 		return
 	var lens := get_viewport().get_camera_3d()

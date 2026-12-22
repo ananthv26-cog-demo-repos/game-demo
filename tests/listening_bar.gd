@@ -55,6 +55,13 @@ func _run() -> void:
 	var clue := "luna" if mission else "blackout"
 	_check(jo.voice and jo.voice.stream and jo.voice.stream.resource_path.ends_with("jo_" + clue + ".ogg"),
 		"hear Jo's venue-specific clue")
+	jo.prompt(false)
+	jo._process(0)
+	_check(not jo.panel.visible and jo._caption.visible and jo._caption.text == jo.subtitle.text,
+		"Jo's clue stays overhead after the prompt moves away")
+	jo.prompt(true)
+	jo._process(0)
+	_check(jo.panel.visible and not jo._caption.visible, "refocusing Jo does not duplicate the clue")
 	await _ticks(110)
 	await _walk(-1.48, -4.47)
 	await _face(-0.98, -5.4)
