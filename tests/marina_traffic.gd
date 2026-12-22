@@ -152,6 +152,7 @@ func _test_chispa(city: Traffic.World) -> void:
 
 func _test_player_approach(stream: Traffic) -> void:
 	var diagonal := _driver(stream, DIAGONAL, WEST, 19)
+	var turning := _driver(stream, EAST, DIAGONAL, 9)
 	var player := Node.new()
 	root.add_child(player)
 	player.add_to_group(&"player")
@@ -171,9 +172,22 @@ func _test_player_approach(stream: Traffic) -> void:
 		await physics_frame
 	_check(not stream.reservations.has(FORK) and diagonal.speed == 0,
 			"diagonal waits for the approaching player")
+	_check(turning.speed == 0 and turning.distance <= turning.yield_at + 0.01,
+			"east turn cannot bypass the diagonal's yield to the player")
 	for tick in 240:
 		await physics_frame
 	_check(diagonal.distance > diagonal.yield_at, "diagonal proceeds after the player passes")
+	for tick in 600:
+		await physics_frame
+	_check(turning.junction == DIAGONAL or (stream.reservations.get(FORK) == turning
+			and turning.distance > turning.stop_line and turning.speed > 0),
+			"east turn follows the diagonal into the junction")
+	# The shaped approach can still be rounding the bend at 4 m/s.
+	for tick in 120:
+		if turning.junction == DIAGONAL:
+			break
+		await physics_frame
+	_check(turning.junction == DIAGONAL, "east turn clears after the player passes")
 	ev.free()
 	player.free()
 
