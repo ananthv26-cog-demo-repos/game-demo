@@ -337,7 +337,30 @@ func _check_passing(world: Node3D) -> void:
 	local.free()
 	wall.free()
 	await _check_curb(world, player)
+	await _check_crossing_player(world, player)
 	player.free()
+
+
+func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2(-2, 0), Vector2(5, 0)])
+	walker.position.x = -2
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	walker._pause = 0
+	player.position = Vector3(0, 0, 2.1)
+	player.collision_mask = 13
+	var gap := INF
+	for tick in 240:
+		player.velocity = Vector3.FORWARD * 1.65 if tick < 110 else Vector3.ZERO
+		player.move_and_slide()
+		await physics_frame
+		gap = minf(gap, player.position.distance_to(walker.position))
+	_check(gap > 0.85 and player.position.z < -0.9, "leaves room for the player to cross to the curb")
+	_check(walker.position.x > 1.5, "continues along the sidewalk after the player crosses")
+	walker.free()
 
 
 func _check_curb(world: Node3D, player: CharacterBody3D) -> void:

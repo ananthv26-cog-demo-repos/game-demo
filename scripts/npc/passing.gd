@@ -3,6 +3,7 @@ extends RefCounted
 
 const SPACE := 0.90
 const LOOKAHEAD := 2.9
+const CROSSING_SECONDS := 0.8
 
 var _nearby := PhysicsShapeQueryParameters3D.new()
 var _next_scan := 0
@@ -76,14 +77,27 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 			continue
 		var gap := other.global_position - origin
 		var ahead := gap.dot(forward)
-		var closing := speed - other.velocity.dot(forward)
+		var along := other.velocity.dot(forward)
+		var closing := speed - along
 		if absf(gap.y) > 0.7 or ahead <= 0 or ahead >= closest or closing <= 0.05:
 			continue
 		var lateral := gap.dot(right)
+		# Passing on the open side can cut off a player crossing the sidewalk.
+		var crossing := other.velocity.dot(right)
+		if other.is_in_group(&"player") and absf(crossing) > maxf(0.5, absf(along)):
+			var separation := Vector2(ahead, lateral)
+			var relative := Vector2(-closing, crossing)
+			var nearest := Geometry2D.get_closest_point_to_segment(
+					Vector2.ZERO, separation, separation + relative * CROSSING_SECONDS)
+			if nearest.length_squared() < SPACE * SPACE:
+				_waiting = true
+				_target = RID()
+				return 0.0
+			continue
 		if absf(lateral) >= SPACE or ahead > closing * 2.2 + SPACE:
 			continue
 		across = lateral
-		oncoming = other.is_in_group(&"npc") and other.velocity.dot(forward) < -0.1
+		oncoming = other.is_in_group(&"npc") and along < -0.1
 		closest = ahead
 		target = other.get_rid()
 	if not target.is_valid():
