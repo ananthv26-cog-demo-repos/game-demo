@@ -14,6 +14,8 @@ const REST := [
 	Vector3(-TRACK, 0, REAR), Vector3(TRACK, 0, REAR),
 ]
 
+var wheel_contacts := REST
+var wheel_radius := RADIUS
 var throttle := 0.0
 var brake := false
 var boost := false
@@ -70,7 +72,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var up := pose.basis.y
 	slip = 0.0
 	for i in 4:
-		var rest: Vector3 = pose * REST[i]
+		var rest: Vector3 = pose * wheel_contacts[i]
 		_ray.from = rest + up * 0.62
 		_ray.to = rest - up * DROOP
 		var hit := state.get_space_state().intersect_ray(_ray)
@@ -111,7 +113,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		lateral_slip[i] = lateral
 		var locked := handbrake and i >= 2
 		if not locked:
-			spin[i] = wrapf(spin[i] - longitudinal * state.step / RADIUS, -PI, PI)
+			spin[i] = wrapf(spin[i] - longitudinal * state.step / wheel_radius, -PI, PI)
 		var lateral_force := -quarter * lateral * minf(23.0, 145.0 / maxf(absf(longitudinal), 1.0))
 		if brake and speed < 1.0:
 			lateral_force -= quarter * state.total_gravity.dot(right)

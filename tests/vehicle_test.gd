@@ -37,8 +37,12 @@ func _run() -> void:
 	_visuals()
 	_rounded_lane()
 	_headlights()
+	await _tire_tracks()
 	await _doors()
 	await _rollover()
+	await _curb_theft()
+	await _traffic_theft(false)
+	await _traffic_theft(true)
 	await _impact_recovery()
 	await _road_weather()
 	await _arrow_controls()
@@ -57,6 +61,50 @@ func _run() -> void:
 		OS.delay_msec(120)
 		await process_frame
 	quit(int(failed))
+
+
+func _tire_tracks() -> void:
+	var tracks := preload("res://scenes/world/grass_tracks.gd").new()
+	const Dynamics := preload("res://scenes/vehicles/ev_dynamics.gd")
+	var car: Dynamics = CAR.instantiate()
+	car.position.z = 20
+	car.freeze = false
+	root.add_child(car)
+	for i in 12:
+		await physics_frame
+	var focus := Vector2(0, 20)
+	tracks.advance(self, focus, 0.05)
+	for offset: Vector3 in car.REST:
+		_check(tracks.remaining(car.to_global(offset)) > 1.0, "Grounded tire presses grass")
+	_check(tracks.remaining(car.position) == 0.0, "Grass between tires stays upright")
+	var start := car.position
+	car.linear_velocity.z = 12
+	for i in 6:
+		await physics_frame
+	tracks.advance(self, focus, 0.1)
+	var mid := start.lerp(car.position, 0.5) + Vector3(car.TRACK, 0, car.REAR)
+	_check(tracks.remaining(mid) > 1.0, "Fast wheels leave an unbroken track")
+	car.position.y = 4
+	for i in 5:
+		await physics_frame
+	tracks.advance(self, focus, 2.0)
+	_check(tracks.remaining(mid) == 0 and tracks.remaining(car.to_global(car.REST[0])) == 0,
+		"Tracks fade and unloaded tires do not stamp")
+	car.free()
+	var driver := preload("res://scripts/core/traffic/street_driver.gd").new()
+	driver.setup(0, Color.WHITE)
+	driver.position = Vector3(-3, 0.035, 20)
+	root.add_child(driver)
+	tracks.advance(self, focus, 0.05)
+	var wheel: Node3D = driver.visuals.wheels[0]
+	var tread := wheel.global_position
+	tread.y = 0.0
+	_check(tracks.remaining(tread) > 1.0, "Street traffic presses at the tire, not the chassis")
+	driver.position.x += 6
+	tracks.advance(self, focus, 0.05)
+	_check(tracks.remaining(tread + 3 * Vector3.RIGHT) == 0, "No track across a traffic respawn")
+	driver.free()
+	tracks.clear()
 
 
 func _headlights() -> void:
@@ -1126,6 +1174,12 @@ func _doors() -> void:
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
 	_check(latch.position.x > 0, "exit latch on unobstructed side")
+	var neighbor = CAR.instantiate()
+	neighbor.position = car.position + Vector3.RIGHT * 3.58
+	root.add_child(neighbor)
+	await physics_frame
+	await physics_frame
+	_check(car.prompt.visible and not neighbor.prompt.visible, "Re-entry beats theft between two doors")
 	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
 	_check_driver(car, rig)
@@ -1154,10 +1208,247 @@ func _doors() -> void:
 	_check(latches.is_empty(), "Climbing past the bumper does not use a door latch")
 	other_wall.free()
 	wall.free()
+	neighbor.free()
 	car.free()
 	player.free()
 	witness.free()
 	wanted.free()
+
+
+class Block extends Node3D:
+	var data := preload("res://scenes/world/city_data.gd").new()
+	var focus := Vector2(-2387, -200)
+
+
+func _traffic_theft(osm: bool) -> void:
+	var block := Block.new()
+	block.data.osm = osm
+	root.add_child(block)
+	var parking := preload("res://scenes/world/curb_parking.gd").new()
+	parking.name = "CurbParking"
+	block.add_child(parking)
+	parking.set_process(false)
+	var cars := preload("res://scenes/vehicles/street_cars.gd").new()
+	block.add_child(cars)
+	var world := cars.Traffic.World.new()
+	var traffic := cars.Traffic.new(world)
+	block.add_child(traffic)
+	traffic.set_physics_process(false)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	block.add_child(wanted)
+	var player := Pilot.new()
+	player.add_to_group("player")
+	player.add_child(Camera3D.new())
+	block.add_child(player)
+	for kind in [0, 1]:
+		var motor := cars.Driver.new()
+		motor.setup(kind, Color.RED)
+		motor.position = Vector3(15 * kind, 0.035, 35)
+		motor.speed = 6.0
+		traffic.add_child(motor)
+		traffic.cars.append(motor)
+		traffic.reservations[motor.junction] = motor
+		motor.departure = Vector2(15 * kind, 35)
+		traffic.reservations[motor.departure] = motor
+		player.position = motor.position + Vector3.LEFT * 1.8
+		var coach := motor.model
+		for i in 4:
+			await physics_frame
+		_check(not cars._preview and cars.marker != motor.position, "Do not direct player into moving traffic")
+		motor.speed = 0
+		player.position = motor.position + Vector3.BACK * 2.8
+		for i in 4:
+			await physics_frame
+		_check(not motor.held_at_door, "A pedestrian behind the bumper does not hold traffic")
+		player.position = motor.position + Vector3.LEFT * 1.8
+		for i in 4:
+			await physics_frame
+		var car := cars._preview
+		_check(car and car.prompt.visible and "Occupied" in car.prompt.text
+			and cars.marker == motor.position and motor.held_at_door, "Stopped driver and door locator")
+		_check(not car._motorist().contacts.visible, "Seated motorists do not project footsteps onto the street")
+		await _press_f()
+		_check(car and car.driver == player and car.is_ancestor_of(coach)
+			and traffic.cars.is_empty() and traffic.reservations.is_empty(), "Handoff preserves model and releases lane")
+		var victim := get_first_node_in_group("npc") as CharacterBody3D
+		_check(victim and victim.state == victim.State.FLEE and wanted.level == 2, "Displaced driver flees and reports theft")
+		if victim:
+			victim.state = victim.State.RECOVER
+			player.position = victim.position + Vector3.LEFT
+			_check(victim.interact(player) == "I saw you take that. Put it back.", "Driver remembers the thief")
+			victim.free()
+		await _press_f()
+		wanted.level = 0
+	block.free()
+	world.free()
+
+
+func _curb_theft() -> void:
+	var block := Block.new()
+	if block.data.osm:
+		block.free()
+		return
+	root.add_child(block)
+	var terrain := preload("res://scenes/world/terrain.gd").new()
+	block.add_child(terrain)
+	terrain.stream(block.data, block.focus)
+	var parking := preload("res://scenes/world/curb_parking.gd").new()
+	parking.name = "CurbParking"
+	block.add_child(parking)
+	var cars := preload("res://scenes/vehicles/street_cars.gd").new()
+	block.add_child(cars)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	block.add_child(wanted)
+	var player := Pilot.new()
+	player.collision_layer = 2
+	player.collision_mask = 13
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.82
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position.y = capsule.height / 2
+	player.add_child(collider)
+	player.add_to_group("player")
+	player.add_child(Camera3D.new())
+	block.add_child(player)
+	await process_frame
+	await process_frame
+	var models := {}
+	for tile: StaticBody3D in parking.get_children():
+		for row: MultiMeshInstance3D in tile.get_children():
+			for space in row.spaces:
+				if not models.has(space.model):
+					models[space.model] = space
+	_check(models.size() == 4, "All curb vehicle types nearby")
+	for space in models.values():
+		player.position = space.pose * Vector3(-1.75, 0.05, 0)
+		for i in 3:
+			await physics_frame
+		_check(cars._preview and cars._preview.prompt.visible, "Reachable " + cars.TYPES[space.model])
+	_check(wanted.level == 0 and cars._drivable.is_empty(), "Walking past cars is not theft")
+	# Northbound sedan next to a gap on Polk.
+	var point := Vector2(-2389.011, -229.087)
+	var spot := parking.closest(Vector3(point.x, block.data.height_at(point), point.y))
+	if not spot:
+		_check(false, "Polk parking loaded")
+		block.free()
+		return
+	var row := spot.row
+	var count := row.spaces.size()
+	var tile := row.get_parent() as StaticBody3D
+	var shapes := tile.get_shape_owners().size()
+	player.position = spot.pose * Vector3(-1.75, 0.05, 0)
+	await physics_frame
+	await physics_frame
+	await physics_frame
+	var car := cars._preview
+	if not car or not car.prompt.visible:
+		_check(false, "Street car prompt at clear door")
+		block.free()
+		return
+	_check(car.prompt.text.begins_with("F   Steal sedan") and row.spaces.size() == count, "Preview keeps parked car")
+	var local := preload("res://scripts/npc/resident.gd").new()
+	local.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
+	local.position = spot.pose * Vector3(-4, 0.08, 0)
+	block.add_child(local)
+	local.look_at(player.position)
+	await _press_f()
+	_check(car.driver == player and wanted.suspect() == car and wanted.level == 2, "Witnessed curb theft")
+	_check(car.has_node("Alarm"), "Spatial alarm at first entry")
+	_check(local.memory.get(player.get_instance_id()) == "theft", "Bystander recognizes driver at door")
+	_check(row.multimesh.visible_instance_count == count - 1 and tile.get_shape_owners().size() == shapes - 1,
+		"Remove one mesh and one static shape")
+	_check(not car.get_node("Body").disabled and car.get_node("Body").shape == parking.body_shape(spot),
+		"Drivable car retains parked dimensions")
+	local.free()
+	Input.action_press("vehicle_accelerate")
+	for i in 52:
+		await physics_frame
+	Input.action_release("vehicle_accelerate")
+	Input.action_press("vehicle_brake")
+	for i in 100:
+		await physics_frame
+		if car.linear_velocity.length() < 0.4:
+			break
+	Input.action_release("vehicle_brake")
+	await _press_f()
+	var parked := car.position
+	_check(car.linear_velocity.length() < 0.75, "Exiting does not launch the sedan")
+	player.velocity = Vector3.DOWN * 0.3
+	player.move_and_slide()
+	_check(player.is_on_floor(), "First on-foot step stays grounded")
+	await physics_frame
+	_check(not player in car.get_collision_exceptions(), "Restore driver collision after exit")
+	print("Polk sedan displacement: ", parked - spot.pose.origin, " exit: ", player.controls_enabled)
+	_check(parked.distance_to(spot.pose.origin) > 2 and player.controls_enabled, "Pull away and exit")
+	var feet := player.position
+	player.position.x += 500
+	block.focus.x += 500
+	await process_frame
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_check(not is_instance_valid(car), "Stream out abandoned vehicle")
+	player.position = feet
+	block.focus.x -= 500
+	await process_frame
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_check(parking.closest(Vector3(point.x, parked.y, point.y)) == null, "Original bay stays empty")
+	car = cars._drivable.get(spot)
+	# The live suspension settles by a few millimetres on the first tick.
+	_check(car and car.position.distance_to(parked) < 0.02 and car.prompt.text == "F   Enter sedan",
+		"Recover same car at new position")
+	_check(car and not car.freeze and car.brake, "Restored car brakes but can move on impact")
+	await _press_f()
+	_check(car and car.driver == player and not car.has_node("Alarm") and wanted.level == 2,
+		"Return to car without another report")
+	await _press_f()
+	wanted.level = 0
+	player.position = models[3].pose * Vector3(-1.75, 0.05, 0)
+	for i in 3:
+		await physics_frame
+	var occupied_van := cars._preview.has_node("Motorist")
+	await _press_f()
+	var van := player.get_meta("active_vehicle", null) as RigidBody3D
+	_check(van and van.vehicle_label == "van" and wanted.level == (2 if occupied_van else 0),
+		"Only occupied vans report theft without bystanders")
+	await _press_f()
+	var hatch := parking.closest(Vector3(-2397.793, 42.09, -227.286))
+	if not hatch or hatch.model != 0:
+		_check(false, "Polk hatchback loaded")
+		block.free()
+		return
+	player.position = hatch.pose * Vector3(-1.75, 0.05, 0)
+	for i in 3:
+		await physics_frame
+	var batch := hatch.row.multimesh
+	var parked_mesh := batch.mesh
+	var occupied := hatch.row.spaces.size()
+	await _press_f()
+	var stolen := player.get_meta("active_vehicle", null) as RigidBody3D
+	_check(stolen and stolen.vehicle_label == "hatchback" and batch.visible_instance_count == occupied - 1,
+		"Taking a hatchback clears its entire parked instance")
+	var source := parking.MODELS[0].instantiate()
+	if stolen and source.has_node("Wheel0"):
+		var body: MeshInstance3D = source.get_node("Coachwork")
+		var vertices := 0
+		for i in 4:
+			var original: MeshInstance3D = source.get_node("Wheel%d" % i)
+			vertices += original.mesh.surface_get_array_len(0)
+			var wheel := stolen.get_node_or_null("Wheels/Wheel%d" % i) as MeshInstance3D
+			_check(wheel and wheel.mesh == original.mesh and wheel.position.distance_to(original.position) < 0.03,
+				"Drivable hatch retains wheel %d at the axle" % i)
+		_check(parked_mesh.surface_get_array_len(body.mesh.get_surface_count()) == vertices,
+			"Parked batch includes all wheel geometry")
+		var shell := parking.body_mesh(hatch)
+		_check(shell.multimesh.mesh.get_surface_count() == body.mesh.get_surface_count(),
+			"Drivable shell omits the parked wheel batch")
+		shell.free()
+	source.free()
+	block.free()
 
 
 func _check_driver(car: Node3D, rig: Node3D) -> void:

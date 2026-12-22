@@ -43,6 +43,7 @@ func _run() -> void:
 		await _test_traffic()
 		await _test_parking()
 		_check(await _test_downtown_clearance(), "Downtown clearance sweep completed")
+	await _test_teleport()
 	var data := world.data
 	world.free()
 	await _test_terrain(data)
@@ -645,6 +646,116 @@ func _press(action: StringName) -> void:
 	root.push_input(event)
 
 
+func _click_at(pixel: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = button
+	click.position = pixel
+	click.pressed = true
+	root.push_input(click, true)
+	click.pressed = false
+	root.push_input(click, true)
+
+
+func _test_teleport() -> void:
+	# The city bake reserves the Mission EV spawn. Occupy two bays for this test.
+	var corner := Vector2(-2173.89, 3278.97)
+	var east := corner.direction_to(Vector2(-2088.45, 3271.94))
+	var curb := Vector2(-east.y, east.x) * 4.65
+	var first_bay := corner + east * 24.5 + curb
+	var parking := world.get_node("CurbParking") as CurbParking
+	for offset in [0.0, 8.0]:
+		parking.add_space(first_bay + east * offset, -Vector2.UP.angle_to(east), 1, 0)
+	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
+	var start := Vector3(0, 0.1, 0)
+	player.position = start
+	root.add_child(player)
+	var layer := world.get_node("DistrictMap") as CanvasLayer
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.visibility_changed.connect(func(): paused = layer.visible)
+	var atlas := layer.get_node("Atlas")
+	_press(&"toggle_minimap")
+	var travel: Vector2 = atlas._travel_button().get_center()
+	_click_at(atlas._project(Vector2(-5000, -3000)))
+	_click_at(travel)
+	_check(world.is_map_open() and player.position == start and not atlas._travel_error.is_empty(), "reject open water")
+	_click_at(travel, MOUSE_BUTTON_RIGHT)
+	_check(not world.waypoint.is_finite(), "right click clears pin")
+	_click_at(atlas._activity_row(0).get_center())
+	_check(world.pinned_activity() == "Chispa" and player.position == start, "pin alone never moves player")
+	var car := preload("res://scenes/vehicles/hover_car.tscn").instantiate() as RigidBody3D
+	car.owned = true
+	root.add_child(car)
+	car._enter(player)
+	car.linear_velocity = Vector3.RIGHT * 10
+	player.velocity = Vector3(3, -10, 0)
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(not world.is_map_open() and not paused, "teleport closes map and resumes play")
+	_check(not car.driver and car.freeze and car.linear_velocity.is_zero_approx(), "park abandoned EV")
+	_check(not player.has_meta(&"active_vehicle") and player.visible and player.controls_enabled
+			and player.camera.current and player.collision_layer == 2, "EV travel restores pedestrian")
+	var map := preload("res://scenes/ui/minimap.gd").new()
+	map._world = world
+	_check(map._bay_occupied(first_bay, east, car), "stream parked cars before arrival")
+	var route := map.StreetRoute.new(world.get_node("StreetTraffic").exits, world.data)
+	var approach := corner + east * 11
+	var occupied := map._bay_occupied.bind(car)
+	route.update(approach, world.waypoint, true, east, 0.1, 3.0, occupied)
+	_check(not route.path.is_empty(), "find a space beyond parked cars on 16th")
+	if not route.path.is_empty():
+		var bay_center: Vector2 = route.path[-1] + curb
+		_check(east.dot(bay_center - first_bay) > 8, "skip both occupied spaces on 16th")
+		_check(not occupied.call(bay_center, east), "selected bay is physically clear")
+		route.update(bay_center, world.waypoint, true, east, 0.1, 0.0, occupied)
+		_check(route.final_leg, "offer exit in the clear bay")
+	map.free()
+	car.free()
+	_check(world.focus.distance_to(world.waypoint) < 10 and world.pinned_activity() == "Chispa", "arrive near activity")
+	_check(player.position.distance_to(Vector3(world.focus.x, world.ground_height(world.focus), world.focus.y)) < 1.5, "focus follows landing")
+	_check(player.velocity.length() < 2 and player.test_move(player.transform, Vector3.DOWN * 0.3), "grounded without stale velocity")
+	_press(&"toggle_minimap")
+	var pin := world.focus
+	var obstacle := StaticBody3D.new()
+	obstacle.collision_layer = 8
+	var body := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2, 2, 4)
+	body.shape = box
+	obstacle.add_child(body)
+	obstacle.position = player.position + Vector3.UP
+	root.add_child(obstacle)
+	atlas.center = pin
+	atlas.zoom = 6
+	_click_at(atlas._project(pin))
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(world.waypoint.distance_to(pin) < 0.1 and world.focus.distance_to(pin) > 1.3,
+			"ordinary map pin lands clear of traffic without moving pin")
+	obstacle.free()
+	var bay := preload("res://scenes/water/bay_travel.tscn").instantiate()
+	root.add_child(bay)
+	var boat: CharacterBody3D = bay.boats[0]
+	bay._board(boat)
+	boat.speed = 9.0
+	_press(&"toggle_minimap")
+	_click_at(atlas._project(Vector2(-5000, -3000)))
+	_click_at(travel)
+	_check(bay.rider == player and bay.active == boat and not player.visible, "water rejection keeps rider aboard")
+	_click_at(atlas._project(CityData.CLOCK_TOWER))
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(not bay.rider and not bay.active and is_zero_approx(boat.speed), "stop abandoned launch")
+	_check(not player.has_meta(&"active_vehicle") and player.visible and player.controls_enabled
+			and player.camera.current and player.collision_layer == 2
+			and world.focus.distance_to(CityData.CLOCK_TOWER) < 48, "boat travel restores pedestrian")
+	bay.free()
+	paused = false
+	player.free()
+
+
 func _test_map() -> void:
 	_check(not world.is_map_open(), "closed by default")
 	_press(&"toggle_minimap")
@@ -653,23 +764,158 @@ func _test_map() -> void:
 	var p := CityData.CLOCK_TOWER
 	var pixel: Vector2 = atlas._project(p)
 	_check(atlas._unproject(pixel).distance_to(p) < 0.01, "projection roundtrip")
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = pixel
-	click.pressed = true
-	root.push_input(click, true)
-	click.pressed = false
-	root.push_input(click, true)
+	_click_at(pixel)
 	_check(world.waypoint == p, "click snaps to landmark")
 	world.clock.set_time(Clock.Day.SATURDAY, 540)
-	click.position = atlas._project(CityData.MARKET)
-	click.pressed = true
-	root.push_input(click, true)
-	click.pressed = false
-	root.push_input(click, true)
+	_click_at(atlas._project(CityData.MARKET))
 	_check(world.waypoint == CityData.MARKET, "Saturday market wins over nearby Ferry Building")
+	_check(world.pinned_activity().is_empty(), "ordinary landmark pins stay separate")
+	if not world.data.osm:
+		_test_route(atlas)
 	_press(&"pause")
 	_check(not world.is_map_open(), "Esc closes")
+
+
+func _test_route(atlas: Control) -> void:
+	const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+	const Route := preload("res://scenes/ui/street_route.gd")
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	for i in atlas.activities.size():
+		click.position = atlas._activity_row(i).get_center()
+		root.push_input(click, true)
+		if world.pinned_activity() == "Chispa":
+			break
+	_check(world.pinned_activity() == "Chispa", "activity row selects a named destination")
+	var pin := world.waypoint
+	var start := Streets.TOP - Streets.EAST * 15
+	var route := Route.new(world.get_node("StreetTraffic").exits, world.data)
+	route.update(start, pin, false, Streets.EAST, 0.1)
+	_check(route.remaining > start.distance_to(pin) and route.remaining < 5000, "walk distance follows streets")
+	route.update(start, pin, true, Streets.EAST, 0.1)
+	_check(route.turn > 0 and absf(route.turn_distance - 15) < 1, "right onto Hyde before the flowerbeds")
+	_check(route.path.has(Streets.TOP) and not route.path.has(Streets.BASE), "avoid crooked block")
+	var distance := route.remaining
+	route.update(Streets.TOP - Streets.HYDE * 19, pin, true, -Streets.HYDE, 0.1)
+	_check(route.remaining < distance - 25 and route.rerouted == 0, "progress past first turn")
+	var corner := Vector2(-2148, -541.43)
+	var alley := Vector2(-2239.18, -526.2)
+	var next_right := Vector2(-2142.8, -509.97)
+	_check(not route.path.has(alley) and route.path.has(next_right),
+			"drive past the impassable Pacific Print bend to the next right on Hyde")
+	for meters in range(-250, 9, 2):
+		route.update(corner - Streets.HYDE * meters, pin, true, -Streets.HYDE, 0.1)
+	_check(route.rerouted == 0 and route.turn_distance < 25 and route.course.dot(-Streets.HYDE) > 0.9,
+			"passing the alley on one-way Hyde is the default route, not a missed turn")
+	for meters in range(0, 17, 2):
+		route.update(next_right + Streets.EAST * meters, pin, true, Streets.EAST, 0.1)
+	_check(route.rerouted > 0 and route.course.dot(Streets.EAST) > 0.9,
+			"taking the left instead of the right reroutes forward on the current street")
+	var dry := true
+	for i in range(1, route.path.size()):
+		var a := route.path[i - 1]
+		var b := route.path[i]
+		for step in ceili(a.distance_to(b) / 4.0):
+			dry = dry and world.ground_height(a.move_toward(b, step * 4)) > -2
+	_check(dry, "road route stays on land")
+	var mission := Vector2(-2173.89, 3278.97)
+	var east := mission.direction_to(Vector2(-2088.45, 3271.94))
+	var south := Vector2(-east.y, east.x)
+	var stop := mission + east * 24.5
+	_check(route.path[-1].distance_to(stop) < 0.1, "driving endpoint stays clear of the red curb")
+	route.update(alley + Streets.EAST * 20, alley - Streets.HYDE * 20, false, -Streets.EAST, 0.1)
+	_check(route.path.has(alley) and route.remaining < 42, "Pacific Print stays walkable")
+	var clear_corner := Vector2(-2158.51, -164.6)
+	route.update(Vector2(-2146.07, -84.07).lerp(clear_corner, 0.5),
+			clear_corner.lerp(Vector2(-2097.49, -173.84), 0.5), true, Streets.HYDE, 0.1)
+	_check(route.path.has(clear_corner) and route.remaining < 75, "leave drivable square bends open")
+	var right_lane := Vector2(-1774.98, -730.48)
+	var approach := Vector2(-1783.65, -782.07).lerp(right_lane, 0.5)
+	route.update(approach, pin, true, approach.direction_to(right_lane), 0.1)
+	_check(route.path.has(right_lane) and route.turn > 0 and route.course.y > 0.9,
+			"keep the southbound Russian Hill turn that fits from the right lane only")
+	route.update(Vector2(-2079.2, 3255), pin, false, Vector2.UP, 0.1)
+	_check(route.remaining < 110 and route.course.y > 0.9 and route.turn_distance < 17
+			and route.path.has(Vector2(-2088.45, 3271.94)), "walk back to 16th via its short crossing")
+	route.update(Vector2(-2077.95, 3271.07), pin, false, -east, 0.1)
+	_check(route.course.dot(-east) > 0.99 and route.remaining < 92, "straight west to Chispa")
+	var steady := true
+	for z in range(2650, 2770):
+		route.update(Vector2(-2226 + (z - 2650) * 0.08, z), pin, true, south, 0.1)
+		steady = steady and route.course.dot(south) > 0.7 and route.turn_distance > 450 \
+				and route.remaining < 680 and route.rerouted == 0
+	_check(steady, "stay south through the split SoMa junction without a left/right reversal")
+	for x in [-2220.0, -2202.0]:
+		route.update(Vector2.ZERO, Vector2.INF, false, Vector2.UP, 0)
+		var previous := 590.0
+		var southbound := true
+		for z in range(2743, 2810):
+			route.update(Vector2(x, z), pin, true, Vector2.DOWN, 0.1)
+			southbound = southbound and route.course.y > 0.75 and route.remaining <= previous \
+					and route.rerouted == 0 and route.keep_right == (x > -2210)
+			previous = route.remaining
+		_check(southbound, "both sides of the divided street progress toward Chispa; keep right on left half")
+	route.update(corner - Streets.HYDE * 18, pin, true, Streets.HYDE, 0.1)
+	_check(route.course.dot(Streets.HYDE) < -0.65 and not route.keep_right,
+			"driving north on one-way Hyde still warns to turn around")
+	var mid := Vector2(-793.8, 1073.145)
+	var legal := route._driving_start(mid, mid.direction_to(Vector2(-764.08, 1043.2)))
+	_check(not legal.is_empty() and legal[2].distance_to(mid) < 0.1,
+			"stay on the legal two-way approach instead of snapping to a parallel lane")
+	for z in range(3240, 3286):
+		route.update(Vector2(-2180.8 + (z - 3279) * 0.08, z), pin, true, south, 0.1)
+		steady = steady and route.remaining < 70 and not route.path.is_empty() \
+				and route.course.dot(south) > -0.1 and route.turn <= 0
+	_check(steady, "keep the left onto 16th from the outer edge of Mission")
+	route.update(mission + east * 6 + south * 4, pin, true, east, 0.1)
+	_check(route.course.dot(east) > 0.99 and route.remaining < 20, "continue to the curb rather than U-turn")
+	route.update(Vector2(-2149.657, 3286.083), pin, true, -east, 0.1)
+	_check(not route.final_leg and route.remaining == INF, "no exit prompt on the Luna sidewalk")
+	route.update(mission + east * 15 + south * 4.65, pin, true, east, 0.1)
+	_check(not route.final_leg, "no exit at the hydrant or red curb")
+	route.update(stop + south * 1.85, pin, true, east, 0.1)
+	_check(route.curb == Route.Curb.PULL_OVER and not route.final_leg, "leave the travel lane before exiting")
+	route.update(stop + south * 4.65, pin, true, -east, 0.1)
+	_check(not route.final_leg, "no exit parked against traffic")
+	route.update(stop + south * 4.65, pin, true, east.rotated(0.3), 0.1)
+	_check(not route.final_leg, "no exit prompt with the nose across the curb")
+	route.update(stop + south * 5.2, pin, true, east, 0.1)
+	_check(route.curb == Route.Curb.EASE_LEFT, "move away from the curb when parallel but too far right")
+	for offset in [4.3, 5.1]:
+		route.update(stop + south * offset, pin, true, east.rotated(0.4), 0.1)
+		_check(route.curb == Route.Curb.ALIGN, "straighten before moving sideways across either edge")
+	route.update(stop + south * 4.65, pin, true, east, 0.1, 3.0)
+	_check(route.curb == Route.Curb.BRAKE and not route.final_leg, "brake before offering F")
+	for sign in [-1.0, 1.0]:
+		route.update(stop + south * 4.65 * sign, pin, true, east * sign, 0.1)
+		_check(route.final_leg and not route.arrived and route.path.is_empty(), "stop at the right curb")
+	var full := func(_bay: Vector2, _axis: Vector2) -> bool: return true
+	var first_taken := func(bay: Vector2, _axis: Vector2) -> bool: return bay.distance_to(stop) < 6
+	route.update(stop - east * 13, pin, true, east, 0.1, 3.0, full)
+	_check(route.curb == Route.Curb.OCCUPIED and not route.final_leg, "no pull-over into an occupied curb")
+	route.update(stop - east * 13, pin, true, east, 0.1, 3.0, first_taken)
+	_check(route.path[-1].distance_to(stop + east * 8) < 0.1, "drive to the next clear parking bay")
+	route.update(stop + east * 8 + south * 4.65, pin, true, east, 0.1, 0.0, first_taken)
+	_check(route.final_leg, "exit at the alternate curb")
+	route.update(pin + Vector2.UP * 8, pin, false, Vector2.RIGHT, 0.1)
+	_check(not route.arrived and route.course == Vector2.DOWN, "walk from the car to the sidewalk")
+	route.update(pin, pin, false, Vector2.RIGHT, 0.1)
+	_check(route.arrived and route.course.is_zero_approx(), "arrival stops turn cues")
+	route.update(Vector2(500, -1500), pin, false, Vector2.RIGHT, 0.1)
+	_check(route.path.is_empty() and route.remaining == INF and not route.arrived, "no shortcut over water")
+	route.path = [Vector2(-2800.98, 2983.66), Vector2(-2795.19, 3053.51), Vector2(-2787.14, 3058.81),
+			Vector2(-2794.14, 3066.2), Vector2(-2788.13, 3138.63)]
+	route._find_turns()
+	_check(route._turns.is_empty(), "no turn at either end or apex of a split island")
+	route.path = [Vector2(0, 70), Vector2.ZERO, Vector2(21, 0), Vector2(21, -70)]
+	route._find_turns()
+	_check(route._turns.get(Vector2.ZERO, 0) > 0 and route._turns.get(Vector2(21, 0), 0) < 0,
+			"preserve both turns crossing between offset northbound streets")
+	click.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(click, true)
+	route.update(start, world.waypoint, false, Streets.EAST, 0.1)
+	_check(world.pinned_activity().is_empty() and route.path.is_empty(), "clear pin and guidance")
 
 
 func _test_air_patrol() -> void:
@@ -867,6 +1113,118 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_parallel_routes(stream)
+	_test_junction_queue(stream)
+	_test_exit_crosswalk(stream)
+
+
+func _test_exit_crosswalk(stream: Traffic) -> void:
+	_check(not stream.curb_clear(Vector2(-926.515, -250.5027)), "diagonal sidewalk ends in traffic")
+	_check(stream.curb_clear(Vector2(-1285.45, -660.36)), "Union crossing has a safe waiting area")
+	var walker := Traffic.Walker.new()
+	walker.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
+	world.get_node("FootTraffic").add_child(walker)
+	var car := Traffic.Driver.new()
+	car.path = Curve2D.new()
+	car.path.add_point(Vector2(7, 1.85))
+	walker.position = Vector3(9, 0, -2)
+	walker.velocity = Vector3(0, 0, 1.3)
+	_check(stream._crossing_occupied(car), "anticipate walker approaching far lane")
+	walker.collision_layer = 0
+	_check(not stream._crossing_occupied(car), "inactive walker does not block the exit")
+	walker.collision_layer = 8
+	walker.velocity = -walker.velocity
+	_check(not stream._crossing_occupied(car), "allow car when walker moves away")
+	walker.position = Vector3(9, 0, 4)
+	walker.velocity = Vector3.ZERO
+	walker._waiting = true
+	_check(not stream._crossing_occupied(car), "skewed curb: avoid reciprocal waiting")
+	walker._waiting = false
+	_check(stream._crossing_occupied(car), "yield as soon as the walker commits")
+	walker.free()
+	car.free()
+
+
+func _test_parallel_routes(stream: Traffic) -> void:
+	var lane := PackedVector2Array([Vector2(-486.98, 1316.3), Vector2(-439.04, 1363.83)])
+	_check(stream._forced_exit(lane) == Vector2(-355.02, 1362.09),
+			"parallel lanes still feed a single downstream queue")
+	var car := Traffic.Driver.new()
+	var previous_seed := stream.rng.seed
+	var state := stream.rng.state
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	var expected := car.next_lane
+	car.next_lane = lane
+	stream.cars.append(car)
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	_check(car.next_lane == expected, "an active car does not count its own provisional route")
+	stream.rng.seed = previous_seed
+	stream.rng.state = state
+	stream.cars.clear()
+	car.free()
+
+
+func _test_junction_queue(stream: Traffic) -> void:
+	var straight := 0
+	for lane: PackedVector2Array in stream.exits[Vector2(-91.45, 369.73)]:
+		if lane[-1] == Vector2(44.77, 504.94):
+			straight += 1
+	_check(straight == 1, "redundant survey point does not split a queue into two lanes")
+	var bend := Vector2(-2208.62, 2836.03)
+	var fork := Vector2(-2207.26, 2717.74)
+	var approach := PackedVector2Array([Vector2(-2203.64, 2921.63), bend])
+	_check(stream._forced_exit(approach) == fork, "exclude U-turns when looking past the bend")
+	_check(stream._forced_exit(PackedVector2Array([bend, fork])) == Vector2.INF,
+			"fork with alternate exits is not a forced route")
+	var leader := Traffic.Driver.new()
+	var follower := Traffic.Driver.new()
+	var cross := Traffic.Driver.new()
+	var downstream := Traffic.Driver.new()
+	stream.cars.assign([follower, leader, cross, downstream])
+	for car in stream.cars:
+		car.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.ZERO])
+		car.junction = Vector2.ZERO
+		car.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT * 30])
+		car.yield_at = 30
+		car.distance = 30
+	follower.distance -= 6
+	follower.waited = 10
+	leader.waited = 5
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
+	cross.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.DOWN * 50])
+	downstream.incoming_lane = leader.next_lane
+	downstream.junction = leader.next_lane[-1]
+	downstream.next_lane = PackedVector2Array([downstream.junction, Vector2.RIGHT * 80])
+	_check(stream._traffic_load(downstream.junction) == 3, "count current and committed approaches")
+	downstream.distance = 4
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == cross, "blocked exit lets cross traffic through")
+	stream._release(cross)
+	# A longer road between the same endpoints is not ahead on this lane.
+	cross.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.UP * 80, Vector2.ZERO])
+	cross.distance = 75
+	cross.yield_at = 150
+	downstream.distance = 16
+	_check(stream._clear_exit(leader), "parallel road does not block the stop line")
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
+	cross.distance = 30
+	cross.yield_at = 30
+	leader.distance -= 1
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == leader, "oldest lane head wins, not follower or nearest")
+	_check(stream._busy(leader.next_lane), "no replenishment into a stopped queue")
+	downstream.yield_at = 10
+	downstream.distance = 5
+	downstream.speed = 5
+	_check(not stream._clear_exit(leader), "moving car can still fill a short block")
+	stream.reservations[downstream.junction] = downstream
+	_check(stream._clear_exit(leader), "follow once the short block is draining")
+	for car in stream.cars:
+		stream._release(car)
+		car.free()
+	stream.cars.clear()
 
 
 func _test_market_boulevard() -> void:

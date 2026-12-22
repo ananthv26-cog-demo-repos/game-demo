@@ -45,6 +45,8 @@ func _run() -> void:
 	await _ticks(90)
 	_check(player.is_on_floor() and player.camera.current and game.get_node("StreetDirector").mission == null,
 			"on foot without a mission")
+	_check(game.get_node("PlayHUD/Readouts").car_marker == game.get_node("WestBeach").position,
+			"Breakwater locator points to nearest usable EV")
 	_tap("toggle_minimap")
 	_check(paused and game.world.is_map_open(), "map pauses play")
 	_tap("toggle_minimap")
@@ -174,10 +176,17 @@ func _drive() -> void:
 	var car := game.get_node("WestBeach") as RigidBody3D
 	var parked := car.position
 	await _walk(Vector2(parked.x, parked.z + 1.7))
+	_check(car.has_node("Motorist") and car.get_node("Motorist").asleep
+			and car.prompt.visible and "Driver asleep" in car.prompt.text, "warn before waking the driver")
 	_tap("enter_exit_vehicle")
 	await _ticks(25)
 	if not _check(car.driver == player and car.get_node("Chase").current, "enter EV"):
 		return
+	var owner := game.get_node_or_null("Alex") as CharacterBody3D
+	_check(not car.has_node("Motorist") and owner and owner.state == owner.State.FLEE
+			and owner.memory.get(player.get_instance_id()) == "theft"
+			and get_first_node_in_group("wanted").level >= 2, "woken driver flees and reports theft")
+	_check(not game.get_node("PlayHUD/Readouts").car_marker.is_finite(), "hide locator while driving")
 	var occupant := car.get_node_or_null("Occupant") as Node3D
 	if not _check(occupant != null and occupant.is_visible_in_tree()
 			and occupant.outfit_id == player.rig.outfit_id, "seated driver wears current outfit"):

@@ -354,6 +354,8 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 			_flee()
 			return
 		var line := "Put that back!" if theft else "Hey! Break it up!"
+		if kind == &"vehicle_theft":
+			line = "Hey! That's not your car!"
 		if role == "bartender":
 			line = "Out of my bar. Now!"
 		elif victim and ((name == &"Jo" and victim.name == &"Mina") or (name == &"Mina" and victim.name == &"Jo")):
@@ -382,6 +384,12 @@ func cheer_rider(at: Vector3) -> bool:
 
 func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
+
+
+func lost_car(actor: Node3D, car: Vector3, asleep: bool) -> void:
+	memory[actor.get_instance_id()] = "theft"
+	_source = car
+	_say(State.FLEE, "What?! My car!" if asleep else "Hey! Get out of my car!", 2.4)
 
 
 func shot_reaction(zone: StringName, side: float) -> void:
@@ -524,7 +532,7 @@ func _physics_process(delta: float) -> void:
 		# Plant and pivot before walking back along the route.
 		var facing := -global_basis.z.dot(motion.normalized())
 		var desired := motion.length() * smoothstep(0.65, 1.0, facing)
-		_walk_speed = move_toward(_walk_speed, desired, delta * 5.5)
+		_walk_speed = move_toward(_walk_speed, desired, delta * _passing.WALK_ACCELERATION)
 		motion = motion.normalized() * _walk_speed
 	else:
 		_walk_speed = 0.0

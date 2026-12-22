@@ -6,6 +6,8 @@ const INK := Color("#061222")
 const ICE := Color("#9ef5ff")
 const MISSION := Color("#ffae63")
 const PIN := Color("#bda7ff")
+const StreetRoute := preload("res://scenes/ui/street_route.gd")
+const CAR := Color("#7affcc")
 
 var origin := Vector2.ZERO
 var meters := 160.0
@@ -13,6 +15,9 @@ var heading := 0.0
 var view_angle := 0.0
 var goal := Vector2.INF
 var waypoint := Vector2.INF
+var activity := ""
+var route: StreetRoute
+var car := Vector2.INF
 
 var _world: Node
 var _area := Rect2()
@@ -24,11 +29,27 @@ var _poi_timer := 0.0
 func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 	var pos := actor.global_position
 	origin = Vector2(pos.x, pos.z)
-	meters = lerpf(meters, 300.0 if driving else 160.0, 1.0 - exp(-3.0 * delta))
 	heading = -actor.global_rotation.y
 	var camera := get_viewport().get_camera_3d()
 	view_angle = -camera.global_rotation.y if camera else heading
-	waypoint = world.waypoint if world else Vector2.INF
+	var pin: Vector2 = world.waypoint if world else Vector2.INF
+	if world != _world:
+		route = null
+	if world != _world or waypoint != pin:
+		waypoint = pin
+		activity = world.pinned_activity() if world and world.has_method("pinned_activity") else ""
+		if not activity.is_empty() and not route and world.has_node("StreetTraffic"):
+			route = StreetRoute.new(world.get_node("StreetTraffic").exits, world.data)
+	var radius := 300.0 if driving else 160.0
+	if route:
+		var on_land: bool = actor is RigidBody3D if driving else not (actor.has_method("is_swimming") and actor.is_swimming())
+		var target := waypoint if on_land and not activity.is_empty() else Vector2.INF
+		var speed := (actor as RigidBody3D).linear_velocity.length() if driving and on_land else 0.0
+		var occupied := _bay_occupied.bind(actor) if driving and on_land else Callable()
+		route.update(origin, target, driving, Vector2.UP.rotated(heading), delta, speed, occupied)
+		if target.is_finite():
+			radius = clampf(route.remaining * 1.5, 70 if driving else 42, 205 if driving else 105)
+	meters = lerpf(meters, radius, 1.0 - exp(-3.0 * delta))
 	# Fetch an oversized area only when approaching the edge of the last query.
 	var window := Rect2(origin, Vector2.ZERO).grow(meters)
 	if world != _world or not _area.encloses(window) or (not world and not _roads.is_empty()):
@@ -46,6 +67,19 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 		_places = world.points_of_interest()
 		_poi_timer = 1.0
 	queue_redraw()
+
+
+func _bay_occupied(center: Vector2, axis: Vector2, vehicle: RigidBody3D) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	# Baked curb cars are world bodies. Probe above the sloping road.
+	box.size = Vector3(2.3, 0.9, 6.0)
+	query.shape = box
+	query.collision_mask = 1 | 4 | 8
+	query.exclude = [vehicle.get_rid()]
+	query.transform = Transform3D(Basis(Vector3.UP, -Vector2.UP.angle_to(axis)),
+			Vector3(center.x, _world.ground_height(center) + 0.95, center.y))
+	return not vehicle.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func project(point: Vector2) -> Vector2:
@@ -95,15 +129,54 @@ func _draw() -> void:
 			draw_line(p + Vector2.UP * 6, p + Vector2.DOWN * 6, ICE, 2)
 			draw_circle(p + Vector2.UP * 4, 2, ICE, false, 2, true)
 			draw_arc(p, 6, 0, PI, 10, ICE, 2, true)
+	if not activity.is_empty() and route:
+		_draw_route()
 	_draw_bezel()
 	draw_set_transform(CENTER, view_angle)
 	draw_colored_polygon([Vector2.ZERO, Vector2(-48, -70), Vector2(48, -70)], Color(ICE, 0.14))
 	_marker(goal, MISSION)
-	_marker(waypoint, PIN)
+	if activity.is_empty() or (route and not route.driving and route.final_leg and not route.arrived):
+		_marker(waypoint, PIN)
+	if car.is_finite():
+		var offset := marker_offset(project(car))
+		draw_set_transform(CENTER + offset)
+		draw_circle(Vector2.ZERO, 14, INK, true, -1, true)
+		draw_car(self, Vector2.ZERO)
 	draw_set_transform(CENTER, heading)
 	var arrow := PackedVector2Array([Vector2(0, -14), Vector2(10, 10), Vector2(0, 6), Vector2(-10, 10), Vector2(0, -14)])
 	draw_polyline(arrow, INK, 5, true)
 	draw_colored_polygon(arrow.slice(0, 4), Color.WHITE)
+
+
+func _draw_route() -> void:
+	var lines := PackedVector2Array()
+	for i in range(1, route.path.size()):
+		var a := project(route.path[i - 1])
+		var b := project(route.path[i])
+		lines.append_array(clip_road(a, b))
+		if b.length() > RADIUS:
+			break
+	if lines.is_empty():
+		return
+	draw_multiline(lines, INK, 12, true)
+	draw_multiline(lines, PIN, 7, true)
+	var tip := lines[-1]
+	if tip.length() > 25:
+		var dir := lines[-2].direction_to(tip)
+		var base := tip - dir * 10
+		draw_polyline([base + dir.orthogonal() * 7, tip, base - dir.orthogonal() * 7], Color.WHITE, 4, true)
+
+
+static func draw_car(canvas: Control, at: Vector2) -> void:
+	for side in [-1, 1]:
+		canvas.draw_rect(Rect2(at + Vector2(side * 7 - 2, 4), Vector2(4, 4)), CAR)
+	canvas.draw_rect(Rect2(at + Vector2(-10, -1), Vector2(20, 6)), CAR)
+	var roof := PackedVector2Array()
+	for p in [Vector2(-8, 0), Vector2(-5, -6), Vector2(5, -6), Vector2(8, 0)]:
+		roof.append(at + p)
+	canvas.draw_polyline(roof, CAR, 2, true)
+	for side in [-1, 1]:
+		canvas.draw_circle(at + Vector2(side * 6, 2), 1.5, INK)
 
 
 func _draw_bezel() -> void:

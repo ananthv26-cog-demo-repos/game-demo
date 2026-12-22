@@ -30,6 +30,7 @@ var serial := 0
 
 func _ready() -> void:
 	name = "BridgeTraffic"
+	add_to_group(&"road_traffic")
 	# StreetDriver and its obstacle probes use world coordinates.
 	top_level = true
 	global_transform = Transform3D.IDENTITY
@@ -92,6 +93,12 @@ func _physics_process(delta: float) -> void:
 		if car.distance <= 0 or car.distance >= car.elevated_path.get_baked_length():
 			cars.remove_at(i)
 			car.queue_free()
+
+
+func surrender(car: Driver) -> void:
+	cars.erase(car)
+	remove_child(car)
+	car.queue_free()
 
 
 func _stream(focus: Vector2) -> void:

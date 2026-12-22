@@ -127,12 +127,13 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 		var along := a.direction_to(b)
 		var rail := along.orthogonal()
 		var grade := Vector2(start.y, end.y)
-		_block(focus, a - rail * 0.34, b - rail * 0.34, 22, false, grade)
+		# Allow 0.60 m player-to-walker and 0.56 m walker-to-visitor clearance.
+		_block(focus, a, b, 22, false, grade, 0.63)
 		# After dark, friends stop at the outer railing, clear of both walking lanes.
 		if not night:
 			continue
 		while meters < length:
-			var middle := b - along * meters + rail * 1.04
+			var middle := b - along * meters + rail * 1.21
 			var height := lerpf(end.y, start.y, meters / length)
 			for sign_z: int in [-1, 1]:
 				var pos := middle + along * (sign_z * 0.65)
@@ -144,7 +145,7 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 
 
 func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
-		grade := Vector2.INF) -> void:
+		grade := Vector2.INF, lane_offset := 0.36) -> void:
 	if spacing == 0:
 		var leg := (b - a).orthogonal().normalized() * -9
 		var path := PackedVector2Array([a + leg, a, b, b + leg])
@@ -162,7 +163,7 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
 				INF, null, false, CastPool.ALL, lights)
 		return
 	var count := maxi(1, roundi(a.distance_to(b) / spacing))
-	var side := a.direction_to(b).orthogonal() * 0.36
+	var side := a.direction_to(b).orthogonal() * lane_offset
 	for i in count:
 		var id := hash([a, i])
 		var forwards := (i + hash(a)) % 2 == 0
@@ -194,6 +195,22 @@ func _spawn(slot: Dictionary) -> void:
 	var id: int = slot.id
 	if _active.has(id) or (slot.portal and not slot.portal.get_ref()):
 		return
+	var street := world.get_node_or_null("StreetTraffic")
+	if street and not slot.portal:
+		var path: PackedVector2Array = slot.path
+		if path.size() == 4:
+			if not street.curb_clear(path[1]) or not street.curb_clear(path[2]):
+				return
+		else:
+			# At diagonal intersections a sidewalk can end in a live lane.
+			# Turn around sooner, without moving anyone already on the street.
+			for i in 2:
+				while not street.curb_clear(path[i]):
+					if path[i].distance_to(path[1 - i]) < 4.0:
+						return
+					path[i] = path[i].move_toward(path[1 - i], 1.0)
+			if not street.curb_clear(slot.start):
+				return
 	var pos := Vector3(slot.start.x, slot.height, slot.start.y)
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + Vector3.DOWN, 1)

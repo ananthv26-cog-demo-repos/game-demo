@@ -31,7 +31,9 @@ func _run() -> void:
 	if span:
 		await physics_frame
 		_crossing(span)
+		_test_steel(span)
 		await _walk_onto_bridge()
+		await _follow_walks(span)
 	if park:
 		_test_grass(park)
 		await _visit(park)
@@ -61,13 +63,42 @@ func _run() -> void:
 	await _laguna()
 	if span:
 		await _bridge_traffic(span)
+		await _stop_and_take(span, 0, Vector3(110, 52, 1370))
+		await _stop_and_take(span, 1, Vector3(0, 72, 0))
 	world.free()
+	await _bay_walk_atlas()
 	if DisplayServer.get_name() == "headless":
 		# The mixer releases playing streams in real time, not at fixed simulation FPS.
 		OS.delay_msec(120)
 		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _bay_walk_atlas() -> void:
+	var walk := preload("res://scenes/world/districts/golden_gate_marina/bay_walk.tscn").instantiate()
+	root.add_child(walk)
+	var city := walk.get_node("SFWorld")
+	var atlas := city.get_node("DistrictMap/Atlas")
+	atlas.toggle()
+	_check(paused and atlas.can_process(), "Bay Walk pauses gameplay but keeps the atlas interactive")
+	city.waypoint = Vector2(-1906.152, -635.7253)
+	await atlas._teleport()
+	var player := walk.get_node("Player") as CharacterBody3D
+	var eyes := player.position + Vector3.UP * 1.5
+	var front := Vector3.FORWARD.rotated(Vector3.UP, player.camera.yaw)
+	var ray := PhysicsRayQueryParameters3D.create(eyes, eyes + front * 4, 1)
+	for i in 60:
+		await physics_frame
+	_check(not paused and city.focus.distance_to(city.waypoint) < 48
+			and player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),
+			"North Beach landing faces open space, not the pinned wall")
+	atlas.toggle()
+	city.waypoint = Vector2(-2158.09, 3287.805)
+	await atlas._teleport()
+	_check(not paused and not city.is_map_open() and city.focus.distance_to(city.waypoint) < 10,
+			"Bay Walk reaches Chispa: " + atlas._travel_error)
+	walk.free()
 
 
 func _palace(site: Node3D) -> void:
@@ -127,6 +158,11 @@ func _walks(span: Node3D) -> void:
 			if person.portal:
 				chatting += 1
 				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+				var spot := Vector2(person.position.x, person.position.z)
+				for walker in traffic.get_children():
+					if not walker.portal:
+						var nearest := Geometry2D.get_closest_point_to_segment(spot, walker.path[0], walker.path[1])
+						_check(spot.distance_to(nearest) > 0.56, "Walkers can pass railing visitors")
 				_check(person.voice and person.voice.recordings.has_all(person._lines)
 					and person._lines[1] in ["Still watching the lights?", "See you at the next show."],
 					"Night visitors talk about the ships or the show")
@@ -253,6 +289,9 @@ func _test_grass(park: Node) -> void:
 			layers[field.multimesh.mesh] = field.layers
 	for grass in [oats, fine_grass]:
 		_check((layers.get(grass, 0) & bounce.light_cull_mask) != 0, "Both grass layers catch sky bounce")
+	var rye: Mesh = park.get_node("Bar/Terrace").rye.tuft
+	_check(rye != null and park.meshes["BeachRye"] == rye and layers.has(rye),
+		"Torpedo Wharf plants rooted West Beach rye")
 	var minute: int = world.clock.minute
 	world.clock.set_time(4, 12 * 60)
 	_check(bounce.visible and bounce.light_energy > 0, "Open canopy shade by day")
@@ -307,6 +346,66 @@ func _bridge_traffic(span: Node3D) -> void:
 				_check(not is_instance_valid(lead), "Southbound traffic clears the terrain join")
 
 
+func _stop_and_take(span: Node3D, lane_index: int, site: Vector3) -> void:
+	var traffic := span.get_node("BridgeTraffic")
+	var lane: Curve3D = traffic.lanes[lane_index]
+	var at := lane.get_closest_offset(span.to_global(site))
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = lane.sample_baked(at) + Vector3.UP * 0.15
+	root.add_child(player)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	root.add_child(wanted)
+	var cars := world.get_node("StreetCars")
+	var driver: CharacterBody3D
+	for tick in 420:
+		await physics_frame
+		for car in traffic.cars:
+			if car.elevated_path != lane:
+				continue
+			var ahead: float = (at - car.distance) * car.direction
+			if ahead > 0 and ahead < 40 and car.speed > 8:
+				driver = car
+		if driver and driver.speed == 0 and driver.global_position.distance_to(player.position) < 5:
+			break
+	_check(driver and driver.speed == 0, "Moving driver stops for the player at %s" % site)
+	if driver and driver.speed == 0:
+		var coach := driver.find_child("Coachwork", true, false)
+		var door := driver.to_global(Vector3(1.8 if lane_index else -1.8, 0, 0))
+		var corner := door - driver.global_basis.z * 3.5
+		for goal: Vector3 in [corner, door]:
+			Input.action_press("move_forward")
+			for tick in 160:
+				var delta: Vector3 = goal - player.position
+				if Vector2(delta.x, delta.z).length() < 0.2:
+					break
+				player.camera.yaw = atan2(-delta.x, -delta.z)
+				await physics_frame
+			Input.action_release("move_forward")
+		for tick in 310:
+			await physics_frame
+		_check(driver.held_at_door and cars._preview and cars._preview.prompt.visible
+			and cars.marker == driver.global_position, "Wait through the walk and show the occupied door")
+		var use := InputEventAction.new()
+		use.action = &"enter_exit_vehicle"
+		use.pressed = true
+		Input.parse_input_event(use)
+		await physics_frame
+		use.pressed = false
+		Input.parse_input_event(use)
+		await physics_frame
+		var stolen := wanted.suspect() as RigidBody3D
+		_check(stolen and stolen.is_ancestor_of(coach) and not is_instance_valid(driver)
+			and wanted.level == 2, "Take the same bridge car, remove traffic source and report theft")
+		if stolen:
+			Input.action_press("vehicle_accelerate")
+			for tick in 75:
+				await physics_frame
+			Input.action_release("vehicle_accelerate")
+			_check(stolen.linear_velocity.length() > 2, "Drive away on the deck")
+	player.free()
+	wanted.free()
+
+
 func _test_flats(marina: Node) -> void:
 	var kit := preload("res://assets/models/props/marina_kit.glb").instantiate()
 	var changed := 0
@@ -330,6 +429,32 @@ func _street_faces(mesh: Mesh) -> PackedVector3Array:
 		if maxf(faces[i].y, maxf(faces[i + 1].y, faces[i + 2].y)) < 3.2:
 			result.append_array(faces.slice(i, i + 3))
 	return result
+
+
+func _test_steel(span: Node3D) -> void:
+	var towers := span.find_children("Fasteners", "MeshInstance3D", true, false)
+	_check(towers.size() == 4, "Both faces of both towers have close hardware")
+	for part: MeshInstance3D in towers:
+		var frame := part.get_parent().get_node("Girders") as MeshInstance3D
+		_check(part.material_override is ShaderMaterial and part.material_override == frame.material_override,
+				"Shared steel finish on hardware and girders")
+		_check(part.visibility_range_end > 0 and part.visibility_range_end < frame.visibility_range_end,
+				"Drop fine joinery before the tower silhouette")
+	var lights: Array = span.get("uplights")
+	_check(lights.size() >= 8, "Tower uplights present")
+	var day: int = world.clock.weekday
+	var minute: int = world.clock.minute
+	world.clock.set_time(day, 22 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(finish.get_shader_parameter("night") > 0, "Night grade covers both steel finishes")
+	for light: SpotLight3D in lights:
+		_check(light.visible and light.light_energy > 0, "Illuminate tower steel at night")
+	world.clock.set_time(day, 12 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(is_zero_approx(finish.get_shader_parameter("night")), "Daytime paint stays ungraded")
+	for light: SpotLight3D in lights:
+		_check(not light.visible, "No tower lights in daytime")
+	world.clock.set_time(day, minute)
 
 
 func _crossing(span: Node3D) -> void:
@@ -383,6 +508,53 @@ func _walk_onto_bridge() -> void:
 		var delta: Vector3 = player.position - rail
 		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
 				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
+
+
+func _follow_walks(span: Node3D) -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	root.add_child(player)
+	# The west bend flares away from a straight chord between approach samples.
+	var centerline := Vector3(82.55, 52.85, 1360.15)
+	var forward := (span.global_basis * Vector3(-0.714, 0, -1)).normalized()
+	var right := forward.cross(Vector3.UP)
+	var oblique := forward.rotated(Vector3.UP, deg_to_rad(15))
+	player.position = span.to_global(centerline) - right * 1.25
+	_check(player.camera.guide_forward(oblique, 0.016).dot(right) > 0, "Guide inward from the outer rail")
+	player.position = span.to_global(centerline) + right * 2.25
+	_check(player.camera.guide_forward(oblique, 0.016) == oblique, "Do not steer across the road railing")
+	var walks := get_nodes_in_group(&"elevated_walk")
+	_check(walks.size() == 2, "Both bridge sidewalks have paths")
+	for walk: Path3D in walks:
+		var curve := walk.curve
+		# Both sidewalks bend on the Presidio approach. Start aimed at the rail.
+		var start := curve.get_closest_offset(Vector3(40, 54, 1270))
+		for sign_z: int in [-1, 1]:
+			var center := curve.sample_baked(start)
+			var along := walk.global_basis * (curve.sample_baked(start + sign_z * 3) - center)
+			player.position = walk.to_global(center) + Vector3.UP * 0.3
+			player.velocity = Vector3.ZERO
+			player.camera.yaw = atan2(-along.x, -along.z) + sign_z * deg_to_rad(20)
+			for i in 30:
+				await physics_frame
+			Input.action_press("move_forward")
+			Input.action_press("sprint")
+			var hit_rail := false
+			var biggest_turn := 0.0
+			for i in 180:
+				var previous: float = player.camera.yaw
+				await physics_frame
+				hit_rail = hit_rail or player.is_on_wall()
+				biggest_turn = maxf(biggest_turn, absf(angle_difference(previous, player.camera.yaw)))
+			Input.action_release("sprint")
+			Input.action_release("move_forward")
+			var here := walk.to_local(player.position)
+			var finish := curve.get_closest_offset(here)
+			var ahead := walk.global_basis * (curve.sample_baked(finish + sign_z * 3) - here)
+			_check(not hit_rail and (finish - start) * sign_z > 20 and here.distance_to(curve.sample_baked(finish)) < 0.8,
+				"Forward follows the bend without running into the rail")
+			_check(biggest_turn < deg_to_rad(3) and -player.camera.global_basis.z.dot(ahead.normalized()) > 0.96,
+				"View eases behind the player along the sidewalk")
 	player.free()
 
 

@@ -387,7 +387,83 @@ func _check_passing(world: Node3D) -> void:
 	local.free()
 	wall.free()
 	await _check_curb(world, player)
+	player.collision_mask = 13
+	await _check_crossing_player(world, player)
+	await _check_crossing_priority(world, player)
+	(shape.shape as CapsuleShape3D).radius = 0.32
+	await _check_crossing_from_rest(world, player, Vector3(0.52, 0, 1.55), Vector3(0.1, 0, -1.647))
+	await _check_crossing_from_rest(world, player, Vector3(1.85, 0, 2.2), Vector3(-0.87, 0, -1.4))
 	player.free()
+
+
+func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2(-2, 0), Vector2(5, 0)])
+	walker.position.x = -2
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	walker._pause = 0
+	player.position = Vector3(0, 0, 2.1)
+	var gap := INF
+	for tick in 240:
+		player.velocity = Vector3.FORWARD * 1.65 if tick < 110 else Vector3.ZERO
+		player.move_and_slide()
+		await physics_frame
+		gap = minf(gap, player.position.distance_to(walker.position))
+	_check(gap > 0.85 and player.position.z < -0.9, "leaves room for the player to cross to the curb")
+	_check(walker.position.x > 1.5, "continues along the sidewalk after the player crosses")
+	walker.free()
+
+
+func _check_crossing_priority(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[0])
+	world.add_child(walker)
+	player.position = Vector3(1.1, 0, 1.5)
+	player.velocity = Vector3(-1, 0, -1.4)
+	await physics_frame
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).x > 0,
+			"doesn't stop in the path of a player crossing behind")
+	var bystander := Local.new()
+	bystander.configure(Crowd.STREET[3])
+	bystander.position = Vector3(1, 0, -0.6)
+	world.add_child(bystander)
+	player.position.x = 10
+	var crossing := player.duplicate() as CharacterBody3D
+	crossing.add_to_group(&"player")
+	world.add_child(crossing)
+	crossing.position = Vector3(1.8, 0, 1.6)
+	crossing.velocity = Vector3.FORWARD * 1.65
+	await _ticks(7)
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).is_zero_approx(),
+			"yields to a crossing player before passing a nearer bystander")
+	crossing.free()
+	bystander.free()
+	walker.free()
+
+
+func _check_crossing_from_rest(world: Node3D, player: CharacterBody3D,
+		start: Vector3, motion: Vector3) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(5, 0)])
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	player.position = start
+	await physics_frame
+	walker._pause = 0
+	var contact := false
+	for tick in 120:
+		player.velocity = motion
+		player.move_and_slide()
+		for i in player.get_slide_collision_count():
+			contact = contact or player.get_slide_collision(i).get_collider() == walker
+		await physics_frame
+	_check(not contact, "avoids contact when starting from rest with a player at %s" % start)
+	walker.free()
 
 
 func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
@@ -564,6 +640,13 @@ func _check_contacts(world: Node3D) -> void:
 			"project along the grade normal")
 		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
 	var left := contacts.get_child(0) as Decal
+	var tracks := preload("res://scenes/world/grass_tracks.gd").new()
+	tracks.advance(self, Vector2.ZERO, 0.05)
+	var pressed := left.global_position
+	_check(tracks.remaining(pressed) > 1.0, "The resident's planted foot presses the grass")
+	_check(tracks.remaining(pressed + Vector3.UP) == 0, "No impression on another level")
+	tracks.advance(self, Vector2(3, 0), 0.05)
+	_check(tracks.remaining(pressed) > 1.0, "Impressions stay in place across streamed cells")
 	var planted := left.position
 	person._visual.turn_angle = PI / 4.8
 	person._visual.animate(0.1, 0, false, false)
@@ -592,6 +675,9 @@ func _check_contacts(world: Node3D) -> void:
 	_check(contacts.visible, "nearby contacts restored")
 	person.on_defeated()
 	_check(not contacts.visible, "no standing contacts during knockdown")
+	tracks.advance(self, Vector2.ZERO, 2.0)
+	_check(tracks.remaining(pressed) == 0, "The old footprint recovers after the resident leaves")
+	tracks.clear()
 	person.free()
 	ramp.free()
 	camera.free()

@@ -19,6 +19,8 @@ var _dragging := false
 var _pressed := Vector2.ZERO
 var _hover := -1
 var _last_focus := Vector2.INF
+var _traveling := false
+var _travel_error := ""
 var activities: Array[Resource] = []
 @onready var world := get_node("../..")
 @onready var layer := get_parent() as CanvasLayer
@@ -55,6 +57,7 @@ func toggle() -> void:
 	else:
 		Input.mouse_mode = _mouse_mode
 	_dragging = false
+	_travel_error = ""
 	queue_redraw()
 
 
@@ -78,7 +81,25 @@ func _activity_row(i: int) -> Rect2:
 	return Rect2(38, 653 + i * 68, PANEL - 76, 62)
 
 
+func _travel_button() -> Rect2:
+	return Rect2((size.x + PANEL) * 0.5 - 184, 9, 368, 52)
+
+
+func _teleport() -> void:
+	_traveling = true
+	queue_redraw()
+	_travel_error = await world.teleport_to_pin()
+	_traveling = false
+	if _travel_error.is_empty():
+		toggle()
+	else:
+		queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
+	if _traveling:
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"toggle_minimap") or (layer.visible and event.is_action_pressed(&"pause")):
 		toggle()
 		get_viewport().set_input_as_handled()
@@ -106,11 +127,19 @@ func _input(event: InputEvent) -> void:
 
 func _click(event: InputEventMouseButton) -> void:
 	var p := event.position
+	if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_pressed = p
+	if event.button_index == MOUSE_BUTTON_LEFT and world.waypoint.is_finite() and _travel_button().has_point(p):
+		if not event.pressed and not _dragging and _travel_button().has_point(_pressed):
+			_teleport()
+		_dragging = false
+		return
 	if not event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if _dragging and p.x > PANEL and _pressed.distance_to(p) < 5.0:
 				var xz := _unproject(p)
 				if CityData.FRAME.has_point(xz):
+					_travel_error = ""
 					world.waypoint = xz
 					var nearest := 16.0
 					for poi in world.points_of_interest():
@@ -130,6 +159,9 @@ func _click(event: InputEventMouseButton) -> void:
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		world.waypoint = Vector2.INF
 	elif event.button_index == MOUSE_BUTTON_LEFT:
+		_travel_error = ""
+		if p.x > PANEL and (p.y < 70 or p.y > size.y - 70):
+			return
 		for i in activities.size():
 			if _activity_row(i).has_point(p):
 				world.waypoint = activities[i].get_meta("position")
@@ -141,7 +173,6 @@ func _click(event: InputEventMouseButton) -> void:
 				center = world.data.districts[i].position
 				zoom = 3.5
 				return
-		_pressed = p
 		_dragging = p.x > PANEL
 	elif p.x > PANEL and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var anchor := _unproject(p)
@@ -227,6 +258,21 @@ func _draw_frame() -> void:
 	draw_line(bar, bar + Vector2(meters * _scale(), 0), TEXT, 3)
 	_text(bar + Vector2(meters * _scale() + 14, 7), "%d m" % meters, 18)
 	_text(Vector2(size.x - 294, 45), "F   /   MARKET & WHARVES", 18, AMBER)
+	var button := _travel_button()
+	if world.waypoint.is_finite():
+		var label := "TELEPORT TO PIN"
+		if world.waypoint == world.BRIDGE:
+			label = "TELEPORT TO BRIDGE OVERLOOK"
+		if _traveling:
+			label = "LOADING DESTINATION…"
+		elif not _travel_error.is_empty():
+			label = _travel_error
+		var hover := button.has_point(get_local_mouse_position())
+		draw_rect(button, TEXT if hover else CYAN)
+		draw_string(get_theme_default_font(), button.position + Vector2(0, 33),
+				label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 19, INK)
+	else:
+		_text(button.position + Vector2(12, 33), "Click the map to pin or teleport", 19, CYAN)
 	var north := Vector2(size.x - 77, 126)
 	draw_circle(north, 39, Color(INK, 0.95))
 	draw_arc(north, 39, 0, TAU, 64, CYAN, 1.5, true)

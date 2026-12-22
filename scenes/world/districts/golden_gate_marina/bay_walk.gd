@@ -23,7 +23,14 @@ func _ready() -> void:
 
 
 func _map_changed() -> void:
-	$Player.set_controls_enabled(not $SFWorld.is_map_open())
+	var opened: bool = $SFWorld.is_map_open()
+	$SFWorld/DistrictMap.process_mode = PROCESS_MODE_ALWAYS if opened else PROCESS_MODE_INHERIT
+	get_tree().paused = opened
+
+
+func _exit_tree() -> void:
+	if $SFWorld.is_map_open():
+		get_tree().paused = false
 
 
 func _unhandled_input(event: InputEvent) -> void:

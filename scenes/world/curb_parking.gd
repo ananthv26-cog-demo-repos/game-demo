@@ -24,16 +24,45 @@ var draw_distance := 175.0
 var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
 var _index: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[Vector2i, StaticBody3D] = {}
+var _next_extra_id := -1
 var _extra: Dictionary[Vector2i, Array] = {}
 var _pending: Array[Vector2i] = []
 var _center := Vector2i.MAX
 var _meshes: Array[Mesh] = []
+var _shells: Array[Mesh] = []
 var _offsets: Array[Transform3D] = []
 var _shapes: Array[BoxShape3D] = []
+var _vacancies: Dictionary[int, bool] = {}
 @onready var _data: CityData = get_parent().data
 
 
+class Space:
+	var row: Row
+	var id: int
+	var model: int
+	var pose: Transform3D
+	var color: Color
+	var owner_id: int
+
+
+class Row extends MultiMeshInstance3D:
+	var spaces: Array[Space] = []
+	var offset: Transform3D
+
+	func take(space: Space) -> void:
+		var index := spaces.find(space)
+		var last := spaces.pop_back() as Space
+		if last != space:
+			spaces[index] = last
+			multimesh.set_instance_transform(index, last.pose * offset)
+			multimesh.set_instance_custom_data(index, last.color)
+		multimesh.visible_instance_count = spaces.size()
+		get_parent().remove_shape_owner(space.owner_id)
+
+
 func _ready() -> void:
+	# Bridge traffic uses the same hatchback body even without curb placements.
+	_load_models()
 	if _data.osm:
 		set_process(false)
 		return
@@ -42,6 +71,9 @@ func _ready() -> void:
 		var cell := Vector2i(_bytes.decode_s16(cursor), _bytes.decode_s16(cursor + 2))
 		_index[cell] = cursor + 4
 		cursor += 6 + _bytes.decode_u16(cursor + 4) * STRIDE
+
+
+func _load_models() -> void:
 	for scene: PackedScene in MODELS:
 		var car := scene.instantiate() as Node3D
 		var part := car.get_node_or_null("Coachwork") as MeshInstance3D
@@ -53,7 +85,10 @@ func _ready() -> void:
 			var finish := part.get_active_material(i) as StandardMaterial3D
 			if mesh.get_surface_count() == 1 or finish.resource_name == "Enamel":
 				mesh.surface_set_material(i, _paint(finish, scene == MODELS[0]))
-		if part.name == "Coachwork":
+		_shells.append(mesh)
+		if car.has_node("Wheel0"):
+			# Only the parked copy bakes the wheels into the mesh.
+			mesh = mesh.duplicate() as ArrayMesh
 			_add_wheels(mesh, car, part.transform)
 		var box := BoxShape3D.new()
 		box.size = (offset * mesh.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
@@ -61,6 +96,57 @@ func _ready() -> void:
 		_meshes.append(mesh)
 		_offsets.append(offset)
 		car.free()
+
+
+func closest(feet: Vector3) -> Space:
+	var spaces := nearby(feet, 3.0)
+	return spaces.front() if not spaces.is_empty() else null
+
+
+func nearby(feet: Vector3, radius: float) -> Array[Space]:
+	var p := Vector2(feet.x, feet.z)
+	var low := Vector2i(((p - Vector2.ONE * radius) / CELL).floor())
+	var high := Vector2i(((p + Vector2.ONE * radius) / CELL).floor())
+	var result: Array[Space] = []
+	for x in range(low.x, high.x + 1):
+		for z in range(low.y, high.y + 1):
+			var tile := _active.get(Vector2i(x, z)) as StaticBody3D
+			if not tile:
+				continue
+			for row: Row in tile.get_children():
+				for space in row.spaces:
+					if feet.distance_squared_to(space.pose.origin) < radius * radius:
+						result.append(space)
+	result.sort_custom(func(a: Space, b: Space):
+		return feet.distance_squared_to(a.pose.origin) < feet.distance_squared_to(b.pose.origin))
+	return result
+
+
+func take(space: Space) -> void:
+	space.row.take(space)
+	space.row = null
+	_vacancies[space.id] = true
+
+
+func body_shape(space: Space) -> BoxShape3D:
+	return _shapes[space.model]
+
+
+func has_split_wheels(space: Space) -> bool:
+	return _shells[space.model] != _meshes[space.model]
+
+
+func body_mesh(space: Space) -> MultiMeshInstance3D:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = _shells[space.model]
+	batch.instance_count = 1
+	batch.set_instance_transform(0, _offsets[space.model])
+	batch.set_instance_custom_data(0, space.color)
+	var shell := MultiMeshInstance3D.new()
+	shell.multimesh = batch
+	return shell
 
 
 func _paint(finish: StandardMaterial3D, vermilion: bool) -> ShaderMaterial:
@@ -88,7 +174,8 @@ func _add_wheels(mesh: ArrayMesh, car: Node3D, shell: Transform3D) -> void:
 
 func add_space(p: Vector2, yaw: float, model: int, finish: int) -> void:
 	var key := Vector2i((p / CELL).floor())
-	_extra.get_or_add(key, []).append([p, yaw, model, Color(FINISHES[finish]).srgb_to_linear()])
+	_extra.get_or_add(key, []).append([p, yaw, model, Color(FINISHES[finish]).srgb_to_linear(), _next_extra_id])
+	_next_extra_id -= 1
 
 
 func _process(_delta: float) -> void:
@@ -133,15 +220,23 @@ func _install(key: Vector2i) -> void:
 		var yaw := _bytes.decode_s16(cursor + 4) * 0.0001
 		var model := _bytes[cursor + 6]
 		var color := Color(FINISHES[_bytes[cursor + 7]]).srgb_to_linear()
+		slots.append([p, yaw, model, color, cursor])
 		cursor += STRIDE
-		slots.append([p, yaw, model, color])
 	for slot in slots:
+		if _vacancies.has(slot[4]):
+			continue
 		var model: int = slot[2]
 		var pose := _on_grade(slot[0], slot[1], AXLES[model])
 		if pose == Transform3D.IDENTITY or pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
 			continue
-		groups[model].append([pose * _offsets[model], slot[3]])
+		var space := Space.new()
+		space.id = slot[4]
+		space.model = model
+		space.pose = pose
+		space.color = slot[3]
+		groups[model].append(space)
 		var owner_id := tile.create_shape_owner(tile)
+		space.owner_id = owner_id
 		var shape := _shapes[model]
 		tile.shape_owner_add_shape(owner_id, shape)
 		tile.shape_owner_set_transform(owner_id, pose.translated_local(Vector3.UP * (0.13 + shape.size.y / 2)))
@@ -154,10 +249,13 @@ func _install(key: Vector2i) -> void:
 		batch.use_custom_data = true
 		batch.mesh = _meshes[model]
 		batch.instance_count = cars.size()
+		var row := Row.new()
+		row.offset = _offsets[model]
+		row.spaces.assign(cars)
 		for i in cars.size():
-			batch.set_instance_transform(i, cars[i][0])
-			batch.set_instance_custom_data(i, cars[i][1])
-		var row := MultiMeshInstance3D.new()
+			row.spaces[i].row = row
+			batch.set_instance_transform(i, row.spaces[i].pose * _offsets[model])
+			batch.set_instance_custom_data(i, row.spaces[i].color)
 		row.multimesh = batch
 		row.lod_bias = 0.25
 		row.visibility_range_end = draw_distance

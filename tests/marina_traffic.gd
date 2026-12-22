@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PassBy := preload("res://scripts/audio/pass_by.gd")
 const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const FORK := Vector2(-3991.8, -1261.91)
@@ -16,6 +17,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	await _test_pass_by()
 	var city := Traffic.World.new()
 	city.focus = FORK
 	var stream := Traffic.new(city)
@@ -53,6 +55,50 @@ func _run() -> void:
 	city.free()
 	print("Marina and Chispa traffic: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _test_pass_by() -> void:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var environment := Environment.new()
+	root.world_3d.environment = environment
+	var bus_slot := AudioServer.get_bus_effect_count(0)
+	AudioServer.add_bus_effect(0, AudioEffectRecord.new())
+	var clips := []
+	for kind in 3:
+		var car := Driver.new()
+		car.setup(kind, Color.WHITE)
+		root.add_child(car)
+		var roll := car.get_node("Motor") as PassBy
+		_check(roll.stream.loop and not clips.has(roll.stream), "distinct continuous rolling sounds")
+		clips.append(roll.stream)
+		camera.position = Vector3(4, 1.6, 0)
+		environment.set_meta(EnvironmentPresets.ROAD_WETNESS, 0.0)
+		car.speed = 4.0
+		await physics_frame
+		await physics_frame
+		_check(roll.playing and roll.volume_db < -14, "quiet low-speed rolling")
+		if kind == 2:
+			_check(not roll.wake, "no tire rush on rails")
+		else:
+			var slow := roll.volume_linear
+			car.speed = 15
+			await physics_frame
+			_check(roll.volume_linear > slow and roll.volume_db < -13, "bridge speed stays below cap")
+			var dry := roll.wake.volume_linear
+			environment.set_meta(EnvironmentPresets.ROAD_WETNESS, 1.0)
+			await physics_frame
+			_check(roll.wake.playing and roll.wake.volume_linear > dry, "wet road raises rear hiss")
+			camera.position.x = 24
+			await physics_frame
+			_check(roll.playing and not roll.wake.playing, "only low layer carries")
+		car.speed = 0
+		await physics_frame
+		_check(not roll.playing and (not roll.wake or not roll.wake.playing), "queue or dwell is silent")
+		car.free()
+	AudioServer.remove_bus_effect(0, bus_slot)
+	root.world_3d.environment = null
+	camera.free()
 
 
 func _pedestrian(city: Traffic.World, crossing: Vector2) -> CharacterBody3D:
@@ -106,6 +152,7 @@ func _test_chispa(city: Traffic.World) -> void:
 
 func _test_player_approach(stream: Traffic) -> void:
 	var diagonal := _driver(stream, DIAGONAL, WEST, 19)
+	var turning := _driver(stream, EAST, DIAGONAL, 9)
 	var player := Node.new()
 	root.add_child(player)
 	player.add_to_group(&"player")
@@ -125,9 +172,22 @@ func _test_player_approach(stream: Traffic) -> void:
 		await physics_frame
 	_check(not stream.reservations.has(FORK) and diagonal.speed == 0,
 			"diagonal waits for the approaching player")
+	_check(turning.speed == 0 and turning.distance <= turning.yield_at + 0.01,
+			"east turn cannot bypass the diagonal's yield to the player")
 	for tick in 240:
 		await physics_frame
 	_check(diagonal.distance > diagonal.yield_at, "diagonal proceeds after the player passes")
+	for tick in 600:
+		await physics_frame
+	_check(turning.junction == DIAGONAL or (stream.reservations.get(FORK) == turning
+			and turning.distance > turning.stop_line and turning.speed > 0),
+			"east turn follows the diagonal into the junction")
+	# The shaped approach can still be rounding the bend at 4 m/s.
+	for tick in 120:
+		if turning.junction == DIAGONAL:
+			break
+		await physics_frame
+	_check(turning.junction == DIAGONAL, "east turn clears after the player passes")
 	ev.free()
 	player.free()
 

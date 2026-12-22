@@ -11,6 +11,10 @@ const STOP_HALF_WIDTH := 3.7
 const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approaches.
 const STOP_CENTER := 11.18 + CAR_RADIUS
 const BRAKING_DISTANCE := 11.2
+const QUEUE_SPEED := 3.0
+const BUSY_COUNT := 3
+const HEADWAY := 6.2 # Longest coupe plus a standing gap.
+const EXIT_CLEARANCE := STOP_CENTER - CORNER + HEADWAY
 const LANE_OFFSET := 1.85
 # Endpoint pairs for the shaped crossings in bake_markings.CORRIDORS.
 # Other bent routes may span several streets and must use the last leg.
@@ -127,6 +131,7 @@ func _admit_queues(delta: float) -> void:
 func _init(city: World) -> void:
 	world = city
 	name = "StreetTraffic"
+	add_to_group(&"road_traffic")
 	rng.seed = 2084
 	for junction: Vector2 in [Lights.POLK, Lights.COLUMBUS]:
 		var lights := Lights.new()
@@ -143,6 +148,14 @@ func _init(city: World) -> void:
 		var lane := PackedVector2Array()
 		for p in points:
 			lane.append(Vector2(p[0], p[1]))
+		# The survey can encode one straight lane twice with a redundant
+		# waypoint. Canonicalize within its centimetre precision.
+		for i in range(lane.size() - 2, 0, -1):
+			var closest := Geometry2D.get_closest_point_to_segment(lane[i], lane[i - 1], lane[i + 1])
+			if lane[i].distance_to(closest) < 0.01:
+				lane.remove_at(i)
+		if exits.has(lane[0]) and lane in exits[lane[0]]:
+			continue
 		# A red queue can fill the entire short feeder blocks on Columbus.
 		if lane[-1] == Lights.COLUMBUS and lane[0].distance_to(lane[-1]) < 55:
 			controlled[lane[0]] = true
@@ -242,20 +255,7 @@ func _physics_process(delta: float) -> void:
 		_stream(world.focus)
 		refresh = 0.45
 	_admit_queues(delta)
-	# Resolve contenders before moving anyone. A follower must never own a
-	# crossing while the car ahead waits for that same crossing.
-	for car in cars:
-		if controlled.has(car.junction):
-			continue
-		if car.yield_at - car.distance < BRAKING_DISTANCE and not reservations.has(car.junction):
-			var first := car
-			for other in cars:
-				# Compare distance to each lane's own stop, not to the corner:
-				# an approach set further back must still get a turn.
-				if other.junction == car.junction and other.yield_at - other.distance < first.yield_at - first.distance:
-					first = other
-			if not first.fork_approach or not _player_crossing(first):
-				reservations[car.junction] = first
+	_admit(delta)
 	var crossings: Array[Walker] = []
 	var foot := world.get_node_or_null("FootTraffic")
 	if foot:
@@ -272,6 +272,9 @@ func _physics_process(delta: float) -> void:
 		elif car.turning and remaining < 12:
 			var corner_speed := 4.7 if signals.has(car.junction) else 4.0
 			target = minf(target, corner_speed + maxf(0, remaining) * 0.45)
+		var to_exit := car.path.get_baked_length() - car.distance - CAR_RADIUS
+		if to_exit < BRAKING_DISTANCE and _crossing_occupied(car):
+			target = minf(target, sqrt(10.0 * maxf(0, to_exit)))
 		if to_stop < BRAKING_DISTANCE and not crossings.is_empty():
 			target = minf(target, _crossing_speed(car, crossings))
 		car.advance(world, delta, target)
@@ -287,6 +290,67 @@ func _physics_process(delta: float) -> void:
 			_route(car, car.next_lane, car.distance - car.path.get_baked_length())
 	if tram:
 		tram.shuttle(world, delta)
+
+
+# Only compete at the head of a lane, and leave room beyond the far crosswalk.
+func _clear_exit(car: Driver) -> bool:
+	for other in cars:
+		if other.distance > car.distance and other.incoming_lane == car.incoming_lane:
+			return false
+		if other.incoming_lane != car.next_lane:
+			continue
+		if other.distance < EXIT_CLEARANCE and other.speed < QUEUE_SPEED:
+			return false
+		# A short link has no second queue slot. Follow only once its
+		# leading car can cross the next junction.
+		if other.yield_at < 2 * HEADWAY and reservations.get(other.junction) != other:
+			return false
+	return true
+
+
+# Look through the turn: a bumper probe alone sees an approaching
+# pedestrian too late to stop short of the far crosswalk.
+func _crossing_occupied(car: Driver) -> bool:
+	var foot := world.get_node_or_null("FootTraffic")
+	if not foot or not car.path:
+		return false
+	var exit := car.path.get_point_position(car.path.point_count - 1)
+	exit += car.junction.direction_to(exit) * 2.0
+	for person: Walker in foot.get_children():
+		# A waiting walker checks this car before stepping off the curb.
+		if person.collision_layer == 0 or person.waiting_at_curb():
+			continue
+		var here := Vector2(person.position.x, person.position.z)
+		if here.distance_squared_to(exit) > 64:
+			continue
+		var ahead := here + Vector2(person.velocity.x, person.velocity.z) * 2.0
+		if exit.distance_squared_to(Geometry2D.get_closest_point_to_segment(exit, here, ahead)) < 6.25:
+			return true
+	return false
+
+
+func _admit(delta: float) -> void:
+	# Accumulate approach time even when the exit is blocked, but never hold the box.
+	var leaders: Dictionary[Vector2, Driver] = {}
+	for car in cars:
+		var gap := car.yield_at - car.distance
+		if controlled.has(car.junction) or gap >= BRAKING_DISTANCE:
+			continue
+		car.waited += delta
+		if reservations.has(car.junction) or not _clear_exit(car):
+			continue
+		var first: Driver = leaders.get(car.junction)
+		if not first or car.waited > first.waited or (car.waited == first.waited
+				and gap < first.yield_at - first.distance):
+			leaders[car.junction] = car
+	if leaders.is_empty():
+		return
+	# The player's right of way covers the whole fork, not just the diagonal.
+	for car in cars:
+		if car.fork_approach and leaders.has(car.junction) \
+				and car.yield_at - car.distance < BRAKING_DISTANCE and _player_crossing(car):
+			leaders.erase(car.junction)
+	reservations.merge(leaders)
 
 
 # A bumper probe misses a walker approaching from the side while a queue
@@ -355,6 +419,13 @@ func _release(car: Driver) -> void:
 		opposing.erase(car.junction)
 
 
+func surrender(car: Driver) -> void:
+	_release(car)
+	cars.erase(car)
+	remove_child(car)
+	car.queue_free()
+
+
 func _stream(focus: Vector2) -> void:
 	var arrival := focus.distance_to(last_focus) > 200.0
 	last_focus = focus
@@ -391,8 +462,14 @@ func _stream(focus: Vector2) -> void:
 			for lane in cells.get(cell + Vector2i(x, z), []):
 				var mid: Vector2 = lane[0].lerp(lane[-1], 0.5)
 				if mid.distance_to(focus) < 230:
-					nearby.append([mid.distance_to(focus) + rng.randf_range(0, 35), lane])
-					if mid.distance_to(focus) < 120 and lane[0].distance_to(lane[-1]) > 95:
+					var rank := mid.distance_to(focus) + rng.randf_range(0, 35) if arrival else rng.randf()
+					if not arrival:
+						var next := _forced_exit(lane)
+						# Keep a fallback when the district has few entry lanes.
+						if next != Vector2.INF and _traffic_load(next) >= BUSY_COUNT:
+							rank += 1.0
+					nearby.append([rank, lane])
+					if arrival and mid.distance_to(focus) < 120 and lane[0].distance_to(lane[-1]) > 95:
 						nearby.append([mid.distance_to(focus) + 35, lane])
 	nearby.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in nearby:
@@ -409,6 +486,8 @@ func _stream(focus: Vector2) -> void:
 		if radius < (16 if arrival else 138) or radius > 220:
 			continue
 		if not arrival and (lane[-1] - lane[0]).dot(focus - p) < 0:
+			continue
+		if not arrival and _busy(lane):
 			continue
 		var car := Driver.new()
 		_route(car, lane, offset)
@@ -435,6 +514,53 @@ func _stream(focus: Vector2) -> void:
 			break
 
 
+# Distribute incoming trips across the stream boundary instead of feeding
+# the same queue every time a car leaves the simulation.
+func _busy(lane: PackedVector2Array) -> bool:
+	var count := 0
+	for car in cars:
+		if car.junction == lane[-1]:
+			count += 1
+			if count >= BUSY_COUNT or (car.incoming_lane == lane and car.speed < QUEUE_SPEED):
+				return true
+	return false
+
+
+# A bend or a one-way street can leave no choice before the next queue.
+func _forced_exit(lane: PackedVector2Array) -> Vector2:
+	if controlled.has(lane[-1]):
+		return Vector2.INF
+	var next := Vector2.INF
+	for link: PackedVector2Array in exits.get(lane[-1], []):
+		if link[-1] == lane[0]:
+			continue
+		if next != Vector2.INF and next != link[-1]:
+			return Vector2.INF
+		next = link[-1]
+	return Vector2.INF if controlled.has(next) else next
+
+
+func _traffic_load(junction: Vector2) -> int:
+	var count := 0
+	for other in cars:
+		if other.junction == junction or other.next_lane[-1] == junction:
+			count += 1
+	return count
+
+
+# A diagonal junction can put a crosswalk's waiting area in another street.
+func curb_clear(point: Vector2) -> bool:
+	var cell := Vector2i((point / CELL).floor())
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for lane: PackedVector2Array in cells.get(cell + Vector2i(x, z), []):
+				for i in range(1, lane.size()):
+					var nearest := Geometry2D.get_closest_point_to_segment(point, lane[i - 1], lane[i])
+					if point.distance_squared_to(nearest) < STOP_HALF_WIDTH * STOP_HALF_WIDTH:
+						return false
+	return true
+
+
 func _clear(p: Vector2, gap := 14.0) -> bool:
 	if tram and tram.xz().distance_to(p) < 12:
 		return false
@@ -446,17 +572,30 @@ func _clear(p: Vector2, gap := 14.0) -> bool:
 
 func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
+	car.incoming_lane = lane
 	car.approach = lane[0]
 	car.waited = 0
 	var incoming := lane[-2].direction_to(lane[-1])
 	car.on_broadway = absf(incoming.x) > 0.9
 	var best := -INF
+	var chosen := PackedVector2Array()
 	var junction_exits: Array = exits[car.junction]
 	var park_access := junction_exits.size() > 2 and junction_exits.any(func(link): return park_lanes.has(link))
 	for candidate: PackedVector2Array in junction_exits:
 		if candidate[-1] == lane[0]:
 			continue
+		# Prefer a less loaded destination without forcing turns or changing cruise speed.
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
+		if controlled.has(car.junction) or controlled.has(candidate[-1]):
+			for other in cars:
+				if other.junction == candidate[-1]:
+					score -= 0.4
+		else:
+			var demand := _traffic_load(candidate[-1])
+			var next := _forced_exit(candidate)
+			if next != Vector2.INF:
+				demand = maxi(demand, _traffic_load(next))
+			score -= 0.4 * demand
 		# Account for traffic already committed to the short block, before
 		# the queue reaches its only safe holding space.
 		if candidate[-1] == Lights.COLUMBUS or car.junction == Lights.COLUMBUS:
@@ -469,8 +608,9 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 		if park_access and candidate[0].distance_to(candidate[-1]) < STOP_CENTER * 2 + 4.8:
 			score -= 4
 		if score > best:
-			car.next_lane = candidate
+			chosen = candidate
 			best = score
+	car.next_lane = chosen
 	var outgoing := car.next_lane[0].direction_to(car.next_lane[1])
 	car.turning = incoming.dot(outgoing) < 0.8
 	car.distance = offset
