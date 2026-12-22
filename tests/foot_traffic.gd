@@ -85,6 +85,8 @@ func _run() -> void:
 	portal.free()
 	await _ticks(65)
 	_check(not traffic.get_children().any(func(p): return p.portal != null), "portal unload")
+	while not city._loading.is_empty():
+		await process_frame
 	city.free()
 	await process_frame
 	print("Foot traffic: ", "failed" if failed else "passed")
