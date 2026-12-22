@@ -15,12 +15,8 @@ const SECTORS := 32
 const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
 const SHADOW_RANGE_SQ := 60.0 * 60.0
 const DETAIL_RANGE_SQ := 72.0 * 72.0
-<<<<<<< HEAD
-static var tread_cache: Dictionary[int, Array] = {}
-||||||| parent of df57fcf (Smooth distant traffic visual handoffs)
-=======
 const HANDOFF_SECONDS := 0.2
->>>>>>> df57fcf (Smooth distant traffic visual handoffs)
+static var tread_cache: Dictionary[int, Array] = {}
 
 var junction: Vector2
 var departure := Vector2.INF
@@ -193,6 +189,7 @@ func step(world: World, delta: float, target: float, coarse: bool, phase: int) -
 			_handoff.kill()
 			_handoff = null
 		_visual_from = transform * model.transform * _model_local.affine_inverse()
+	model.transform = _model_local
 	advance(world, _pending_step, target)
 	_model_local = model.transform
 	if coarse:

@@ -899,25 +899,25 @@ func _test_traffic_handoff() -> void:
 	var focus := car.xz() + Vector2(72.2, 0)
 	for tick in 3:
 		_traffic_step(car, focus, delta, (phase + tick + 1) % 3)
-	_check(car.xz().distance_to(focus) < 72 and car._model.position.length() > travel,
+	_check(car.xz().distance_to(focus) < 72 and car.model.position.length() > travel,
 		"approaching traffic has a visual offset at the cutoff")
-	var before := car._model.global_position
+	var before := car.model.global_position
 	_traffic_step(car, focus, delta, (phase + 1) % 3)
-	_check(car._model.global_position.distance_to(before) <= travel * 1.25,
+	_check(car.model.global_position.distance_to(before) <= travel * 1.25,
 		"approaching traffic does not snap to the body at the cutoff")
 	for tick in 18:
 		_traffic_step(car, focus, delta, (phase + tick + 2) % 3)
-	_check(car._model.transform.is_equal_approx(car._model_local), "nearby traffic settles at the body pose")
+	_check(car.model.transform.is_equal_approx(car._model_local), "nearby traffic settles at the body pose")
 
 	focus = car.xz() - Vector2(71.95, 0)
 	_traffic_step(car, focus, delta, (phase + 2) % 3)
 	_check(car.xz().distance_to(focus) > 72, "departing traffic crosses the cutoff")
-	before = car._model.global_position
+	before = car.model.global_position
 	car.step(world, delta, car.speed, true, phase)
-	_check(car._model.global_position.is_equal_approx(before),
+	_check(car.model.global_position.is_equal_approx(before),
 		"departing traffic starts interpolation at its visible pose")
 	car._process(delta)
-	_check(car._model.global_position.distance_to(before) <= travel * 1.25,
+	_check(car.model.global_position.distance_to(before) <= travel * 1.25,
 		"departing traffic does not jump on its first distant frame")
 	car.free()
 
