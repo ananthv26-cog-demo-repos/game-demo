@@ -55,8 +55,7 @@ func _ready() -> void:
 
 
 func stream(data: CityData, focus: Vector2) -> void:
-	var environment := get_world_3d().environment
-	var wetness: float = environment.get_meta(Presets.ROAD_WETNESS, 1.0) if environment else 1.0
+	var wetness := Presets.road_wetness(get_world_3d().environment)
 	if wetness != _wetness:
 		_wetness = wetness
 		for tile in _tiles.values():

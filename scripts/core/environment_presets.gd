@@ -99,6 +99,11 @@ static func apply(
 	return true
 
 
+## What the pavement renders and the tires feel.
+static func road_wetness(environment: Environment) -> float:
+	return environment.get_meta(ROAD_WETNESS, 1.0) if environment else 1.0
+
+
 static func _replace_sky(environment: Environment, material: Material) -> void:
 	var sky := Sky.new()
 	sky.sky_material = material
