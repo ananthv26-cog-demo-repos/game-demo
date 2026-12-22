@@ -53,8 +53,11 @@ func can_melee() -> bool:
 	return not is_climbing() and not is_instance_valid(cargo.ride)
 
 
-func punch(step_time := 0.0) -> void:
-	_punch_step = step_time
+func begin_melee_step(duration: float) -> void:
+	_punch_step = duration
+
+
+func punch() -> void:
 	rig.punch_time = 0.35
 	_melee.punch()
 
