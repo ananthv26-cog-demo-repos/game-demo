@@ -101,6 +101,15 @@ func _run() -> void:
 		var recording := recorder.get_recording()
 		AudioServer.remove_bus_effect(0, slot)
 		_check(recording.data.size() > 0 and recording.save_to_wav(args[0]) == OK, "save audio")
+	player.position = Vector3(0, -1.8, -3.5)
+	player.velocity = Vector3.ZERO
+	await _listen(steps, 30)
+	var ramp: Node = player.get_slide_collision(0).get_collider()
+	ramp.add_to_group(&"oak_floor")
+	player.velocity = Vector3.FORWARD * 1.5
+	player.move_and_slide()
+	_check(player.is_on_floor() and player.get_slide_collision_count() == 0, "floor snapped downhill")
+	_check(steps._surface(player, player.position) == &"wood", "snap keeps the ramp material")
 	var tile := Terrain.Tile.new(Vector2i.ZERO)
 	_check(tile.is_turf(Vector3(-6620, 0, -1240)) and not tile.is_turf(Vector3.ZERO), "field vs city")
 	tile.free()

@@ -50,23 +50,31 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 	Cue.play(source, level, pitch * _rng.randf_range(0.92, 1.07))
 
 
-func _surface(body: CharacterBody3D, point: Vector3) -> StringName:
+func _floor(body: CharacterBody3D, point: Vector3) -> Node:
 	for i in body.get_slide_collision_count():
 		var hit := body.get_slide_collision(i)
-		if hit.get_normal().y < 0.6:
-			continue
-		var ground := hit.get_collider() as Node
-		if not ground:
-			continue
-		if ground.is_in_group(&"boat_dock"):
-			return &"metal"
-		if ground.is_in_group(&"oak_floor"):
-			return &"wood"
-		if ground.has_method("is_turf") and ground.is_turf(point):
-			return &"grass"
-		if ground.has_method("water_depth") and ground.water_depth(point) * Presets.road_wetness(body.get_world_3d().environment) > 0.6:
-			return &"wade"
-		break
+		if hit.get_normal().y >= 0.6:
+			return hit.get_collider()
+	# Downhill floor snaps can ground an actor without a slide collision.
+	if body.is_on_floor():
+		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.25,
+			point + Vector3.DOWN * 0.45, 1)
+		return body.get_world_3d().direct_space_state.intersect_ray(ray).get("collider")
+	return null
+
+
+func _surface(body: CharacterBody3D, point: Vector3) -> StringName:
+	var ground := _floor(body, point)
+	if not ground:
+		return &"paving"
+	if ground.is_in_group(&"boat_dock"):
+		return &"metal"
+	if ground.is_in_group(&"oak_floor"):
+		return &"wood"
+	if ground.has_method("is_turf") and ground.is_turf(point):
+		return &"grass"
+	if ground.has_method("water_depth") and ground.water_depth(point) * Presets.road_wetness(body.get_world_3d().environment) > 0.6:
+		return &"wade"
 	return &"paving"
 
 
