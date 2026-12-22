@@ -150,6 +150,13 @@ func _test_adjacent_crossing(stream: Stream) -> void:
 	person.position = Vector3(person.path[2].x, 0, person.path[2].y)
 	driver.distance = driver.path.get_baked_length() - Stream.CAR_RADIUS
 	_check(stream._crossing_speed(driver, [person]) == 0, "stop before the occupied exit stripe")
+	var approach := Vector2(-1088.63, -400.49)
+	stream._route(driver, PackedVector2Array([approach, Lights.COLUMBUS]), 0)
+	driver.distance = driver.yield_at
+	var middle := Lights.COLUMBUS + Lights.COLUMBUS.direction_to(approach) * 8.5
+	person.path = stream.signals[Lights.COLUMBUS].crossing(middle + Vector2.UP, middle + Vector2.DOWN)
+	person.position = Vector3(person.path[2].x, 0, person.path[2].y)
+	_check(stream._crossing_speed(driver, [person]) == 0, "yield along the skew southwest crossing")
 	person.free()
 	driver.free()
 

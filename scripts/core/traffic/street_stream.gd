@@ -157,21 +157,26 @@ func _physics_process(delta: float) -> void:
 # A bumper probe misses a walker approaching from the side while a queue
 # starts moving. Reserve the remaining crossing, not just the next footstep.
 func _crossing_speed(car: Driver, crossings: Array[Walker]) -> float:
-	var entry := car.path.sample_baked(maxf(0, car.stop_line - 1.5))
+	var bar := car.path.sample_baked(car.yield_at)
+	var entry := car.path.sample_baked(car.stop_line)
 	var end := car.path.get_point_position(car.path.point_count - 1)
-	var exit := end + car.junction.direction_to(end) * 1.5
+	var exit := end + car.junction.direction_to(end) * (STOP_CENTER - CORNER)
 	var limit := INF
 	for person in crossings:
 		var here := Vector2(person.position.x, person.position.z)
 		if here.distance_squared_to(car.junction) > 20 * 20:
 			continue
 		var curb := person.path[person.waypoint]
-		if car.distance < car.stop_line - 1.5 and entry.distance_to(
-				Geometry2D.get_closest_point_to_segment(entry, here, curb)) < 2.5:
+		if car.distance < car.stop_line and _paths_overlap(bar, entry, here, curb):
 			return sqrt(10.0 * maxf(0, car.yield_at - car.distance))
-		if exit.distance_to(Geometry2D.get_closest_point_to_segment(exit, here, curb)) < 2.5:
+		if _paths_overlap(end, exit, here, curb):
 			limit = sqrt(10.0 * maxf(0, car.path.get_baked_length() - CAR_RADIUS - car.distance))
 	return limit
+
+
+func _paths_overlap(a: Vector2, b: Vector2, here: Vector2, curb: Vector2) -> bool:
+	var near := Geometry2D.get_closest_points_between_segments(a, b, here, curb)
+	return near[0].distance_to(near[1]) < 2.5
 
 
 func _yield_to_tram(car: Driver) -> bool:
