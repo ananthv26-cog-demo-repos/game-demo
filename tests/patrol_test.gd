@@ -30,6 +30,7 @@ func _check_lights(check: Callable, clock: Clock, drone: CharacterBody3D) -> voi
 	var patrol := AirUnit.new()
 	patrol.setup(self, Vector2.ZERO, Vector2(100, 0), Vector2.ZERO, true)
 	add_child(patrol)
+	check.call(patrol.motor.volume_db <= -9.0, "routine patrol below street activity")
 	for beam: SpotLight3D in [patrol.beam, drone.beam]:
 		var paint := beam.get_parent().material_override as ShaderMaterial
 		check.call(paint and paint.shader == Finish, "fleet running lights and articulated lens")

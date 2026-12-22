@@ -15,6 +15,7 @@ const SECTORS := 32
 const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
 static var tread_cache: Dictionary[int, Array] = {}
 
+var incoming_lane: PackedVector2Array
 var junction: Vector2
 var departure := Vector2.INF
 var clear_at := 0.0
@@ -44,16 +45,16 @@ var strips: Array[World.CityData.AsphaltStrip] = []
 var detailed := false
 var strip_count := 0
 var model_scale := Vector3.ONE
+var model_id: int
+var finish: Color
+var held_at_door := false
 
 
-func setup(kind: int, paint: Color) -> void:
-	var tram := kind == 2
-	model = MODELS[kind].instantiate()
-	add_child(model)
+static func build_model(kind: int, paint: Color) -> Node3D:
+	var coach: Node3D = MODELS[kind].instantiate()
 	if kind == 1:
-		model_scale = Vector3(0.9, 1.05, 1)
-	model.scale = model_scale
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		coach.scale = Vector3(0.9, 1.05, 1)
+	for mesh: MeshInstance3D in coach.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_end = 225
 		mesh.visibility_range_end_margin = 35
 		mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -72,6 +73,16 @@ func setup(kind: int, paint: Color) -> void:
 				var tinted := base.duplicate() as StandardMaterial3D
 				tinted.albedo_color = paint
 				mesh.set_surface_override_material(index, tinted)
+	return coach
+
+
+func setup(kind: int, paint: Color) -> void:
+	model_id = kind
+	finish = paint
+	var tram := kind == 2
+	model = build_model(kind, paint)
+	model_scale = model.scale
+	add_child(model)
 	if not tram:
 		visuals = Visuals.new(model, true)
 		_setup_treads(kind)
@@ -110,11 +121,7 @@ func setup(kind: int, paint: Color) -> void:
 		light.distance_fade_begin = 36
 		light.distance_fade_length = 18
 		add_child(light)
-	sound = AudioStreamPlayer3D.new()
-	sound.stream = preload("res://assets/audio/traction.wav")
-	sound.max_distance = 45
-	sound.unit_size = 4
-	sound.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+	sound = preload("res://scripts/audio/pass_by.gd").new(kind)
 	add_child(sound)
 
 
@@ -256,12 +263,6 @@ func advance(world: World, delta: float, target: float) -> void:
 	else:
 		brake.light_energy = 5.0 if slowing else 0.65
 	speed = move_toward(speed, target, delta * (7.5 if target < speed else 2.6))
-	sound.pitch_scale = 0.6 + speed * 0.06
-	sound.volume_db = -15.0 + speed
-	if DisplayServer.get_name() != "headless":
-		var audible := xz().distance_to(world.focus) < 46
-		if audible != sound.playing:
-			sound.playing = audible
 	if speed <= 0.0:
 		if strip_count != world.data.asphalt_strips.size() or (
 				not detailed and xz().distance_squared_to(world.focus) < DETAIL_RANGE * DETAIL_RANGE):

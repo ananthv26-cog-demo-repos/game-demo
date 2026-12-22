@@ -195,6 +195,22 @@ func _spawn(slot: Dictionary) -> void:
 	var id: int = slot.id
 	if _active.has(id) or (slot.portal and not slot.portal.get_ref()):
 		return
+	var street := world.get_node_or_null("StreetTraffic")
+	if street and not slot.portal:
+		var path: PackedVector2Array = slot.path
+		if path.size() == 4:
+			if not street.curb_clear(path[1]) or not street.curb_clear(path[2]):
+				return
+		else:
+			# At diagonal intersections a sidewalk can end in a live lane.
+			# Turn around sooner, without moving anyone already on the street.
+			for i in 2:
+				while not street.curb_clear(path[i]):
+					if path[i].distance_to(path[1 - i]) < 4.0:
+						return
+					path[i] = path[i].move_toward(path[1 - i], 1.0)
+			if not street.curb_clear(slot.start):
+				return
 	var pos := Vector3(slot.start.x, slot.height, slot.start.y)
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(pos + Vector3.UP, pos + Vector3.DOWN, 1)
