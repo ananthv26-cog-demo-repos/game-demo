@@ -231,6 +231,10 @@ func test_south_approach() -> void:
 		car.free()
 	var along := START.direction_to(END)
 	var side := -along.orthogonal()
+	for lot in blocks.frontages:
+		if lot.key == "201006.0166657".hash():
+			for p in lot.ring:
+				check((p-START).dot(side) <= 10.57, "South inset preserves the rear passage")
 	for station: int in [65,70,87,109,120,127,165]:
 		var center := START + along*station
 		var origin := Vector3(center.x,world.ground_height(center)+1,center.y)

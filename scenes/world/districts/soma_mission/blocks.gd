@@ -80,10 +80,10 @@ static func _set_back_south_frontage(plan: PackedVector2Array) -> void:
 	var nearest := INF
 	for p in plan:
 		nearest = minf(nearest, (p - START).dot(normal))
-	# Preserve the rear walls and taper the inset through the front bays.
+	# The shallowest rear wall is 6.31 m behind the frontage.
 	for i in plan.size():
 		var depth := (plan[i] - START).dot(normal) - nearest
-		plan[i] += normal * maxf(0, SETBACK - nearest) * maxf(0, 1.0 - depth / 7.0)
+		plan[i] += normal * maxf(0, SETBACK - nearest) * maxf(0, 1.0 - depth / 6.0)
 
 
 func extrude(plan: PackedVector2Array, bottom: float, top: float, color: Color) -> void:
