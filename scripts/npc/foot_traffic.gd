@@ -132,13 +132,13 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 		var along := a.direction_to(b)
 		var rail := along.orthogonal()
 		var grade := Vector2(start.y, end.y)
-		# Leave a clear center lane for the player between the two walking directions.
-		_block(focus, a, b, 22, false, grade, 0.9)
+		# Allow 0.60 m player-to-walker and 0.56 m walker-to-visitor clearance.
+		_block(focus, a, b, 22, false, grade, 0.63)
 		# After dark, friends stop at the outer railing, clear of both walking lanes.
 		if not night:
 			continue
 		while meters < length:
-			var middle := b - along * meters + rail * 1.04
+			var middle := b - along * meters + rail * 1.21
 			var height := lerpf(end.y, start.y, meters / length)
 			for sign_z: int in [-1, 1]:
 				var pos := middle + along * (sign_z * 0.65)

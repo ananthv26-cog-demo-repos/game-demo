@@ -87,6 +87,11 @@ func _walks(span: Node3D) -> void:
 			if person.portal:
 				chatting += 1
 				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+				var spot := Vector2(person.position.x, person.position.z)
+				for walker in traffic.get_children():
+					if not walker.portal:
+						var nearest := Geometry2D.get_closest_point_to_segment(spot, walker.path[0], walker.path[1])
+						_check(spot.distance_to(nearest) > 0.56, "Walkers can pass railing visitors")
 			elif person.position.distance_to(person.home) > 0.5:
 				_check(person.model_index < street_models, "Walkers use the street cast")
 				moving[int(local.x > 0)] += 1
