@@ -70,14 +70,18 @@ func _draw_locator() -> void:
 	var edge := Rect2(Vector2(90, 125), size - Vector2(180, 275))
 	var point := camera.unproject_position(target) if local.z < -0.1 else Vector2.INF
 	var arrow := Vector2.DOWN
-	if not edge.has_point(point):
+	if not point.is_finite():
 		var side := 1 if local.x >= 0 else -1
 		point = Vector2(edge.end.x if side > 0 else edge.position.x, size.y * 0.48)
 		arrow = Vector2.RIGHT * side
+	elif not edge.has_point(point):
+		var clamped := point.clamp(edge.position, edge.end)
+		arrow = clamped.direction_to(point)
+		point = clamped
 	draw_rect(Rect2(point - Vector2(53, 19), Vector2(106, 38)), DARK)
 	Minimap.draw_car(self, point - Vector2(33, 0))
 	_text(point + Vector2(-13, 7), _distance(map.car), 20, WHITE, 66)
-	var tip := point + arrow * (32 if arrow.y else 66)
+	var tip := point + arrow * (32 + 34 * absf(arrow.x))
 	var wing := arrow.orthogonal() * 7
 	draw_colored_polygon([tip, tip - arrow * 10 + wing, tip - arrow * 10 - wing], Minimap.CAR)
 
