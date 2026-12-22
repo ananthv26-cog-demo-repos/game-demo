@@ -4,6 +4,7 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
+const Terrain := preload("res://scenes/world/terrain.gd")
 const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 
 var world: World
@@ -31,11 +32,14 @@ func _run() -> void:
 	_test_data()
 	_test_clock()
 	_test_map()
+	_test_drone_patrols()
 	_test_air_patrol()
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+	var data := world.data
 	world.free()
+	await _test_terrain(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -96,6 +100,188 @@ func _test_data() -> void:
 	_check(world.get_node("WaterArea").is_in_group(&"swimmable"), "swimming group")
 	_check(world.get_node("WaterArea").collision_layer == 64, "water detection layer")
 	_check(world.ground_height(Vector2(370, 188)) < -2, "bay below water")
+	if not data.osm:
+		_test_approach(Vector2(-1604.27, -844.57), Vector2(-1676.03, -906.19), 1)
+		_test_approach(Vector2(-2173.89, 3278.97), Vector2(-2088.45, 3271.94), 2)
+		# Mission crosses Z=3072 on the next block north.
+		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
+		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
+		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
+		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
+		_check(_keeps_mask(Vector2(-3967.99, 3724.01)), "mask reaches corner of crowded square")
+		_check(not _keeps_mask(Vector2(-1584.01, 1024.01)), "crowded junction retains side street")
+
+
+func _profiles(point: Vector2) -> Array:
+	var profiles := []
+	var cell := Vector2i((point / CityData.CELL).floor())
+	var image: Image = world.get_node("Terrain").street_lookup(cell)
+	if not image:
+		return profiles
+	var square := Vector2i((point - Vector2(cell * CityData.CELL)) / CityData.STEP)
+	var indices := image.get_pixelv(square)
+	var offset := -int(indices.r)
+	for i in (int(indices.g) if offset > 0 else 4):
+		if offset > 0 and i % 4 == 0:
+			var pos := offset + i / 4
+			indices = image.get_pixel(pos % 64, pos / 64)
+		var id := int(indices[i % 4]) - 1
+		if id < 0:
+			break
+		var address := Vector2i(2 * (id % 32), 64 + id / 32)
+		profiles.append([image.get_pixelv(address), image.get_pixelv(address + Vector2i.RIGHT)])
+	return profiles
+
+
+func _keeps_mask(point: Vector2) -> bool:
+	var mask_dist := INF
+	var nearest := INF
+	var width := 0.0
+	for entry in _profiles(point):
+		var line: Color = entry[0]
+		var profile: Color = entry[1]
+		var start := Vector2(line.r, line.g)
+		var end := start + Vector2(line.b, line.a) * profile.r
+		var dist := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		var edge := dist - absf(profile.g)
+		if profile.b < 0 and edge < 0:
+			mask_dist = minf(mask_dist, dist)
+		if profile.b >= 0 and edge < nearest:
+			nearest = edge
+			width = absf(profile.g)
+	return nearest >= 3 or (is_finite(mask_dist) and (mask_dist < nearest + width or nearest >= -0.4))
+
+
+func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
+	var axis := node.direction_to(other)
+	for along in [8.5, 26.5, 28.0, 40.0]:
+		for offset in [-4.45, -1.85, 1.85, 4.45]:
+			var point: Vector2 = node + axis * along + axis.orthogonal() * offset
+			_check(not _keeps_mask(point), "paint visible at %s" % point)
+			var matched := false
+			for entry in _profiles(point):
+				var line: Color = entry[0]
+				var profile: Color = entry[1]
+				var start := Vector2(line.r, line.g)
+				var direction := Vector2(line.b, line.a)
+				var end := start + direction * profile.r
+				if minf(start.distance_to(node), end.distance_to(node)) > 0.02:
+					continue
+				if absf(direction.dot(axis)) < 0.999:
+					continue
+				var style := profile.b if start.distance_to(node) < 0.02 else profile.a
+				matched = (int(style) == crossing and profile.g > 5.5 and profile.g < 6.4
+						and absf(absf(direction.cross(point - start)) - absf(offset)) < 0.05)
+			_check(matched, "two-way lane, parking and crossing profile at %s" % point)
+
+
+func _test_drone_patrols() -> void:
+	const AirUnit := preload("res://scripts/core/wanted/air_unit.gd")
+	var patrols := world.get_node("DronePatrols") as Node3D
+	var origin := world.focus
+	var previous: Node
+	# Step just the patrols so fast travel doesn't launch unrelated district loads.
+	for focus in [Vector2(-2170, 3260), Vector2.ZERO, Vector2(-6555, -1301), Vector2(-2194, -820)]:
+		world.focus = focus
+		patrols._physics_process(1.0 / 60)
+		_check(previous == null or previous.is_queued_for_deletion(), "retire distant patrols")
+		var count := patrols.get_child_count()
+		_check(count > 0 and count <= 5, "bounded patrols without a crime at %s" % focus)
+		if count == 0:
+			break
+		var unit := patrols.get_child(0) as AirUnit
+		previous = unit
+		_check(unit.motor.playing and unit.motor.stream.loop, "spatial motor follows patrol")
+		_check(unit.beam.shadow_enabled and unit.beam.light_volumetric_fog_energy > 0, "searchlight")
+		var from := unit.global_position
+		var aim := unit.beam.global_basis.z
+		for i in 60:
+			unit._physics_process(1.0 / 60)
+		_check(from.distance_to(unit.global_position) > 1.0, "patrol flies")
+		_check(aim.angle_to(unit.beam.global_basis.z) > 0.001, "searchlight sweeps")
+		var xz := Vector2(unit.position.x, unit.position.z)
+		_check(xz.distance_to(focus) < 85, "local street patrol")
+		_check(unit.position.y - world.ground_height(xz) > 8, "clear hills and overhead wires")
+		_check(unit.route.sample_baked(0).is_equal_approx(unit.route.sample_baked(unit.route.get_baked_length())),
+			"loop closes without teleporting")
+	# The alley below Lombard is a surveyed street but narrower than a patrol loop.
+	var buildings := 0
+	for cell in [Vector2i(-9, -4), Vector2i(-8, -4)]:
+		for lot in world.data.footprints_in_cell(cell):
+			if lot.id not in ["201006.0045687", "201006.0027966"]:
+				continue
+			buildings += 1
+			for drone: AirUnit in patrols.get_children():
+				_check(Geometry2D.intersect_polyline_with_polygon(
+					drone.route.get_baked_points(), lot.rings[0]).is_empty(), "avoid walls at " + lot.id)
+	if not world.data.osm:
+		_check(buildings == 2, "both DataSF alley footprints checked")
+	const BROADWAY := Vector2(-4321.45, 168.29)
+	world.focus = BROADWAY
+	patrols._physics_process(0.0)
+	_check(patrols.get_child_count() == 0, "no routine patrols in Pacific Heights")
+	# Both endpoints are outside, but the middle of the return lane would enter.
+	_check(not patrols._outside_quiet_zone(BROADWAY + Vector2(-80, 252), BROADWAY + Vector2(80, 252)),
+		"keep the full turn width clear of Broadway")
+	var loops := 0
+	for i in 8:
+		world.focus = BROADWAY + Vector2.from_angle(i * TAU / 8) * 260
+		patrols._physics_process(0.0)
+		for drone: AirUnit in patrols.get_children():
+			loops += 1
+			_check(drone.route.get_closest_point(BROADWAY).distance_to(BROADWAY) >= 250,
+				"no part of a baked patrol loop enters the enclave")
+	_check(loops > 0, "routine patrols continue outside Pacific Heights")
+	world.focus = origin
+
+
+func _test_skyline() -> void:
+	var towers := world.get_node("Supertalls")
+	var mist := world.get_node("MarketMist") as FogVolume
+	var corridor := AABB(-mist.size * 0.5, mist.size)
+	_check(not corridor.has_point(mist.to_local(Vector3(21, 5, -21))), "keep sea-level fog")
+	_check(not corridor.has_point(mist.to_local(Vector3(-2144, 100, 3287.6))), "keep Mission haze")
+	_check(corridor.has_point(mist.to_local(Vector3(0, 100, 0))), "break up fog above Market")
+	var lots := {"Narrows": "201006.0000139", "Nautilus": "201006.0000422", "Tideglass": "201006.0000344"}
+	var space := world.get_world_3d().direct_space_state
+	for label in lots:
+		var body := towers.get_node(label) as StaticBody3D
+		var instance := body.get_child(0) as MeshInstance3D
+		var bounds := instance.get_aabb()
+		_check(bounds.end.y > 450 and bounds.position.y < 0, label + " grounded supertall")
+		_check(instance.mesh.get_surface_count() == 1, label + " batched facade")
+		# Keep both historic silhouettes clear from the bay and the Lombard crest.
+		var site := Vector2(body.position.x, body.position.z)
+		var radius := Vector2(bounds.size.x, bounds.size.z).length() * 0.5
+		for eye: Vector2 in [Vector2(655, -450), Vector2(-2194, -820)]:
+			for landmark in world.points_of_interest():
+				if landmark.name not in ["Transamerica Pyramid", "Salesforce Tower"]:
+					continue
+				var bearing := eye.direction_to(landmark.position)
+				var clearance := absf(bearing.angle_to(eye.direction_to(site)))
+				var margin := asin(30.0 / eye.distance_to(landmark.position))
+				_check(clearance > margin + asin(radius / eye.distance_to(site)),
+					"%s clear of %s from %s" % [label, landmark.name, eye])
+		var p := body.position + Vector3.UP * 120
+		var ray := PhysicsRayQueryParameters3D.create(p - Vector3.RIGHT * 90, p + Vector3.RIGHT * 90, 1)
+		_check(space.intersect_ray(ray).get("collider") == body, label + " solid envelope")
+		if not world.data.osm:
+			var cell := Vector2i((site / CityData.CELL).floor())
+			var footprint := PackedVector2Array()
+			for lot in world.data.footprints_in_cell(cell):
+				if lot.id == lots[label]:
+					footprint = lot.rings[0]
+			var contained := not footprint.is_empty()
+			for v: Vector3 in instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if v.y < 0:
+					var point := body.to_global(v)
+					contained = contained and Geometry2D.is_point_in_polygon(Vector2(point.x, point.z), footprint)
+			_check(contained, label + " fits inside survey lot")
+	var skin := towers.get_node("Narrows").get_child(0).material_override as ShaderMaterial
+	world.clock.set_time(1, 720)
+	_check(is_zero_approx(skin.get_shader_parameter("night")), "daytime offices")
+	world.clock.set_time(1, 1320)
+	_check(is_equal_approx(skin.get_shader_parameter("night"), 1.0), "lit offices after dusk")
 
 
 func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void:
@@ -222,6 +408,21 @@ func _wait_for_district(id: String) -> bool:
 	return districts.has_node(id)
 
 
+func _test_stop_offsets(stream: Traffic) -> void:
+	var car := Traffic.Driver.new()
+	# This bend east of Polk cuts inside the nominal setback by 5 mm.
+	var lane := PackedVector2Array([Vector2(-2379.98, -147.56), Vector2(-2367.03, -146.1),
+		Vector2(-2310.76, -155.16), Vector2(-2242.9, -160.66), Vector2(-2234.05, -165.01)])
+	stream._route(car, lane, 0)
+	var stop := car.path.sample_baked(car.yield_at)
+	var incoming := lane[-2].direction_to(lane[-1])
+	_check((car.junction - stop).dot(incoming) - Vector2(2.4, 1.025).length() > 11.18,
+		"angled bumper clears the stop stripe")
+	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
+	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
+	car.free()
+
+
 func _test_traffic() -> void:
 	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
 	await physics_frame
@@ -268,6 +469,7 @@ func _test_traffic() -> void:
 	for i in 3:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
+	_test_stop_offsets(stream)
 
 
 func _test_streaming() -> void:
@@ -302,12 +504,59 @@ func _test_streaming() -> void:
 	await process_frame
 	var districts := world.get_node("Districts")
 	_check(not districts.has_node("downtown_embarcadero"), "unload beyond margin")
+	_test_skyline()
 	world.focus = Vector2(-2170, 3260)
 	_check(await _wait_for_district("soma_mission"), "stream south")
 	await process_frame
+	var bound := false
+	for tile in terrain.get_children():
+		if tile.position == Vector3(-9, 0, 12) * CityData.CELL:
+			for surface in tile.get_children():
+				if surface is MeshInstance3D:
+					var ground: ShaderMaterial = surface.material_override
+					bound = ground.get_shader_parameter("streets") is Texture2D
+	_check(bound != world.data.osm, "Mission tile uses street lookup only with DataSF")
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+
+
+func _test_terrain(data: CityData) -> void:
+	var terrain := Terrain.new()
+	root.add_child(terrain)
+	terrain.stream(data, Vector2.ZERO)
+	var outer: Vector2i = terrain._pending.back()
+	var tile := terrain._tiles[outer]
+	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	var corner := Vector2(outer * CityData.CELL)
+	terrain.stream(data, corner)
+	_check(tile.complete(), "teleport finishes a partial tile synchronously")
+	for z in range(-1, 2):
+		for x in range(-1, 2):
+			var cell := outer + Vector2i(x, z)
+			_check(terrain._tiles.has(cell) and terrain._tiles[cell].complete(), "safe ring at %s" % cell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for x in [-0.1, 0.1]:
+		for z in [-0.1, 0.1]:
+			_check_ground(space, data, corner + Vector2(x, z))
+
+	# Recenter while distant work is pending. Probe both halves of a nonplanar
+	# quad on Russian Hill and every collision strip boundary on that tile.
+	terrain.stream(data, Vector2(-2020, -800))
+	await physics_frame
+	for p in [Vector2(-2019, -799), Vector2(-2017, -797)]:
+		_check_ground(space, data, p)
+	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
+		for offset in [-0.01, 0.0, 0.01]:
+			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	terrain.free()
+
+
+func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
+	var p := Vector3(at.x, data.height_at(at), at.y)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP, p - Vector3.UP, 1))
+	_check(not hit.is_empty() and absf(hit.position.y - p.y) < 0.001, "survey contact at %s" % at)
 
 
 func _test_birds() -> void:

@@ -6,6 +6,7 @@ const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
 var shells := {}
+var elevations := preload("../elevations.gd").new()
 
 
 func _window(index: int, shop: bool) -> ShaderMaterial:
@@ -51,6 +52,8 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	model.position = pos
 	model.rotation.y = yaw
 	var facade := model.get_child(0) as MeshInstance3D
+	if index % 4 != 0:
+		facade.mesh = elevations.hill(facade.mesh, index)
 	if home:
 		facade.mesh = _residential_shell(facade.mesh)
 		model.scale.y = 0.9 + 0.035 * style
@@ -65,6 +68,15 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	cellar.finish()
 	parent.add_child(model)
 	return model
+
+
+func upper(parent: Node3D, pos: Vector3, index: int) -> void:
+	if not finishes.has(index):
+		finishes[index] = _materials(parent, index)
+	var facade := MeshInstance3D.new()
+	elevations.above_shop(facade, finishes[index], index)
+	facade.position = pos
+	parent.add_child(facade)
 
 
 func tower(parent: Node3D, base: Vector3) -> void:

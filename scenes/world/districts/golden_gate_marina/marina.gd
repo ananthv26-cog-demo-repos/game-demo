@@ -22,6 +22,10 @@ func build() -> void:
 		var base := site(post.x, post.z)
 		place("Street%d" % i, base, GRID, 1.0, 155)
 		solid(base + Vector3.UP * 1.75, Vector3(0.13, 3.5, 0.13))
+	var elevations := preload("../elevations.gd").new()
+	for i in 9:
+		var key := "Flat%d" % i
+		meshes[key] = elevations.marina(meshes[key], i)
 	var previous := -1
 	for block in range(-1, 2):
 		for i in 12:
@@ -29,7 +33,7 @@ func build() -> void:
 			var point := corner + south * 17
 			var door := site(point.x, point.z)
 			var style := rng.randi_range(0, 8)
-			if style == previous:
+			while previous >= 0 and elevations.MARINA[style] == elevations.MARINA[previous]:
 				style = (style + 1) % 9
 			place("Flat%d" % style, door, PI + GRID)
 			previous = style
