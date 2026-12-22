@@ -141,6 +141,11 @@ func _laguna() -> void:
 
 
 func _test_grass(park: Node) -> void:
+	var ground: ShaderMaterial = world.get_node("Terrain").material
+	for map in ["meadow", "meadow_n", "meadow_arm"]:
+		var texture = ground.get_shader_parameter(map)
+		_check(texture is Texture2D and texture == park.soil.get_shader_parameter(map),
+			"City and coastal grass share " + map)
 	var grove := preload("res://assets/models/props/presidio_grove.glb").instantiate()
 	var oats: Mesh = park.meshes["Oats"]
 	_check(oats != grove.get_node("Oats").mesh, "Leave the shared grove mesh untouched")

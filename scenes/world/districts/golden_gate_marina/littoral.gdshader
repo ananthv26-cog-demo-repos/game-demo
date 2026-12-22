@@ -16,11 +16,17 @@ void vertex() {
 }
 
 void fragment() {
+	SPECULAR = mix(.45, .18, smoothstep(-2., -1.28, p.y));
 	vec2 st = p.xz / 3.4;
 	vec2 dst_dx = dFdx(st);
 	vec2 dst_dy = dFdy(st);
 	float grain = texture(sand, st * 0.27).g;
 	float distance_to_trail = abs(UV.x + 0.43*sin(p.z*.23)) + 1.8 * grain;
+	// Broken sand at the trail margin; broader damp swaths under the rye.
+	float grit = texture(sand, st * 1.73).r;
+	distance_to_trail += clamp(grit - .22, -.17, .25);
+	float drift = smoothstep(.10, .26, texture(sand, st * .057).g);
+	grain *= mix(.55, 1.35, drift);
 	float path = 1.0 - smoothstep(1.8, 2.55, distance_to_trail);
 	vec3 mask = texture(cover, (p.xz + vec2(8192., 4096.)) / 9216.).rgb;
 	if (mask.r > .44 && path < 0.5) discard;
