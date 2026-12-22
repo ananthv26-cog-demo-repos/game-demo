@@ -16,18 +16,20 @@ void vertex() {
 	vec2 push = away * (1. - smoothstep(.16, .83, length(away)));
 	vec2 offset = (wind + push) * UV.y * UV.y;
 	VERTEX += transpose(MODEL_NORMAL_MATRIX) * vec3(offset.x, -.45 * length(push) * UV.y, offset.y);
-	wheat = clamp(.55 * COLOR.r + .25 + .24 * sin(p.x + p.z) + .13 * UV.y, 0., 1.);
+	wheat = clamp(.52 * COLOR.r + .12 + .2 * sin(p.x + p.z) + .32 * UV.y, 0., 1.);
 	st = UV * vec2(.019, .24) + MODEL_MATRIX[3].xz * .25;
 }
 
 void fragment() {
 	vec3 orm = texture(arm, st).rgb;
-	vec3 gold = mix(vec3(.24, .46, .22), vec3(1., .64, .24), wheat);
-	ALBEDO = gold * (.36 + texture(blade, st).rgb * 1.3) * (.28 + .72 * UV.y);
-	BACKLIGHT = ALBEDO * .67;
+	vec3 gold = mix(vec3(.24, .39, .19), vec3(.95, .68, .31), wheat);
+	float rib = 1.0 - smoothstep(.02, .10 + fwidth(UV.x), abs(UV.x - .5));
+	ALBEDO = gold * (.34 + texture(blade, st).rgb * 1.15) * (.44 + .56 * UV.y) * (1.0 - rib * .12);
+	BACKLIGHT = ALBEDO * .58;
+	SPECULAR = .19;
 	NORMAL_MAP = texture(relief, st).rgb;
 	NORMAL_MAP_DEPTH = .19;
 	ROUGHNESS = orm.g;
 	METALLIC = orm.b;
-	AO = orm.r;
+	AO = mix(orm.r, 1., .5);
 }

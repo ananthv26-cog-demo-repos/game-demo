@@ -15,6 +15,7 @@ func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
 	_check_cast(world)
+	await _check_contacts(world)
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
@@ -25,6 +26,7 @@ func _run() -> void:
 	var player := Node3D.new()
 	player.add_to_group(&"player")
 	world.add_child(player)
+	await _check_social(world, crowd, player)
 	var june: Local = crowd.get_node("June")
 	var vera: Local = crowd.get_node("Vera")
 	var kit: Local = crowd.get_node("Kit")
@@ -123,6 +125,91 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
+	var portal := Node3D.new()
+	portal.position.x = -20
+	world.add_child(portal)
+	var pair: Array[Walker] = []
+	for i in 2:
+		var friend := Walker.new()
+		var profile: Array = Crowd.STREET[i].slice(0, 4)
+		profile.append({"Hello": null, "Hi again": null})
+		friend.configure(profile)
+		friend.portal = weakref(portal)
+		friend.position = Vector3(i * 1.3, 0, 1.4)
+		portal.add_child(friend)
+		pair.append(friend)
+	player.position = portal.position + Vector3(0, 0, 5)
+	await _ticks(20)
+	_check(pair[0].speaking() and "coffee?" in pair[0]._caption.text, "doorway invitation")
+	_check(pair[1].state == Local.State.SOCIAL and not pair[1].speaking()
+			and pair[1].voice.stream == null and not pair[1]._caption.visible
+			and not pair[1].panel.visible, "quiet listener has no voice or subtitles")
+	await _ticks(160)
+	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
+			and not pair[0].speaking(), "friends take turns")
+	await _ticks(170)
+	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
+			"both resume routines without looping")
+	# Driving hides the player but keeps their position in sync with the car.
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 13
+	await _ticks(15)
+	player.position = portal.position + Vector3.BACK * 5
+	await _ticks(15)
+	_check(not pair[0].speaking(), "no greeting while driving")
+	player.show()
+	await _ticks(15)
+	_check("last ferry?" in pair[0]._caption.text, "next exchange changes subject")
+	await _ticks(160)
+	_check("walked home" in pair[1]._caption.text, "ferry answer")
+	player.position = pair[0].global_position + Vector3.FORWARD
+	await _ticks(10)
+	_check(pair[0].panel.visible and "Talk to" in pair[0].subtitle.text, "listener can be approached")
+	var action := InputEventAction.new()
+	action.action = &"interact"
+	action.pressed = true
+	crowd._unhandled_input(action)
+	_check(pair[0].state == Local.State.TALK and pair[1].state == Local.State.ROUTINE,
+			"E interrupts both sides")
+	player.position = pair[0].global_position + Vector3.RIGHT
+	await _ticks(30)
+	_check(-pair[0].global_basis.z.dot(Vector3.RIGHT) > 0.95, "speaker follows listener")
+	pair[1].free()
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 9
+	await _ticks(600)
+	player.position = pair[0].global_position - pair[0].global_basis.z * 1.6
+	player.show()
+	await _ticks(15)
+	_check("hey again" in pair[0]._caption.text, "recognises a returning player")
+	await _ticks(620)
+	player.position = pair[0].global_position + Vector3.BACK * 0.7
+	await _ticks(24)
+	_check(pair[0].state == Local.State.ROUTINE, "no complaint on a brief pass")
+	await _ticks(60)
+	_check("little room" in pair[0]._caption.text, "objects to sustained crowding")
+	portal.free()
+	var room := _bar(world)
+	room.get_node("Patron1").position = Vector3(-1.6, 0, -4.9)
+	room.get_node("Patron3").position = Vector3(-2, 0, -2.6)
+	player.position = room.position + Vector3.FORWARD * 0.5
+	await _ticks(20)
+	var jo: Local = room.get_node("Jo")
+	var mina: Local = room.get_node("Mina")
+	_check(jo.speaking() and "this song?" in jo._caption.text, "Jo asks about music")
+	await _ticks(160)
+	_check(mina.speaking() and "last week" in mina._caption.text and jo.memory.is_empty(),
+			"Mina answers without advancing the player's introduction")
+	room.free()
+	await _ticks(10)
 
 
 func _check_reversal(world: Node3D) -> void:
@@ -270,6 +357,58 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _check_contacts(world: Node3D) -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 4)
+	world.add_child(camera)
+	var ramp := _box(world, Vector3(0, -0.5, 0), Vector3(6, 1, 16)) as StaticBody3D
+	ramp.rotation.x = 0.18
+	var person := Local.new()
+	person.configure(Crowd.STREET[2])
+	person.position.y = 0.1
+	world.add_child(person)
+	var contacts := person._visual.contacts
+	for i in 25:
+		await physics_frame
+	_check(contacts.visible and contacts.get_child_count() == 2, "standing pair on grade")
+	for patch: Decal in contacts.get_children():
+		_check(patch.is_visible_in_tree() and patch.global_basis.y.dot(ramp.basis.y) > 0.999,
+			"project along the grade normal")
+		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
+	var left := contacts.get_child(0) as Decal
+	var planted := left.position
+	person._visual.turn_angle = PI / 4.8
+	person._visual.animate(0.1, 0, false, false)
+	var pivot := left.position
+	person._visual.update_contacts()
+	_check(pivot.is_equal_approx(left.position) and not pivot.is_equal_approx(planted),
+		"standing pivot updates the lifted shoe before walking")
+	person._visual.animate(0.1, 0, false, false)
+	person._visual._turn("LeftLeg", Vector3(0.25, 0, 0))
+	person._visual.update_contacts()
+	_check(left.position.distance_to(planted) > 0.05, "dancing updates feet without body travel")
+	person._visual._turn("LeftLeg", Vector3.ZERO)
+	person.destination = person.home + Vector3.FORWARD * 4
+	person._pause = 0.0
+	var stride := 0.0
+	for i in 80:
+		await physics_frame
+		for patch: Decal in contacts.get_children():
+			stride = maxf(stride, absf(patch.position.z))
+	_check(stride > 0.2, "projection follows the stride, not just the body")
+	camera.position.z = 40
+	await physics_frame
+	_check(not contacts.visible, "distant crowd culled")
+	camera.position.z = 4
+	await physics_frame
+	_check(contacts.visible, "nearby contacts restored")
+	person.on_defeated()
+	_check(not contacts.visible, "no standing contacts during knockdown")
+	person.free()
+	ramp.free()
+	camera.free()
 
 
 func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:
