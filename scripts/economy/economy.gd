@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Cue := preload("res://scripts/audio/spatial_cue.gd")
 const Inventory := preload("res://scripts/economy/inventory.gd")
 const Menu := preload("res://scripts/economy/shop_menu.gd")
 const RANGE := 2.0
@@ -14,6 +15,8 @@ var _menu := Menu.new()
 var _notice := ""
 var _notice_left := 0.0
 var _loaded := false
+var _last_counter: Node3D
+var _chime_delay := 0.0
 
 
 func _ready() -> void:
@@ -77,12 +80,31 @@ func _process(delta: float) -> void:
 	_notice_left -= delta
 	if _menu.hint.visible:
 		var near := _nearest()
+		_chime_delay -= delta
+		if near and near != _last_counter and _chime_delay <= 0:
+			_register(near, preload("res://assets/audio/foley/arrival.wav"), -14)
+			_chime_delay = 6.0
+		_last_counter = near
 		var prompt := "[ I ]   Wardrobe"
 		if near != null:
 			prompt = "[ E ]   %s      %s" % [near.get_meta("shop_name", "Shop"), prompt]
 		_menu.hint.text = _notice if _notice_left > 0 else prompt
 		if bag.boost_left > 0:
 			_menu.hint.text += "      Cold brew   %ds" % ceili(bag.boost_left)
+
+
+func _register(counter: Node3D, clip: AudioStream, db: float) -> void:
+	var sound := counter.get_node_or_null("RegisterAudio") as AudioStreamPlayer3D
+	if not sound:
+		sound = AudioStreamPlayer3D.new()
+		sound.name = "RegisterAudio"
+		sound.process_mode = PROCESS_MODE_ALWAYS
+		sound.unit_size = 6
+		sound.position.y = 1.0
+		sound.max_distance = 26
+		counter.add_child(sound)
+	sound.stream = clip
+	Cue.play(sound, db)
 
 
 func _available() -> bool:
@@ -162,10 +184,12 @@ func _handle(id: String, action: String) -> void:
 	if not bag.acquire(id, _shop, theft):
 		return
 	if theft:
+		_register(_counter, preload("res://assets/audio/foley/alarm.wav"), -5)
 		var position := _counter.global_position
 		_close()
 		_commit("Alarm triggered   /   %s stolen" % bag.catalog[id].title)
 		get_tree().call_group(&"npc", &"notice", &"theft", position, _player)
 		get_tree().call_group(&"wanted", &"report_crime", &"theft", position, true)
 	else:
+		_register(_counter, preload("res://assets/audio/foley/pay.wav"), -10)
 		_commit("Purchased   /   %s" % bag.catalog[id].title)

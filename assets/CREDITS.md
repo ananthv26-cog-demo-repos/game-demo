@@ -6,6 +6,10 @@ from the repository root: `cat assets/CREDITS.md assets/credits/*.md`.
 
 ## Lookdev
 
+`textures/metal/finishes.png` is an original seamless Blender data bake
+(`tools/bake_finishes.py`): powder-coat roughness, automotive lacquer
+roughness and broad wear in the red, green and blue channels respectively.
+
 The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
@@ -63,6 +67,12 @@ Eleven v3 stock voices, edited and leveled for spatial playback as mono Ogg Vorb
 Teo (Harry), Lidia (Sarah), Alba (Jessica), Dev (River), Rue (Adam), Inez (Matilda),
 Cleo (Laura), Xan (Bella), Bea (Will), Jules (Alice), Mae (Eric), Paz (Lily),
 Ben (Chris), Kai (Liam), Lou (Bill), Vic (Roger).
+
+City dialogue in `audio/city/` uses the same ElevenLabs v3 workflow. Street and
+venue voices: June (Sarah), Kit (River), Vera (Matilda), Dez (Liam), Lee (Eric),
+Sal (Brian), Mina (Jessica), Ren (Roger), Jo (Callum) and Val (Laura).
+Passersby keep their actor for sidewalk, doorway, dog-walking and reaction lines.
+The same ensemble also voices the Presidio trail, Broadway and Fog Court locals.
 
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 

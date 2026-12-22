@@ -5,7 +5,7 @@ const TOP := Vector2(-2194.49, -819.92)
 const BASE := Vector2(-2049.57, -843.73)
 const HYDE := Vector2(-0.163578, -0.98653)
 const EAST := Vector2(-HYDE.y, HYDE.x)
-const ASPHALT_HALF_WIDTH := 5.65
+const ASPHALT_HALF_WIDTH := CityData.ASPHALT_HALF_WIDTH
 const ASPHALT_DIFF := preload("res://assets/textures/asphalt/diff.jpg")
 const ASPHALT_NOR := preload("res://assets/textures/asphalt/nor_gl.png")
 const ASPHALT_ARM := preload("res://assets/textures/asphalt/arm.jpg")
@@ -15,6 +15,7 @@ const BRICK_ARM := preload("res://assets/textures/factory_brick/arm.jpg")
 const STEEL_MAP := preload("res://assets/textures/metal/metal.jpg")
 var data: CityData
 var _road_materials := {}
+var _wetness := 0.0
 var _planting_material: StandardMaterial3D
 
 
@@ -61,6 +62,9 @@ func at(p: Vector2, lift := 0.0) -> Vector3:
 
 
 func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
+	const BIAS_LENGTH := 4.0
+	var entrance := CityData.BrickEntry.new() if brick else null
+	var biased_rows := PackedVector3Array()
 	var edges: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -73,9 +77,14 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 		var approach := TOP.direction_to(curve.sample_baked(5))
 		start = (ASPHALT_HALF_WIDTH - 0.02) / approach.dot(EAST)
 		mouth_north = (curve.sample_baked(start) - TOP).dot(HYDE) + 3.0
-	var steps := ceili((length - start) / (0.55 if brick else 2.0))
-	var width := 4
+	# West Lombard's shoulder bridges terrain creases by 16 cm on a 2 m grid.
+	var west_approach := not brick and curve.get_point_position(curve.point_count - 1).is_equal_approx(TOP)
+	var spacing := 0.55 if brick else (1.0 if west_approach else 2.0)
+	var steps := ceili((length - start) / spacing)
+	var width := 8 if west_approach else 4
 	var stride := 2 * width + 1
+	# Save the regular grid before SurfaceTool reorders vertices for normals.
+	var heights := PackedFloat32Array()
 	for i in steps + 1:
 		var s := lerpf(start, length, float(i) / steps)
 		var entry := s - start
@@ -109,26 +118,45 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 				if abs(x) == 4:
 					point.y -= 1.4
 			surface.set_uv(Vector2(x, s))
-			var lift := 0.025 if brick else lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(x)))
+			var lift := 0.025 if brick else CityData.asphalt_lift(x)
 			if brick:
 				# The asphalt uses terrain collision. Keep the anti-flicker offset
 				# visual only at the joint, then blend into the raised deck.
-				var bias := lift * (1.0 - smoothstep(0, 4, entry))
+				var bias := lift * (1.0 - smoothstep(0, BIAS_LENGTH, entry))
+				# Include the first unbiased row to close the last blended quad.
+				if entry < BIAS_LENGTH + spacing:
+					biased_rows.append(point + Vector3.UP * lift)
 				surface.set_uv2(Vector2(bias, 0))
 				lift -= bias
+			else:
+				heights.append(point.y + lift)
 			surface.add_vertex(point + Vector3.UP * lift)
 			if i > 0 and j > 0:
 				var k := i * stride + j
 				for index in [k - stride - 1, k - 1, k, k - stride - 1, k, k - stride]:
 					surface.add_index(index)
+					# The outermost columns are vertical skirts, not road.
+					if k < biased_rows.size() and j > 1 and j < stride - 1:
+						entrance.add_vertex(biased_rows[index])
 			if brick and absf(x) == 3:
 				edges[int(x > 0)].append(point + Vector3.UP * lift)
 	surface.generate_normals()
 	surface.generate_tangents()
 	var road_data := {"deck": surface.commit_to_arrays()}
 	if brick:
+		road_data["entrance"] = entrance
 		road_data["curbs"] = _curb_arrays(edges, (length - start) / steps)
+	elif curve.point_count == 2:
+		road_data["strip"] = CityData.AsphaltStrip.new(curve.get_point_position(0), curve.get_point_position(1), stride, heights)
 	return road_data
+
+
+func set_wetness(value: float) -> void:
+	if _wetness == value:
+		return
+	_wetness = value
+	for mat: ShaderMaterial in _road_materials.values():
+		mat.set_shader_parameter("wetness", value)
 
 
 func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
@@ -141,6 +169,8 @@ func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
 	mat.set_shader_parameter("bump", BRICK_NOR if brick else ASPHALT_NOR)
 	mat.set_shader_parameter("arm", BRICK_ARM if brick else ASPHALT_ARM)
 	mat.set_shader_parameter("steel", STEEL_MAP)
+	mat.set_shader_parameter("finish", preload("res://assets/textures/metal/finishes.png"))
+	mat.set_shader_parameter("wetness", _wetness)
 	mat.set_shader_parameter("brick", brick)
 	mat.set_shader_parameter("cable", cable)
 	_road_materials[key] = mat
@@ -155,8 +185,15 @@ func road_install(parent: Node3D, road_data: Dictionary, brick := false, cable :
 	road_mesh.material_override = _road_material(brick, cable)
 	parent.add_child(road_mesh)
 	if brick:
+		var entrance: CityData.BrickEntry = road_data["entrance"]
+		data.brick_entries.append(entrance)
+		road_mesh.tree_exiting.connect(func(): data.brick_entries.erase(entrance))
 		road_mesh.create_trimesh_collision()
 		_install_curbs(parent, road_data["curbs"])
+	elif road_data.has("strip"):
+		var strip: CityData.AsphaltStrip = road_data["strip"]
+		data.asphalt_strips.append(strip)
+		road_mesh.tree_exiting.connect(func(): data.asphalt_strips.erase(strip))
 
 
 # Keep the tires on the raised deck. Without a lip, the chassis can balance

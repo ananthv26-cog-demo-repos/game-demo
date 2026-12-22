@@ -82,6 +82,7 @@ func is_streaming_idle() -> bool:
 
 
 func _process(_delta: float) -> void:
+	streets.set_wetness(World.Presets.road_wetness(get_world_3d().environment))
 	var installed_zone := false
 	installed_zone = _stream_async(TOP + EAST * 74, "_lombard", _bake_lombard, _install_lombard, 310.0, installed_zone)
 	# Prefetch the nine resident models and square assets on approach, not for every hill crossing.

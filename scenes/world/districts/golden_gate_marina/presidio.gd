@@ -1,5 +1,6 @@
 extends "cluster.gd"
 
+const UNDERSTORY := 1 << 8
 const TRAIL := [
 	Vector2(-6468, -800), Vector2(-6468, -884), Vector2(-6444, -940),
 	Vector2(-6444, -984), Vector2(-6492, -1032), Vector2(-6508, -1104),
@@ -19,6 +20,48 @@ const GUIDE := ["Cal", "guide", "steady", "Dez", "Watch the tide on West Beach."
 var locals: Array[Node] = []
 
 
+func _understory(mesh: Mesh) -> ShaderMaterial:
+	var source: StandardMaterial3D = mesh.surface_get_material(0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("bracken.gdshader")
+	material.set_shader_parameter("leaves", source.albedo_texture)
+	material.set_shader_parameter("relief", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	return material
+
+
+func _ready() -> void:
+	super()
+	var fern := _understory(meshes["Bracken"])
+	var grass := _understory(meshes["Grass"])
+	var plants := [meshes["Grass"], meshes["Oats"], meshes["Bracken"], meshes["Scrub"]]
+	for field in get_children():
+		if field is MultiMeshInstance3D and field.multimesh.mesh in plants:
+			field.layers |= UNDERSTORY
+			if field.multimesh.mesh == meshes["Bracken"]:
+				field.material_override = fern
+			elif field.multimesh.mesh == meshes["Grass"]:
+				field.material_override = grass
+	# Soft sky bounce under the cypresses, not a second sun on the city or fog.
+	var bounce := DirectionalLight3D.new()
+	bounce.name = "UnderstoryBounce"
+	bounce.light_cull_mask = UNDERSTORY
+	bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	bounce.light_indirect_energy = 0.0
+	bounce.light_volumetric_fog_energy = 0.0
+	bounce.light_specular = 0.0
+	bounce.light_color = Color("d2e3ff")
+	bounce.rotation_degrees.x = -84
+	add_child(bounce)
+	world.clock.minute_changed.connect(_sky_bounce.bind(bounce))
+	_sky_bounce(0, 0, bounce)
+
+
+func _sky_bounce(_day: int, _minute: int, bounce: DirectionalLight3D) -> void:
+	bounce.light_energy = 0.28 * world.clock.daylight_fraction() + 0.12 * world.clock.sunset_fraction()
+	bounce.visible = bounce.light_energy > 0.0
+
+
 func build() -> void:
 	_ground()
 	_plant()
@@ -34,7 +77,8 @@ func build() -> void:
 	for boat in $Launches.boats:
 		boat.get_node("Locator").visibility_range_end = 38
 	for z in [-864, -1024, -1144, -1244, -1320]:
-		var p := site(trail_x(z) + 3.6, z)
+		# At the crossing put the trail sign beyond the west sidewalk.
+		var p := site(trail_x(z) + (-11.0 if z == -1144 else 3.6), z)
 		place("Guide2" if z == -1320 else "Guide0", p)
 		solid(p + Vector3.UP * 1.24, Vector3(2.4, 2.5, 0.24))
 	place("Guide1", site(-6579, -1298), PI)
@@ -137,6 +181,7 @@ func _ground() -> void:
 	floor_mesh.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	floor_mesh.material_override = soil
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_mesh.layers |= UNDERSTORY
 	add_child(floor_mesh)
 
 
@@ -155,6 +200,9 @@ func _wild_oats() -> Mesh:
 
 func _plant() -> void:
 	meshes["Oats"] = _wild_oats()
+	var road: Curve2D
+	if not world.data.osm:
+		road = preload("res://scenes/world/crissy_drive.gd").approach(world)
 	var cover := preload("res://assets/city/cover.png").get_image()
 	for i in 14700:
 		var z := rng.randf_range(-1330, -811)
@@ -162,7 +210,10 @@ func _plant() -> void:
 		var offset := rng.randf_range(-1, 1)
 		offset *= 150 if i < 860 else 11
 		var p := site(x + offset, z)
-		if p.y < -0.1 or (p.z < -1268 and p.x > -6574 and p.x < -6520):
+		var point := Vector2(p.x, p.z)
+		if p.y < -0.1 or Rect2(-6598, -1316, 98, 58).has_point(point):
+			continue
+		if road and road.get_closest_point(point).distance_squared_to(point) < 9 * 9:
 			continue
 		if cover.get_pixel(int((p.x + 8192) / 2), int((p.z + 4096) / 2)).r > 0.14:
 			continue
@@ -194,7 +245,12 @@ func _plaza() -> void:
 	paving.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
 	paving.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	paving.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
-	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18), 0, 0, paving)
+	# Keep the plaza flush with the three 10 x 9 m oak floors, not underneath them.
+	slab(Vector3(-6548, 0.52, -1291), Vector3(48, 1.1, 6), 0, 0, paving)
+	slab(Vector3(-6548, 0.52, -1277.5), Vector3(48, 1.1, 3), 0, 0, paving)
+	for side in [-1, 1]:
+		slab(Vector3(-6548 + side * 8, 0.52, -1283.5), Vector3(6, 1.1, 9), 0, 0, paving)
+		slab(Vector3(-6548 + side * 22.5, 0.52, -1283.5), Vector3(3, 1.1, 9), 0, 0, paving)
 	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20, paving)
 	var terrace := preload("breakwater.gd").new()
 	terrace.name = "Terrace"

@@ -98,3 +98,11 @@ static func _contact_mask() -> ImageTexture:
 			image.set_pixel(x, y, Color(0, 0, 0, 0.58 * core + 0.26 * soft))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+
+func plant(left: bool, fallback: Vector3) -> Vector3:
+	if visible and not _soles.is_empty():
+		var sole := _soles[0 if left else 1]
+		if sole.visible:
+			return sole.global_position
+	return fallback

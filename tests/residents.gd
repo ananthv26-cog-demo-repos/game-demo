@@ -19,6 +19,9 @@ func _run() -> void:
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
+	await _check_head_on(world, false)
+	await _check_head_on(world, true)
+	await _check_passing(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -26,6 +29,7 @@ func _run() -> void:
 	var player := Node3D.new()
 	player.add_to_group(&"player")
 	world.add_child(player)
+	await _check_social(world, crowd, player)
 	var june: Local = crowd.get_node("June")
 	var vera: Local = crowd.get_node("Vera")
 	var kit: Local = crowd.get_node("Kit")
@@ -49,18 +53,34 @@ func _run() -> void:
 	action.pressed = true
 	crowd._unhandled_input(action)
 	_check(june.state == Local.State.TALK and kit.state != Local.State.TALK, "E selects nearest")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_meet.ogg"), "first meeting")
 	_check("sunrise?" in june.interact(player), "repeat greeting")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_back.ogg") and june.panel.visible,
+		"second line and subtitle replace introduction")
+	var unvoiced := Local.new()
+	unvoiced.configure(["June", "shopper", "steady", Crowd.STREET[0][3], "Hello.", "Bye."])
+	_check(not unvoiced.voice, "same name without matching script stays unvoiced")
+	unvoiced.position.x = 20
+	world.add_child(unvoiced)
+	unvoiced._say(Local.State.TALK, "Hello.", 3.6)
 	var lens := Camera3D.new()
 	world.add_child(lens)
 	lens.make_current()
+	lens.global_position = june.voice.global_position + Vector3.FORWARD * 11.4
+	player.position = june.position + Vector3.FORWARD * 5.0
+	_check(june.voice.say("You still up for coffee?", false) > 0, "wide camera hears nearby doorway chat")
+	player.position = june.position + Vector3.FORWARD * 12.0
+	_check(june.voice.say("Yeah, give me a minute.", false) == 0, "distant chat stays silent near camera")
+	player.position = june.position + Vector3.FORWARD * 1.5
 	await process_frame
 	var screen := root.get_visible_rect()
 	var edge := Vector2(-4, screen.size.y / 2)
-	var anchor := june.global_position + Vector3.UP * (june._visual.height + 0.3)
+	var anchor := unvoiced.global_position + Vector3.UP * (unvoiced._visual.height + 0.3)
 	lens.global_position += anchor - lens.project_position(edge, 4)
-	june._process(0)
-	_check(june._caption.transparency == 0 and screen.has_point(lens.unproject_position(
-			june._caption.global_position)), "reply remains readable as speaker crosses edge")
+	unvoiced._process(0)
+	_check(unvoiced._caption.transparency == 0 and screen.has_point(lens.unproject_position(
+			unvoiced._caption.global_position)), "reply remains readable as speaker crosses edge")
+	unvoiced.free()
 	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))
 	await physics_frame
@@ -69,10 +89,12 @@ func _run() -> void:
 	_check(june.state == Local.State.TALK, "quiet theft muffled by wall")
 	june.notice(&"fight", player.position, player)
 	_check(june.state == Local.State.LISTEN and june.memory[player.get_instance_id()] == "met", "sound alone cannot identify")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_noise.ogg"), "heard but not seen")
 	wall.free()
 	await physics_frame
 	june.notice(&"theft", player.position, player)
 	_check(june.state == Local.State.WARN, "visible theft")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_theft.ogg"), "warn a thief")
 	var reached_end := false
 	var lee_reached_end := false
 	var dez: Local = crowd.get_node("Dez")
@@ -84,6 +106,7 @@ func _run() -> void:
 	_check(reached_end and lee_reached_end, "overlapping walks pass without turning back")
 	player.position = june.position + Vector3.FORWARD
 	_check("take that" in june.interact(player), "remembers after recovery")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_stolen.ogg"), "recognize a thief")
 	_check(not june.begin_fight(player) and june.state == Local.State.FLEE, "retreat")
 	var start := june.position
 	for i in 20:
@@ -119,11 +142,97 @@ func _run() -> void:
 	await process_frame
 	jo = room.get_node("Jo")
 	_check("blackout" in jo.interact(player), "bar memory survives streaming")
+	_check(jo.voice.stream == preload("res://assets/audio/city/jo_back.ogg"), "regular remembers player")
 	jo.notice(&"fight", player.global_position, player, room.get_node("Mina"))
 	_check(jo.state in [Local.State.WARN, Local.State.FLEE], "friend reacts")
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
+	var portal := Node3D.new()
+	portal.position.x = -20
+	world.add_child(portal)
+	var pair: Array[Walker] = []
+	for i in 2:
+		var friend := Walker.new()
+		var profile: Array = Crowd.STREET[i].slice(0, 4)
+		profile.append({"Hello": null, "Hi again": null})
+		friend.configure(profile)
+		friend.portal = weakref(portal)
+		friend.position = Vector3(i * 1.3, 0, 1.4)
+		portal.add_child(friend)
+		pair.append(friend)
+	player.position = portal.position + Vector3(0, 0, 5)
+	await _ticks(20)
+	_check(pair[0].speaking() and "coffee?" in pair[0]._caption.text, "doorway invitation")
+	_check(pair[1].state == Local.State.SOCIAL and not pair[1].speaking()
+			and pair[1].voice.stream == null and not pair[1]._caption.visible
+			and not pair[1].panel.visible, "quiet listener has no voice or subtitles")
+	await _ticks(160)
+	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
+			and not pair[0].speaking(), "friends take turns")
+	await _ticks(170)
+	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
+			"both resume routines without looping")
+	# Driving hides the player but keeps their position in sync with the car.
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 13
+	await _ticks(15)
+	player.position = portal.position + Vector3.BACK * 5
+	await _ticks(15)
+	_check(not pair[0].speaking(), "no greeting while driving")
+	player.show()
+	await _ticks(15)
+	_check("last ferry?" in pair[0]._caption.text, "next exchange changes subject")
+	await _ticks(160)
+	_check("walked home" in pair[1]._caption.text, "ferry answer")
+	player.position = pair[0].global_position + Vector3.FORWARD
+	await _ticks(10)
+	_check(pair[0].panel.visible and "Talk to" in pair[0].subtitle.text, "listener can be approached")
+	var action := InputEventAction.new()
+	action.action = &"interact"
+	action.pressed = true
+	crowd._unhandled_input(action)
+	_check(pair[0].state == Local.State.TALK and pair[1].state == Local.State.ROUTINE,
+			"E interrupts both sides")
+	player.position = pair[0].global_position + Vector3.RIGHT
+	await _ticks(30)
+	_check(-pair[0].global_basis.z.dot(Vector3.RIGHT) > 0.95, "speaker follows listener")
+	pair[1].free()
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 9
+	await _ticks(600)
+	player.position = pair[0].global_position - pair[0].global_basis.z * 1.6
+	player.show()
+	await _ticks(15)
+	_check("hey again" in pair[0]._caption.text, "recognises a returning player")
+	await _ticks(620)
+	player.position = pair[0].global_position + Vector3.BACK * 0.7
+	await _ticks(24)
+	_check(pair[0].state == Local.State.ROUTINE, "no complaint on a brief pass")
+	await _ticks(60)
+	_check("little room" in pair[0]._caption.text, "objects to sustained crowding")
+	portal.free()
+	var room := _bar(world)
+	room.get_node("Patron1").position = Vector3(-1.6, 0, -4.9)
+	room.get_node("Patron3").position = Vector3(-2, 0, -2.6)
+	player.position = room.position + Vector3.FORWARD * 0.5
+	await _ticks(20)
+	var jo: Local = room.get_node("Jo")
+	var mina: Local = room.get_node("Mina")
+	_check(jo.speaking() and "this song?" in jo._caption.text, "Jo asks about music")
+	await _ticks(160)
+	_check(mina.speaking() and "last week" in mina._caption.text and jo.memory.is_empty(),
+			"Mina answers without advancing the player's introduction")
+	room.free()
+	await _ticks(10)
 
 
 func _check_reversal(world: Node3D) -> void:
@@ -154,6 +263,118 @@ func _check_reversal(world: Node3D) -> void:
 		await physics_frame
 	_check(absf(walker.position.y - 0.55) < 0.02, "stands on late-streamed sidewalk")
 	pavement.free()
+	walker.free()
+
+
+func _check_head_on(world: Node3D, curb: bool) -> void:
+	var walkers: Array[Walker] = []
+	for i in 2:
+		var walker := Walker.new()
+		walker.configure([Crowd.STREET[3], Crowd.BAR.Patron1][i])
+		var x := -2.5 if i == 0 else 2.5
+		walker.position.x = x
+		walker.rotation.y = signf(x) * PI / 2
+		walker.path = PackedVector2Array([Vector2(x, 0), Vector2(-2 * x, 0)])
+		if curb:
+			walker._passing.set_sidewalk(walker.path, [PackedVector2Array([Vector2(-10, 6.6), Vector2(10, 6.6)])])
+		world.add_child(walker)
+		walker._pause = 0
+		walkers.append(walker)
+	var gap := INF
+	var stopped := false
+	var furthest := 0.0
+	for tick in (340 if curb else 220):
+		await physics_frame
+		furthest = maxf(furthest, maxf(walkers[0].position.z, walkers[1].position.z))
+		gap = minf(gap, walkers[0].position.distance_to(walkers[1].position))
+		if tick > 25:
+			stopped = stopped or walkers[0].velocity.x < 0.8 or walkers[1].velocity.x > -0.8
+	if curb:
+		_check(furthest < 0.25 and gap > 0.65, "walkers share a narrow sidewalk")
+	else:
+		_check(not stopped and gap > 0.72, "walkers give each other room without stopping")
+	_check(walkers[0].position.x > 1.5 and walkers[1].position.x < -1.5, "both continue past each other")
+	for walker in walkers:
+		walker.free()
+
+
+func _check_passing(world: Node3D) -> void:
+	var player := CharacterBody3D.new()
+	player.collision_layer = 2
+	player.add_to_group(&"player")
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.position.y = 1
+	player.add_child(shape)
+	world.add_child(player)
+	var wall := _box(world, Vector3(0, 1, 0.85), Vector3(10, 2, 0.3))
+	var local := Local.new()
+	local.configure(Crowd.STREET[0])
+	local.position.x = -2.8
+	local.rotation.y = -PI / 2
+	world.add_child(local)
+	local.destination = Vector3(3, 0, 0)
+	# The center of the detour fits beside the wall, but the shoulder doesn't.
+	await physics_frame
+	_check(local._approach(Vector3.RIGHT * 6, 1.05).z < 0, "accounts for shoulder width")
+	local._pause = 0
+	var passed := false
+	for tick in 310:
+		await physics_frame
+		if absf(local.position.x) < 0.1 and local.position.z < -0.8:
+			passed = true
+	_check(passed and local.position.x > 1.5, "passes a stationary player on the open side")
+	var bystander := player.duplicate() as CharacterBody3D
+	bystander.position = Vector3(-1.6, 0, -1.0)
+	world.add_child(bystander)
+	local.position = Vector3(-2.6, 0, 0)
+	local._pause = 1
+	wall.position.z = 0.65
+	for tick in 8:
+		await physics_frame
+	_check(is_zero_approx(local._approach(Vector3.RIGHT * 5, 1.05).z), "doesn't swerve into a bystander")
+	bystander.free()
+	local.free()
+	wall.free()
+	await _check_curb(world, player)
+	player.free()
+
+
+func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2(-4, 0), Vector2(5, 0)])
+	# A painted curb on flat terrain: the floor ray alone sees a clear street.
+	walker._passing.set_sidewalk(walker.path, [PackedVector2Array([Vector2(-10, 6.6), Vector2(10, 6.6)])])
+	walker.position.x = -4
+	walker.rotation.y = -PI / 2
+	world.add_child(walker)
+	walker._pause = 0
+	var wall := _box(world, Vector3(0, 1, -0.85), Vector3(10, 2, 0.3))
+	var furthest := 0.0
+	for tick in 220:
+		await physics_frame
+		furthest = maxf(furthest, walker.position.z)
+	_check(walker.velocity.length() < 0.05 and walker.direction == 1 and walker.position.x < -0.75
+			and walker.position.x > -2.0,
+			"waits instead of stepping into traffic or turning back")
+	wall.free()
+	# An off-center player still leaves room inland, but requires a tighter turn.
+	player.position.z = -0.45
+	var corner := _box(world, walker.position + Vector3(0.85, 1, -1), Vector3(0.3, 2, 0.2))
+	var held := walker.position
+	for tick in 25:
+		await physics_frame
+	_check(walker.position.distance_to(held) < 0.01, "tight turn checks the projecting wall corner")
+	corner.free()
+	var inside := false
+	for tick in 290:
+		await physics_frame
+		furthest = maxf(furthest, walker.position.z)
+		if absf(walker.position.x) < 0.1 and walker.position.z < player.position.z - 0.78:
+			inside = true
+	_check(furthest < 0.25 and inside and walker.position.x > player.position.x + 1.5,
+			"passes on the sidewalk once there is room")
 	walker.free()
 
 
@@ -251,6 +472,7 @@ func _check_cast(world: Node3D) -> void:
 		_check_hands(rig, body.mesh, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
+		_check_swing(visual, label)
 		_check_stride(visual, label, 1.05, 0.0)
 		_check_stride(visual, label, 1.65, 0.18)
 		_check_stride(visual, label, 1.38, -0.18)
@@ -323,6 +545,33 @@ func _check_contacts(world: Node3D) -> void:
 	person.free()
 	ramp.free()
 	camera.free()
+
+
+func _check_swing(visual: Local.Pose, label: String) -> void:
+	var rig := visual._rig
+	var foot := rig.find_bone("mixamorig_LeftFoot")
+	var toe := rig.find_bone("mixamorig_LeftToe_End")
+	var hip := rig.find_bone("mixamorig_Hips")
+	var rest := rig.get_bone_global_rest(foot)
+	var tip := rig.get_bone_global_rest(toe)
+	var sole := rest.basis.inverse() * (Vector3.DOWN * rest.origin.y)
+	var toe_pad := tip.basis.inverse() * (Vector3.DOWN * tip.origin.y)
+	var peak := 0.0
+	var low := INF
+	var high := -INF
+	for frame in 100:
+		visual.animate(1.0 / 60, 1.36, false, false)
+		if frame < 15:
+			continue
+		var heel := rig.get_bone_global_pose(foot) * sole
+		var forefoot := rig.get_bone_global_pose(toe) * toe_pad
+		var pelvis := rig.get_bone_global_pose(hip).origin
+		peak = maxf(peak, minf(heel.y, forefoot.y))
+		low = minf(low, pelvis.y)
+		high = maxf(high, pelvis.y)
+	_check(peak > 0.025 and peak < 0.09, label + "swings clear without marching")
+	_check(high - low > 0.025 and high - low < 0.06, label + "gentle rise over planted foot")
+	visual.animate(0.2, 0, false, false)
 
 
 func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:

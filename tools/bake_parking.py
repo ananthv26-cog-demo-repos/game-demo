@@ -23,8 +23,12 @@ CITY = Path(__file__).resolve().parents[1] / "assets/city"
 UTM = Transformer.from_crs(4326, 26910, always_xy=True)
 CELL = 64
 # Keep the six free-roam EVs and their door landings clear.
-RESERVED = [(-6555, -1301), (-6521, -1237), (-4463.78, -1176.34),
+RESERVED = [(-6555, -1301), (-6505.2, -1285), (-4463.78, -1176.34),
             (-1337.82, -647.90), (-64, 73), (-2153.51, 3272.79)]
+# Mission Print (7.6 m outside the shop) and North Beach visit (15 m west of Hyde).
+SCRIPTED_STARTS = [(-2137.198, 3279.416), (-2209.288, -817.466)]
+# On foot, at the east end of the Fog Court walk in North Beach.
+FOG_COURT = (-2047.685, -809.289)
 # The ground shader paints the first 16 m red. Allow half a van plus jitter.
 SETBACK = 19.0
 PITCH = 6.25
@@ -87,6 +91,9 @@ def bake(cache):
         paint = rng.randrange(4 if model == 3 and rng.random() < 0.65 else 16)
         if vehicle is not None:
             model, paint = vehicle
+        # Consume the slot's random draws before removing it so the rest of the block stays put.
+        if math.dist(p, FOG_COURT) < 3 or any(math.dist(p, q) < 9 for q in SCRIPTED_STARTS):
+            return False
         cell = tuple(np.floor(p / CELL).astype(int))
         occupied_cells[cell].append(p)
         local = np.rint((p - np.array(cell) * CELL) * 1000)
@@ -150,11 +157,11 @@ def bake(cache):
             if park(p, forward, rng):
                 # Extend narrow asphalt masks under both wheels, not the Jolt heightfield.
                 draw.line([tuple(q + (8192, 4096)) for q in points], 255, 13)
-    # West Beach has no surveyed curb in front of Breakwater. Back into the
-    # flat east pull-in, leaving the promenade, foot patrol and west EV exit open.
+    # The Breakwater access loop runs through the old east pull-in.
+    # Park parallel to the north curb, facing the westbound lane.
     rng = random.Random("WestBeach")
-    for x, vehicle in [(-6536, (0, 0)), (-6532, (1, 3))]:
-        if not park(np.array([x, -1305]), (0, 1), rng, vehicle=vehicle):
+    for x, vehicle in [(-6551, (0, 0)), (-6540, (1, 3))]:
+        if not park(np.array([x, -1310.8]), (-1, 0), rng, vehicle=vehicle):
             raise ValueError("West Beach pull-in obstructed")
     draw.rectangle([(x + 8192, z + 4096) for x, z in [(-6540, -1309), (-6529, -1299)]], 255)
 
@@ -195,7 +202,11 @@ def bake(cache):
             out.write(data)
     cover = Image.open(CITY / "cover.png")
     red, green, blue = cover.split()
-    mask = ImageChops.lighter(red, lanes.resize(cover.size, Image.Resampling.BOX))
+    # Blue marks surveyed building footprints. Don't extend parking asphalt
+    # onto a lot: Cow Hollow drops the entire house if its edge hits a road.
+    parking = lanes.resize(cover.size, Image.Resampling.BOX)
+    parking.paste(0, mask=blue.point(lambda value: 255 if value else 0))
+    mask = ImageChops.lighter(red, parking)
     Image.merge("RGB", (mask, green, blue)).save(CITY / "cover.png")
     print(len(cells), "cells;", sum(map(len, cells.values())) // 8, "parked vehicles")
 

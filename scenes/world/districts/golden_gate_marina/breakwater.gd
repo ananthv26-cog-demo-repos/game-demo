@@ -67,7 +67,6 @@ func _process(delta: float) -> void:
 				source.playing = close
 	if offset.length_squared() > 100 * 100:
 		return
-	rye.material.set_shader_parameter("observer", world.focus)
 	if offset.length_squared() < 34 * 34:
 		leaves.advance(delta, -offset)
 	# Follow the actual leaf travel, including reversals halfway through a slide.
