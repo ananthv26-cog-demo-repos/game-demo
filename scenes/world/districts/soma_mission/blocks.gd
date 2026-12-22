@@ -25,6 +25,21 @@ static func material() -> ShaderMaterial:
 
 
 func build(data: CityData, lots: Array) -> void:
+	_build_shells(data, lots)
+	# The pedestrian court beside Óptica has no street centerline.
+	const COURT := Rect2(-2355, 2467, 56, 31)
+	for frontage in frontages:
+		if not COURT.intersects(frontage.bounds):
+			continue
+		if frontage.key in ["201006.0001085".hash(), "201006.0001119".hash()]:
+			frontage.courtyard = COURT
+			var grade := -INF
+			for point in frontage.ring:
+				grade = maxf(grade, data.height_at(point))
+			frontage.court_upper = grade + 3.5
+
+
+func _build_shells(data: CityData, lots: Array) -> void:
 	for lot in lots:
 		var outline: PackedVector2Array = lot.rings[0]
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
@@ -54,12 +69,7 @@ func build(data: CityData, lots: Array) -> void:
 		var top := grade + 3.5 * stories
 		extrude(plan, base - 1.5, top, color)
 		if vertices.size() > start:
-			var frontage := Faces.Lot.new(plan, bounds, top, color, key)
-			if lot.id in ["201006.0001085", "201006.0001119"]:
-				# The pedestrian court beside Óptica has no street centerline.
-				frontage.courtyard = Rect2(-2355, 2467, 56, 31)
-				frontage.court_upper = grade + 3.5
-			frontages.append(frontage)
+			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
 
 
 func shell(mat: Material) -> StaticBody3D:
