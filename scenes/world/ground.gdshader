@@ -1,5 +1,8 @@
 shader_type spatial;
 
+#include "res://shaders/road_rain.gdshaderinc"
+
+instance uniform float wetness : hint_range(0, 1) = 1.0;
 uniform sampler2D cover : filter_linear_mipmap, repeat_disable;
 uniform sampler2D asphalt : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D asphalt_normal : hint_normal;
@@ -19,6 +22,8 @@ void vertex() {
 // A capsule per block. Min distance cuts the curb out across every intersecting
 // carriageway. Retain the winning block's transverse and longitudinal metres.
 struct Street {
+	vec2 outward;
+	vec2 from_corner;
 	float edge;
 	float across;
 	float cross_axis;
@@ -49,7 +54,7 @@ vec2 section_at(int offset, float t) {
 
 Street street_at(vec2 p, out float cover_edge) {
 	cover_edge = 100.0;
-	Street s = Street(100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false);
+	Street s = Street(vec2(0.0), vec2(0.0), 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, false);
 	if (textureSize(streets, 0).y <= 64) {
 		return s;
 	}
@@ -95,7 +100,8 @@ Street street_at(vec2 p, out float cover_edge) {
 		}
 		if (edge < s.edge) {
 			bool start = t < profile.x * 0.5;
-			s = Street(edge, abs(x), abs(axis), t, end_dist, width, start ? profile.z : profile.w,
+			s = Street(sign(x) * vec2(-line.w, line.z), start ? line.zw : -line.zw,
+					edge, abs(x), abs(axis), t, end_dist, width, start ? profile.z : profile.w,
 					profile.y < 0.0, profile.y < 0.0 ? !start : (start ? x < 0.0 : x > 0.0));
 		}
 	}
@@ -114,7 +120,9 @@ float stripe(float x, float radius, float aa) {
 void fragment() {
 	vec3 mask = texture(cover, (xz + vec2(8192.0, 4096.0)) / 9216.0).rgb;
 	float road = smoothstep(0.36, 0.64, mask.r);
-	vec2 tile = xz / 4.0;
+	// Break the four-metre crack pattern without sliding the street markings.
+	vec2 warp = vec2(noise2(xz * 0.23), noise2(xz.yx * 0.29));
+	vec2 tile = (xz + 0.85 * warp) / 4.0;
 	vec3 base = texture(concrete, tile).rgb;
 	float waterfront = 1.0 - smoothstep(240.0, 460.0, length(xz));
 	vec3 tint = mix(vec3(0.23, 0.55, 0.22), vec3(0.83, 0.79, 0.76), max(mask.g, waterfront));
@@ -132,8 +140,16 @@ void fragment() {
 	tint = mix(tint, vec3(0.82, 0.79, 0.72), detail);
 	vec3 tar = texture(asphalt, tile).rgb;
 	vec3 arm = mix(texture(concrete_arm, tile).rgb, texture(asphalt_arm, tile).rgb, road);
-	vec3 albedo = mix(base * tint, tar * 0.62, road);
-	float rough = max(0.12, arm.g * (1.0 - 0.66 * road));
+	vec3 normal_map = mix(texture(concrete_normal, tile).rgb, texture(asphalt_normal, tile).rgb, road);
+	// Low spots stay in world space even where the winning street changes.
+	vec2 bed = vec2(xz.x + xz.y * 0.45, xz.y - xz.x * 0.45);
+	float low = noise2(bed * 0.69) * 0.56 + noise2(xz * 3.5) * 0.31 + warp.x * 0.13;
+	float film = wetness * smoothstep(0.40, 0.86, low + 0.30 * gutter + (0.74 - arm.r) * 0.30);
+	vec3 albedo = mix(base * tint, tar * (0.73 - 0.22 * wetness), road);
+	albedo *= 1.0 - 0.26 * film * max(road, gutter);
+	float rough = arm.g * (1.0 - wetness * road * 0.28);
+	rough = mix(rough, 0.26, film * max(road, gutter));
+	normal_map.xy = mix(normal_map.xy, vec2(0.5), 0.46 * film * road);
 
 	if (detail > 0.0) {
 		float x = s.across;
@@ -147,18 +163,30 @@ void fragment() {
 			rub = max(rub, stripe(abs(x - spread - 1.75) - 0.84, 0.24, aa + 0.19));
 		}
 		albedo *= 1.0 - 0.20 * rub * road * smoothstep(3.0, 10.0, d);
-		rough *= 1.0 - 0.14 * rub * road;
+		rough *= 1.0 - 0.09 * rub * road;
 
 		// Cast concrete gutter pan, jointed sidewalk, dark toe and sunlit curb nose.
 		float joint = stripe(mod(s.along + 0.75, 1.5) - 0.75, 0.012, aa);
 		float seam = stripe(mod(s.edge + 0.57, 1.5) - 0.75, 0.012, aa);
-		albedo *= 1.0 - 0.52 * max(joint, seam) * (1.0 - road) * detail;
-		albedo *= 1.0 - 0.46 * gutter;
+		float slab = hash2(floor(vec2(s.along, s.edge - 0.18) / 1.5));
+		albedo *= 1.0 + (0.22 * (slab - 0.5) - 0.52 * max(joint, seam)) * (1.0 - road) * detail;
+		albedo *= 1.0 - (0.26 + 0.38 * low) * gutter;
 		albedo *= 1.0 - 0.55 * stripe(s.edge + 0.40, 0.022, aa);
 		float lip = curb * (1.0 - ramp);
 		float red = smoothstep(9.9, 10.4, d) * (1.0 - smoothstep(15.9, 16.0, d));
-		albedo = mix(albedo, base * mix(vec3(1.18), vec3(1.0, 0.065, 0.035), red), lip);
+		float spall = smoothstep(0.10, 0.22, tar.r) * stripe(s.edge - 0.025, 0.035, aa + 0.05);
+		vec3 curb_tint = mix(vec3(1.02), vec3(1.0, 0.065, 0.035), red * (1.0 - spall));
+		albedo = mix(albedo, base * curb_tint * (1.0 - 0.48 * joint), lip);
 		albedo *= 1.0 - 0.82 * stripe(s.edge + 0.034, 0.048, aa + 0.015) * (1.0 - ramp);
+		float bevel = stripe(s.edge - 0.016, 0.026, aa) * (1.0 - ramp);
+		normal_map.xy -= s.outward * bevel * 0.34;
+
+		// Truncated domes on the flush ramp. Fade sub-pixel bumps, not the panel.
+		float panel = stripe(d - 8.5, 1.20, aa) * stripe(s.edge - 0.50, 0.30, aa) * ramp;
+		vec2 dome = mod(vec2(d - 7.3, s.edge - 0.20), 0.06) - 0.03;
+		float ring = stripe(length(dome) - 0.009, 0.004, aa) * (1.0 - smoothstep(0.005, 0.025, aa));
+		normal_map.xy += (dome.x * s.from_corner + dome.y * s.outward) * (ring * panel * 28.0);
+		albedo = mix(albedo, base * vec3(2.35, 1.48, 0.14) * (1.0 - ring * 0.24), panel);
 
 		// Opposing traffic gets double yellow; one-way blocks get broken white.
 		// Divided blocks add a through lane per side and, where space
@@ -182,13 +210,16 @@ void fragment() {
 			float stop = s.approaching ? stripe(d - 10.98, 0.20, aa) * step(x, parking > 0.0 ? 3.4 + spread : 3.7) : 0.0;
 			white = max(white, max(crosswalk, stop));
 		}
-		float wear = smoothstep(0.25, 0.91, arm.r) * (0.76 + 0.24 * arm.g);
-		float paint = max(yellow, white) * wear * pavement * (1.0 - 0.28 * rub);
+		float wear = smoothstep(0.28, 0.79, arm.r - rub * 0.08);
+		float paint = max(yellow, white) * wear * pavement;
 		albedo = mix(albedo, mix(vec3(0.74, 0.73, 0.66), vec3(0.94, 0.54, 0.035), yellow), paint);
-		rough = mix(rough, arm.g * 0.64, paint);
+		// Coarse aggregate through the braking zone; keep glossy pools out of the paint gaps.
+		float crossing = step(0.5, s.crossing) * stripe(d - 9.0, 2.75, 2.0) * road;
+		rough = mix(rough, max(rough, 0.524 + 0.18 * arm.g), crossing);
+		rough = mix(rough, 0.52 + 0.16 * arm.g, paint);
 	}
 	ALBEDO = albedo;
-	NORMAL_MAP = mix(texture(concrete_normal, tile).rgb, texture(asphalt_normal, tile).rgb, road);
+	NORMAL_MAP = normal_map;
 	AO = arm.r;
 	ROUGHNESS = rough;
 	METALLIC = arm.b;
