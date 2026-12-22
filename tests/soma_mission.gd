@@ -96,6 +96,26 @@ func check_aurora(site: Node3D) -> void:
 	walker.position = start
 
 
+func check_tidal_bend(campus: Node3D) -> void:
+	var space := campus.get_world_3d().direct_space_state
+	# Sweep the coupe along the southbound leg between the bend and the junction.
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.05,1.14,4.8)
+	query.shape = box
+	for z in range(1946,1956,2):
+		var lane := Vector2(-857.2,z)
+		query.transform.origin = Vector3(lane.x,world.ground_height(lane)+0.965,lane.y)
+		check(space.intersect_shape(query,1).is_empty(),"Clear Tidal bend at "+str(lane))
+	var post: Vector3 = campus.to_global(campus.ground(147,7.9)+Vector3.UP)
+	var ray := PhysicsRayQueryParameters3D.create(post-campus.global_basis.z*0.4,post+campus.global_basis.z*0.4,1)
+	check(not space.intersect_ray(ray).is_empty(),"Tidal warning pole remains solid at the curb")
+	box.size = Vector3(4,1.8,1.1)
+	query.transform = campus.global_transform.translated_local(campus.ground(147,8.7)+Vector3.UP)
+	check(space.intersect_shape(query,1).is_empty(),"Walk between the warning pole and the storefront")
+
+
 func test_repair_counter(site: Node3D) -> void:
 	var luz := site.get_node("Luz") as Node3D
 	var tech := site.get_node("Teo")
@@ -280,6 +300,7 @@ func run() -> void:
 	check(not world.has_node("Districts/soma_mission/Aurora"),"Shopfronts unload on departure")
 	var campus := world.get_node("Districts/soma_mission/Tidal")
 	await test_spool(world.get_node("Districts/soma_mission/Spool"))
+	check_tidal_bend(campus)
 	walker.free()
 	check(campus.is_physics_processing(),"Night flybys")
 	var post: Vector3 = campus.ground(-16,1.8)+Vector3(0.65,1.4,0)
