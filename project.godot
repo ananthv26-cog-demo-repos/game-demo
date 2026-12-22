@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="SF 2084"
-run/main_scene="res://scenes/test/lookdev_sf_dusk.tscn"
+run/main_scene="res://scenes/free_roam.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
 
 [autoload]
