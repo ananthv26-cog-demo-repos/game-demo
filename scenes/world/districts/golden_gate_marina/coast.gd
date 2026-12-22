@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 		var rect: Rect2 = rule[1]
 		var distance: float = world.focus.distance_to(world.focus.clamp(rect.position, rect.end))
 		if has_node(section):
-			if distance > rule[2] + 180:
+			if distance > rule[2] + 180 and not world.is_map_open():
 				get_node(section).queue_free()
 			continue
 		var path: String = rule[0]

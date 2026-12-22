@@ -288,6 +288,15 @@ func _alarm() -> void:
 	horn.play()
 
 
+func release_for_travel(feet: Vector3) -> void:
+	_use = false
+	_flip = false
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	freeze = true
+	_release(feet)
+
+
 func _end_exit(player: CharacterBody3D) -> void:
 	if is_instance_valid(player):
 		remove_collision_exception_with(player)
