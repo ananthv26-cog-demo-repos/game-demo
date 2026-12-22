@@ -121,6 +121,16 @@ func _visuals() -> void:
 		first.setup(kind, Color.RED)
 		second.setup(kind, Color.BLUE)
 		var parts := first.visuals
+		if kind == 1:
+			var shell: MeshInstance3D = parts.wheels[0].get_parent().get_node("Coachwork")
+			var lacquer := 0
+			for i in shell.mesh.get_surface_count():
+				var finish := shell.get_active_material(i) as StandardMaterial3D
+				if finish and finish.roughness_texture == preload("res://assets/textures/metal/finishes.png"):
+					lacquer += 1
+					_check(finish.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN,
+						"tinted panels use the lacquer channel")
+			_check(lacquer == 2, "lacquer only on the two painted surfaces")
 		_check(parts.wheels[0].get_parent().has_node("Autopilot"), "Driverless traffic has a roof sensor")
 		var hill := Transform3D(HILL, Vector3.FORWARD)
 		parts.travel(Transform3D.IDENTITY, hill)

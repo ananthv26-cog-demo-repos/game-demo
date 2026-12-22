@@ -66,12 +66,28 @@ func interact() -> void:
 	await frames(2)
 
 
+func parking_bodies() -> Array[RID]:
+	var bodies: Array[RID] = []
+	for tile: StaticBody3D in world.get_node("CurbParking").get_children():
+		bodies.append(tile.get_rid())
+	return bodies
+
+
 func check_crossing(space: PhysicsDirectSpaceState3D) -> void:
 	var junction := Transform3D(Basis(Vector3.UP,0.082),Vector3(-2173.89,7.8,3278.97))
+	# The old 3.6 m probes sit beyond the parking stripe. Keep checking for
+	# station fixtures there, and test the full through lanes including cars.
+	var lanes := PhysicsShapeQueryParameters3D.new()
+	lanes.collision_mask = 1
+	var box := BoxShape3D.new()
+	box.size = Vector3(6.5,0.1,72)
+	lanes.shape = box
+	lanes.transform = junction
+	check(space.intersect_shape(lanes,1).is_empty(),"Clear Mission travel lanes")
 	for side in [-1,1]:
 		var lane := PhysicsRayQueryParameters3D.create(junction*Vector3(side*3.6,0,36),
-			junction*Vector3(side*3.6,0,-36),1)
-		check(space.intersect_ray(lane).is_empty(),"Clear Mission lane")
+			junction*Vector3(side*3.6,0,-36),1,parking_bodies())
+		check(space.intersect_ray(lane).is_empty(),"Clear Mission curb of fixtures")
 		var crosswalk := PhysicsRayQueryParameters3D.create(junction*Vector3(-13,0,side*10),
 			junction*Vector3(13,0,side*10),1)
 		check(space.intersect_ray(crosswalk).is_empty(),"Clear 16th St crossing")
@@ -156,8 +172,9 @@ func check_aurora(site: Node3D) -> void:
 	query.collision_mask = 1
 	var box := BoxShape3D.new()
 	query.shape = box
-	# Sweep the walking strip and the parking envelope at the street grade.
-	for z in [3.8,7.5]:
+	# Only the parking envelope may contain cars, never the walk or travel lane.
+	for z in [3.8,7.5,10.1]:
+		query.exclude = parking_bodies() if z == 7.5 else []
 		box.size = Vector3(2,1.94,1.55 if z < 5 else 2.18)
 		for x in range(10,46,2):
 			var at: Vector3 = row.ground(x+1,z)+Vector3.UP*1.1

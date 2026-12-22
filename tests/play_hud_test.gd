@@ -92,6 +92,10 @@ func _run() -> void:
 					_check(mat != null and mat.albedo_texture != null and mat.normal_enabled
 						and mat.normal_texture != null and mat.roughness_texture != null
 						and mat.metallic_texture != null, "complete PBR on " + model)
+					if model != "coastal_pocket_planter":
+						_check(mat.roughness_texture == preload("res://assets/textures/metal/finishes.png")
+							and mat.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED,
+							"powder coat on " + model)
 	fixture.free()
 	# Allow the street's playing streams to leave the audio mixer.
 	await create_timer(0.12).timeout

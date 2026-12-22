@@ -15,6 +15,7 @@ const BRICK_ARM := preload("res://assets/textures/factory_brick/arm.jpg")
 const STEEL_MAP := preload("res://assets/textures/metal/metal.jpg")
 var data: CityData
 var _road_materials := {}
+var _wetness := 0.0
 var _planting_material: StandardMaterial3D
 
 
@@ -131,6 +132,14 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 	return road_data
 
 
+func set_wetness(value: float) -> void:
+	if _wetness == value:
+		return
+	_wetness = value
+	for mat: ShaderMaterial in _road_materials.values():
+		mat.set_shader_parameter("wetness", value)
+
+
 func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
 	var key := (2 if brick else 0) + (1 if cable else 0)
 	if _road_materials.has(key):
@@ -141,6 +150,8 @@ func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
 	mat.set_shader_parameter("bump", BRICK_NOR if brick else ASPHALT_NOR)
 	mat.set_shader_parameter("arm", BRICK_ARM if brick else ASPHALT_ARM)
 	mat.set_shader_parameter("steel", STEEL_MAP)
+	mat.set_shader_parameter("finish", preload("res://assets/textures/metal/finishes.png"))
+	mat.set_shader_parameter("wetness", _wetness)
 	mat.set_shader_parameter("brick", brick)
 	mat.set_shader_parameter("cable", cable)
 	_road_materials[key] = mat
