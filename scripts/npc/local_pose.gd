@@ -1,5 +1,11 @@
 extends Node3D
 
+# Extra shoulder opening (radians) to clear each outfit's hip silhouette.
+const HAND_CLEARANCE := {
+	"resident_dez": 0.02, "resident_jo": 0.15, "resident_june": 0.14,
+	"resident_kit": 0.05, "resident_lee": 0.04, "resident_mina": 0.0,
+	"resident_ren": -0.03, "resident_sal": 0.18, "resident_vera": 0.05,
+}
 const BLEND_TIME := 0.16
 
 var height: float
@@ -14,6 +20,7 @@ var _strike := 0.0
 var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var _talk := 0.0
 var holding_leash := false
+var _outfit: String
 
 
 func dress(scene: PackedScene) -> void:
@@ -24,6 +31,7 @@ func dress(scene: PackedScene) -> void:
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
 	height = mesh.get_aabb().size.y
 	back_depth = -mesh.get_aabb().position.z
+	_outfit = scene.resource_path.get_file().get_basename()
 	_phase = height * 19.0
 	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -123,9 +131,14 @@ func _stance() -> void:
 		var gesture: float = (0.55 + 0.5 * sin(_phase * 2.0) * sign_x) * _talk
 		var bend := 0.32 + gesture
 		var swing: float = 0.14 + 0.07 * sin(_phase) * sign_x
-		_turn(side + "Arm", Vector3(swing, 0, -1.16 * sign_x))
+		var drop := 1.16
+		var wrist := Vector3.ZERO
+		if _outfit in HAND_CLEARANCE and not (holding_leash and side == "Left"):
+			drop -= HAND_CLEARANCE[_outfit] + 0.04 * _talk
+			wrist = Vector3(0.32 - 0.55 * gesture, 0.12 * sign_x, -0.05 * sign_x)
+		_turn(side + "Arm", Vector3(swing, 0, -drop * sign_x))
 		_turn(side + "ForeArm", Vector3(0, -sign_x * bend, -0.19 * sign_x))
-		_turn(side + "Hand", Vector3.ZERO)
+		_turn(side + "Hand", wrist)
 
 
 func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:

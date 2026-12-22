@@ -41,6 +41,8 @@ func _run() -> void:
 	var data := world.data
 	world.free()
 	await _test_terrain(data)
+	if not data.osm:
+		await _test_terrain_paint(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -783,8 +785,24 @@ func _test_terrain(data: CityData) -> void:
 	root.add_child(terrain)
 	terrain.stream(data, Vector2.ZERO)
 	var outer: Vector2i = terrain._pending.back()
+	_check(not terrain._tiles.has(outer), "distant geometry does not block the caller")
+	var deadline := Time.get_ticks_msec() + 5000
+	while not WorkerThreadPool.is_task_completed(terrain._job) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	terrain.stream(data, Vector2.ZERO)
+	_check(terrain._tiles.has(outer), "distant geometry becomes ready")
+	if not terrain._tiles.has(outer):
+		terrain.free()
+		return
 	var tile := terrain._tiles[outer]
-	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	_check(not tile.complete() and tile.get_child_count() == 1 and tile.get_child(0) is MeshInstance3D,
+		"distant mesh publishes without installing a strip on the same frame")
+	deadline = Time.get_ticks_msec() + 5000
+	while tile.get_child_count() == 1 and Time.get_ticks_msec() < deadline:
+		await process_frame
+		terrain.stream(data, Vector2.ZERO)
+	_check(not tile.complete() and tile.get_child_count() == 2, "one distant strip and a mesh before collision completion")
+	_check(tile.get_child(0) is MeshInstance3D and tile.get_child(1) is CollisionShape3D, "distant mesh publishes before collision completion")
 	var corner := Vector2(outer * CityData.CELL)
 	terrain.stream(data, corner)
 	_check(tile.complete(), "teleport finishes a partial tile synchronously")
@@ -808,6 +826,53 @@ func _test_terrain(data: CityData) -> void:
 		for offset in [-0.01, 0.0, 0.01]:
 			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
 	terrain.free()
+
+
+func _test_terrain_paint(data: CityData) -> void:
+	var terrain := Terrain.new()
+	var ground := ShaderMaterial.new()
+	ground.shader = preload("res://scenes/world/ground.gdshader")
+	terrain.material = ground
+	root.add_child(terrain)
+	var market := Vector2i(-2, 2)
+	var focus := Vector2(market * CityData.CELL)
+	terrain.stream(data, focus)
+	_check(terrain._tiles[market].complete() and _has_street_paint(terrain._tiles[market]),
+		"initial Market safety ring binds street paint synchronously")
+
+	for teleport in [false, true]:
+		var cell: Vector2i = terrain._pending.back()
+		var deadline := Time.get_ticks_msec() + 5000
+		while not terrain._tiles.has(cell) and Time.get_ticks_msec() < deadline:
+			await process_frame
+			terrain.stream(data, focus)
+		_check(terrain._tiles.has(cell), "distant painted tile publishes its mesh")
+		if not terrain._tiles.has(cell):
+			break
+		var tile := terrain._tiles[cell]
+		_check(not tile.complete() and tile.surface.material_override == ground,
+			"distant mesh uses base material while strips are pending")
+		if teleport:
+			focus = Vector2(cell * CityData.CELL)
+			terrain.stream(data, focus)
+		else:
+			var unpainted_until_complete := true
+			while not tile.complete() and Time.get_ticks_msec() < deadline:
+				await process_frame
+				terrain.stream(data, focus)
+				if not tile.complete():
+					unpainted_until_complete = unpainted_until_complete and tile.surface.material_override == ground
+			_check(unpainted_until_complete, "partly registered tile stays unpainted")
+		_check(tile.complete() and _has_street_paint(tile), "final strip binds street paint (teleport: %s)" % teleport)
+		var painted := tile.surface.material_override
+		terrain.stream(data, focus)
+		_check(tile.surface.material_override == painted, "completed tile does not rebind paint")
+	terrain.free()
+
+
+func _has_street_paint(tile: Terrain.Tile) -> bool:
+	var ground := tile.surface.material_override as ShaderMaterial
+	return ground.get_shader_parameter("streets") is Texture2D
 
 
 func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
