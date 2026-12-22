@@ -37,7 +37,14 @@ func _ready() -> void:
 	var nursery := TREES.instantiate()
 	for tree: MeshInstance3D in nursery.get_children():
 		for i in tree.mesh.get_surface_count():
-			materials.append(tree.mesh.surface_get_material(i))
+			var leaves := tree.mesh.surface_get_material(i) as StandardMaterial3D
+			materials.append(leaves)
+			if leaves and leaves.resource_name.to_lower().ends_with("leaves"):
+				# North Beach gardens reuse the canopy finish on vertex-tinted shrub batches.
+				var shrubs := leaves.duplicate() as StandardMaterial3D
+				shrubs.vertex_color_use_as_albedo = true
+				shrubs.emission_enabled = false
+				_add(shrubs, [], true)
 		_queue(tree.mesh)
 	nursery.free()
 	_draw()
@@ -47,11 +54,11 @@ func _built_in() -> void:
 	var kit := Fitout.new(self)
 	for key in ["concrete", "metal", "diffuser/ffffff"]:
 		var world_mapped := kit._finish_material(key)
-		_add(world_mapped, [0, PACKED])
+		_add(world_mapped, [0, PACKED], true)
 		# Luz carries the same finishes on a moving airframe.
 		var local := world_mapped.duplicate() as StandardMaterial3D
 		local.uv1_world_triplanar = false
-		_add(local, [0])
+		_add(local, [0], true)
 	kit.finish()
 	var picture := kit._finish_material("diffuser/ffffff")
 	picture.uv1_triplanar = false
@@ -73,17 +80,33 @@ func _built_in() -> void:
 	_add(palm, [COLOR])
 
 
-func _add(mat: Material, layouts: Array) -> void:
+func _add(mat: Material, layouts: Array, instanced := false) -> void:
 	materials.append(mat)
 	for layout: int in layouts:
 		var mesh := _triangle(layout)
 		mesh.surface_set_material(0, mat)
 		_queue(mesh)
+	if instanced:
+		# Fitout batches draw tinted MultiMesh instances, which need their own pipelines.
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = _triangle(0)
+		batch.instance_count = 1
+		batch.set_instance_color(0, Color.WHITE)
+		var swatch := MultiMeshInstance3D.new()
+		swatch.multimesh = batch
+		swatch.material_override = mat
+		_queue_instance(swatch)
 
 
 func _queue(mesh: Mesh) -> void:
 	var swatch := MeshInstance3D.new()
 	swatch.mesh = mesh
+	_queue_instance(swatch)
+
+
+func _queue_instance(swatch: GeometryInstance3D) -> void:
 	# Never culled, so the arrival camera draws it wherever it faces.
 	swatch.extra_cull_margin = 16384
 	_swatches.append(swatch)
