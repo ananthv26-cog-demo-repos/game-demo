@@ -161,6 +161,15 @@ func _check_foreground(world: Node3D, speaker: Local) -> void:
 	var shoulder := lens.unproject_position(passer.global_position + Vector3.RIGHT * 0.3)
 	_check(absf(label.x - top.x) > shoulder.x - top.x + side.x - label.x and screen.has_point(side),
 		"reply moves beside a nearer walker when no space remains above")
+	lens.rotation_degrees.x = 30
+	lens.near = 1.2
+	lens.global_position = anchor + lens.global_basis.z * 6
+	head = lens.project_position(screen.get_center(), 1.6)
+	passer.global_position = head - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	_check(lens.is_position_behind(passer.global_position) and not lens.is_position_behind(head)
+		and lens.unproject_position(speaker._caption.global_position).y < screen.get_center().y,
+		"visible head clears the reply even with feet behind the near plane")
 	passer.free()
 	lens.free()
 

@@ -130,12 +130,19 @@ func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float
 		var pose := person.get_node_or_null("Visual") as Pose
 		if not pose or not pose.is_visible_in_tree():
 			continue
-		var top := pose.global_position + Vector3.UP * (pose.height + 0.1)
-		var distance := -lens.to_local(top).z
-		if distance <= lens.near or distance >= depth or lens.is_position_behind(pose.global_position):
+		var bottom := pose.global_position
+		var top := bottom + Vector3.UP * (pose.height + 0.1)
+		var start := -lens.to_local(bottom).z
+		var end := -lens.to_local(top).z
+		if maxf(start, end) <= lens.near or minf(start, end) >= depth:
 			continue
+		# Clip the upright segment, not the whole walker, when the camera is tilted.
+		if start != end:
+			var span := top - bottom
+			top = bottom + span * inverse_lerp(start, end, clampf(end, lens.near, depth))
+			bottom += span * inverse_lerp(start, end, clampf(start, lens.near, depth))
 		var head := lens.unproject_position(top)
-		var feet := lens.unproject_position(pose.global_position)
+		var feet := lens.unproject_position(bottom)
 		var radius := lens.unproject_position(top + lens.global_basis.x * 0.32).x - head.x
 		# Expand each silhouette by the caption half-size so we can test just its center.
 		var pad := margin + Vector2(radius, 0)
