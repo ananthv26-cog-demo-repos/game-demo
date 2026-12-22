@@ -9,6 +9,8 @@ const MODELS := [
 const PAINT := [Color("9ab8cb"), Color("b25d49"), Color("faf3df"), Color("617b79"),
 	Color("f6ba5f"), Color("747282"), Color("fafaff"), Color("45485c")]
 
+var approach: Vector2
+var waited := 0.0
 var junction: Vector2
 var next_lane: PackedVector2Array
 var path: Curve2D

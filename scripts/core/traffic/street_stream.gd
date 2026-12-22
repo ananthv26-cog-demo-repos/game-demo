@@ -9,6 +9,9 @@ const STOP_HALF_WIDTH := 3.7
 const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approaches.
 const STOP_CENTER := 11.18 + CAR_RADIUS
 const BRAKING_DISTANCE := 11.2
+const QUEUE_SPEED := 3.0
+const HEADWAY := 6.2 # Longest coupe plus a standing gap.
+const EXIT_CLEARANCE := STOP_CENTER - CORNER + HEADWAY
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}
@@ -50,15 +53,7 @@ func _physics_process(delta: float) -> void:
 	if refresh <= 0.0 or world.focus.distance_to(last_focus) > 40.0:
 		_stream(world.focus)
 		refresh = 0.45
-	# Resolve contenders before moving anyone. A follower must never own a
-	# crossing while the car ahead waits for that same crossing.
-	for car in cars:
-		if car.yield_at - car.distance < BRAKING_DISTANCE and not reservations.has(car.junction):
-			var first := car
-			for other in cars:
-				if other.junction == car.junction and other.stop_line - other.distance < first.stop_line - first.distance:
-					first = other
-			reservations[car.junction] = first
+	_admit(delta)
 	for car in cars:
 		var remaining := car.stop_line - car.distance
 		var to_stop := car.yield_at - car.distance
@@ -73,6 +68,36 @@ func _physics_process(delta: float) -> void:
 			_route(car, car.next_lane, car.distance - car.path.get_baked_length())
 	if tram:
 		tram.shuttle(world, delta)
+
+
+# Only compete at the head of a lane, and leave room beyond the far crosswalk.
+func _clear_exit(car: Driver) -> bool:
+	for other in cars:
+		if other.junction == car.junction and other.approach == car.approach \
+				and other.distance > car.distance:
+			return false
+		if other.approach == car.junction and other.junction == car.next_lane[-1] \
+				and other.distance < EXIT_CLEARANCE \
+				and (other.speed < QUEUE_SPEED or other.yield_at < EXIT_CLEARANCE + HEADWAY):
+			return false
+	return true
+
+
+func _admit(delta: float) -> void:
+	# Accumulate approach time even when the exit is blocked, but never hold the box.
+	var leaders: Dictionary[Vector2, Driver] = {}
+	for car in cars:
+		var gap := car.yield_at - car.distance
+		if gap >= BRAKING_DISTANCE:
+			continue
+		car.waited += delta
+		if reservations.has(car.junction) or not _clear_exit(car):
+			continue
+		var first: Driver = leaders.get(car.junction)
+		if not first or car.waited > first.waited or (car.waited == first.waited
+				and gap < first.yield_at - first.distance):
+			leaders[car.junction] = car
+	reservations.merge(leaders)
 
 
 func _yield_to_tram(car: Driver) -> bool:
@@ -125,8 +150,9 @@ func _stream(focus: Vector2) -> void:
 			for lane in cells.get(cell + Vector2i(x, z), []):
 				var mid: Vector2 = lane[0].lerp(lane[-1], 0.5)
 				if mid.distance_to(focus) < 230:
-					nearby.append([mid.distance_to(focus) + rng.randf_range(0, 35), lane])
-					if mid.distance_to(focus) < 120 and lane[0].distance_to(lane[-1]) > 95:
+					var rank := mid.distance_to(focus) + rng.randf_range(0, 35) if arrival else rng.randf()
+					nearby.append([rank, lane])
+					if arrival and mid.distance_to(focus) < 120 and lane[0].distance_to(lane[-1]) > 95:
 						nearby.append([mid.distance_to(focus) + 35, lane])
 	nearby.sort_custom(func(a, b): return a[0] < b[0])
 	for entry in nearby:
@@ -140,6 +166,8 @@ func _stream(focus: Vector2) -> void:
 		if radius < (16 if arrival else 138) or radius > 220:
 			continue
 		if not arrival and (lane[-1] - lane[0]).dot(focus - p) < 0:
+			continue
+		if not arrival and _busy(lane):
 			continue
 		var car := Driver.new()
 		_route(car, lane, offset)
@@ -161,6 +189,18 @@ func _stream(focus: Vector2) -> void:
 			break
 
 
+# Distribute incoming trips across the stream boundary instead of feeding
+# the same queue every time a car leaves the simulation.
+func _busy(lane: PackedVector2Array) -> bool:
+	var count := 0
+	for car in cars:
+		if car.junction == lane[-1]:
+			count += 1
+			if count >= 3 or (car.approach == lane[0] and car.speed < QUEUE_SPEED):
+				return true
+	return false
+
+
 func _clear(p: Vector2) -> bool:
 	if tram and tram.xz().distance_to(p) < 12:
 		return false
@@ -172,12 +212,18 @@ func _clear(p: Vector2) -> bool:
 
 func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
+	car.approach = lane[0]
+	car.waited = 0
 	var incoming := lane[-2].direction_to(lane[-1])
 	var best := -INF
 	for candidate: PackedVector2Array in exits[car.junction]:
 		if candidate[-1] == lane[0]:
 			continue
+		# Prefer a less loaded destination without forcing turns or changing cruise speed.
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
+		for other in cars:
+			if other.junction == candidate[-1]:
+				score -= 0.4
 		if score > best:
 			car.next_lane = candidate
 			best = score

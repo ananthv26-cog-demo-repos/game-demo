@@ -470,6 +470,41 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_junction_queue(stream)
+
+
+func _test_junction_queue(stream: Traffic) -> void:
+	var leader := Traffic.Driver.new()
+	var follower := Traffic.Driver.new()
+	var cross := Traffic.Driver.new()
+	var downstream := Traffic.Driver.new()
+	stream.cars.assign([follower, leader, cross, downstream])
+	for car in stream.cars:
+		car.approach = Vector2.LEFT * 50
+		car.junction = Vector2.ZERO
+		car.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT * 30])
+		car.yield_at = 30
+		car.distance = 30
+	follower.distance -= 6
+	follower.waited = 10
+	leader.waited = 5
+	cross.approach = Vector2.UP * 50
+	cross.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.DOWN * 50])
+	downstream.approach = Vector2.ZERO
+	downstream.junction = leader.next_lane[-1]
+	downstream.distance = 4
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == cross, "blocked exit lets cross traffic through")
+	stream._release(cross)
+	downstream.distance = 16
+	leader.distance -= 1
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == leader, "oldest lane head wins, not follower or nearest")
+	_check(stream._busy(leader.next_lane), "no replenishment into a stopped queue")
+	for car in stream.cars:
+		stream._release(car)
+		car.free()
+	stream.cars.clear()
 
 
 func _test_streaming() -> void:
