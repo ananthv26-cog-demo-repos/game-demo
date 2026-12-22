@@ -286,7 +286,7 @@ func _stop_and_take(span: Node3D, lane_index: int, site: Vector3) -> void:
 			break
 	_check(driver and driver.speed == 0, "Moving driver stops for the player at %s" % site)
 	if driver and driver.speed == 0:
-		var coach: Node3D = driver.coach
+		var coach := driver.find_child("Coachwork", true, false)
 		var door := driver.to_global(Vector3(1.8 if lane_index else -1.8, 0, 0))
 		var corner := door - driver.global_basis.z * 3.5
 		for goal: Vector3 in [corner, door]:
