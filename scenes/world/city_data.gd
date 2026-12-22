@@ -81,11 +81,25 @@ func roads_in(area: Rect2) -> Array[PackedVector2Array]:
 
 ## Indexed by polygon centroid. First ring is the exterior, others are courtyards.
 func footprints_in_cell(cell: Vector2i) -> Array[Dictionary]:
+	return parse_footprints(footprint_record(cell))
+
+
+## Main thread only: every lookup shares one file cursor. Empty outside the survey.
+func footprint_record(cell: Vector2i) -> Array:
+	if not _blocks.has(cell):
+		return []
+	_file.seek(_blocks[cell])
+	var size := _file.get_32()
+	return [size, _file.get_buffer(_file.get_32())]
+
+
+## Safe on a worker thread.
+static func parse_footprints(record: Array) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	if _blocks.has(cell):
-		_file.seek(_blocks[cell])
-		for record in JSON.parse_string(_unpack().get_string_from_utf8()):
-			result.append({"id": record[0], "rings": record[1].map(_path)})
+	if record:
+		var bytes: PackedByteArray = record[1].decompress(record[0], FileAccess.COMPRESSION_DEFLATE)
+		for lot in JSON.parse_string(bytes.get_string_from_utf8()):
+			result.append({"id": lot[0], "rings": lot[1].map(_path)})
 	return result
 
 

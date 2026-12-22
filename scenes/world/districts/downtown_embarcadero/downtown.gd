@@ -68,6 +68,11 @@ func _anchor(label: String, p: Vector2, yaw: float, y := INF) -> Node3D:
 	return anchor
 
 
+func _exit_tree() -> void:
+	if blocks:
+		blocks.finish()
+
+
 func _process(_delta: float) -> void:
 	blocks.stream(self, world.focus)
 	market.stream(world.focus)
