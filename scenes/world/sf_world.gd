@@ -114,8 +114,9 @@ func teleport_to_pin() -> String:
 	_traveling = true
 	focus = destination
 	var landing := Vector3.INF
+	var search := preload("res://scenes/world/atlas_landing.gd").new()
 	if await _prepare_landing() and is_instance_valid(player):
-		landing = load("res://scenes/world/atlas_landing.gd").find(data, player, destination)
+		landing = search.find(data, player, destination)
 	if not landing.is_finite():
 		focus = origin
 		await _prepare_landing()
@@ -131,6 +132,8 @@ func teleport_to_pin() -> String:
 	focus = Vector2(landing.x, landing.z)
 	if focus.distance_to(waypoint) > 0.5:
 		var facing := focus - waypoint
+		if facing.length() > 4 and waypoint != BRIDGE:
+			facing = search.facing(focus, waypoint)
 		player.rotation.y = atan2(facing.x, facing.y)
 		player.camera.yaw = player.rotation.y
 		player.camera.track(0.0, 0.0, false, false)

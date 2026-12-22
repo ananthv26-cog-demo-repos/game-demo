@@ -66,6 +66,18 @@ func _bay_walk_atlas() -> void:
 	var atlas := city.get_node("DistrictMap/Atlas")
 	atlas.toggle()
 	_check(paused and atlas.can_process(), "Bay Walk pauses gameplay but keeps the atlas interactive")
+	city.waypoint = Vector2(-1906.152, -635.7253)
+	await atlas._teleport()
+	var player := walk.get_node("Player") as CharacterBody3D
+	var eyes := player.position + Vector3.UP * 1.5
+	var front := Vector3.FORWARD.rotated(Vector3.UP, player.camera.yaw)
+	var ray := PhysicsRayQueryParameters3D.create(eyes, eyes + front * 4, 1)
+	for i in 60:
+		await physics_frame
+	_check(not paused and city.focus.distance_to(city.waypoint) < 48
+			and player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),
+			"North Beach landing faces open space, not the pinned wall")
+	atlas.toggle()
 	city.waypoint = Vector2(-2158.09, 3287.805)
 	await atlas._teleport()
 	_check(not paused and not city.is_map_open() and city.focus.distance_to(city.waypoint) < 10,
