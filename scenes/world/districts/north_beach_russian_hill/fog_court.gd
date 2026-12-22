@@ -43,7 +43,8 @@ func build(parent: Node3D, frontages: RefCounted) -> void:
 			flowers.rotation.y = PI / 2
 			flowers.scale *= 1.68
 			parent.add_child(flowers)
-	var shop := preload("res://scenes/interiors/north_beach_fog_court.tscn").instantiate() as Node3D
+	# Load the inherited shop on the main thread, outside the district loader job.
+	var shop := load("res://scenes/interiors/north_beach_fog_court.tscn").instantiate() as Node3D
 	shop.position = Vector3(136, 52.1, 34.5)
 	shop.rotation.y = PI / 2
 	parent.add_child(shop)
