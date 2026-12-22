@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
+const Voice := preload("res://scripts/npc/voice.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -15,6 +16,9 @@ var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
 var conversation: Callable
+var voice: Voice
+var panel: PanelContainer
+var subtitle: Label
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -37,7 +41,12 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
-	_lines = profile.slice(4)
+	if profile[4] is Dictionary:
+		voice = Voice.new(profile[4])
+		add_child(voice)
+		_lines = voice.recordings.keys()
+	else:
+		_lines = profile.slice(4)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -70,9 +79,30 @@ func _ready() -> void:
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
 	add_child(_caption)
+	if voice:
+		_setup_subtitles()
 	if is_in_group(&"dog_walker"):
 		_visual.holding_leash = true
 		add_child(Dog.new(_visual, hash(home)))
+
+
+func _setup_subtitles() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	panel = PanelContainer.new()
+	layer.add_child(panel)
+	panel.theme = preload("res://themes/sf_cyberpunk_theme.tres")
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle = Label.new()
+	panel.add_child(subtitle)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size",32)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_top -= 175
+	panel.offset_bottom -= 175
+	panel.hide()
 
 
 func _clear(at: Vector3) -> bool:
@@ -98,6 +128,12 @@ func can_talk(player: Node3D) -> bool:
 
 func prompt(active: bool) -> void:
 	_focus = active
+	if panel and state in [State.ROUTINE, State.TALK]:
+		if state == State.ROUTINE:
+			subtitle.text = "E  ·  Talk to " + str(name)
+			_caption.hide()
+		panel.visible = active
+		return
 	if state == State.ROUTINE:
 		_caption.text = "E  ·  Talk to " + str(name)
 		_caption.visible = active
@@ -235,6 +271,9 @@ func end_fight() -> void:
 
 func on_defeated() -> void:
 	state = State.DOWN
+	if voice:
+		voice.stop()
+		panel.hide()
 	_visual.relax()
 	_caption.hide()
 	collision_layer = 0
@@ -252,8 +291,14 @@ func _recover() -> void:
 func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
+	if voice:
+		_until = maxf(seconds, voice.say(line))
 	_caption.text = "%s: %s" % [name, line]
-	_caption.visible = not line.is_empty()
+	if panel:
+		panel.visible = mode == State.TALK
+		if panel.visible:
+			subtitle.text = _caption.text
+	_caption.visible = not line.is_empty() and not (panel and panel.visible)
 
 
 func _physics_process(delta: float) -> void:

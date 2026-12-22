@@ -7,6 +7,7 @@ const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
 const StreetTrees := preload("res://scenes/props/street_tree.gd")
+const CrossingLight := preload("res://scenes/props/crossing_light.gd")
 const TOP := Streets.TOP
 const EAST := Streets.EAST
 const NORTH := Streets.HYDE
@@ -54,6 +55,9 @@ func _ready() -> void:
 		return
 	streets = Streets.new(world.data)
 	blocks = Blocks.new(streets)
+	var traffic := world.get_node_or_null("StreetTraffic")
+	if traffic:
+		blocks.lanes = traffic.exits.values()
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
@@ -92,6 +96,7 @@ func _process(_delta: float) -> void:
 			_square_requested = true
 			for path in SQUARE_SCENES:
 				ResourceLoader.load_threaded_request(path, "PackedScene")
+	_stream(TOP + EAST * 108 - NORTH * 56, _fog_court)
 	_stream(SQUARE, _square)
 	_stream(Blocks.COIT, _pioneer)
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
@@ -229,6 +234,12 @@ func _light(parent: Node3D, pos: Vector3, color: String, radius := 8.0) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 83
 	parent.add_child(lamp)
+
+
+func _fog_court(parent: Node3D) -> void:
+	parent.position = Vector3(TOP.x, 0, TOP.y)
+	parent.rotation.y = EAST.angle() * -1
+	preload("fog_court.gd").new().build(parent, frontages)
 
 
 func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> void:
@@ -414,7 +425,10 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-			_model(parent, LAMP, p, YAW + side * PI / 2)
+			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+			if i == -1 or i == 0:
+				var head := fixture.transform * CrossingLight.HEAD
+				parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 
