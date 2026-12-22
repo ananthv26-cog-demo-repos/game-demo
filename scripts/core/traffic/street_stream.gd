@@ -76,9 +76,13 @@ func _clear_exit(car: Driver) -> bool:
 		if other.junction == car.junction and other.approach == car.approach \
 				and other.distance > car.distance:
 			return false
-		if other.approach == car.junction and other.junction == car.next_lane[-1] \
-				and other.distance < EXIT_CLEARANCE \
-				and (other.speed < QUEUE_SPEED or other.yield_at < EXIT_CLEARANCE + HEADWAY):
+		if other.approach != car.junction or other.junction != car.next_lane[-1]:
+			continue
+		if other.distance < EXIT_CLEARANCE and other.speed < QUEUE_SPEED:
+			return false
+		# A short link has no second queue slot. Follow only once its
+		# leading car can cross the next junction.
+		if other.yield_at < 2 * HEADWAY and reservations.get(other.junction) != other:
 			return false
 	return true
 

@@ -501,6 +501,12 @@ func _test_junction_queue(stream: Traffic) -> void:
 	stream._admit(1.0 / 60.0)
 	_check(stream.reservations.get(Vector2.ZERO) == leader, "oldest lane head wins, not follower or nearest")
 	_check(stream._busy(leader.next_lane), "no replenishment into a stopped queue")
+	downstream.yield_at = 10
+	downstream.distance = 5
+	downstream.speed = 5
+	_check(not stream._clear_exit(leader), "moving car can still fill a short block")
+	stream.reservations[downstream.junction] = downstream
+	_check(stream._clear_exit(leader), "follow once the short block is draining")
 	for car in stream.cars:
 		stream._release(car)
 		car.free()
