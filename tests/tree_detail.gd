@@ -40,6 +40,13 @@ func _run() -> void:
 		_check_tree(tree.get_active_material(0), tree.get_active_material(1), false)
 		_check(tree.mesh.surface_get_array_index_len(0) >= 60000, "Detailed trunk and limbs")
 	_check(crowns.size() == 4, "Four distinct sidewalk crowns")
+	var fall := preload("res://scenes/world/districts/golden_gate_marina/leaf_fall.gd").new()
+	var source: Material = tile.get_child(0).mesh.surface_get_material(Materials.LEAF_SURFACE)
+	fall.set_material_from(source)
+	_check(fall.multimesh.mesh.surface_get_material(0).uv1_scale.y == 0.25,
+		"Each falling leaf samples one atlas row")
+	_check(source.uv1_scale.y == 1.0, "Keep full tree atlas")
+	fall.free()
 	tile.free()
 	sidewalks.free()
 	var cluster := Cluster.new()
