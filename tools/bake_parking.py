@@ -25,6 +25,10 @@ CELL = 64
 # Keep the six free-roam EVs and their door landings clear.
 RESERVED = [(-6555, -1301), (-6521, -1237), (-4463.78, -1176.34),
             (-1337.82, -647.90), (-64, 73), (-2153.51, 3272.79)]
+# Mission Print (7.6 m outside the shop) and North Beach visit (15 m west of Hyde).
+SCRIPTED_STARTS = [(-2137.198, 3279.416), (-2209.288, -817.466)]
+# On foot, at the east end of the Fog Court walk in North Beach.
+FOG_COURT = (-2047.685, -809.289)
 # The ground shader paints the first 16 m red. Allow half a van plus jitter.
 SETBACK = 19.0
 PITCH = 6.25
@@ -87,6 +91,9 @@ def bake(cache):
         paint = rng.randrange(4 if model == 3 and rng.random() < 0.65 else 16)
         if vehicle is not None:
             model, paint = vehicle
+        # Consume the slot's random draws before removing it so the rest of the block stays put.
+        if math.dist(p, FOG_COURT) < 3 or any(math.dist(p, q) < 9 for q in SCRIPTED_STARTS):
+            return False
         cell = tuple(np.floor(p / CELL).astype(int))
         occupied_cells[cell].append(p)
         local = np.rint((p - np.array(cell) * CELL) * 1000)
@@ -195,7 +202,11 @@ def bake(cache):
             out.write(data)
     cover = Image.open(CITY / "cover.png")
     red, green, blue = cover.split()
-    mask = ImageChops.lighter(red, lanes.resize(cover.size, Image.Resampling.BOX))
+    # Blue marks surveyed building footprints. Don't extend parking asphalt
+    # onto a lot: Cow Hollow drops the entire house if its edge hits a road.
+    parking = lanes.resize(cover.size, Image.Resampling.BOX)
+    parking.paste(0, mask=blue.point(lambda value: 255 if value else 0))
+    mask = ImageChops.lighter(red, parking)
     Image.merge("RGB", (mask, green, blue)).save(CITY / "cover.png")
     print(len(cells), "cells;", sum(map(len, cells.values())) // 8, "parked vehicles")
 
