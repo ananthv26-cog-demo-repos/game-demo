@@ -104,8 +104,10 @@ update them; the atlas POI follows the same Saturday [08:00,12:00) rule.
 
 For clock-driven lighting, give SFWorld siblings named `Environment` (a
 `WorldEnvironment` using `sf_cyberpunk_environment.tres`) and `Sun` (a
-`DirectionalLight3D`). The sky, reflections and fog fade from rainy dusk to
-night at 18:00–20:00 and back at 05:00–07:00 without changing exposure.
+`DirectionalLight3D`). The sky, reflections, sun and fog ease from night to
+dawn at 05:00–07:00, then to full daylight by 09:00. The sun drops west from
+16:30 to golden hour at 18:00. The warm horizon fades into blue hour by
+19:30 and night by 20:00 without changing exposure or wetting the roads.
 Applying an explicit environment preset overrides the clock for that sky;
 district fixtures still follow city time.
 

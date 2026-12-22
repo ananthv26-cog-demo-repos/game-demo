@@ -36,7 +36,7 @@ func build() -> void:
 			var style := rng.randi_range(0, 8)
 			while previous >= 0 and elevations.MARINA[style] == elevations.MARINA[previous]:
 				style = (style + 1) % 9
-			place("Flat%d" % style, door, PI + GRID)
+			place("Flat%d" % style, door, PI + GRID, 1.0, 1650)
 			previous = style
 			var height := 9.8 + 0.27 * (style % 3)
 			solid(door + south * 6 + Vector3.UP * (height * 0.5 - 1), Vector3(10, height + 2, 12), GRID)
