@@ -472,6 +472,49 @@ func _test_traffic() -> void:
 	_test_stop_offsets(stream)
 
 
+func _test_market_boulevard() -> void:
+	# Inspect the submitted boxes before the headless renderer discards instance transforms.
+	var anchor := Node3D.new()
+	var boulevard = load("res://scenes/world/districts/downtown_embarcadero/boulevard.gd").new(anchor)
+	boulevard.build(world)
+	var paint: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	var direction := Vector2(-1360.01, 1367.78).normalized()
+	for batch in ["concrete:box", "metal:box"]:
+		for piece in boulevard.batches[batch]:
+			var box: Transform3D = piece[0]
+			if box.origin.length() < 1000:
+				continue
+			if batch == "concrete:box":
+				paint.append(box.affine_inverse())
+			elif piece[1] == Color("bec9c5"):
+				rails.append(box.affine_inverse())
+	anchor.free()
+	var coverage := func(boxes: Array[Transform3D], along: float, across: float) -> int:
+		var p := direction * along + direction.orthogonal() * across
+		var sample := Vector3(p.x, world.ground_height(p) + 0.005, p.y)
+		var hits := 0
+		for inverse in boxes:
+			if AABB(-Vector3.ONE / 2, Vector3.ONE).has_point(inverse * sample):
+				hits += 1
+		return hits
+	for side: int in [-1, 1]:
+		for along in [1035, 1540, 1562, 1580, 1635, 1685, 1730, 1790, 1810, 1850, 1900]:
+			_check(coverage.call(paint, along, side * 8.2) == 1, "single Market edge at %d" % along)
+		for dash in [1032, 1560, 1572, 1632, 1680, 1740, 1788, 1812, 1896]:
+			_check(coverage.call(paint, dash, side * 4.92) == 1 and coverage.call(paint, dash + 6, side * 4.92) == 0,
+				"Market dash and gap at %d" % dash)
+		for junction: float in [1652.12, 1762.46]:
+			for offset in [1.17, 2.61]:
+				_check(coverage.call(rails, junction, side * offset) == 1, "rail through %s" % junction)
+			_check(coverage.call(paint, junction, side * 8.2) == 0, "open Market junction at %s" % junction)
+			for across in [-8.1, -4.92, 0.0, 4.92, 8.1]:
+				_check(coverage.call(paint, junction + side * 11, across) == 1
+					and coverage.call(paint, junction + side * 12, across) == 0
+					and coverage.call(paint, junction + side * 14, across) == 1,
+					"single parallel crossing at %s, offset %s" % [junction, across])
+
+
 func _test_streaming() -> void:
 	var terrain := world.get_node("Terrain")
 	_check(await _wait_for_district("downtown_embarcadero"), "spawn district")
@@ -497,6 +540,7 @@ func _test_streaming() -> void:
 			hit = space.intersect_ray(ray)
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
 	slab.free()
+	_test_market_boulevard()
 	_test_birds()
 	world.focus = Vector2(-2740, -800)
 	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")

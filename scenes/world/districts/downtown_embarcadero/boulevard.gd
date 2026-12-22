@@ -1,8 +1,12 @@
 extends "kit.gd"
 
 const PATINA := "285854"
-const AXIS := Vector2(-1101.438, 1107.674)
+const SIXTH := Vector2(-1360.01, 1367.78)
 const STOPS := [0, 108, 193, 218, 327, 436, 546, 584, 665, 822, 907, 1008, 1077, 1220, 1375, 1562]
+# Shared nodes of the paired DataSF carriageways. The 1,562 m split has no side street.
+const JUNCTIONS := [Vector2(-1165.27, 1171.17), Vector2(-1242.76, 1249.73), SIXTH]
+const EDGE := 8.2
+const DIVIDER := 4.92
 
 var world: Node3D
 var crown: Mesh
@@ -11,7 +15,7 @@ var crown: Mesh
 func build(city: Node3D) -> void:
 	world = city
 	crown = _leaves()
-	var direction := AXIS.normalized()
+	var direction := SIXTH.normalized()
 	var across := direction.orthogonal()
 	# Round both corners of the F line, leaving the clock approach pedestrian-only.
 	var steuart := Vector2(84.53, 87.52)
@@ -19,12 +23,12 @@ func build(city: Node3D) -> void:
 	var entry := direction * 18
 	var turn := steuart.normalized() * 18
 	var exit := steuart + steuart.direction_to(don_chee) * 18
-	_tracks(AXIS, entry, true)
-	_tracks(entry, turn, false, Vector2.ZERO)
+	_market(entry)
+	_tracks(entry, turn, Vector2.ZERO)
 	_tracks(turn, steuart - turn)
-	_tracks(steuart - turn, exit, false, steuart)
+	_tracks(steuart - turn, exit, steuart)
 	_tracks(exit, don_chee)
-	for distance in range(14, 1562, 15):
+	for distance in range(14, STOPS.back(), 15):
 		var near_crossing := false
 		for crossing in STOPS:
 			if abs(distance - crossing) < 14:
@@ -105,9 +109,46 @@ func ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, world.ground_height(p), p.y)
 
 
-func _tracks(a: Vector2, b: Vector2, lined := false, corner := Vector2.INF) -> void:
+func _market(entry: Vector2) -> void:
+	var direction := SIXTH.normalized()
+	var across := direction.orthogonal()
+	_tracks(SIXTH, entry)
+	var start := entry.length()
+	for node: Vector2 in JUNCTIONS:
+		var junction := node.dot(direction)
+		var end := junction - 15.0
+		for side: int in [-1, 1]:
+			var edge := across * (side * EDGE)
+			_paint(direction * start + edge, direction * end + edge, 0.11, "ffce42")
+			# Keep the 3 m dash / 9 m gap phase relative to Steuart, not each block.
+			var divider := across * (side * DIVIDER)
+			var dash := start + fposmod(23.0 - start, 12.0)
+			while dash + 3.0 <= end:
+				_paint(direction * dash + divider, direction * (dash + 3.0) + divider, 0.12, IVORY)
+				dash += 12.0
+			# The terrain already marks the side streets. Only cross Market here.
+			if node == SIXTH and side > 0:
+				continue
+			for distance: float in [11.0, 14.0]:
+				var center := direction * (junction + side * distance)
+				_paint(center - edge, center + edge, 0.22, IVORY)
+		start = junction + 15.0
+
+
+# Follow the grade in short chords, with paint below the heads of the rails.
+func _paint(a: Vector2, b: Vector2, width: float, tint: String) -> void:
+	var count := ceili(a.distance_to(b) / 6.0)
+	var p := ground(a)
+	for i in count:
+		var q := ground(a.lerp(b, float(i + 1) / count))
+		var basis := Basis.looking_at(q - p)
+		part(STONE, (p + q) / 2, Vector3(width, 0.05, p.distance_to(q)), tint, "box", basis.get_euler())
+		p = q
+
+
+func _tracks(a: Vector2, b: Vector2, corner := Vector2.INF) -> void:
 	var side := a.direction_to(b).orthogonal()
-	var count := ceili(a.distance_to(b) / 3)
+	var count := ceili(a.distance_to(b) / 6)
 	if corner.is_finite():
 		count = 32
 		side = a.direction_to(corner).orthogonal()
@@ -123,11 +164,6 @@ func _tracks(a: Vector2, b: Vector2, lined := false, corner := Vector2.INF) -> v
 			next_side = start.direction_to(end).orthogonal()
 		for offset in [-2.61, -1.17, 1.17, 2.61]:
 			beam(ground(p + side * offset), ground(q + next_side * offset), 0.094, "bec9c5")
-		if lined:
-			for offset in [-8.2, 8.2]:
-				beam(ground(p + side * offset), ground(q + side * offset), 0.11, "ffce42", STONE)
-				if i % 4 == 0:
-					beam(ground(p + side * offset * 0.6), ground(q + side * offset * 0.6), 0.12, IVORY, STONE)
 		p = q
 		side = next_side
 
