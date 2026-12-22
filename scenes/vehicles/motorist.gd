@@ -34,6 +34,11 @@ func _ready() -> void:
 	position = Vector3(0, 0.46, -0.46) - to_local(_rig.to_global(hips))
 
 
+func update_contacts(_standing := false) -> void:
+	# Seated drivers have no floor contact; their parent is a vehicle.
+	contacts.hide()
+
+
 func displace(player: CharacterBody3D, car: Node3D, feet: Vector3) -> void:
 	var owner := Resident.new()
 	owner.configure([profile[0], "driver", "wary", profile[1],

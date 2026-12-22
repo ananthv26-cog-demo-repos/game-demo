@@ -66,6 +66,80 @@ func interact() -> void:
 	await frames(2)
 
 
+func parking_bodies() -> Array[RID]:
+	var bodies: Array[RID] = []
+	for tile: StaticBody3D in world.get_node("CurbParking").get_children():
+		bodies.append(tile.get_rid())
+	return bodies
+
+
+func check_crossing(space: PhysicsDirectSpaceState3D) -> void:
+	var junction := Transform3D(Basis(Vector3.UP,0.082),Vector3(-2173.89,7.8,3278.97))
+	# The old 3.6 m probes sit beyond the parking stripe. Keep checking for
+	# station fixtures there, and test the full through lanes including cars.
+	var lanes := PhysicsShapeQueryParameters3D.new()
+	lanes.collision_mask = 1
+	var box := BoxShape3D.new()
+	box.size = Vector3(6.5,0.1,72)
+	lanes.shape = box
+	lanes.transform = junction
+	check(space.intersect_shape(lanes,1).is_empty(),"Clear Mission travel lanes")
+	for side in [-1,1]:
+		var lane := PhysicsRayQueryParameters3D.create(junction*Vector3(side*3.6,0,36),
+			junction*Vector3(side*3.6,0,-36),1,parking_bodies())
+		check(space.intersect_ray(lane).is_empty(),"Clear Mission curb of fixtures")
+		var crosswalk := PhysicsRayQueryParameters3D.create(junction*Vector3(-13,0,side*10),
+			junction*Vector3(13,0,side*10),1)
+		check(space.intersect_ray(crosswalk).is_empty(),"Clear 16th St crossing")
+
+
+func check_station(station: Node3D) -> void:
+	var id := str(station.name)
+	walker.transform = station.global_transform.translated_local(Vector3(0,1,10))
+	walker.velocity = Vector3.ZERO
+	await frames(36)
+	var commuters := station.find_children("*","CharacterBody3D",false,false)
+	check(commuters.size() == 3,id+" has independent rush-hour routes")
+	var saw_stairs := false
+	Input.action_press("move_forward")
+	for i in 314:
+		await physics_frame
+		for commuter in commuters:
+			var p := station.to_local(commuter.global_position)
+			if p.y < -0.8 and p.y > -3 and p.z < -1.5 and p.z > -6:
+				saw_stairs = true
+	Input.action_release("move_forward")
+	await frames(20)
+	var bottom := station.to_local(walker.position)
+	check(saw_stairs,id+" commuters traverse stairs")
+	check(walker.is_on_floor() and bottom.z < -8 and absf(bottom.y+station.DEPTH)<0.04,
+		id+" walk from crossing to landing: "+str(bottom))
+	Input.action_press("move_back")
+	await frames(250)
+	Input.action_release("move_back")
+	await frames(22)
+	var street := station.to_local(walker.position)
+	check(street.z > 2 and absf(street.y)<0.04,id+" walk back to street: "+str(street))
+	if station.northeast:
+		var path := PhysicsRayQueryParameters3D.create(station.to_global(Vector3(4.92,1.2,-1.5)),
+			station.to_global(Vector3(4.92,1.2,2.85)),1)
+		check(walker.get_world_3d().direct_space_state.intersect_ray(path).is_empty(),
+			"Clear walk under the canopy from the bike dock")
+		walker.position = station.to_global(station.STREET+Vector3.UP*0.1)
+		await frames(16)
+		check(station._prompt.visible,"Lift prompt at street")
+		walker.controls_enabled = false
+		await interact()
+		check(not station._prompt.visible and station.to_local(walker.position).y > -0.1,"Lift respects disabled controls")
+		walker.controls_enabled = true
+		await interact()
+		await frames(15)
+		check(station.to_local(walker.position).distance_to(station.LANDING)<0.1 and walker.is_on_floor(),"Elevator down")
+		await interact()
+		await frames(15)
+		check(station.to_local(walker.position).distance_to(station.STREET)<0.1 and walker.is_on_floor(),"Elevator up")
+
+
 func check_fronts(site: Node3D) -> void:
 	var fronts := world.find_child("MissionFronts", true, false) as Node3D
 	check(fronts != null, "16th Street buildings stream with their survey cell")
@@ -98,8 +172,9 @@ func check_aurora(site: Node3D) -> void:
 	query.collision_mask = 1
 	var box := BoxShape3D.new()
 	query.shape = box
-	# Sweep the walking strip and the parking envelope at the street grade.
-	for z in [3.8,7.5]:
+	# Only the parking envelope may contain cars, never the walk or travel lane.
+	for z in [3.8,7.5,10.1]:
+		query.exclude = parking_bodies() if z == 7.5 else []
 		box.size = Vector3(2,1.94,1.55 if z < 5 else 2.18)
 		for x in range(10,46,2):
 			var at: Vector3 = row.ground(x+1,z)+Vector3.UP*1.1
@@ -327,12 +402,16 @@ func run() -> void:
 	var ray := PhysicsRayQueryParameters3D.create(pad.global_position+Vector3.UP*20,pad.global_position-Vector3.UP,1)
 	var hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty() and hit.position.distance_to(pad.global_position)<0.1,"Unobstructed landing surface")
+	check_crossing(space)
+	for id in ["BartNE","BartSW"]:
+		await check_station(site.get_parent().get_node(id))
 	check_fronts(site)
 	walker.position = Vector3(SITES.Spool[0].x,4,SITES.Spool[0].y)
 	await frames(20)
 	check(not world.find_child("MissionFronts", true, false), "16th Street unloads on leaving Mission")
 	check(not world.has_node("Districts/soma_mission/Aurora"),"Shopfronts unload on departure")
 	var campus := world.get_node("Districts/soma_mission/Tidal")
+	check(not campus.get_parent().has_node("BartNE") and not campus.get_parent().has_node("BartSW"),"Plazas stream out")
 	await test_spool(world.get_node("Districts/soma_mission/Spool"))
 	walker.free()
 	check(campus.is_physics_processing(),"Night flybys")

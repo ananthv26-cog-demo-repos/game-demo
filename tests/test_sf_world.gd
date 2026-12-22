@@ -920,6 +920,7 @@ func _test_streaming() -> void:
 	_test_skyline()
 	world.focus = Vector2(-2170, 3260)
 	_check(await _wait_for_district("soma_mission"), "stream south")
+	await _test_soma_blocks(districts.get_node("soma_mission"))
 	await process_frame
 	var bound := false
 	for tile in terrain.get_children():
@@ -1096,6 +1097,37 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 			_check(nearby >= 2, "two parked cars within 20 m of Breakwater spawn")
 		if focus == HYDE:
 			_check(runs.x >= 1 and runs.y >= 1 and runs.z >= 1, "all three continuous curbs occupied")
+
+
+func _test_soma_blocks(district: Node3D) -> void:
+	var gradual := true
+	var deadline := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < deadline:
+		var before := {}
+		for cell in district._cells:
+			before[cell] = district._cells[cell].get_child_count()
+		await process_frame
+		for cell in district._cells:
+			var added: int = district._cells[cell].get_child_count() - before.get(cell, 0)
+			gradual = gradual and (district._distance(cell) < 2 or added <= 1)
+		if district._center != Vector2i.MAX and district._pending.is_empty() and district._job == -1 and district._steps.is_empty():
+			break
+	_check(gradual, "distant blocks add one piece per frame")
+	_check(district._cells.size() == 25, "every nearby block streams in")
+	var shells := 0
+	for cell in district._cells:
+		var solid := 0
+		var drawn := 0
+		for part in district._cells[cell].get_children():
+			if part is StaticBody3D:
+				var size: int = part.get_child(0).shape.get_faces().size()
+				_check(size <= district.Blocks.SHELL_INDICES, "small shell at %s" % cell)
+				solid += size
+				shells += 1
+			elif part is MeshInstance3D and part.name != &"StreetFaces":
+				drawn = part.mesh.surface_get_array_index_len(0)
+		_check(solid == drawn, "collision matches buildings at %s" % cell)
+	_check(shells > 0, "building shells")
 
 
 func _test_terrain(data: CityData) -> void:

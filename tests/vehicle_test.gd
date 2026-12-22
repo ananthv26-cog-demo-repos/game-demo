@@ -466,6 +466,8 @@ func _traffic_theft() -> void:
 		traffic.add_child(motor)
 		traffic.cars.append(motor)
 		traffic.reservations[motor.junction] = motor
+		motor.departure = Vector2(15 * kind, 35)
+		traffic.reservations[motor.departure] = motor
 		player.position = motor.position + Vector3.LEFT * 1.8
 		var coach := motor.coach
 		for i in 4:
@@ -482,6 +484,7 @@ func _traffic_theft() -> void:
 		var car := cars._preview
 		_check(car and car.prompt.visible and "Occupied" in car.prompt.text
 			and cars.marker == motor.position and motor.held_at_door, "Stopped driver and door locator")
+		_check(not car._motorist().contacts.visible, "Seated motorists do not project footsteps onto the street")
 		await _press_f()
 		_check(car and car.driver == player and car.is_ancestor_of(coach)
 			and traffic.cars.is_empty() and traffic.reservations.is_empty(), "Handoff preserves model and releases lane")
