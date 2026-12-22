@@ -85,6 +85,8 @@ func _guidance(at: Vector2) -> void:
 				cue = "Pull over right"
 			elif arrow.y > 0.65:
 				cue = "Turn around"
+			elif route.keep_right:
+				cue = "Keep right"
 			elif absf(arrow.x) > 0.75:
 				cue = "Right now" if arrow.x > 0 else "Left now"
 			elif route.turn != 0:

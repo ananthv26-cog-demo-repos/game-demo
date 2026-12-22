@@ -4,6 +4,7 @@ extends RefCounted
 
 const SIDEWALK := 13.0
 const CURB := 6.5
+const DIVIDED_WIDTH := 26.0
 const CityData := preload("res://scenes/world/city_data.gd")
 # The marked curb is red for the first 16 m (ground.gdshader). Leave
 # room for the full EV and a few metres of stopping error either way.
@@ -28,12 +29,14 @@ var course := Vector2.ZERO
 var rerouted := 0.0
 var arrived := false
 var final_leg := false
+var keep_right := false
 var curb := Curb.NONE
 
 var _car := AStar2D.new()
 var _walk := AStar2D.new()
 var _ids: Dictionary[Vector2, int] = {}
 var _segments: Array[PackedVector2Array] = []
+var _opposite: Dictionary[Vector2, PackedVector2Array] = {}
 var _turns: Dictionary[Vector2, float] = {}
 var _last_search := Vector2.INF
 var _end := PackedVector2Array()
@@ -42,6 +45,13 @@ var _end := PackedVector2Array()
 func _init(exits: Dictionary, city: CityData) -> void:
 	for lanes: Array in exits.values():
 		for lane: PackedVector2Array in lanes:
+			# Only pair lanes sharing both junctions. Nearby parallel streets
+			# and standalone one-ways must still detect wrong-way travel.
+			for reverse: PackedVector2Array in exits.get(lane[-1], []):
+				if reverse[-1] == lane[0] and reverse[1] != lane[-2]:
+					for j in range(1, lane.size() - 1):
+						_opposite[lane[j]] = reverse
+					break
 			for i in range(1, lane.size()):
 				var a := _id(lane[i - 1])
 				var b := _id(lane[i])
@@ -94,8 +104,24 @@ func _nearest(point: Vector2, best: float, heading := Vector2.ZERO) -> PackedVec
 	return result
 
 
+func _driving_start(origin: Vector2, forward: Vector2) -> PackedVector2Array:
+	var edge := _nearest(origin, 9.0, forward)
+	if edge.is_empty():
+		return edge
+	var other: PackedVector2Array = _opposite.get(edge[0], _opposite.get(edge[1], PackedVector2Array()))
+	if other.is_empty() or other[0].direction_to(other[-1]).dot(forward) < 0.75:
+		return edge
+	var best := DIVIDED_WIDTH
+	for i in range(1, other.size()):
+		var p := Geometry2D.get_closest_point_to_segment(origin, other[i - 1], other[i])
+		if origin.distance_to(p) < best and other[i - 1].direction_to(other[i]).dot(forward) > 0.5:
+			best = origin.distance_to(p)
+			edge = [other[i - 1], other[i], p]
+	return edge
+
+
 func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
-	var start := _nearest(origin, SIDEWALK if not driving else 9.0, forward if driving else Vector2.ZERO)
+	var start := _driving_start(origin, forward) if driving else _nearest(origin, SIDEWALK)
 	var end := _end
 	if start.is_empty() or end.is_empty():
 		return []
@@ -186,6 +212,7 @@ func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: f
 	arrived = not car and remaining <= (4.5 if arrived and not changed else 3.0)
 	final_leg = not car and remaining <= 17.0
 	curb = Curb.NONE
+	keep_right = false
 	if changed:
 		_end = _destination_edge() if pin.is_finite() else PackedVector2Array()
 	if car and not _end.is_empty():
@@ -251,7 +278,7 @@ func _find_turns() -> void:
 
 ## Trim only the local prefix so passing a parallel street never skips a block.
 func _advance(origin: Vector2, forward: Vector2) -> bool:
-	var best := SIDEWALK
+	var best := DIVIDED_WIDTH
 	var first := -1
 	var closest := Vector2.ZERO
 	var distance := 0.0
@@ -263,7 +290,8 @@ func _advance(origin: Vector2, forward: Vector2) -> bool:
 		# past the far curb of a missed turn.
 		var alongside := axis.dot(forward) > 0.5 and axis.dot(origin - path[i]) < CURB
 		var entering := axis.dot(origin - path[i - 1]) < 0 and absf(axis.cross(origin - p)) < CURB
-		if offset < best and (not driving or offset < CURB or alongside or entering):
+		var divided := driving and alongside and _opposite.has(path[i])
+		if offset < best and (offset < SIDEWALK or divided) and (not driving or offset < CURB or alongside or entering):
 			best = origin.distance_to(p)
 			first = i - 1
 			closest = p
@@ -277,4 +305,7 @@ func _advance(origin: Vector2, forward: Vector2) -> bool:
 	path[0] = closest
 	while path.size() > 2 and path[0].distance_to(path[1]) < 0.1:
 		path.remove_at(0)
+	if driving and _opposite.has(path[1]):
+		var tangent := path[0].direction_to(path[1])
+		keep_right = tangent.dot(forward) > 0.75 and tangent.cross(origin - closest) < -CURB
 	return true

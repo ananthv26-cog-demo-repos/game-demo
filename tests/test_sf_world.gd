@@ -362,6 +362,19 @@ func _test_route(atlas: Control) -> void:
 		steady = steady and route.course.dot(south) > 0.7 and route.turn_distance > 450 \
 				and route.remaining < 680 and route.rerouted == 0
 	_check(steady, "stay south through the split SoMa junction without a left/right reversal")
+	for x in [-2220.0, -2202.0]:
+		route.update(Vector2.ZERO, Vector2.INF, false, Vector2.UP, 0)
+		var previous := 590.0
+		var southbound := true
+		for z in range(2743, 2810):
+			route.update(Vector2(x, z), pin, true, Vector2.DOWN, 0.1)
+			southbound = southbound and route.course.y > 0.75 and route.remaining <= previous \
+					and route.rerouted == 0 and route.keep_right == (x > -2210)
+			previous = route.remaining
+		_check(southbound, "both sides of the divided street progress toward Chispa; keep right on left half")
+	route.update(corner - Streets.HYDE * 18, pin, true, Streets.HYDE, 0.1)
+	_check(route.course.dot(Streets.HYDE) < -0.65 and not route.keep_right,
+			"driving north on one-way Hyde still warns to turn around")
 	for z in range(3240, 3286):
 		route.update(Vector2(-2180.8 + (z - 3279) * 0.08, z), pin, true, south, 0.1)
 		steady = steady and route.remaining < 70 and not route.path.is_empty() \
