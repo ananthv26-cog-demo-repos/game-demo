@@ -85,7 +85,8 @@ Street street_at(vec2 p, out float cover_edge) {
 			// new curb. Replace it over the whole surveyed footprint.
 			int pos = offset + 1;
 			float reach = texelFetch(streets, ivec2(pos % 64, pos / 64), 0).w;
-			cover_edge = min(cover_edge, length(vec2(axis, min(end_dist, 0.0))) - width - reach);
+			// End the 3 m fade at the junction, not on the next block.
+			cover_edge = min(cover_edge, max(abs(axis) - width - reach, 3.0 - end_dist));
 			x -= section.x;
 			width += section.y;
 			profile.w = mod(profile.w, 4.0);

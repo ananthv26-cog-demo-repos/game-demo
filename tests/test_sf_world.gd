@@ -138,7 +138,8 @@ func _profiles(point: Vector2) -> Array:
 			var along := direction.dot(point - Vector2(line.r, line.g))
 			var knot := int(profile.a) / 4
 			var reach := image.get_pixel((knot + 1) % 64, (knot + 1) / 64).a
-			cover_edge = absf(direction.cross(point - Vector2(line.r, line.g))) - profile.g - reach
+			var across := absf(direction.cross(point - Vector2(line.r, line.g)))
+			cover_edge = maxf(across - profile.g - reach, 3.0 - minf(along, profile.r - along))
 			profile.a = int(profile.a) % 4
 			var previous := Vector3(6.5, 0, 0)
 			for j in int(image.get_pixel(knot % 64, knot / 64).a):
@@ -221,6 +222,12 @@ func _test_skewed_blocks() -> void:
 				and absf(before.distance - after.distance) < 0.03, "continuous paint across %s" % seam)
 	_check(_keeps_mask(Vector2(-2223.24, -180.87)), "do not extend Broadway through Larkin")
 	_check(_keeps_mask(Vector2(-3722.69, -977.52)), "unreviewed Fillmore split stays masked")
+	# On the next split, coarse asphalt reaches beyond the exclusion capsule.
+	var split := Vector2(-3699.5, -894.75)
+	var cover_edge := INF
+	for entry in _profiles(split):
+		cover_edge = minf(cover_edge, entry[2])
+	_check(cover_edge >= 3.0 and _keeps_mask(split), "no resurfacing beyond the Fillmore block")
 
 
 func _test_leg(node: Vector2, other: Vector2, left: float, right: float) -> void:
