@@ -4,6 +4,14 @@ extends RefCounted
 # Cut two lobes and a tidal throat in the source grid so Jolt, swimmers
 # and the streamed terrain all see the same bank, even after a reload.
 static func restore(heights: PackedByteArray, frame: Rect2, step: int, side: int) -> void:
+	# The survey rasterizes Torpedo Wharf as a solid -1.35 m spit.
+	# Restore the bay floor below the piles, leaving the landfall intact.
+	for z in range(-1620, -1524, step):
+		for x in range(-6688, -6576, step):
+			var cell := Vector2i((Vector2(x, z) - frame.position) / step)
+			var offset := 2 * (cell.x + side * cell.y)
+			if heights.decode_s16(offset) == -135:
+				heights.encode_s16(offset, -700)
 	for z in range(-1280, -1032, step):
 		for x in range(-5552, -4980, step):
 			var north := -1086.41 - (x + 5017.16) * 0.163 - z

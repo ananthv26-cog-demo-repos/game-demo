@@ -1,5 +1,7 @@
 extends SceneTree
-## Real controller, from the north sidewalk out to Tide Ear and back via East Beach.
+## Real controller: road to Tide Ear and East Beach, then West Beach to Torpedo Wharf.
+# Keep the dummy renderer from importing these meshes on a worker during a teleport.
+const WEST := preload("res://scenes/world/districts/golden_gate_marina/presidio.tscn")
 const SECTION := "Districts/golden_gate_marina/EastCrissy"
 var world := preload("res://scenes/world/sf_world.tscn").instantiate()
 var player := preload("res://scenes/player/player.tscn").instantiate()
@@ -51,14 +53,40 @@ func _run() -> void:
 		await _reach(Vector2(-5128 - 7 * sin((z + 1120) * 0.051), z))
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
+	await _west_beach()
 	_check(step < 0.20, "No discontinuity")
-	print("East Crissy: road, pier, beach; largest physics step %.3f m, failed: " % step, failed)
+	print("Crissy: road, pier, beach, Torpedo Wharf; largest physics step %.3f m, failed: " % step, failed)
 	player.queue_free()
 	world.queue_free()
 	await process_frame
 	await process_frame
 	OS.delay_msec(120)
 	quit(int(failed))
+
+
+func _west_beach() -> void:
+	player.position = Vector3(-6615, 0, -1447)
+	player.velocity = Vector3.ZERO
+	var district := "Districts/golden_gate_marina/" + WEST.get_state().get_node_name(0)
+	var deadline := Time.get_ticks_msec() + 20000
+	while not world.has_node(district) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(world.has_node(district), "Stream West Beach")
+	for i in 40:
+		await physics_frame
+	var frame := Transform3D(Basis(Vector3.UP, 1.026), Vector3(-6694, 0.45, -1515))
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var across := PhysicsRayQueryParameters3D.create(
+			frame * Vector3(48, -2.45, -8), frame * Vector3(48, -2.45, 8), 1)
+	_check(space.intersect_ray(across).is_empty(), "Open water between wharf piles")
+	Input.action_press("sprint")
+	await _reach(Vector2(-6699, -1507))
+	for offset in [Vector3.ZERO, Vector3(54, 0, 0), Vector3(108, 0, 0), Vector3(108, 0, 54)]:
+		var goal: Vector3 = frame * offset
+		await _reach(Vector2(goal.x, goal.z))
+		_check(absf(player.position.y - goal.y) < 0.16, "Walk the wharf deck")
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
 
 
 func _reach(goal: Vector2) -> void:

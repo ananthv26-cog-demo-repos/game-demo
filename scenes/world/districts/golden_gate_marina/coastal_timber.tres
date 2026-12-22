@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" load_steps=9 format=3]
+
+[ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/air_station.gdshader" id="14"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/diffuse.jpg" id="15"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/nor_gl.jpg" id="16"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_table_001/rough.jpg" id="17"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/diff.jpg" id="18"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/nor_gl.png" id="19"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="20"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/ear.png" id="21"]
+
+[resource]
+shader = ExtResource("14")
+shader_parameter/timber = ExtResource("15")
+shader_parameter/grain = ExtResource("16")
+shader_parameter/rough = ExtResource("17")
+shader_parameter/enamel = ExtResource("18")
+shader_parameter/relief = ExtResource("19")
+shader_parameter/arm = ExtResource("20")
+shader_parameter/lettering = ExtResource("21")

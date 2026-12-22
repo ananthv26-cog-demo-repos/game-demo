@@ -22,9 +22,10 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
-## East Crissy
+## Crissy Field
 
-`models/props/crissy.glb` is original Blender geometry with the wood, concrete
+`models/props/crissy.glb` and `models/props/torpedo_wharf.glb` are original
+Blender geometry with the wood, concrete
 and Presidio maps credited here. `textures/presidio/ear.png` uses rasterized
 DejaVu Sans Bold; `audio/tide_ear.ogg` is an original synthesized soundscape.
 
