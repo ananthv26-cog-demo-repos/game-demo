@@ -5,7 +5,7 @@ const HEIGHTS := preload("heights.json")
 const SPECIAL := ["201006.0000058", "201006.0000687", "201006.0000548", "201006.0003806"]
 const FINISHES := ["8098aa", "a8c5c8", "e4d7bf", "79849e", "e8a383", "7897a9", "cfb9a4"]
 
-## Collider triangles registered per frame. Jolt indexes each strip as it enters the tree.
+## Most collider triangles registered per frame. Jolt indexes each strip as it enters the tree.
 const STRIP := 400
 
 
@@ -126,7 +126,6 @@ func _advance(parent: Node3D, wait := false) -> void:
 func _build(tile: Tile, record: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cuts := PackedInt32Array([0])
 	var count := 0
 	for lot in City.parse_footprints(record):
 		if lot.id in SPECIAL:
@@ -144,23 +143,18 @@ func _build(tile: Tile, record: Array) -> void:
 		if h < 3 or data.height_at(at) < -1:
 			continue
 		var tint := Color(FINISHES[seed_id % FINISHES.size()])
-		count += shell(st, ring, data.height_at(at), h, tint, seed_id % 37)
-		if count - cuts[-1] >= STRIP * 3:
-			cuts.append(count)
+		shell(st, ring, data.height_at(at), h, tint, seed_id % 37)
+		count += 1
 	if not count:
 		return
-	if cuts[-1] < count:
-		cuts.append(count)
 	tile.arrays = st.commit_to_arrays()
 	var faces: PackedVector3Array = tile.arrays[Mesh.ARRAY_VERTEX]
-	for i in range(1, cuts.size()):
-		tile.strips.append(faces.slice(cuts[i - 1], cuts[i]))
+	for start in range(0, faces.size(), STRIP * 3):
+		tile.strips.append(faces.slice(start, start + STRIP * 3))
 
 
 ## Unwrap per street elevation, preserving metre-scale mullions around diagonal lots.
-## Returns the number of vertices added.
-static func shell(st: SurfaceTool, ring: PackedVector2Array, y: float, height: float, tint: Color, phase: int, base := -18.0) -> int:
-	var count := 0
+static func shell(st: SurfaceTool, ring: PackedVector2Array, y: float, height: float, tint: Color, phase: int, base := -18.0) -> void:
 	st.set_color(tint)
 	st.set_uv2(Vector2(height, phase))
 	if Geometry2D.is_polygon_clockwise(ring):
@@ -179,12 +173,9 @@ static func shell(st: SurfaceTool, ring: PackedVector2Array, y: float, height: f
 			var dy := base if index < 2 else height
 			st.set_uv(Vector2(0 if p == a else edge.length(), dy))
 			st.add_vertex(Vector3(p.x, y + dy, p.y))
-		count += 6
 	st.set_normal(Vector3.UP)
 	st.set_tangent(Plane(1, 0, 0, -1))
-	var roof := Geometry2D.triangulate_polygon(ring)
-	for index in roof:
+	for index in Geometry2D.triangulate_polygon(ring):
 		var p := ring[index]
 		st.set_uv(p)
 		st.add_vertex(Vector3(p.x, y + height, p.y))
-	return count + roof.size()

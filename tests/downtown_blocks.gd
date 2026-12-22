@@ -95,7 +95,9 @@ func _check_solid(blocks: Blocks, parent: Node3D) -> void:
 		var faces: PackedVector3Array = tile.get_child(0).mesh.get_faces()
 		var solid := 0
 		for i in range(1, tile.get_child_count()):
-			solid += tile.get_child(i).shape.get_faces().size()
+			var strip: int = tile.get_child(i).shape.get_faces().size()
+			_check(strip <= Blocks.STRIP * 3, "Strip of %d vertices exceeds the frame budget" % strip)
+			solid += strip
 		_check(solid == faces.size(), "Colliders cover every visible triangle")
 		for i in range(0, faces.size(), 3):
 			var middle := (faces[i] + faces[i + 1] + faces[i + 2]) / 3
