@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Pose := preload("res://scripts/animation/outfit_pose.gd")
-const WALK := "res://tests/fixtures/outfit_walk.glb"
+const WALK := "res://assets/models/characters/outfit_walk.glb"
 const WARDROBE := "res://assets/models/characters/outfits.json"
 const FPS := 24
 const FRAME_COUNT := 72
