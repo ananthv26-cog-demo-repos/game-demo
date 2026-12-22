@@ -65,7 +65,10 @@ func melee_impact(received: bool) -> void:
 
 
 func set_outfit(id: String) -> bool:
-	return rig.set_outfit(id)
+	if not rig.set_outfit(id):
+		return false
+	_lower_guard()
+	return true
 
 
 func _water_surface() -> float:
