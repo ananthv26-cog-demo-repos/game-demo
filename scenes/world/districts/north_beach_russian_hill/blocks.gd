@@ -10,14 +10,18 @@ const COIT := Vector2(-981, -875)
 # back corner of the office as well as the sidewalk along Columbus.
 const SQUARE := Vector2(-1365.14, -638.78) + Streets.EAST * 46.5
 const FRONTAGE := Rect2(-15, 8, 48, 18) # East and south from SQUARE.
-const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
+# Packed because Godot 4.4 returns elements of a constant Array through one shared slot,
+# which races when a worker and another thread read it at once.
+const PAINTS: PackedStringArray = ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
 enum Style { CLAPBOARD, ITALIANATE, LODGING, DECO, SOLAR, BAY, SHOPHOUSE }
 # Survey parcels replaced by the Fog Court shop, bridge piers and terraced roof.
-const FOG_COURT := [
+const FOG_COURT: PackedStringArray = [
 	"201006.0025902", "201006.0143466", "201006.0045687", "201006.0027966",
 	"201006.0027691", "201006.0144262", "201006.0166843"
 ]
-const PITCH := [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
+const PITCH: PackedFloat64Array = [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
+# About 1.5 ms each for Jolt to index on the main thread.
+const COLLISION_VERTICES := 1500 * 3
 var finish := Faces.material()
 var frontages: Array[Faces.Lot] = []
 var material := ShaderMaterial.new()
@@ -199,9 +203,25 @@ func install(arrays: Array, cell: Vector2i) -> Node3D:
 		tile.mesh = ArrayMesh.new()
 		tile.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		tile.material_override = material
-		tile.create_trimesh_collision()
 		tile.add_child(Tile.new(frontages, cell, true, finish))
 	return tile
+
+
+func split_collision(arrays: Array) -> Array[PackedVector3Array]:
+	var parts: Array[PackedVector3Array] = []
+	if not arrays.is_empty():
+		var faces: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for start in range(0, faces.size(), COLLISION_VERTICES):
+			parts.append(faces.slice(start, start + COLLISION_VERTICES))
+	return parts
+
+
+func add_collision(body: StaticBody3D, faces: PackedVector3Array) -> void:
+	var collider := CollisionShape3D.new()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	collider.shape = shape
+	body.add_child(collider)
 
 
 func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, bottom: float, height: float, style: Style) -> void:

@@ -20,6 +20,7 @@ var osm := false
 var _heights: PackedByteArray
 var _streets: Dictionary[Vector2i, Array] = {}
 var _blocks: Dictionary[Vector2i, int] = {}
+var _file_lock := Mutex.new()
 var _file := FileAccess.open("res://assets/city/city.sfdata", FileAccess.READ)
 
 
@@ -140,18 +141,21 @@ func roads_in(area: Rect2) -> Array[PackedVector2Array]:
 	return roads
 
 
-## Indexed by polygon centroid. First ring is the exterior, others are courtyards.
+## Safe on worker threads. Indexed by polygon centroid. First ring is the exterior, others are courtyards.
 func footprints_in_cell(cell: Vector2i) -> Array[Dictionary]:
 	return parse_footprints(footprint_record(cell))
 
 
-## Main thread only: every lookup shares one file cursor. Empty outside the survey.
+## Safe on worker threads: lookups take turns on one file cursor. Empty outside the survey.
 func footprint_record(cell: Vector2i) -> Array:
 	if not _blocks.has(cell):
 		return []
+	_file_lock.lock()
 	_file.seek(_blocks[cell])
 	var size := _file.get_32()
-	return [size, _file.get_buffer(_file.get_32())]
+	var record := [size, _file.get_buffer(_file.get_32())]
+	_file_lock.unlock()
+	return record
 
 
 ## Safe on a worker thread.

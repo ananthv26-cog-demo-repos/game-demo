@@ -27,6 +27,8 @@ const SQUARE_SCENES := [
 const LEAF_TINTS := [Color("b1ebbb"), Color("cddd81"), Color("fcfcba"), Color("6baf76")]
 const CELL := 256
 const YAW := 0.164
+const VENUE_COLORS := ["7fffea", "ff6184", "618eff"]
+const STEP_BUDGET_USEC := 3000
 var world: World
 var streets: Streets
 var blocks: Blocks
@@ -36,6 +38,7 @@ var _shrub_leaves_mat: StandardMaterial3D
 var tiles: Dictionary[Vector2i, Node3D] = {}
 var zones := {}
 var _zone_jobs := {}
+var _zone_steps: Array[Dictionary] = []
 var _crooked: Curve2D
 var _initial_load := false
 var pending := -1
@@ -45,6 +48,8 @@ var _square_requested := false
 var _square_assets := {}
 var loading_cell: Vector2i
 var baked: Array
+var _collision_parts: Array[PackedVector3Array] = []
+var _collision_body: StaticBody3D
 
 
 func _ready() -> void:
@@ -80,7 +85,7 @@ func _init_shrub_materials() -> void:
 
 
 func is_streaming_idle() -> bool:
-	return pending == -1 and _zone_jobs.is_empty()
+	return pending == -1 and _collision_parts.is_empty() and _zone_jobs.is_empty() and _zone_steps.is_empty()
 
 
 func _process(_delta: float) -> void:
@@ -101,17 +106,34 @@ func _process(_delta: float) -> void:
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
 	installed_zone = _stream_async(Vector2(-1559.4, -576.45), "_mason", _bake_mason, _install_mason, 440.0, installed_zone)
 	installed_zone = _stream_async(Vector2(-1730, -897), "_valley", _bake_valley, _install_valley, 565.0, installed_zone)
+	if not _zone_steps.is_empty():
+		_run_zone_steps()
+		installed_zone = true
+	var center := Vector2i((world.focus / CELL).floor())
 	if pending != -1 and not installed_zone:
 		if not WorkerThreadPool.is_task_completed(pending):
 			return
 		WorkerThreadPool.wait_for_task_completion(pending)
 		pending = -1
-		tiles[loading_cell] = blocks.install(baked, loading_cell)
-		add_child(tiles[loading_cell])
+		var tile := blocks.install(baked, loading_cell)
+		tiles[loading_cell] = tile
+		add_child(tile)
+		_collision_body = StaticBody3D.new()
+		tile.add_child(_collision_body)
 		baked = []
+		if (loading_cell - center).length_squared() > 2:
+			return
 	elif pending != -1:
 		return
-	var center := Vector2i((world.focus / CELL).floor())
+	if not _collision_parts.is_empty():
+		# Streets within reach become solid at once; distant tiles spread the cost.
+		var near := (loading_cell - center).length_squared() <= 2
+		if installed_zone and not near:
+			return
+		while not _collision_parts.is_empty():
+			blocks.add_collision(_collision_body, _collision_parts.pop_back())
+			if not near:
+				return
 	for cell in tiles.keys():
 		if (cell - center).length_squared() > 13:
 			tiles[cell].queue_free()
@@ -126,14 +148,30 @@ func _process(_delta: float) -> void:
 				nearest = d
 				next = center + offset
 	if next != Vector2i.MAX:
-		# Only the main thread reads the shared, seekable city archive.
 		loading_cell = next
-		var records := world.data.footprints_in_cell(next)
-		pending = WorkerThreadPool.add_task(_bake.bind(records), true)
+		pending = WorkerThreadPool.add_task(_bake.bind(world.data, next), true)
 
 
-func _bake(records: Array[Dictionary]) -> void:
-	baked = blocks.build(records)
+func _bake(data: Streets.CityData, cell: Vector2i) -> void:
+	baked = blocks.build(data.footprints_in_cell(cell))
+	_collision_parts = blocks.split_collision(baked)
+
+
+## Splits a zone across frames; anything the player already stands in finishes now.
+func _later(zone: Node3D, p: Vector2, step: Callable) -> void:
+	_zone_steps.append({"zone": zone, "at": p, "step": step})
+
+
+func _run_zone_steps() -> void:
+	var start := Time.get_ticks_usec()
+	while not _zone_steps.is_empty():
+		var next: Dictionary = _zone_steps.pop_front()
+		if is_instance_valid(next.zone) and not next.zone.is_queued_for_deletion():
+			next.step.call()
+		if _initial_load or world.focus.distance_to(next.at) < 120:
+			continue
+		if Time.get_ticks_usec() - start > STEP_BUDGET_USEC:
+			return
 
 
 func _exit_tree() -> void:
@@ -320,6 +358,7 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 
 
 func _bake_hyde(out: Dictionary) -> void:
+	out["chime"] = CableCar.bake_chime()
 	out["park"] = streets.hyde_park_arrays()
 	out["road"] = streets.road_arrays(streets.line(TOP - NORTH * 432, TOP + NORTH * 505), false, true)
 	var rng := RandomNumberGenerator.new()
@@ -355,6 +394,18 @@ func _bake_hyde(out: Dictionary) -> void:
 
 func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	streets.planting_install(parent, data["park"])
+	streets.road_install(parent, data["road"], false, true)
+	_later(parent, TOP, _hyde_wall.bind(parent))
+	for spec: Dictionary in data["trees"]:
+		_later(parent, TOP, _tree.bind(parent, spec.p, spec.yaw, spec.size, spec.idx))
+	_later(parent, TOP, _install_mm.bind(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat))
+	_later(parent, TOP, _hyde_cable_car.bind(parent, data["chime"]))
+	for side: int in [-1, 1]:
+		for i in range(-7, 8):
+			_later(parent, TOP, _hyde_fixture.bind(parent, side, i))
+
+
+func _hyde_wall(parent: Node3D) -> void:
 	var wall := Node3D.new()
 	wall.name = "HydeParkWall"
 	wall.position = streets.at(TOP - EAST * 8.8)
@@ -369,26 +420,27 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 		if i % 4 == 0:
 			masonry.part("diffuser", base + Vector3(0.25, 0.49, 0), Vector3(0.06, 0.07, 0.64), "ffdc96")
 	masonry.finish()
-	for spec: Dictionary in data["trees"]:
-		_tree(parent, spec.p, spec.yaw, spec.size, spec.idx)
-	_install_mm(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat)
+
+
+func _hyde_cable_car(parent: Node3D, chime: AudioStreamWAV) -> void:
 	var a := TOP - NORTH * 432
 	var b := TOP + NORTH * 505
-	streets.road_install(parent, data["road"], false, true)
 	var right := (b - a).normalized().orthogonal() * -1.85
-	parent.add_child(CableCar.new(streets, a + right, b + right, 451))
-	for side: int in [-1, 1]:
-		for i in range(-7, 8):
-			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
-			if i == -1 or i == 0:
-				var head := fixture.transform * CrossingLight.HEAD
-				parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
-			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
-			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
+	parent.add_child(CableCar.new(streets, a + right, b + right, 451, chime))
+
+
+func _hyde_fixture(parent: Node3D, side: int, i: int) -> void:
+	var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
+	var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+	if i == -1 or i == 0:
+		var head := fixture.transform * CrossingLight.HEAD
+		parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
+	_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
+	_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 
 
 func _bake_mason(out: Dictionary) -> void:
+	out["chime"] = CableCar.bake_chime()
 	var start := Vector2(-1510.96, -284.66)
 	var end := Vector2(-1604.27, -844.57)
 	out["road"] = streets.road_arrays(streets.line(start, end), false, true)
@@ -399,7 +451,7 @@ func _install_mason(parent: Node3D, data: Dictionary) -> void:
 	var end := Vector2(-1604.27, -844.57)
 	streets.road_install(parent, data["road"], false, true)
 	var right := (end - start).normalized().orthogonal() * -1.85
-	parent.add_child(CableCar.new(streets, start + right, end + right, 106))
+	parent.add_child(CableCar.new(streets, start + right, end + right, 106, data["chime"]))
 
 
 func _bake_valley(out: Dictionary) -> void:
@@ -446,6 +498,24 @@ func _square(parent: Node3D) -> void:
 	plaza.rotation.y = YAW + PI
 	plaza.position = Vector3(SQUARE.x, 22.7, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 13.5
 	parent.add_child(plaza)
+	_later(parent, SQUARE, _square_frontage.bind(plaza))
+	for i in 3:
+		_later(parent, SQUARE, _square_venue.bind(plaza, i))
+		_later(parent, SQUARE, frontages.upper.bind(plaza, _venue_at(i), i))
+	for i in 2:
+		_later(parent, SQUARE, frontages.house.bind(plaza, Vector3(-19.5 - i * 9, 0, 0), 0.0, i - 1))
+	for i in range(-2, 3):
+		_later(parent, SQUARE, _square_planting.bind(parent, plaza.position.y, i))
+	_later(parent, SQUARE, _square_prop.bind(parent, "neighborhood_newsrack", 17.0))
+	_later(parent, SQUARE, _square_prop.bind(parent, "curbside_bike_dock", -13.0))
+	_later(parent, SQUARE, _square_crowd.bind(plaza))
+
+
+func _venue_at(i: int) -> Vector3:
+	return Vector3((i - 1) * 10, 0, 0)
+
+
+func _square_frontage(plaza: Node3D) -> void:
 	# Local +X faces west. The two houses continue east of the three venues.
 	var center := -Blocks.FRONTAGE.get_center().x
 	var width := Blocks.FRONTAGE.size.x
@@ -463,28 +533,36 @@ func _square(parent: Node3D) -> void:
 	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(width, 0.2, Vector2(run, rise).length()), "fff4dd")
 	slab.finish()
 	for i in 3:
-		var id: String = ["shop", "bar", "office"][i]
-		var venue := _square_scene("res://scenes/interiors/%s.tscn" % id).instantiate() as Node3D
-		venue.name = "north_beach_russian_hill_" + id
-		venue.position.x = (i - 1) * 10
-		plaza.add_child(venue)
-		var color: String = ["7fffea", "ff6184", "618eff"][i]
-		_light(plaza, venue.position + Vector3(0, 3.1, 1.2), color)
-		kit.part("diffuser", venue.position + Vector3(0, 3.94, 0.08), Vector3(9.83, 0.065, 0.1), color)
-		kit.solid("concrete", venue.position + Vector3(0, 7.6, -4.5), Vector3(9.99, 7.2, 9), Blocks.PAINTS[i])
-		frontages.upper(plaza, venue.position, i)
+		var at := _venue_at(i)
+		var color: String = VENUE_COLORS[i]
+		kit.part("diffuser", at + Vector3(0, 3.94, 0.08), Vector3(9.83, 0.065, 0.1), color)
+		kit.solid("concrete", at + Vector3(0, 7.6, -4.5), Vector3(9.99, 7.2, 9), Blocks.PAINTS[i])
 	kit.finish()
-	for i in 2:
-		frontages.house(plaza, Vector3(-19.5 - i * 9, 0, 0), 0, i - 1)
-	for i in range(-2, 3):
-		var p := SQUARE + EAST * (i * 10 + 5)
-		_tree(parent, p + NORTH * 9.2, i, 1.82, i)
-		_model(parent, LAMP, p - NORTH * 6.2, YAW)
-		if i in [-1, 0, 1]:
-			_model(parent, PLANTER, p - NORTH * 12.2, YAW).position.y = plaza.position.y
-		_light(parent, streets.at(p - NORTH * 6.2, 3.6), "ffba88")
-	_model(parent, _square_scene("res://assets/models/props/neighborhood_newsrack.glb"), SQUARE + EAST * 17 - NORTH * 6.2, YAW)
-	_model(parent, _square_scene("res://assets/models/props/curbside_bike_dock.glb"), SQUARE - EAST * 13 - NORTH * 6.2, YAW)
+
+
+func _square_venue(plaza: Node3D, i: int) -> void:
+	var id: String = ["shop", "bar", "office"][i]
+	var venue := _square_scene("res://scenes/interiors/%s.tscn" % id).instantiate() as Node3D
+	venue.name = "north_beach_russian_hill_" + id
+	venue.position = _venue_at(i)
+	plaza.add_child(venue)
+	_light(plaza, venue.position + Vector3(0, 3.1, 1.2), VENUE_COLORS[i])
+
+
+func _square_planting(parent: Node3D, landing: float, i: int) -> void:
+	var p := SQUARE + EAST * (i * 10 + 5)
+	_tree(parent, p + NORTH * 9.2, i, 1.82, i)
+	_model(parent, LAMP, p - NORTH * 6.2, YAW)
+	if i in [-1, 0, 1]:
+		_model(parent, PLANTER, p - NORTH * 12.2, YAW).position.y = landing
+	_light(parent, streets.at(p - NORTH * 6.2, 3.6), "ffba88")
+
+
+func _square_prop(parent: Node3D, id: String, along: float) -> void:
+	_model(parent, _square_scene("res://assets/models/props/%s.glb" % id), SQUARE + EAST * along - NORTH * 6.2, YAW)
+
+
+func _square_crowd(plaza: Node3D) -> void:
 	if not cast:
 		cast = ResourceLoader.load_threaded_get(CAST) if cast_requested else load(CAST)
 		cast_requested = false
