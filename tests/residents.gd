@@ -62,6 +62,12 @@ func _run() -> void:
 	var lens := Camera3D.new()
 	world.add_child(lens)
 	lens.make_current()
+	lens.global_position = june.voice.global_position + Vector3.FORWARD * 11.4
+	player.position = june.position + Vector3.FORWARD * 5.0
+	_check(june.voice.say("You still up for coffee?", false) > 0, "wide camera hears nearby doorway chat")
+	player.position = june.position + Vector3.FORWARD * 12.0
+	_check(june.voice.say("Yeah, give me a minute.", false) == 0, "distant chat stays silent near camera")
+	player.position = june.position + Vector3.FORWARD * 1.5
 	await process_frame
 	var screen := root.get_visible_rect()
 	var edge := Vector2(-4, screen.size.y / 2)
