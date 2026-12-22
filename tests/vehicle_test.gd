@@ -459,6 +459,16 @@ func _arrow_controls() -> void:
 				"Arrow drives in the requested direction")
 			_check(forward.x * (-1 if turn == KEY_LEFT else 1) > 0.15,
 				"Arrow turns the nose the same way in forward and reverse")
+			if pedal == KEY_DOWN:
+				# A moving obstacle can push the EV forward against held reverse.
+				car.linear_velocity = forward * 8
+				for tick in 3:
+					await physics_frame
+				_check(car.steer == (1 if turn == KEY_LEFT else -1),
+					"Forward push restores forward steering despite held Down")
+				car.linear_velocity = -forward * 5
+				for tick in 3:
+					await physics_frame
 			_arrow(pedal, false)
 			for tick in 15:
 				await physics_frame

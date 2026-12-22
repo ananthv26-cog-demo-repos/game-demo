@@ -184,6 +184,6 @@ func _controls() -> void:
 	boost = Input.is_action_pressed("vehicle_boost") and throttle > 0
 	# Turn the nose toward the input even while coasting out of reverse.
 	if speed >= -0.6 or direction < 0:
-		_backing = direction < 0 and not brake
+		_backing = speed <= 0.6 and direction < 0 and not brake
 	if _backing:
 		steer = -steer
