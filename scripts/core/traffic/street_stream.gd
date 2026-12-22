@@ -167,12 +167,17 @@ func _admit(delta: float) -> void:
 		car.waited += delta
 		if reservations.has(car.junction) or not _clear_exit(car):
 			continue
-		if car.fork_approach and _player_crossing(car):
-			continue
 		var first: Driver = leaders.get(car.junction)
 		if not first or car.waited > first.waited or (car.waited == first.waited
 				and gap < first.yield_at - first.distance):
 			leaders[car.junction] = car
+	if leaders.is_empty():
+		return
+	# The player's right of way covers the whole fork, not just the diagonal.
+	for car in cars:
+		if car.fork_approach and leaders.has(car.junction) \
+				and car.yield_at - car.distance < BRAKING_DISTANCE and _player_crossing(car):
+			leaders.erase(car.junction)
 	reservations.merge(leaders)
 
 
