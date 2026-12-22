@@ -375,6 +375,10 @@ func _test_route(atlas: Control) -> void:
 	route.update(corner - Streets.HYDE * 18, pin, true, Streets.HYDE, 0.1)
 	_check(route.course.dot(Streets.HYDE) < -0.65 and not route.keep_right,
 			"driving north on one-way Hyde still warns to turn around")
+	var mid := Vector2(-793.8, 1073.145)
+	var legal := route._driving_start(mid, mid.direction_to(Vector2(-764.08, 1043.2)))
+	_check(not legal.is_empty() and legal[2].distance_to(mid) < 0.1,
+			"stay on the legal two-way approach instead of snapping to a parallel lane")
 	for z in range(3240, 3286):
 		route.update(Vector2(-2180.8 + (z - 3279) * 0.08, z), pin, true, south, 0.1)
 		steady = steady and route.remaining < 70 and not route.path.is_empty() \

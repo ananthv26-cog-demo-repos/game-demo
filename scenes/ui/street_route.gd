@@ -108,6 +108,9 @@ func _driving_start(origin: Vector2, forward: Vector2) -> PackedVector2Array:
 	var edge := _nearest(origin, 9.0, forward)
 	if edge.is_empty():
 		return edge
+	var from := 0 if (edge[1] - edge[0]).dot(forward) >= 0 else 1
+	if _car.are_points_connected(_ids[edge[from]], _ids[edge[1 - from]], false):
+		return edge
 	var other: PackedVector2Array = _opposite.get(edge[0], _opposite.get(edge[1], PackedVector2Array()))
 	if other.is_empty() or other[0].direction_to(other[-1]).dot(forward) < 0.75:
 		return edge
