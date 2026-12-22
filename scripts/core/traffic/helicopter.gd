@@ -8,6 +8,8 @@ const RISE := 0.00009
 const BRIDGE := Rect2(-7560, -4120, 380, 2840)
 const COIT := Vector2(-981, -875)
 const FERRY := Vector2(101, -107)
+const BAY_WALK := preload("res://scenes/world/city_data.gd").BAY_WALK
+const QUIET_RADIUS := 250.0
 
 var _rng := RandomNumberGenerator.new()
 var _wait := _rng.randf_range(3.0, 7.0)
@@ -40,13 +42,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		_wait -= delta
-		if _wait > 0.0:
+		# Let an existing pass finish, but don't schedule a flyover of Bay Walk.
+		if _wait > 0.0 or _world.focus.distance_to(BAY_WALK) < QUIET_RADIUS:
 			return
 		var camera := get_viewport().get_camera_3d()
 		if not camera:
 			return
 		var forward := -camera.global_basis.z
 		_start(Vector2(forward.x, forward.z).normalized())
+		if not visible:
+			return
 	_elapsed += delta
 	var distance := _elapsed * _speed - HALF_RUN
 	if distance >= HALF_RUN:
@@ -67,12 +72,19 @@ func _start(forward: Vector2) -> void:
 	_course = forward.orthogonal().rotated(_rng.randf_range(-0.32, 0.32))
 	if _rng.randf() < 0.5:
 		_course = -_course
+	# Reject crossing passes from adjacent blocks. Allow half a sample
+	# interval plus the bend between samples.
+	for d in range(-int(HALF_RUN), int(HALF_RUN) + 1, 16):
+		if _track(d).distance_to(BAY_WALK) < QUIET_RADIUS + 9.0:
+			_wait = 10.0
+			return
 	_altitude = _clearance()
 	# Keep waterfront traffic over the piers rather than above the FiDi spires.
 	if _altitude > 300.0 and _world.focus.distance_to(FERRY) < 380.0:
 		_center = FERRY + Vector2(156, -76)
 		_course = Vector2(0.6, 0.8) if _course.y >= 0.0 else Vector2(-0.6, -0.8)
 		_altitude = _clearance()
+	_avoid_towers()
 	_altitude += _rng.randf_range(0.0, 12.0)
 	_elapsed = 0.0
 	show()
@@ -82,6 +94,42 @@ func _start(forward: Vector2) -> void:
 
 func _track(distance: float) -> Vector2:
 	return _center + _course * distance + _course.orthogonal() * (_bend * distance * distance)
+
+
+func _avoid_towers() -> void:
+	# In course space z is distance along the pass and x is lateral drift.
+	var side := _course.orthogonal()
+	var axes := Basis(Vector3(side.x, 0, side.y), Vector3.UP, Vector3(_course.x, 0, _course.y))
+	var frame := Transform3D(axes, Vector3(_center.x, 0, _center.y))
+	var to_course: Transform3D = (_world.global_transform * frame).affine_inverse()
+	var blocked: Array[Vector2] = []
+	var ceiling := -INF
+	var towers := _world.get_node("Supertalls") as Node3D
+	for mesh: MeshInstance3D in towers.find_children("*", "MeshInstance3D", true, false):
+		# Include visual trim and spires, the 11 m swept aircraft and 5 m stand-off.
+		var box := (to_course * mesh.global_transform * mesh.get_aabb()).grow(16.0)
+		var lo := maxf(box.position.z, -HALF_RUN)
+		var hi := minf(box.end.z, HALF_RUN)
+		if lo > hi:
+			continue
+		# Bound the parabola over the whole tower depth, including its vertex.
+		var nearest := clampf(0.0, lo, hi)
+		var a := _bend * nearest * nearest
+		var b := _bend * maxf(lo * lo, hi * hi)
+		var interval := Vector2(box.position.x - maxf(a, b), box.end.x - minf(a, b))
+		blocked.append(interval)
+		if interval.x <= 0 and interval.y >= 0:
+			ceiling = maxf(ceiling, box.end.y)
+	if ceiling <= _altitude:
+		return
+	# Try the nearest parallel lanes before resorting to a high overflight.
+	for offset in range(12, 121, 12):
+		for lane in [-offset, offset]:
+			if not blocked.any(func(span: Vector2) -> bool: return lane >= span.x and lane <= span.y):
+				_center += side * lane
+				_altitude = _clearance()
+				return
+	_altitude = ceiling
 
 
 func _clearance() -> float:

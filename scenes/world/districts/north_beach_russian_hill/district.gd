@@ -7,6 +7,7 @@ const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
 const StreetTrees := preload("res://scenes/props/street_tree.gd")
+const CrossingLight := preload("res://scenes/props/crossing_light.gd")
 const TOP := Streets.TOP
 const EAST := Streets.EAST
 const NORTH := Streets.HYDE
@@ -465,7 +466,10 @@ func _hyde_cable_car(parent: Node3D, chime: AudioStreamWAV) -> void:
 
 func _hyde_fixture(parent: Node3D, side: int, i: int) -> void:
 	var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-	_model(parent, LAMP, p, YAW + side * PI / 2)
+	var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+	if i == -1 or i == 0:
+		var head := fixture.transform * CrossingLight.HEAD
+		parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
 	_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 	_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 
