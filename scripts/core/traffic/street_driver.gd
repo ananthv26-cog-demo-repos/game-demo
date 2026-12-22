@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const MODELS := [
 	preload("res://assets/models/vehicles/civilian_electric_hatchback.glb"),
@@ -10,8 +11,12 @@ const PAINT := [Color("9ab8cb"), Color("b25d49"), Color("faf3df"), Color("617b79
 	Color("f6ba5f"), Color("747282"), Color("fafaff"), Color("45485c")]
 
 var junction: Vector2
+var departure := Vector2.INF
+var clear_at := 0.0
+var fork_approach := false
 var next_lane: PackedVector2Array
 var path: Curve2D
+var elevated_path: Curve3D
 var stop_line: float
 var yield_at: float
 var turning: bool
@@ -19,6 +24,7 @@ var distance := 0.0
 var speed := 0.0
 var cruise := 0.0
 var brake: OmniLight3D
+var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
@@ -37,7 +43,7 @@ func setup(kind: int, paint: Color) -> void:
 		mesh.lod_bias = 0.5
 		for index in mesh.mesh.get_surface_count():
 			var base := mesh.get_active_material(index) as StandardMaterial3D
-			if base and kind == 0:
+			if base and base.resource_name == "Enamel" and mesh.name == "Coachwork":
 				var panel := ShaderMaterial.new()
 				panel.shader = preload("res://scripts/core/traffic/hatch_paint.gdshader")
 				panel.set_shader_parameter("body", base.albedo_texture)
@@ -49,6 +55,15 @@ func setup(kind: int, paint: Color) -> void:
 				var tinted := base.duplicate() as StandardMaterial3D
 				tinted.albedo_color = paint
 				mesh.set_surface_override_material(index, tinted)
+	if not tram:
+		model.position.y = -0.04 # Seat the tires below the path's 35 mm clearance.
+		visuals = Visuals.new(model, true)
+		var patch := Visuals.shadow(Vector3(0.84, 1, 0.86) if kind == 0 else Vector3(1, 1, 0.93))
+		patch.position.y = -0.03
+		patch.distance_fade_enabled = true
+		patch.distance_fade_begin = 32
+		patch.distance_fade_length = 12
+		add_child(patch)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = [Vector3(1.89, 1.32, 4.2), Vector3(2.05, 1.14, 4.8), Vector3(2.6, 3.6, 8.4)][kind]
@@ -61,6 +76,9 @@ func setup(kind: int, paint: Color) -> void:
 	brake = OmniLight3D.new()
 	brake.light_color = Color("ff2820")
 	brake.omni_range = 3.2
+	if not tram:
+		brake.light_specular = 0.04
+		brake.light_energy = 0.18
 	brake.position = Vector3(0, 0.68, box.size.z * 0.5 + 0.08)
 	var lamps := SpotLight3D.new()
 	lamps.position = Vector3(0, 0.67, -brake.position.z)
@@ -87,6 +105,13 @@ func xz() -> Vector2:
 
 
 func place(world: World) -> void:
+	if elevated_path:
+		var p := elevated_path.sample_baked(distance)
+		var before := elevated_path.sample_baked(maxf(0, distance - 1.45))
+		var after := elevated_path.sample_baked(minf(elevated_path.get_baked_length(), distance + 1.45))
+		basis = Basis.looking_at((after - before) * direction)
+		position = p + Vector3.UP * 0.035
+		return
 	var p := path.sample_baked(distance)
 	var before := path.sample_baked(maxf(0, distance - 1.45))
 	var after := path.sample_baked(minf(path.get_baked_length(), distance + 1.45))
@@ -102,12 +127,21 @@ func place(world: World) -> void:
 func advance(world: World, delta: float, target: float) -> void:
 	var forward := -basis.z
 	var probe := forward * (1.15 + speed * speed / 13.0)
-	var road := xz() + Vector2(probe.x, probe.z)
-	probe.y = world.ground_height(road) + 0.035 - position.y
+	if elevated_path:
+		var ahead := clampf(distance + direction * probe.length(), 0.0, elevated_path.get_baked_length())
+		probe = elevated_path.sample_baked(ahead) + Vector3.UP * 0.035 - position
+	else:
+		var road := xz() + Vector2(probe.x, probe.z)
+		probe.y = world.ground_height(road) + 0.035 - position.y
 	var blocked := test_move(global_transform, probe)
 	if blocked:
 		target = 0
-	brake.light_energy = 5.0 if target < speed or speed < 0.1 else 0.65
+	var slowing := target < speed or speed < 0.1
+	if visuals:
+		visuals.brake(slowing)
+		brake.light_energy = 1.2 if slowing else 0.18
+	else:
+		brake.light_energy = 5.0 if slowing else 0.65
 	speed = move_toward(speed, target, delta * (7.5 if target < speed else 2.6))
 	sound.pitch_scale = 0.6 + speed * 0.06
 	sound.volume_db = -15.0 + speed
@@ -125,6 +159,8 @@ func advance(world: World, delta: float, target: float) -> void:
 		transform = previous
 		distance -= step
 		speed = 0
+	elif visuals:
+		visuals.travel(previous, transform)
 
 
 func shuttle(world: World, delta: float) -> void:

@@ -15,15 +15,21 @@ const WATERFRONT := [
 	Vector2(11, -98), Vector2(30, -68),
 ]
 
+@export var courier_enabled := true
 var fleet := Fleet.new()
-var wanted := Wanted.new()
+var wanted: Wanted
 var mission: Courier
 var backup: Drone
 
 
 func _ready() -> void:
 	add_child(fleet)
-	add_child(wanted)
+	var world := get_tree().get_first_node_in_group(&"sf_world")
+	if world:
+		wanted = world.get_node_or_null("Wanted")
+	if not wanted:
+		wanted = Wanted.new()
+		add_child(wanted)
 	_setup_waterfront.call_deferred()
 
 
@@ -35,7 +41,8 @@ func _setup_waterfront() -> void:
 	for point in WATERFRONT:
 		points.append(_ground(world, point))
 	add_route(points, 10, 2)
-	start_mission(_ground(world, Vector2(11, -10)), _ground(world, Vector2(91, -92)))
+	if courier_enabled:
+		start_mission(_ground(world, Vector2(11, -10)), _ground(world, Vector2(91, -92)))
 
 
 # When no local patrol could arrive before the search expires, descend from above.
@@ -80,6 +87,10 @@ func add_route(points: PackedVector3Array, cars: int, patrols: int) -> void:
 		add_child(car)
 		fleet.fit(car, false, PAINT[i % PAINT.size()])
 		car.start(curve, curve.get_baked_length() * i / cars)
+	# Connected streets already have a streamed fleet. Fixed routes and
+	# their dispatch service are for standalone scenes like Fog Line.
+	if wanted.air:
+		return
 	for i in patrols:
 		var drone := Drone.new()
 		add_child(drone)

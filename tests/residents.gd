@@ -2,6 +2,7 @@ extends SceneTree
 
 const Crowd := preload("res://scripts/npc/crowd.gd")
 const Local := preload("res://scripts/npc/resident.gd")
+const Walker := preload("res://scripts/npc/pedestrian.gd")
 const Director := preload("res://scripts/core/traffic/street_director.gd")
 var failed := 0
 
@@ -14,8 +15,10 @@ func _run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
 	_check_cast(world)
+	await _check_contacts(world)
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+	await _check_reversal(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -23,6 +26,7 @@ func _run() -> void:
 	var player := Node3D.new()
 	player.add_to_group(&"player")
 	world.add_child(player)
+	await _check_social(world, crowd, player)
 	var june: Local = crowd.get_node("June")
 	var vera: Local = crowd.get_node("Vera")
 	var kit: Local = crowd.get_node("Kit")
@@ -47,6 +51,20 @@ func _run() -> void:
 	crowd._unhandled_input(action)
 	_check(june.state == Local.State.TALK and kit.state != Local.State.TALK, "E selects nearest")
 	_check("sunrise?" in june.interact(player), "repeat greeting")
+	var lens := Camera3D.new()
+	lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # like the game cameras
+	world.add_child(lens)
+	lens.make_current()
+	await process_frame
+	var screen := root.get_visible_rect()
+	var edge := Vector2(-4, screen.size.y / 2)
+	var anchor := june.global_position + Vector3.UP * (june._visual.height + 0.3)
+	lens.global_position += anchor - lens.project_position(edge, 4)
+	june._process(0)
+	_check(june._caption.transparency == 0 and screen.has_point(lens.unproject_position(
+			june._caption.global_position)), "reply remains readable as speaker crosses edge")
+	_check(not june._caption.is_physics_interpolated(), "Captions placed every frame are not smoothed again")
+	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))
 	await physics_frame
 	_check(not june.can_witness(player.position) and not june.can_talk(player), "wall occludes")
@@ -109,6 +127,122 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
+	var portal := Node3D.new()
+	portal.position.x = -20
+	world.add_child(portal)
+	var pair: Array[Walker] = []
+	for i in 2:
+		var friend := Walker.new()
+		var profile: Array = Crowd.STREET[i].slice(0, 4)
+		profile.append({"Hello": null, "Hi again": null})
+		friend.configure(profile)
+		friend.portal = weakref(portal)
+		friend.position = Vector3(i * 1.3, 0, 1.4)
+		portal.add_child(friend)
+		pair.append(friend)
+	player.position = portal.position + Vector3(0, 0, 5)
+	await _ticks(20)
+	_check(pair[0].speaking() and "coffee?" in pair[0]._caption.text, "doorway invitation")
+	_check(pair[1].state == Local.State.SOCIAL and not pair[1].speaking()
+			and pair[1].voice.stream == null and not pair[1]._caption.visible
+			and not pair[1].panel.visible, "quiet listener has no voice or subtitles")
+	await _ticks(160)
+	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
+			and not pair[0].speaking(), "friends take turns")
+	await _ticks(170)
+	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
+			"both resume routines without looping")
+	# Driving hides the player but keeps their position in sync with the car.
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 13
+	await _ticks(15)
+	player.position = portal.position + Vector3.BACK * 5
+	await _ticks(15)
+	_check(not pair[0].speaking(), "no greeting while driving")
+	player.show()
+	await _ticks(15)
+	_check("last ferry?" in pair[0]._caption.text, "next exchange changes subject")
+	await _ticks(160)
+	_check("walked home" in pair[1]._caption.text, "ferry answer")
+	player.position = pair[0].global_position + Vector3.FORWARD
+	await _ticks(10)
+	_check(pair[0].panel.visible and "Talk to" in pair[0].subtitle.text, "listener can be approached")
+	var action := InputEventAction.new()
+	action.action = &"interact"
+	action.pressed = true
+	crowd._unhandled_input(action)
+	_check(pair[0].state == Local.State.TALK and pair[1].state == Local.State.ROUTINE,
+			"E interrupts both sides")
+	player.position = pair[0].global_position + Vector3.RIGHT
+	await _ticks(30)
+	_check(-pair[0].global_basis.z.dot(Vector3.RIGHT) > 0.95, "speaker follows listener")
+	pair[1].free()
+	player.hide()
+	player.position = portal.position + Vector3.BACK * 9
+	await _ticks(600)
+	player.position = pair[0].global_position - pair[0].global_basis.z * 1.6
+	player.show()
+	await _ticks(15)
+	_check("hey again" in pair[0]._caption.text, "recognises a returning player")
+	await _ticks(620)
+	player.position = pair[0].global_position + Vector3.BACK * 0.7
+	await _ticks(24)
+	_check(pair[0].state == Local.State.ROUTINE, "no complaint on a brief pass")
+	await _ticks(60)
+	_check("little room" in pair[0]._caption.text, "objects to sustained crowding")
+	portal.free()
+	var room := _bar(world)
+	room.get_node("Patron1").position = Vector3(-1.6, 0, -4.9)
+	room.get_node("Patron3").position = Vector3(-2, 0, -2.6)
+	player.position = room.position + Vector3.FORWARD * 0.5
+	await _ticks(20)
+	var jo: Local = room.get_node("Jo")
+	var mina: Local = room.get_node("Mina")
+	_check(jo.speaking() and "this song?" in jo._caption.text, "Jo asks about music")
+	await _ticks(160)
+	_check(mina.speaking() and "last week" in mina._caption.text and jo.memory.is_empty(),
+			"Mina answers without advancing the player's introduction")
+	room.free()
+	await _ticks(10)
+
+
+func _check_reversal(world: Node3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker._visual.floor_normal = Vector3(0.025, 1, 0.15).normalized()
+	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(0, 1.5)])
+	walker.pose_interval = 0.11
+	world.add_child(walker)
+	walker._pause = 0
+	for frame in 16:
+		await physics_frame
+	_check(walker.position.z < 0.01, "turns before walking away")
+	var peak := 0.0
+	var approach := INF
+	for frame in 130:
+		await physics_frame
+		peak = maxf(peak, walker.velocity.z)
+		if walker.position.z > 1.3 and walker.velocity.z > 0:
+			approach = minf(approach, walker.velocity.z)
+	_check(peak > 1.2 and approach < 0.65, "accelerates and brakes at the sidewalk endpoint")
+	_check(walker.direction == -1 and walker.position.z > 1.3, "reaches the endpoint and pauses")
+	_check(walker._visual.floor_normal == Vector3.UP, "settles exactly on flat pavement after a hill")
+	var pavement := _box(world, walker.position + Vector3.UP * 0.45, Vector3(4, 0.2, 4))
+	await physics_frame
+	walker.check_pavement()
+	for i in 12:
+		await physics_frame
+	_check(absf(walker.position.y - 0.55) < 0.02, "stands on late-streamed sidewalk")
+	pavement.free()
+	walker.free()
 
 
 func _check_waterfront_yield(world: Node3D) -> void:
@@ -202,8 +336,13 @@ func _check_cast(world: Node3D) -> void:
 			label + "feet at origin and life size")
 		_check(_separate_feet(body.mesh), label + "no triangles joining the lower legs")
 		_check_face(rig, body, label)
+		_check_hands(rig, body.mesh, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
+		_check_stride(visual, label, 1.05, 0.0)
+		_check_stride(visual, label, 1.65, 0.18)
+		_check_stride(visual, label, 1.38, -0.18)
+		visual.floor_normal = Vector3.UP
 		for speed in [1.05, 3.8]:
 			visual.animate(0.2, speed, false, false)
 			var step := rig.get_bone_global_pose(foot).origin
@@ -222,6 +361,88 @@ func _check_cast(world: Node3D) -> void:
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
 
 
+func _check_contacts(world: Node3D) -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 4)
+	world.add_child(camera)
+	var ramp := _box(world, Vector3(0, -0.5, 0), Vector3(6, 1, 16)) as StaticBody3D
+	ramp.rotation.x = 0.18
+	var person := Local.new()
+	person.configure(Crowd.STREET[2])
+	person.position.y = 0.1
+	world.add_child(person)
+	var contacts := person._visual.contacts
+	for i in 25:
+		await physics_frame
+	_check(contacts.visible and contacts.get_child_count() == 2, "standing pair on grade")
+	for patch: Decal in contacts.get_children():
+		_check(patch.is_visible_in_tree() and patch.global_basis.y.dot(ramp.basis.y) > 0.999,
+			"project along the grade normal")
+		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
+	var left := contacts.get_child(0) as Decal
+	var planted := left.position
+	person._visual.turn_angle = PI / 4.8
+	person._visual.animate(0.1, 0, false, false)
+	var pivot := left.position
+	person._visual.update_contacts()
+	_check(pivot.is_equal_approx(left.position) and not pivot.is_equal_approx(planted),
+		"standing pivot updates the lifted shoe before walking")
+	person._visual.animate(0.1, 0, false, false)
+	person._visual._turn("LeftLeg", Vector3(0.25, 0, 0))
+	person._visual.update_contacts()
+	_check(left.position.distance_to(planted) > 0.05, "dancing updates feet without body travel")
+	person._visual._turn("LeftLeg", Vector3.ZERO)
+	person.destination = person.home + Vector3.FORWARD * 4
+	person._pause = 0.0
+	var stride := 0.0
+	for i in 80:
+		await physics_frame
+		for patch: Decal in contacts.get_children():
+			stride = maxf(stride, absf(patch.position.z))
+	_check(stride > 0.2, "projection follows the stride, not just the body")
+	camera.position.z = 40
+	await physics_frame
+	_check(not contacts.visible, "distant crowd culled")
+	camera.position.z = 4
+	await physics_frame
+	_check(contacts.visible, "nearby contacts restored")
+	person.on_defeated()
+	_check(not contacts.visible, "no standing contacts during knockdown")
+	person.free()
+	ramp.free()
+	camera.free()
+
+
+func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:
+	var foot := visual._rig.find_bone("mixamorig_LeftFoot")
+	visual.floor_normal = Vector3(0, 1, grade).normalized()
+	var plant := Vector3.INF
+	var drift := 0.0
+	var contacts := 0
+	var cycles := 0.0
+	var previous := 0.0
+	for frame in 120:
+		visual.animate(1.0 / 60, speed, false, false)
+		var phase := visual._player.current_animation_position / visual._player.current_animation_length
+		if frame > 0:
+			cycles += fposmod(phase - previous, 1.0)
+		previous = phase
+		# Left ankle in world space during the flat-foot portion of this clip.
+		if frame < 12 or phase < 0.34 or phase > 0.61:
+			plant = Vector3.INF
+			continue
+		var distance := speed * frame / 60
+		var at := visual._rig.get_bone_global_pose(foot).origin + Vector3(0, distance * grade, distance)
+		if not plant.is_finite():
+			plant = at
+		drift = maxf(drift, at.distance_to(plant))
+		contacts += 1
+	_check(contacts > 12 and drift < 0.035, label + "planted ankle on grade %s: %s m" % [grade, drift])
+	var cadence := cycles * 120 * 60 / 119
+	_check(cadence > 95 and cadence < 140, label + "walking cadence: %s steps/min" % cadence)
+	visual.animate(0.2, 0, false, false)
+
+
 func _separate_feet(mesh: Mesh) -> bool:
 	# In bind pose, fused shoes stretch into a sheet when the feet stride apart.
 	var faces := mesh.get_faces()
@@ -230,6 +451,31 @@ func _separate_feet(mesh: Mesh) -> bool:
 		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
 			return false
 	return not faces.is_empty()
+
+
+func _check_hands(rig: Skeleton3D, mesh: Mesh, label: String) -> void:
+	# In the bind pose the arms extend along X, palms down. There are no
+	# articulated fingers, so check the surface rather than the end bone.
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bounds := mesh.get_aabb()
+	for side in ["Left", "Right"]:
+		var hand := rig.find_bone("mixamorig_" + side + "Hand")
+		var wrist := rig.get_bone_global_rest(hand).origin
+		var end_x := bounds.end.x if side == "Left" else bounds.position.x
+		var palm := 0.0
+		var tips := 0.0
+		var palm_count := 0
+		var tip_count := 0
+		for vertex in vertices:
+			var reach := inverse_lerp(wrist.x, end_x, vertex.x)
+			if reach > 0.94:
+				tips += vertex.y
+				tip_count += 1
+			elif reach > 0.45 and reach < 0.6 and absf(vertex.z - wrist.z) < 0.04:
+				palm += vertex.y
+				palm_count += 1
+		_check(tip_count > 0 and palm_count > 0 and palm / palm_count - tips / tip_count > 0.03,
+			label + side + " fingertips curl toward the palm")
 
 
 func _check_player_faces() -> void:

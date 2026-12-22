@@ -1,8 +1,9 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Script" path="res://scenes/world/curb_parking.gd" id="19_parking"]
 [ext_resource type="Script" path="res://scenes/world/supertalls.gd" id="16_towers"]
 [ext_resource type="Shader" path="res://scenes/world/market_mist.gdshader" id="17_mist"]
 [ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
@@ -14,12 +15,16 @@
 [ext_resource type="Texture2D" path="res://assets/textures/concrete/diff.jpg" id="10_concrete"]
 [ext_resource type="Texture2D" path="res://assets/textures/concrete/nor_gl.png" id="11_concrete"]
 [ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="12_concrete"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_diff.jpg" id="meadow"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_nor_gl.jpg" id="meadow_n"]
+[ext_resource type="Texture2D" path="res://assets/textures/presidio/meadow_arm.jpg" id="meadow_arm"]
 [ext_resource type="Script" path="res://scenes/world/district_map.gd" id="13_map"]
 [ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="14_theme"]
 [ext_resource type="Script" path="res://scenes/props/billboards.gd" id="15_boards"]
 [ext_resource type="Script" path="res://scripts/core/wanted/air_patrol.gd" id="17_air"]
 [ext_resource type="Script" path="res://scenes/world/birds/city_birds.gd" id="16_birds"]
 [ext_resource type="Script" path="res://scripts/core/wanted/drone_patrols.gd" id="18_drones"]
+[ext_resource type="Script" path="res://scripts/core/wanted/wanted.gd" id="19_wanted"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -30,6 +35,9 @@ shader_parameter/asphalt_arm = ExtResource("9_asphalt")
 shader_parameter/concrete = ExtResource("10_concrete")
 shader_parameter/concrete_normal = ExtResource("11_concrete")
 shader_parameter/concrete_arm = ExtResource("12_concrete")
+shader_parameter/meadow = ExtResource("meadow")
+shader_parameter/meadow_n = ExtResource("meadow_n")
+shader_parameter/meadow_arm = ExtResource("meadow_arm")
 
 [sub_resource type="ShaderMaterial" id="Water"]
 shader = ExtResource("5_water")
@@ -70,6 +78,9 @@ collision_mask = 2
 position = Vector3(0, -16, 0)
 shape = SubResource("Swim")
 
+[node name="CurbParking" type="Node3D" parent="."]
+script = ExtResource("19_parking")
+
 [node name="Supertalls" type="Node3D" parent="."]
 script = ExtResource("16_towers")
 
@@ -92,6 +103,10 @@ script = ExtResource("15_boards")
 
 [node name="DronePatrols" type="Node3D" parent="."]
 script = ExtResource("18_drones")
+
+[node name="Wanted" type="Node" parent="." node_paths=PackedStringArray("air")]
+script = ExtResource("19_wanted")
+air = NodePath("../DronePatrols")
 
 [node name="DistrictMap" type="CanvasLayer" parent="."]
 layer = 80

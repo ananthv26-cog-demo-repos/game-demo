@@ -40,6 +40,7 @@ func _run() -> void:
 		_test_foundation()
 		_test_elevations(district)
 		await _test_street(district)
+		await _test_court(district)
 		await _test_square(district)
 		world.focus = Vector2(0, 1400)
 		for i in 5:
@@ -67,9 +68,10 @@ func _test_foundation() -> void:
 
 func _test_street(district: Node3D) -> void:
 	var path := Streets.new(world.data).crooked()
+	_test_terraces(district.get_node("_lombard"), path)
 	var length := path.get_baked_length()
 	_check(length > 166 and length < 230, "surveyed switchbacks, not the straight 147 m chord")
-	var tram := district.find_children("*", "AnimatableBody3D", true, false)
+	var tram := district.get_node("_hyde").find_children("*", "AnimatableBody3D", true, false)
 	_check(not tram.is_empty(), "Hyde car loaded")
 	var before: Vector3 = tram[0].position if not tram.is_empty() else Vector3.ZERO
 	for i in 12:
@@ -102,6 +104,74 @@ func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
 			var hit := space.intersect_ray(ray)
 			peak = maxf(peak, absf(hit.position.y - ground.y) if hit else INF)
 		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
+	# Eastbound tires cross both the mouth and the inside edge of the first bend.
+	for track in range(-9, 7):
+		var north := track * 0.1
+		var last := 0.0
+		var step := 0.0
+		for i in range(250, 526):
+			var p := Streets.TOP + Streets.EAST * (i * 0.02) + Streets.HYDE * north
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				step = INF
+				break
+			if i > 250:
+				step = maxf(step, absf(hit.position.y - last))
+			last = hit.position.y
+		_check(step < 0.01, "Lombard eastbound at %.2f m north, max step %.3f m" % [north, step])
+
+
+func _test_court(district: Node3D) -> void:
+	var court := district.get_node("_fog_court") as Node3D
+	_check(court.has_node("Headlands/Room/Counter"), "Fog Court has a working shop")
+	var space := world.get_world_3d().direct_space_state
+	for x in range(99, 118):
+		var at := court.to_global(Vector3(x, 0, 56))
+		at.y = world.ground_height(Vector2(at.x, at.z))
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.UP * 5, 1)
+		_check(space.intersect_ray(ray).is_empty(), "clear road under the garden at %d" % x)
+	for x in [106.1, 108, 109.9]:
+		var heights := []
+		for z in [98.95, 99.05]:
+			var at := court.to_global(Vector3(x, 71, z))
+			var ray := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 5, 1)
+			heights.append(space.intersect_ray(ray).position.y)
+		_check(absf(heights[0] - heights[1]) < 0.05, "flush Chestnut approach at %s" % x)
+	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
+	player.position = court.to_global(Vector3(143, 51.52, 34.5))
+	root.add_child(player)
+	for i in 15:
+		await physics_frame
+	var corner := Vector2(108, 34.5)
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for goal: Vector2 in [corner, Vector2(108, 102), corner, Vector2(143, 34.5)]:
+		var reached := false
+		for i in 650:
+			await physics_frame
+			var pos := court.to_local(player.global_position)
+			var delta := goal - Vector2(pos.x, pos.z)
+			if delta.length() < 0.85:
+				reached = true
+				break
+			player.get_node("Camera").yaw = court.rotation.y + atan2(-delta.x, -delta.y)
+		_check(reached, "walk both ways without jumping: %s from %s" % [goal, court.to_local(player.global_position)])
+		if not reached:
+			break
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	var shop := court.get_node("Headlands") as Node3D
+	var crowd = world.get_children().filter(func(child):
+		return child.get_script() == preload("res://scripts/npc/crowd.gd"))[0]
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -3.1))
+	_check(crowd._nearest(player) == shop.get_node("Nell"), "ask for directions across counter")
+	player.global_position = shop.to_global(Vector3(-0.66, 0.05, -6.42))
+	_check(crowd._nearest(player) == null and player.global_position.distance_to(
+		shop.get_node("Room/Counter").global_position) < 2.0, "buy gear by the register")
+	player.queue_free()
+	await process_frame
 
 
 func _test_columbus() -> void:
@@ -200,6 +270,30 @@ func _walk(walker: CharacterBody3D, direction: Vector3) -> void:
 		await physics_frame
 		walker.velocity = direction * 3.0 + Vector3.UP * (walker.velocity.y - 9.81 / 60)
 		walker.move_and_slide()
+
+
+func _test_terraces(zone: Node3D, path: Curve2D) -> void:
+	var rooms := zone.find_children("Rooms", "MeshInstance3D", true, false)
+	_check(rooms.size() == 2, "both Leavenworth corner homes have rooms")
+	for room: MeshInstance3D in rooms:
+		var downhill := Vector3(Streets.EAST.x, 0, Streets.EAST.y)
+		_check(room.global_basis.z.dot(downhill) > 0.99 and room.material_override is ShaderMaterial,
+			"corner windows face downhill")
+	var crowns := zone.find_children("Hydrangea*", "MultiMeshInstance3D", false, false)
+	var border := zone.find_children("Sage*", "MultiMeshInstance3D", false, false)
+	_check(not crowns.is_empty() and not border.is_empty(), "hydrangeas and low edging streamed")
+	var triangles := 0
+	var clear := true
+	for patch: MultiMeshInstance3D in crowns + border:
+		var batch := patch.multimesh
+		triangles += batch.mesh.get_faces().size() / 3 * batch.instance_count
+		for i in batch.instance_count:
+			var origin := batch.get_instance_transform(i).origin
+			var p := Vector2(origin.x, origin.z)
+			if path.get_closest_point(p).distance_to(p) < 3.71:
+				clear = false
+	_check(clear, "plant roots stay outside the switchbacks")
+	_check(triangles > 0 and triangles < 400000, "garden geometry budget: %d triangles" % triangles)
 
 
 func _test_elevations(district: Node3D) -> void:

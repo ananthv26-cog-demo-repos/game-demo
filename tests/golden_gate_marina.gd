@@ -31,13 +31,16 @@ func _run() -> void:
 	if span:
 		await physics_frame
 		_crossing(span)
+		await _walk_onto_bridge()
 	if park:
 		_test_grass(park)
 		await _visit(park)
+	if span:
+		await _walks(span)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
 	if marina:
-		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_check_waterfront(marina)
 		_test_flats(marina)
 		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
 		if not marina.lamps.is_empty():
@@ -50,12 +53,145 @@ func _run() -> void:
 			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	await _fillmore()
+	await _laguna()
+	if span:
+		await _bridge_traffic(span)
 	world.free()
+	if DisplayServer.get_name() == "headless":
+		# The mixer releases playing streams in real time, not at fixed simulation FPS.
+		OS.delay_msec(120)
+		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
 
 
+func _walks(span: Node3D) -> void:
+	var street_models := preload("res://scripts/npc/crowd.gd").STREET.size()
+	var traffic := world.get_node("FootTraffic")
+	var entrance := Vector3(155.5, 52.4, 1420.8)
+	world.clock.set_time(4, 22 * 60)
+	for site: Vector3 in [entrance, Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		for i in 100:
+			await physics_frame
+		var moving := [0, 0]
+		var chatting := 0
+		for person in traffic.get_children():
+			var local := span.to_local(person.global_position)
+			if site.x == 0:
+				_check(absf(local.x) > 9.48 and absf(local.x) < 13.15, "Stay on the raised walks")
+			_check(absf(local.y - site.y) < 3, "Walk on the deck, not terrain below")
+			if person.portal:
+				chatting += 1
+				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+			elif person.position.distance_to(person.home) > 0.5:
+				_check(person.model_index < street_models, "Walkers use the street cast")
+				moving[int(local.x > 0)] += 1
+		_check(moving[0] + moving[1] >= 4, "Walkers near %s" % site)
+		if site.x == 0:
+			_check(moving.min() > 0, "Both sides populated")
+		_check(traffic.get_child_count() <= traffic.LIMIT, "Share the city crowd cap")
+		_check(chatting >= 2, "Evening friends gather at the railing")
+	world.clock.set_time(5, 6 * 60 + 20)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Bridge remains populated by day")
+	_check(not traffic.get_children().any(func(person): return person.portal != null),
+			"Night groups resume walking by day")
+	world.clock.set_time(5, 12 * 60)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Daytime walkers remain on the same stretch")
+	for person in traffic.get_children():
+		_check(person.model_index < street_models, "No nightlife cast at noon")
+
+
+func _fillmore() -> void:
+	const CHESTNUT := Vector2(-3660.34, -679.94)
+	const LOMBARD := Vector2(-3639.64, -572.31)
+	world.focus = CHESTNUT
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	var deadline := Time.get_ticks_msec() + 30000
+	while blocks.is_processing() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(not blocks.is_processing(), "Finish Marina collision tiles")
+	var detail: MeshInstance3D
+	for tile in blocks.get_children():
+		var faces := tile.get_node_or_null("StreetFaces")
+		if faces and faces._center.distance_to(CHESTNUT) < 180:
+			detail = faces
+			break
+	while detail and not detail.mesh and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(detail != null and detail.mesh != null, "Stream street detail at Chestnut and Fillmore")
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var east := Vector2.RIGHT.rotated(-0.165)
+	var south := CHESTNUT.direction_to(LOMBARD)
+	for point: Vector2 in [CHESTNUT + south * 18, LOMBARD - south * 20]:
+		for side in [-1, 1]:
+			var lot: Vector2 = point + east * side * 25.0
+			var top := Vector3(lot.x, world.ground_height(lot) + 30, lot.y)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3.UP * 29, 1))
+			_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider), "Mapped lot at %s" % lot)
+	for i in 111:
+		var p := CHESTNUT.lerp(LOMBARD, i / 110.0)
+		var start := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var across := Vector3(east.x, 0, east.y) * 5.5
+		var ray := PhysicsRayQueryParameters3D.create(start - across, start + across, 1)
+		var hit := space.intersect_ray(ray)
+		_check(hit.is_empty() or not blocks.is_ancestor_of(hit.collider), "Open Fillmore at %s" % p)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var walk := CHESTNUT - east * 21 - east.orthogonal() * 7.25
+	player.position = Vector3(walk.x, world.ground_height(walk) + 0.1, walk.y)
+	root.add_child(player)
+	player.camera.yaw = atan2(east.x, east.y)
+	Input.action_press("move_forward")
+	# At 1.65 m/s the 12 m sidewalk walk takes just over seven seconds.
+	for i in 9 * Engine.physics_ticks_per_second:
+		await physics_frame
+	Input.action_release("move_forward")
+	var reached := Vector2(player.position.x, player.position.z)
+	_check((walk - reached).dot(east) > 12, "Walk past Chestnut storefronts")
+	player.free()
+	world.focus = CHESTNUT - east * 750
+	for i in 3:
+		await process_frame
+	_check(is_instance_valid(detail) and not detail.mesh, "Release facades independently of shells")
+
+
+func _laguna() -> void:
+	const HEIGHTS := {Vector2(-3275.455, -1179.48): 4.25, Vector2(-3285.53, -1198.08): 3.47}
+	const FORK := Vector2(-3285.1, -1175.6)
+	world.focus = FORK
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for p: Vector2 in HEIGHTS:
+		var base := Vector3(p.x, world.ground_height(p), p.y)
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 20, base, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider)
+			and absf(hit.position.y - base.y - HEIGHTS[p]) < 0.03, "Laguna park roof at %s" % p)
+	for p: Vector2 in [Vector2(-3289, -1173.2), Vector2(-3282.4, -1177.5), Vector2(-3285, -1194.5)]:
+		var a := Vector3(FORK.x, world.ground_height(FORK) + 1, FORK.y)
+		var b := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+		_check(hit.is_empty(), "Clear Laguna footpath to %s" % p)
+
+
 func _test_grass(park: Node) -> void:
+	var ground: ShaderMaterial = world.get_node("Terrain").material
+	for map in ["meadow", "meadow_n", "meadow_arm"]:
+		var texture = ground.get_shader_parameter(map)
+		_check(texture is Texture2D and texture == park.soil.get_shader_parameter(map),
+			"City and coastal grass share " + map)
 	var grove := preload("res://assets/models/props/presidio_grove.glb").instantiate()
 	var oats: Mesh = park.meshes["Oats"]
 	_check(oats != grove.get_node("Oats").mesh, "Leave the shared grove mesh untouched")
@@ -65,12 +201,64 @@ func _test_grass(park: Node) -> void:
 		for map in ["blades", "blade_normal", "arm", "meadow"]:
 			_check(material.get_shader_parameter(map) is Texture2D, "Wild oats bind " + map)
 	var fine_grass: Mesh = grove.get_node("Grass").mesh
+	var bounce: DirectionalLight3D = park.get_node("UnderstoryBounce")
+	_check((bounce.light_cull_mask & 1) == 0, "Sky bounce excludes the city layer")
 	var layers := {}
 	for field in park.get_children():
 		if field is MultiMeshInstance3D and field.multimesh.instance_count > 0:
-			layers[field.multimesh.mesh] = true
-	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
+			layers[field.multimesh.mesh] = field.layers
+	for grass in [oats, fine_grass]:
+		_check((layers.get(grass, 0) & bounce.light_cull_mask) != 0, "Both grass layers catch sky bounce")
+	var minute: int = world.clock.minute
+	world.clock.set_time(4, 12 * 60)
+	_check(bounce.visible and bounce.light_energy > 0, "Open canopy shade by day")
+	world.clock.set_time(4, 22 * 60)
+	_check(not bounce.visible, "No daytime fill at night")
+	world.clock.set_time(4, minute)
 	grove.free()
+
+
+func _bridge_traffic(span: Node3D) -> void:
+	var traffic := span.get_node("BridgeTraffic")
+	var space := span.get_world_3d().direct_space_state
+	for site: Vector3 in [Vector3(155, 52, 1420), Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		world.clock.set_time(4, 22 * 60)
+		for i in 30:
+			await physics_frame
+		var lit := 0
+		for lamp: OmniLight3D in traffic.lamps:
+			if lamp.visible and lamp.light_energy > 0 and lamp.global_position.distance_to(p) < 35:
+				lit += 1
+		_check(lit >= 2, "Light the deck at %s" % site)
+		for hour: int in [22, 12]:
+			world.clock.set_time(4, hour * 60)
+			var positions := {}
+			for car in traffic.cars:
+				positions[car] = car.global_position
+			for i in 30:
+				await physics_frame
+			var moving := [false, false]
+			for car in traffic.cars:
+				var at: Vector3 = car.global_position
+				if positions.has(car) and positions[car].distance_to(at) > 4:
+					moving[int(car.direction > 0)] = true
+				var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, at + Vector3.DOWN * 0.15, 1)
+				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
+			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
+		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
+		if site.z > 0:
+			var lead: Node3D
+			for car in traffic.cars:
+				if car.direction > 0 and (not lead or car.distance > lead.distance):
+					lead = car
+			_check(lead != null, "Southbound traffic reaches the exit")
+			if lead:
+				var remaining: float = lead.elevated_path.get_baked_length() - lead.distance
+				for i in ceili((remaining / lead.cruise + 0.5) * Engine.physics_ticks_per_second):
+					await physics_frame
+				_check(not is_instance_valid(lead), "Southbound traffic clears the terrain join")
 
 
 func _test_flats(marina: Node) -> void:
@@ -122,6 +310,36 @@ func _crossing(span: Node3D) -> void:
 				height = hit.position.y
 
 
+func _walk_onto_bridge() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var forward := Vector3(-0.671, 0, -0.741).normalized()
+	var right := forward.cross(Vector3.UP)
+	root.add_child(player)
+	for side: int in [1, -1]:
+		# From the Presidio pavement, cross the deck edge just south of the first rail.
+		var rail := Vector3(-7109.625, 52.115, -1373.725) if side == 1 else Vector3(-7128.87, 52.115, -1356.095)
+		var outward := right * side
+		player.position = rail - forward * 2.0 + outward * 4.4 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		player.camera.yaw = atan2(-forward.x, -forward.z)
+		for tick in 25:
+			await physics_frame
+		var across := "move_left" if side == 1 else "move_right"
+		Input.action_press(across)
+		for tick in 225:
+			await physics_frame
+		Input.action_release(across)
+		_check((player.position - rail).dot(outward) < -1.0, "Walk across deck edge %d" % side)
+		Input.action_press("move_forward")
+		for tick in 240:
+			await physics_frame
+		Input.action_release("move_forward")
+		var delta: Vector3 = player.position - rail
+		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
+				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
+
+
 func _visit(park: Node) -> void:
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var start: Vector2 = park.TRAIL[0]
@@ -151,14 +369,36 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+	var terrace := park.get_node("Bar/Terrace")
+	var closed_db: float = terrace.music.volume_db
+	var closed_light: float = terrace.spill.light_energy
+	var closed_filter: float = terrace.music.attenuation_filter_cutoff_hz
+	var space: PhysicsDirectSpaceState3D = park.get_world_3d().direct_space_state
+	for x in [-3.3, 0, 3.3]:
+		var from: Vector3 = terrace.to_global(Vector3(x, 1, .72))
+		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * .9, 1)
+		_check(space.intersect_ray(ray).is_empty() == (x == 0), "Solid planters and clear approach")
 	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
+	var paving: Array[AABB] = []
+	for mesh in park.find_children("*", "MeshInstance3D", true, false):
+		var mat = mesh.material_override
+		if mat is ShaderMaterial and mat.shader == preload("res://scenes/world/districts/golden_gate_marina/promenade.gdshader"):
+			paving.append(mesh.global_transform * mesh.get_aabb())
 	for building in hosts:
 		var door := park.get_node(building)
+		var floor_area := AABB(door.global_position + Vector3(-4.8, -0.001, 0.2), Vector3(9.6, 0.002, 8.6))
+		_check(not paving.any(func(box): return box.intersects(floor_area)), "No paving through " + building)
+		var approach: Vector3 = door.global_position + Vector3(0, -0.001, -0.1)
+		_check(paving.any(func(box): return box.has_point(approach)), "Paving reaches " + building)
 		player.position = door.position + Vector3(0, 0.1, -1.4)
 		player.velocity = Vector3.ZERO
 		for i in 32:
 			await physics_frame
 		_check(door.has_node("Room") and door.get_node("Room").visible, "Open " + building)
+		if building == "Bar":
+			_check(terrace.music.volume_db > closed_db and terrace.music.attenuation_filter_cutoff_hz > closed_filter,
+					"Open doors let the bar music through")
+			_check(terrace.spill.light_energy > closed_light, "Bar light reaches the pavement")
 		var host := door.get_node_or_null("Room/" + hosts[building])
 		_check(host != null, "Staff " + building)
 		if host:
@@ -168,6 +408,8 @@ func _visit(park: Node) -> void:
 				await physics_frame
 			await _toggle("interact")
 			_check(host.memory.has(player.get_instance_id()), "Talk to " + host.name)
+	_check(is_equal_approx(terrace.music.volume_db, closed_db) and is_equal_approx(terrace.spill.light_energy, closed_light),
+			"Music and light settle when the doors close")
 	var bay := park.get_node("Launches")
 	for boat in bay.boats:
 		player.position = boat.global_position + Vector3(-3, 0.86, 0)
@@ -205,3 +447,28 @@ func _toggle(action := "enter_exit_vehicle") -> void:
 	await physics_frame
 	event.pressed = false
 	root.push_input(event)
+
+
+func _check_waterfront(marina: Node) -> void:
+	var overlays := 0
+	for batch in marina.find_children("*", "MultiMeshInstance3D", true, false):
+		if batch.multimesh.mesh == marina.meshes.Boulevard:
+			overlays += 1
+	_check(overlays == int(world.data.osm), "only the mask-only OSM build needs the old paint")
+	var wheel := marina.get_node_or_null("Green/Tidewheel") as MeshInstance3D
+	_check(wheel != null, "stream the kinetic sculpture with the boulevard")
+	if not wheel:
+		return
+	var green := wheel.get_parent()
+	var sign := green.get_node_or_null("Laguna") as MeshInstance3D
+	var driver := Vector3(-3354, 5.7, -1159)
+	_check(sign != null and sign.basis.z.dot(sign.position.direction_to(driver)) > 0.98
+			and sign.visibility_range_end > driver.distance_to(sign.position),
+			"Laguna chevrons face eastbound traffic before the bend")
+	var approach := Vector3(-3994.0, 1.0, -1273.5)
+	var end := wheel.position + Vector3(0.7, 0.8, 4.0)
+	var space := wheel.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(approach, end, 1)
+	_check(space.intersect_ray(query).is_empty(), "clear trail from the curb to the sculpture")
+	_check(wheel.position.distance_to(approach) > 80 and green.lamps.size() > 20,
+			"open Green with lights on the perimeter")

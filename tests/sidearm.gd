@@ -26,6 +26,13 @@ func _button(button: MouseButton, down: bool) -> void:
 	root.push_input(event)
 
 
+func _motion(offset: Vector2, held := false) -> void:
+	var event := InputEventMouseMotion.new()
+	event.screen_relative = offset
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	root.push_input(event)
+
+
 func _run() -> void:
 	create_timer(20).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
@@ -52,6 +59,19 @@ func _run() -> void:
 	witness.rotation.y = PI
 	bay.add_child(witness)
 	await _ticks(25)
+	var camera := player.get_node("Camera") as Camera3D
+	_motion(Vector2(100, 500))
+	_button(MOUSE_BUTTON_LEFT, true)
+	_motion(Vector2(2, 1), true)
+	_check(camera.yaw == 0 and camera.pitch == -2, "cursor motion and small tremors leave view alone")
+	_motion(Vector2(100, 80), true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_motion(Vector2(-400, -500))
+	await _ticks(3)
+	_check(is_equal_approx(camera.yaw, -0.3) and is_equal_approx(camera.pitch, -8.0)
+			and player.rig.punch_time == 0, "drag turns gently without punching; release locks view")
+	camera.yaw = 0
+	camera.pitch = -2.0
 	_button(MOUSE_BUTTON_RIGHT, true)
 	await _ticks(15)
 	_check(not player.rig.visible and gun.aiming and player.camera.global_position.is_equal_approx(
@@ -95,6 +115,17 @@ func _run() -> void:
 	await _ticks(3)
 	_check(player.rig.punch_time > 0 and gun.ammo == 12, "left click punches again")
 	await _ticks(32)
+	for vertical in [-900, 1800]:
+		_button(MOUSE_BUTTON_RIGHT, true)
+		_motion(Vector2(0, vertical))
+		_button(MOUSE_BUTTON_RIGHT, false)
+		var released_pitch: float = camera.pitch
+		_button(MOUSE_BUTTON_LEFT, true)
+		_motion(Vector2(50, 0), true)
+		_button(MOUSE_BUTTON_LEFT, false)
+		_check(camera.pitch == released_pitch, "horizontal drag keeps holstered pitch")
+	camera.pitch = -2.0
+	camera.yaw = 0
 	_button(MOUSE_BUTTON_RIGHT, true)
 	_button(MOUSE_BUTTON_LEFT, true)
 	await _ticks(3)
@@ -147,6 +178,7 @@ func _run() -> void:
 		target.free()
 	await _slope_fall(bay, combat, false)
 	await _slope_fall(bay, combat, true)
+	await _slope_fall(bay, combat, false, true)
 	bay.queue_free()
 	await process_frame
 	await process_frame
@@ -154,7 +186,7 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
+func _slope_fall(bay: Node, combat: Node, transition: bool, blocked := false) -> void:
 	var ramp := StaticBody3D.new()
 	var slab := CollisionShape3D.new()
 	slab.shape = BoxShape3D.new()
@@ -163,6 +195,13 @@ func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 	ramp.position = Vector3(35 if transition else 25, 2, 0)
 	ramp.rotation.x = -atan(0.20 if transition else 0.18)
 	bay.add_child(ramp)
+	if blocked:
+		ramp.position.x = 45
+		var bench := CollisionShape3D.new()
+		bench.shape = BoxShape3D.new()
+		bench.shape.size = Vector3(2.4, 0.9, 0.4)
+		bench.position = Vector3(0, 0.55, 1.2)
+		ramp.add_child(bench)
 	if transition:
 		var edge := ramp.to_global(Vector3(0, 0.1, 0.6))
 		slab.position.z = -2.4
@@ -179,6 +218,8 @@ func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 	await _ticks(55)
 	var visual := resident.get_node("Visual")
 	var along := Vector3.BACK if transition else ramp.global_basis.z
+	if blocked:
+		along = ramp.global_basis.x
 	_check(visual.global_basis.y.dot(along) > 0.999, "back follows upper surface")
 	var rig: Skeleton3D = visual._rig
 	for joint in ["Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]:
