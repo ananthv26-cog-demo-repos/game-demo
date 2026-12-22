@@ -11,6 +11,7 @@ const STOP_MARGIN := 19.0
 const STOP_WINDOW := 5.5
 # The two atlas storefronts share 16th's marked parking lanes.
 const PARKING_OFFSET := 4.65
+const PARKING_INNER := 3.36
 const ROAD_HALF_WIDTH := 6.05
 const START := 0
 const END := 1
@@ -155,11 +156,15 @@ func _approach_curb(origin: Vector2, forward: Vector2, speed: float) -> void:
 	# Project the EV's box onto the road normal. A nose over the curb
 	# isn't a parking space, even if the vehicle centre is on asphalt.
 	var half_width := 1.07 * axis.dot(forward) + 2.63 * absf(axis.cross(forward))
-	if across < 3.36 + 1.07:
+	var over_curb := across + half_width > ROAD_HALF_WIDTH
+	var in_traffic := across - half_width < PARKING_INNER
+	if over_curb and in_traffic:
+		curb = Curb.ALIGN
+	elif across < PARKING_INNER + 1.07:
 		curb = Curb.PULL_OVER
 	elif across > ROAD_HALF_WIDTH - 1.07:
 		curb = Curb.EASE_LEFT
-	elif across + half_width > ROAD_HALF_WIDTH or across - half_width < 3.36:
+	elif over_curb or in_traffic:
 		curb = Curb.ALIGN
 	elif along <= STOP_WINDOW:
 		curb = Curb.EXIT if speed < 0.75 else Curb.BRAKE
