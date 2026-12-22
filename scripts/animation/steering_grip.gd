@@ -83,7 +83,12 @@ func _wrap(source: Mesh) -> ArrayMesh:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
 	# Relaxed walking imports already bend at the knuckles. Don't fold twice.
-	var open := source.get_aabb().end.x > _knuckles.x + 2 * RADIUS
+	# The AABB also covers the relaxed blend shape. Use the base pose only.
+	var open := false
+	for point in vertices:
+		if point.x > _knuckles.x + 2 * RADIUS:
+			open = true
+			break
 	var thumb_frame := _thumb_frame(open).affine_inverse()
 	for i in vertices.size():
 		var point := vertices[i]

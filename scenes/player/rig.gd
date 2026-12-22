@@ -88,7 +88,8 @@ func sit_at_wheel(hips: Vector3, steering_angle := 0.0) -> void:
 
 
 func _hands(amount: float) -> void:
-	if _relax >= 0:
+	# The temporary fist mesh has no relaxed-hand shape.
+	if _relax >= 0 and _relax < _body.get_blend_shape_count():
 		_body.set_blend_shape_value(_relax, amount)
 
 
@@ -124,7 +125,7 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	var punch := sin(PI * punch_time / 0.35)
 	var upright := float(on_foot) * (1.0 - maxf(_duck, _swim))
 	var idle := upright * (1.0 - smoothstep(0.9, 3.8, speed))
-	var lean := _support * idle
+	var lean := _support * idle * (1.0 - punch)
 	var breath := sin(_breath)
 	_hands(upright * (1.0 - punch) * (1.0 - 0.72 * run) * (1.0 - 0.22 * walk))
 	_turn("Hips", Vector3(60 * stroke, sin(_phase) * 6 * gait + 6 * lean, 3 * lean))
