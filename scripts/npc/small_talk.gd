@@ -98,8 +98,9 @@ func _start(a: Local, b: Local, lines: Array) -> void:
 	_answer = lines[1]
 	a.exchanged = true
 	b.exchanged = true
-	_remaining = a.address(b, lines[0], 2.2, 0.5)
-	b.address(a, "", _remaining, 0.5)
+	# Let the longest question finish before the reply, plus a conversational beat.
+	_remaining = a.address(b, lines[0], 2.25, 0.6) + 0.25
+	b.address(a, "", _remaining, 0.35)
 
 
 func _advance(player: Node3D, elapsed: float) -> void:
@@ -117,6 +118,6 @@ func _advance(player: Node3D, elapsed: float) -> void:
 	if _answer.is_empty():
 		interrupt()
 		return
+	_first.address(_second, "", 2.6)
 	_remaining = _second.address(_first, _answer, 2.6)
-	_first.address(_second, "", _remaining)
 	_answer = ""

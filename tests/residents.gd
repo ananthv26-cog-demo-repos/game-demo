@@ -152,7 +152,7 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	_check(pair[1].state == Local.State.SOCIAL and not pair[1].speaking()
 			and pair[1].voice.stream == null and not pair[1]._caption.visible
 			and not pair[1].panel.visible, "quiet listener has no voice or subtitles")
-	await _ticks(140)
+	await _ticks(160)
 	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
 			and not pair[0].speaking(), "friends take turns")
 	await _ticks(170)
@@ -163,7 +163,7 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	player.position = portal.position + Vector3.BACK * 5
 	await _ticks(15)
 	_check("last ferry?" in pair[0]._caption.text, "next exchange changes subject")
-	await _ticks(140)
+	await _ticks(160)
 	_check("walked home" in pair[1]._caption.text, "ferry answer")
 	player.position = pair[0].global_position + Vector3.FORWARD
 	await _ticks(10)
@@ -198,7 +198,7 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	var jo: Local = room.get_node("Jo")
 	var mina: Local = room.get_node("Mina")
 	_check(jo.speaking() and "this song?" in jo._caption.text, "Jo asks about music")
-	await _ticks(140)
+	await _ticks(160)
 	_check(mina.speaking() and "last week" in mina._caption.text and jo.memory.is_empty(),
 			"Mina answers without advancing the player's introduction")
 	room.free()
