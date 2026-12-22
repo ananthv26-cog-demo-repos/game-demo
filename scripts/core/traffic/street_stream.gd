@@ -10,6 +10,13 @@ const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approac
 const STOP_CENTER := 11.18 + CAR_RADIUS
 const BRAKING_DISTANCE := 11.2
 const LANE_OFFSET := 1.85
+# Endpoint pairs for the shaped crossings in bake_markings.CORRIDORS.
+# Other bent routes may span several streets and must use the last leg.
+const SHAPED_BLOCKS := [
+	[Vector2(-2379.98, -147.56), Vector2(-2234.05, -165.01)],
+	[Vector2(-3660.34, -679.94), Vector2(-3698.48, -881.02)],
+	[Vector2(-3660.34, -679.94), Vector2(-3639.64, -572.31)],
+]
 
 var world: World
 var exits: Dictionary[Vector2, Array] = {}
@@ -255,11 +262,13 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.path.add_point(start, Vector2.ZERO, incoming * handle)
 	car.stop_line = car.path.get_baked_length()
 	car.fork_approach = fork_stops.has(lane)
-	car.yield_at = _yield_offset(car, incoming, fork_stops.get(lane, STOP_CENTER))
+	car.yield_at = _yield_offset(car, incoming, lane[0], fork_stops.get(lane, STOP_CENTER))
 	car.path.add_point(end, -outgoing * handle)
 
 
-func _yield_offset(car: Driver, incoming: Vector2, setback: float) -> float:
+func _yield_offset(car: Driver, incoming: Vector2, origin: Vector2, setback: float) -> float:
+	var shaped := [origin, car.junction] in SHAPED_BLOCKS or [car.junction, origin] in SHAPED_BLOCKS
+	var chord := origin.direction_to(car.junction)
 	# Arc length overstates clearance on bends. Walk back to the outside of
 	# the stripe, without extending it across the previous block on doglegs.
 	var offset := car.stop_line - (setback - CORNER)
@@ -267,6 +276,8 @@ func _yield_offset(car: Driver, incoming: Vector2, setback: float) -> float:
 		var delta := car.junction - car.path.sample_baked(offset)
 		var outside := absf(delta.cross(incoming)) > STOP_HALF_WIDTH + CAR_RADIUS
 		var clearance := delta.length() if outside else delta.dot(incoming)
+		if shaped:
+			clearance = minf(clearance, delta.dot(chord))
 		if clearance >= setback - 0.002: # Allow millimeter rounding on straight roads.
 			return offset
 		offset -= car.path.bake_interval

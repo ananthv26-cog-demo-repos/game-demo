@@ -31,6 +31,12 @@ are original synthesized wingbeats and calls.
 
 ## Street audio
 
+Original lines in `audio/mission/` were performed with [ElevenLabs](https://elevenlabs.io/)
+Eleven v3 stock voices, edited and leveled for spatial playback as mono Ogg Vorbis.
+Teo (Harry), Lidia (Sarah), Alba (Jessica), Dev (River), Rue (Adam), Inez (Matilda),
+Cleo (Laura), Xan (Bella), Bea (Will), Jules (Alice), Mae (Eric), Paz (Lily),
+Ben (Chris), Kai (Liam), Lou (Bill), Vic (Roger).
+
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
