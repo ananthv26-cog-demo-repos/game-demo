@@ -50,6 +50,8 @@ func _run() -> void:
 			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	if span:
+		await _bridge_traffic(span)
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
@@ -71,6 +73,38 @@ func _test_grass(park: Node) -> void:
 			layers[field.multimesh.mesh] = true
 	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
 	grove.free()
+
+
+func _bridge_traffic(span: Node3D) -> void:
+	var traffic := span.get_node("BridgeTraffic")
+	var space := span.get_world_3d().direct_space_state
+	for site: Vector3 in [Vector3(155, 52, 1420), Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		world.clock.set_time(4, 22 * 60)
+		for i in 30:
+			await physics_frame
+		var lit := 0
+		for lamp: OmniLight3D in traffic.lamps:
+			if lamp.visible and lamp.light_energy > 0 and lamp.global_position.distance_to(p) < 35:
+				lit += 1
+		_check(lit >= 2, "Light the deck at %s" % site)
+		for hour: int in [22, 12]:
+			world.clock.set_time(4, hour * 60)
+			var positions := {}
+			for car in traffic.cars:
+				positions[car] = car.global_position
+			for i in 30:
+				await physics_frame
+			var moving := [false, false]
+			for car in traffic.cars:
+				var at: Vector3 = car.global_position
+				if positions.has(car) and positions[car].distance_to(at) > 4:
+					moving[int(car.direction > 0)] = true
+				var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, at + Vector3.DOWN * 0.15, 1)
+				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
+			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
+		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
 
 
 func _test_flats(marina: Node) -> void:
