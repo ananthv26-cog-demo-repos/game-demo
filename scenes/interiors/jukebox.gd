@@ -1,6 +1,6 @@
 extends Node3D
 
-signal encore(stream: AudioStream, bpm: float)
+signal encore_changed(active: bool)
 
 const FOG := {"title": "Fog Bank", "bpm": 84, "color": "4bd8dc", "clip": preload("res://assets/audio/fog_bank.ogg")}
 const HOUSE := {"title": "After Hours", "bpm": 120, "color": "ff745a", "clip": preload("res://assets/audio/rooftop.ogg")}
@@ -136,8 +136,8 @@ func _cue(side: int) -> void:
 	_music.volume_db = -80
 	_fade = 0
 	_music.stream = record.clip
-	if luna and side == 2:
-		encore.emit(_music.stream, XAN.bpm)
+	if luna:
+		encore_changed.emit(side == 2)
 	if DisplayServer.get_name() != "headless":
 		_music.play()
 

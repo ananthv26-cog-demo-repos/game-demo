@@ -1,11 +1,19 @@
 extends Node3D
 
+const CityClock := preload("res://scenes/world/city_clock.gd")
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const SCALE := Vector3(0.91, 1.08, 1.08)
 const COLUMN := Vector3(0, 0.39, 1)
 const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
 
 @onready var car := get_parent() as RigidBody3D
+@onready var clock := get_tree().get_first_node_in_group(&"city_clock") as CityClock
+@onready var _day_pitch: float = $Left.rotation.x
+@onready var _day_range: float = $Left.spot_range
+@onready var _day_fog: float = $Left.light_volumetric_fog_energy
+@onready var _day_falloff: float = $Left.spot_attenuation
+var _night := -1.0
+var _environment: Environment
 var visuals: Visuals
 var spray: Array[CPUParticles3D] = []
 var patch: Decal
@@ -13,6 +21,9 @@ var steering_wheel: MeshInstance3D
 
 
 func _ready() -> void:
+	if clock:
+		clock.minute_changed.connect(_update_headlights.unbind(2))
+		_update_headlights()
 	var model := COUPE.instantiate() as Node3D
 	model.scale = SCALE
 	# Rotate in car space so the nonuniform body scale doesn't distort the rim.
@@ -28,6 +39,23 @@ func _ready() -> void:
 	patch = Visuals.shadow()
 	add_child(patch)
 	_physics_process(0)
+
+
+func _update_headlights() -> void:
+	_environment = get_world_3d().environment
+	var night := clock.night_fraction() if clock else 0.0
+	if _environment:
+		night = _environment.get_meta(EnvironmentPresets.NIGHT_FRACTION, night)
+	if is_equal_approx(night, _night):
+		return
+	_night = night
+	# Carry light farther along the asphalt without raising peak energy. Dip the
+	# cones and reduce fog scatter as the distance exponent falls.
+	for lamp: SpotLight3D in [$Left, $Right]:
+		lamp.spot_attenuation = lerpf(_day_falloff, 0.2, night)
+		lamp.spot_range = lerpf(_day_range, 40.0, night)
+		lamp.rotation.x = lerpf(_day_pitch, -0.235, night)
+		lamp.light_volumetric_fog_energy = _day_fog * pow(0.08, night)
 
 
 func _sprayer() -> CPUParticles3D:
@@ -71,6 +99,9 @@ func _sprayer() -> CPUParticles3D:
 
 
 func _physics_process(_delta: float) -> void:
+	# A preview or tuning preset can replace the sky while the clock is stopped.
+	if get_world_3d().environment != _environment:
+		_update_headlights()
 	steering_wheel.basis = Basis(COLUMN.normalized(), car.steering_angle) * Basis.from_scale(SCALE)
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()

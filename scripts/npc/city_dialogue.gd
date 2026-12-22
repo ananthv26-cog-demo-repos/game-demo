@@ -277,6 +277,14 @@ const WALKERS := {
 		},
 	},
 	"Sal": {
+		"ships": {
+			"We come here after closing to watch the ships.": preload("res://assets/audio/city/sal_ships.ogg"),
+			"Still watching the lights?": preload("res://assets/audio/city/sal_ships_back.ogg"),
+		},
+		"band": {
+			"The last band just wrapped. We're walking home.": preload("res://assets/audio/city/sal_band.ogg"),
+			"See you at the next show.": preload("res://assets/audio/city/sal_band_back.ogg"),
+		},
 		"walk": {
 			"Best time to cross the bridge? Just before dawn.": preload("res://assets/audio/city/sal_walk.ogg"),
 			"My dad took me every Sunday.": preload("res://assets/audio/city/sal_walk_back.ogg"),
@@ -295,6 +303,14 @@ const WALKERS := {
 		},
 	},
 	"Mina": {
+		"ships": {
+			"We come here after closing to watch the ships.": preload("res://assets/audio/city/mina_ships.ogg"),
+			"Still watching the lights?": preload("res://assets/audio/city/mina_ships_back.ogg"),
+		},
+		"band": {
+			"The last band just wrapped. We're walking home.": preload("res://assets/audio/city/mina_band.ogg"),
+			"See you at the next show.": preload("res://assets/audio/city/mina_band_back.ogg"),
+		},
 		"walk": {
 			"Hear that crossing signal? Perfect tempo.": preload("res://assets/audio/city/mina_walk.ogg"),
 			"I wrote a chorus to it.": preload("res://assets/audio/city/mina_walk_back.ogg"),
@@ -313,6 +329,14 @@ const WALKERS := {
 		},
 	},
 	"Ren": {
+		"ships": {
+			"We come here after closing to watch the ships.": preload("res://assets/audio/city/ren_ships.ogg"),
+			"Still watching the lights?": preload("res://assets/audio/city/ren_ships_back.ogg"),
+		},
+		"band": {
+			"The last band just wrapped. We're walking home.": preload("res://assets/audio/city/ren_band.ogg"),
+			"See you at the next show.": preload("res://assets/audio/city/ren_band_back.ogg"),
+		},
 		"walk": {
 			"I miss the old paper transfers.": preload("res://assets/audio/city/ren_walk.ogg"),
 			"I used to draw on the backs.": preload("res://assets/audio/city/ren_walk_back.ogg"),
@@ -331,6 +355,14 @@ const WALKERS := {
 		},
 	},
 	"Jo": {
+		"ships": {
+			"We come here after closing to watch the ships.": preload("res://assets/audio/city/jo_ships.ogg"),
+			"Still watching the lights?": preload("res://assets/audio/city/jo_ships_back.ogg"),
+		},
+		"band": {
+			"The last band just wrapped. We're walking home.": preload("res://assets/audio/city/jo_band.ogg"),
+			"See you at the next show.": preload("res://assets/audio/city/jo_band_back.ogg"),
+		},
 		"walk": {
 			"You know where I get my best recordings?": preload("res://assets/audio/city/jo_walk.ogg"),
 			"Under the tracks. Right as the train hits.": preload("res://assets/audio/city/jo_walk_back.ogg"),
