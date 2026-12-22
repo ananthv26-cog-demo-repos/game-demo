@@ -1,7 +1,9 @@
-extends Node3D
-## Draws one swatch of each streamed finish behind the arrival card. The first use of
-## a shader stalls the renderer for up to a second, which otherwise lands mid-drive.
-## Shaders compile per feature set and pipelines per vertex layout; textures don't matter.
+extends Node
+## Builds the pipelines of each streamed finish on a worker thread behind the arrival card. The
+## first use of a shader stalls the renderer for up to a second, which otherwise lands mid-drive.
+## A mesh created off the render thread waits there for its base pipelines, so the window keeps
+## drawing; later variants compile in the background. Pipelines depend on shader features and
+## vertex layouts, not textures.
 
 signal finished
 
@@ -22,9 +24,15 @@ const SHADERS := [
 	[preload("res://scenes/props/tree_grate.gdshader"), [0]],
 ]
 
+const EFFECTS := [&"ssao_enabled", &"ssil_enabled", &"ssr_enabled", &"sdfgi_enabled",
+		&"volumetric_fog_enabled", &"glow_enabled"]
+
 # Releasing a built-in material's last user also discards its compiled shader.
 var materials: Array[Material] = []
-var _swatches: Array[GeometryInstance3D] = []
+var meshes: Array[Mesh] = []
+## Fraction of the swatches built so far.
+var progress := 0.0
+var done := false
 
 
 func _ready() -> void:
@@ -32,8 +40,9 @@ func _ready() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = entry[0]
 		_add(mat, entry[1])
+		await get_tree().process_frame
 	_add(LEASH.material, [0])
-	_built_in()
+	await _built_in()
 	var nursery := TREES.instantiate()
 	for tree: MeshInstance3D in nursery.get_children():
 		for i in tree.mesh.get_surface_count():
@@ -44,75 +53,106 @@ func _ready() -> void:
 				var shrubs := leaves.duplicate() as StandardMaterial3D
 				shrubs.vertex_color_use_as_albedo = true
 				shrubs.emission_enabled = false
-				_add(shrubs, [], true)
-		_queue(tree.mesh)
+				_add(shrubs, [0])
+		meshes.append(tree.mesh)
 	nursery.free()
-	_draw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await off_thread(get_tree(), _build)
+	meshes.clear()
+	done = true
+	finished.emit()
 
 
+static func off_thread(tree: SceneTree, work: Callable) -> void:
+	var task := WorkerThreadPool.add_task(work)
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+
+
+## Resolves once the worker pool has started every pipeline queued so far. Until then a frame that
+## needs the pool, or a new pipeline of its own, would wait for them all.
+static func settle(tree: SceneTree) -> void:
+	for i in 2:
+		await tree.process_frame
+	var barrier := WorkerThreadPool.add_task(func() -> void: pass, true)
+	while not WorkerThreadPool.is_task_completed(barrier):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(barrier)
+
+
+## Quitting while pipelines are still queued deadlocks Godot 4.4's worker pool, so wait for the
+## queue to empty first. The pool starts queued work in order.
+static func drain() -> void:
+	var last := WorkerThreadPool.add_task(func() -> void: pass)
+	while not WorkerThreadPool.is_task_completed(last):
+		RenderingServer.force_sync()
+		OS.delay_msec(5)
+	WorkerThreadPool.wait_for_task_completion(last)
+
+
+func _build() -> void:
+	for i in meshes.size():
+		rebuild(meshes[i])
+		progress = (i + 1.0) / meshes.size()
+
+
+## Creating a mesh off the main thread waits there for its shaders and base pipelines.
+static func rebuild(mesh: Mesh) -> void:
+	for surface in mesh.get_surface_count():
+		var data := RenderingServer.mesh_get_surface(mesh.get_rid(), surface)
+		data.erase("lods")
+		RenderingServer.free_rid(RenderingServer.mesh_create_from_surfaces([data]))
+
+
+## Built-in materials generate their shaders on the main thread as the frame ends, so make one a frame.
 func _built_in() -> void:
-	var kit := Fitout.new(self)
+	var kit := Fitout.new(Node3D.new())
 	for key in ["concrete", "metal", "diffuser/ffffff"]:
 		var world_mapped := kit._finish_material(key)
-		_add(world_mapped, [0, PACKED], true)
+		_add(world_mapped, [0, PACKED])
+		await get_tree().process_frame
 		# Luz carries the same finishes on a moving airframe.
 		var local := world_mapped.duplicate() as StandardMaterial3D
 		local.uv1_world_triplanar = false
-		_add(local, [0], true)
+		_add(local, [0])
+		await get_tree().process_frame
 	kit.finish()
+	kit.parent.free()
 	var picture := kit._finish_material("diffuser/ffffff")
 	picture.uv1_triplanar = false
 	picture.uv1_world_triplanar = false
 	_add(picture, [0])
+	await get_tree().process_frame
 	var poster := StandardMaterial3D.new()
 	poster.normal_enabled = true
 	poster.emission_enabled = true
 	_add(poster, [0])
+	await get_tree().process_frame
 	var soil := StandardMaterial3D.new()
 	soil.normal_enabled = true
 	soil.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	soil.vertex_color_use_as_albedo = true
 	_add(soil, [COLOR])
+	await get_tree().process_frame
 	var palm := StandardMaterial3D.new()
 	palm.normal_enabled = true
 	palm.vertex_color_use_as_albedo = true
 	palm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_add(palm, [COLOR])
+	await get_tree().process_frame
 
 
-func _add(mat: Material, layouts: Array, instanced := false) -> void:
+func _add(mat: Material, layouts: Array) -> void:
 	materials.append(mat)
 	for layout: int in layouts:
 		var mesh := _triangle(layout)
 		mesh.surface_set_material(0, mat)
-		_queue(mesh)
-	if instanced:
-		# Fitout batches draw tinted MultiMesh instances, which need their own pipelines.
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = _triangle(0)
-		batch.instance_count = 1
-		batch.set_instance_color(0, Color.WHITE)
-		var swatch := MultiMeshInstance3D.new()
-		swatch.multimesh = batch
-		swatch.material_override = mat
-		_queue_instance(swatch)
+		meshes.append(mesh)
 
 
-func _queue(mesh: Mesh) -> void:
-	var swatch := MeshInstance3D.new()
-	swatch.mesh = mesh
-	_queue_instance(swatch)
-
-
-func _queue_instance(swatch: GeometryInstance3D) -> void:
-	# Never culled, so the arrival camera draws it wherever it faces.
-	swatch.extra_cull_margin = 16384
-	_swatches.append(swatch)
-
-
-func _triangle(layout: int) -> ArrayMesh:
+static func _triangle(layout: int) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(0.01, 0, 0), Vector3(0, 0.01, 0)])
@@ -129,13 +169,41 @@ func _triangle(layout: int) -> ArrayMesh:
 	return mesh
 
 
-func _draw() -> void:
-	# One per frame keeps the window responsive on a first launch.
-	for swatch in _swatches:
-		add_child(swatch)
-		await get_tree().process_frame
-	await get_tree().process_frame
-	for swatch in _swatches:
-		swatch.queue_free()
-	_swatches.clear()
-	finished.emit()
+## A tiny private view with the city's lighting features. The renderer queues a mesh's pipelines for
+## the features in use when it loads, so draw this before loading the city.
+static func lighting_view(taa: bool) -> SubViewport:
+	var view := SubViewport.new()
+	view.size = Vector2i(64, 64)
+	view.own_world_3d = true
+	view.use_taa = taa
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var surroundings := WorldEnvironment.new()
+	surroundings.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+	view.add_child(surroundings)
+	var sun := DirectionalLight3D.new()
+	view.add_child(sun)
+	preload("res://scripts/core/environment_presets.gd").apply(surroundings, &"sf_golden_optimism", sun)
+	view.add_child(Camera3D.new())
+	for effect in EFFECTS:
+		view.set_meta(effect, surroundings.environment.get(effect))
+		surroundings.environment.set(effect, false)
+	return view
+
+
+## Turns the view's effects on one a frame, since each builds its shaders when first drawn.
+static func light(view: SubViewport, loaded: Array[Mesh]) -> void:
+	var environment := (view.get_child(0) as WorldEnvironment).environment
+	# The first frame starts building the extra variants of every shader loaded so far.
+	for i in 2:
+		await view.get_tree().process_frame
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	await off_thread(view.get_tree(), func() -> void: loaded.map(rebuild))
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for effect in EFFECTS:
+		await view.get_tree().process_frame
+		environment.set(effect, view.get_meta(effect))
+	await view.get_tree().process_frame
+	(view.get_child(1) as DirectionalLight3D).shadow_enabled = true
+	# Bounced light builds its last shaders several frames in.
+	for i in 8:
+		await view.get_tree().process_frame

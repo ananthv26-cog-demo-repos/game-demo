@@ -1,5 +1,5 @@
 extends SceneTree
-## The arrival warm-up covers the finishes streamed districts draw first, then removes its swatches.
+## The arrival warm-up covers the finishes streamed districts draw first, then keeps their materials.
 
 const Warmup := preload("res://scenes/world/material_warmup.gd")
 const StreetFaces := preload("res://scenes/world/street_faces.gd")
@@ -29,16 +29,13 @@ func _run() -> void:
 	var done := [false]
 	warmup.finished.connect(func() -> void: done[0] = true)
 	root.add_child(warmup)
-	var drawn := warmup.get_child_count()
-	for i in 120:
+	for i in 300:
 		if done[0]:
 			break
 		await process_frame
-	_check(done[0], "finishes within two seconds")
-	await process_frame
-	_check(warmup.get_child_count() == 0, "swatches removed")
+	_check(done[0], "finishes within five seconds")
+	_check(warmup.get_child_count() == 0, "adds nothing to the scene")
 	_check(warmup.materials.size() >= Warmup.SHADERS.size(), "materials kept for the session")
-	_check(drawn == 1, "one swatch per frame")
 	warmup.free()
 	print("Material warm-up: %s" % ("failed" if failures else "passed"))
 	quit(int(failures > 0))
