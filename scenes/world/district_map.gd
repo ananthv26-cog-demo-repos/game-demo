@@ -243,6 +243,7 @@ func _draw_sidebar() -> void:
 	_text(Vector2(40, 136), "San Francisco", 53)
 	_text(Vector2(44, 178), "D I S T R I C T    A T L A S", 19, MUTED)
 	var active: String = world.district_name_at(world.focus)
+	var region: String = world.data.district_at(world.focus).get("name", "")
 	for i in world.data.districts.size():
 		var d: Dictionary = world.data.districts[i]
 		var box := _row(i)
@@ -251,7 +252,7 @@ func _draw_sidebar() -> void:
 		_text(box.position + Vector2(18, 41), "0%d" % (i + 1), 21, d.color)
 		_text(box.position + Vector2(65, 41), d.name, 22)
 		_text(box.position + Vector2(65, 75), d.landmark, 18, d.color)
-		if active == d.name:
+		if region == d.name:
 			_marker(box.position + Vector2(32, 69), d.color, 6)
 	if not activities.is_empty():
 		_text(Vector2(44, 640), "ACTIVITIES    /    CLICK TO PIN", 19, AMBER)

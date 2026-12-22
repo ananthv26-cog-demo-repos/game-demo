@@ -24,12 +24,12 @@ func _ready() -> void:
 	position = site.ground(bench.x,bench.y) + Vector3.UP*0.65
 	add_to_group("street_activity")
 	if outbound != site.city.get_meta("rue_at_park",false):
-		var start := site.ground(20.45,-21) if outbound else site.ground(1.8,-3.5)
-		var route := Vector3(0,0,9) if outbound else Vector3(-2,0,-4)
-		rue = site.person(["Rue","unhoused","restless",1,"Got a spot at the shelter by the park.",
-			"I can get there before check-in now."],start,route)
 		if outbound:
-			rue.conversation = departure
+			rue = site.person(["Rue","unhoused","restless",1,preload("dialogue.gd").RUE],
+				site.ground(20.45,-21),Vector3(0,0,9))
+		else:
+			rue = site.person(["Rue","unhoused","restless",1,"Got a spot at the shelter by the park.",
+				"I can get there before check-in now."],site.ground(1.8,-3.5),Vector3(-2,0,-4))
 	add_child(shuttle)
 	shuttle.add_child(beam)
 	beam.rotation.x = -PI/2
@@ -105,12 +105,6 @@ func _process(delta: float) -> void:
 
 func boarding() -> bool:
 	return phase >= ARRIVE and phase < LEAVE
-
-
-func departure(_resident: String, _line: String) -> String:
-	if boarding():
-		return "There's my A16! Tap in by the bench. I'll hop on if I'm there."
-	return "The A16 gets me to the shelter. Look for the blue ring."
 
 
 func prompt(active: bool) -> void:
