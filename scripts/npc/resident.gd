@@ -27,6 +27,7 @@ var _heading: float
 var _focus := false
 var _returning := false
 var _pause := 0.0
+var _walk_speed := 0.0
 var _until := 0.0
 var _source: Vector3
 var _shove := Vector3.ZERO
@@ -335,9 +336,19 @@ func _physics_process(delta: float) -> void:
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN, 1)
 		if get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
 			motion = Vector3.ZERO
+	var yaw := global_rotation.y
+	global_rotation.y = rotate_toward(yaw, _heading, delta * 6.0)
+	_visual.turn_angle += absf(angle_difference(yaw, global_rotation.y))
+	if state == State.ROUTINE and not motion.is_zero_approx():
+		# Plant and pivot before walking back along the route.
+		var facing := -global_basis.z.dot(motion.normalized())
+		var desired := motion.length() * smoothstep(0.65, 1.0, facing)
+		_walk_speed = move_toward(_walk_speed, desired, delta * 5.5)
+		motion = motion.normalized() * _walk_speed
+	else:
+		_walk_speed = 0.0
 	motion += _shove
 	_shove = _shove.move_toward(Vector3.ZERO, 24.0 * delta)
-	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
@@ -346,11 +357,17 @@ func _physics_process(delta: float) -> void:
 	if state == State.ROUTINE and is_on_wall() and motion.dot(get_wall_normal()) < 0.0:
 		_blocked()
 	var travel := get_real_velocity()
+	var up := get_floor_normal() if is_on_floor() else Vector3.UP
+	var normal := _visual.floor_normal
+	if not normal.is_equal_approx(up):
+		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
+	_visual.floor_normal = up
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
 func _blocked() -> void:
 	_returning = not _returning
+	_face((home if _returning else destination) - global_position)
 	_pause = 0.8
 
 
@@ -372,7 +389,12 @@ func _routine(delta: float) -> Vector3:
 			_pause *= 0.4
 			_heading += _rng.randf_range(-1.1, 1.1)
 		return Vector3.ZERO
-	return offset.normalized() * (1.65 if temperament == "restless" else 1.05)
+	return _approach(offset, 1.65 if temperament == "restless" else 1.05)
+
+
+func _approach(offset: Vector3, pace: float) -> Vector3:
+	var braking_speed := sqrt(2.0 * 4.0 * maxf(0.0, offset.length() - 0.14))
+	return offset.normalized() * minf(pace, braking_speed)
 
 
 func _face(offset: Vector3) -> void:
