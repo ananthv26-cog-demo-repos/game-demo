@@ -22,15 +22,25 @@ func silence() -> void:
 	stream = null
 
 
-func say(line: String) -> float:
+func say(line: String, direct := true) -> float:
 	var clip: AudioStream = recordings.get(line)
 	if not clip:
 		silence()
 		return 0.0
 	if stream == clip and playing:
 		return clip.get_length() - get_playback_position()
-	# Don't cut off an introduction just because a closer guest walked by.
-	get_tree().call_group(&"conversation_voices", &"silence")
+	if direct:
+		get_tree().call_group(&"conversation_voices", &"silence")
+	else:
+		# A crowd can react to the same incident. Let one nearby witness be heard
+		# without interrupting another speaker or an activity in progress.
+		silence()
+		var camera := get_viewport().get_camera_3d()
+		if camera and camera.global_position.distance_to(global_position) > 10.0:
+			return 0.0
+		for speaker in get_tree().get_nodes_in_group(&"conversation_voices"):
+			if speaker.playing:
+				return 0.0
 	stream = clip
 	if AudioServer.get_driver_name() != "Dummy":
 		play()

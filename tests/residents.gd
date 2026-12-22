@@ -49,18 +49,27 @@ func _run() -> void:
 	action.pressed = true
 	crowd._unhandled_input(action)
 	_check(june.state == Local.State.TALK and kit.state != Local.State.TALK, "E selects nearest")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_meet.ogg"), "first meeting")
 	_check("sunrise?" in june.interact(player), "repeat greeting")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_back.ogg") and june.panel.visible,
+		"second line and subtitle replace introduction")
+	var unvoiced := Local.new()
+	unvoiced.configure(Crowd.STREET[0])
+	unvoiced.position.x = 20
+	world.add_child(unvoiced)
+	unvoiced._say(Local.State.TALK, "Hello.", 3.6)
 	var lens := Camera3D.new()
 	world.add_child(lens)
 	lens.make_current()
 	await process_frame
 	var screen := root.get_visible_rect()
 	var edge := Vector2(-4, screen.size.y / 2)
-	var anchor := june.global_position + Vector3.UP * (june._visual.height + 0.3)
+	var anchor := unvoiced.global_position + Vector3.UP * (unvoiced._visual.height + 0.3)
 	lens.global_position += anchor - lens.project_position(edge, 4)
-	june._process(0)
-	_check(june._caption.transparency == 0 and screen.has_point(lens.unproject_position(
-			june._caption.global_position)), "reply remains readable as speaker crosses edge")
+	unvoiced._process(0)
+	_check(unvoiced._caption.transparency == 0 and screen.has_point(lens.unproject_position(
+			unvoiced._caption.global_position)), "reply remains readable as speaker crosses edge")
+	unvoiced.free()
 	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))
 	await physics_frame
@@ -69,10 +78,12 @@ func _run() -> void:
 	_check(june.state == Local.State.TALK, "quiet theft muffled by wall")
 	june.notice(&"fight", player.position, player)
 	_check(june.state == Local.State.LISTEN and june.memory[player.get_instance_id()] == "met", "sound alone cannot identify")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_noise.ogg"), "heard but not seen")
 	wall.free()
 	await physics_frame
 	june.notice(&"theft", player.position, player)
 	_check(june.state == Local.State.WARN, "visible theft")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_theft.ogg"), "warn a thief")
 	var reached_end := false
 	var lee_reached_end := false
 	var dez: Local = crowd.get_node("Dez")
@@ -84,6 +95,7 @@ func _run() -> void:
 	_check(reached_end and lee_reached_end, "overlapping walks pass without turning back")
 	player.position = june.position + Vector3.FORWARD
 	_check("take that" in june.interact(player), "remembers after recovery")
+	_check(june.voice.stream == preload("res://assets/audio/city/june_stolen.ogg"), "recognize a thief")
 	_check(not june.begin_fight(player) and june.state == Local.State.FLEE, "retreat")
 	var start := june.position
 	for i in 20:
@@ -119,6 +131,7 @@ func _run() -> void:
 	await process_frame
 	jo = room.get_node("Jo")
 	_check("blackout" in jo.interact(player), "bar memory survives streaming")
+	_check(jo.voice.stream == preload("res://assets/audio/city/jo_back.ogg"), "regular remembers player")
 	jo.notice(&"fight", player.global_position, player, room.get_node("Mina"))
 	_check(jo.state in [Local.State.WARN, Local.State.FLEE], "friend reacts")
 	world.free()

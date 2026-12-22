@@ -37,17 +37,19 @@ var _injured_side := 1.0
 var _stagger := 0.0
 
 
-func configure(profile: Array) -> void:
+func configure(profile: Array, recordings: Dictionary = {}) -> void:
 	name = profile[0]
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
 	if profile[4] is Dictionary:
-		voice = Voice.new(profile[4])
-		add_child(voice)
-		_lines = voice.recordings.keys()
+		recordings = profile[4]
+		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
+	if not recordings.is_empty():
+		voice = Voice.new(recordings)
+		add_child(voice)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -319,7 +321,9 @@ func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
 	if voice:
-		_until = maxf(seconds, voice.say(line))
+		var duration := voice.say(line, mode == State.TALK)
+		if mode == State.TALK:
+			_until = maxf(seconds, duration)
 	_caption.text = "%s: %s" % [name, line]
 	if panel:
 		panel.visible = mode == State.TALK

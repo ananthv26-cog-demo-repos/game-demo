@@ -51,6 +51,11 @@ Teo (Harry), Lidia (Sarah), Alba (Jessica), Dev (River), Rue (Adam), Inez (Matil
 Cleo (Laura), Xan (Bella), Bea (Will), Jules (Alice), Mae (Eric), Paz (Lily),
 Ben (Chris), Kai (Liam), Lou (Bill), Vic (Roger).
 
+City dialogue in `audio/city/` uses the same ElevenLabs v3 workflow. Street and
+venue voices: June (Sarah), Kit (River), Vera (Matilda), Dez (Liam), Lee (Eric),
+Sal (Brian), Mina (Jessica), Ren (Roger), Jo (Callum) and Val (Laura).
+Passersby keep their actor for sidewalk, doorway, dog-walking and reaction lines.
+
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with

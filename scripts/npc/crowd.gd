@@ -3,6 +3,7 @@ extends Node3D
 ## Disable street_enabled to populate only streamed bars.
 
 const Local := preload("res://scripts/npc/resident.gd")
+const Dialogue := preload("res://scripts/npc/city_dialogue.gd")
 const STREET := [
 	["June", "unhoused", "steady",
 		preload("res://assets/models/characters/resident_june.glb"),
@@ -58,7 +59,7 @@ func spawn_street() -> void:
 		var lane: float = [0.72, 0.72, 0.72, 0.0, -0.72][i]
 		person.position = Vector3(x, 0.08, lane)
 		person.rotation.y = PI if i >= 3 else 0.0
-		person.configure(STREET[i])
+		person.configure(STREET[i], Dialogue.CAST[STREET[i][0]])
 		add_child(person)
 		var distance: float = [0.0, 2.0, -0.9, -13.0, -15.0][i]
 		person.destination = person.home + global_basis.x * distance
@@ -102,7 +103,7 @@ func _populate(ref: WeakRef) -> void:
 		person.position = room.to_local(spot.global_position)
 		if marker == "Staff" or marker == "Patron1":
 			person.rotation.y = PI
-		person.configure(cast[marker])
+		person.configure(cast[marker], Dialogue.CAST[cast[marker][0]])
 		room.add_child(person)
 		if marker == "Staff":
 			person.destination += room.global_basis.x * 1.5

@@ -21,6 +21,8 @@ func _run() -> void:
 	var moving := 0
 	var sides := [0, 0]
 	for person: Walker in traffic.get_children():
+		_check(person.voice.recordings.has(person._lines[0]) and person.voice.recordings.has(person._lines[1]),
+			"walker has both sides of a conversation")
 		if person.path.size() == 4:
 			crossing = person
 		elif not person.portal and person.position.distance_to(person.home) > 0.5:
@@ -35,6 +37,7 @@ func _run() -> void:
 	_check(not owners.is_empty(), "Polk has dog walkers")
 	for owner: Walker in owners:
 		_check(owner.path.size() == 2 and not owner.portal, "dogs stay on block walks")
+		_check(owner.voice.recordings[owner._lines[0]].resource_path.ends_with("_dog.ogg"), "talk about dog")
 	_check(traffic.get_child_count() <= traffic.LIMIT, "bounded population")
 	_check(crossing != null, "Polk crossing")
 	if crossing:
@@ -72,6 +75,9 @@ func _run() -> void:
 		_check(pair[0].model_index != pair[1].model_index, "friends have distinct faces")
 	for person in pair:
 		_check(portal.to_local(person.global_position).x > 1.9, "door landing clear")
+		_check(person.voice.recordings[person._lines[0]].resource_path.ends_with("_door.ogg"), "doorway chat")
+		_check(person.voice.recordings.has("You still up for coffee?") and
+			person.voice.recordings.has("Yeah, give me a minute."), "both sides of ambient chat")
 	portal.free()
 	await _ticks(65)
 	_check(not traffic.get_children().any(func(p): return p.portal != null), "portal unload")
