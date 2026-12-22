@@ -44,7 +44,7 @@ static func _keys(bounds: Rect2) -> Array[Vector2i]:
 	return keys
 
 
-static func fit(plan: PackedVector2Array, bounds: Rect2) -> Array[PackedVector2Array]:
+static func fit(plan: PackedVector2Array, bounds: Rect2, setbacks: Dictionary) -> Array[PackedVector2Array]:
 	var plans: Array[PackedVector2Array] = [plan]
 	var minimum := 0.0
 	var seen := {}
@@ -62,7 +62,29 @@ static func fit(plan: PackedVector2Array, bounds: Rect2) -> Array[PackedVector2A
 					var parts := _inset(plans[i], a, b, minimum)
 					plans.remove_at(i)
 					plans.append_array(parts)
+	if minimum > 0:
+		for part in plans:
+			if _area(part) <= minimum + 0.05:
+				setbacks[part] = Geometry2D.convex_hull(plan + part)
 	return plans
+
+
+# Reserve the space between a compressed frontage and its original street edge.
+# Cutting only the new footprint could leave a hole in a larger building behind it.
+static func separate(plan: PackedVector2Array, setbacks: Dictionary) -> PackedVector2Array:
+	if setbacks.is_empty() or setbacks.has(plan):
+		return plan
+	for front: PackedVector2Array in setbacks:
+		var overlap := 0.0
+		for piece in Geometry2D.intersect_polygons(plan, front):
+			overlap += _area(piece)
+		if overlap < 0.1:
+			continue
+		var pieces := Geometry2D.clip_polygons(plan, setbacks[front])
+		if pieces.size() == 1 and _area(pieces[0]) >= _area(plan) * 0.5 \
+				and not Geometry2D.triangulate_polygon(pieces[0]).is_empty():
+			plan = pieces[0]
+	return plan
 
 
 static func _blocked(plan: PackedVector2Array, a: Vector2, b: Vector2, width: float) -> bool:
@@ -114,6 +136,7 @@ static func _inset(plan: PackedVector2Array, a: Vector2, b: Vector2, minimum: fl
 		rear = -old_front
 	var shift := SETBACK - front
 	var compression := minf(shift / (rear - front), maxf(0, 1.0 - minimum / _area(plan)))
+	plan = plan.duplicate()
 	for i in plan.size():
 		var depth := (plan[i]-a).dot(normal) - front
 		plan[i] += normal * (shift - compression * depth)

@@ -14,6 +14,7 @@ func run() -> void:
 	var cells := {}
 	var lots := 0
 	var floating := 0
+	var hillside := {}
 	for cell in world.data._blocks:
 		var blocks := Blocks.new()
 		blocks.build(world.data, world.data.footprints_in_cell(cell))
@@ -31,8 +32,14 @@ func run() -> void:
 				push_error("Wall at %s floats %.2f m above grade" % [corner, corner.y - ground])
 				floating += 1
 		for lot in blocks.frontages:
+			if lot.key in ["201006.0162709".hash(), "201006.0107696".hash()]:
+				hillside[lot.key] = lot.ring
 			for key in world.data._cells(lot.bounds.grow(20)):
 				cells[key] = true
+	var distinct := hillside.size() == 2 and Geometry2D.intersect_polygons(
+			hillside["201006.0162709".hash()], hillside["201006.0107696".hash()]).is_empty()
+	if not distinct:
+		push_error("Hillside shell missing or buried in the building behind it")
 	await physics_frame
 	var stream := Traffic.new(world)
 	var car := Traffic.Driver.new()
@@ -74,4 +81,4 @@ func run() -> void:
 	car.free()
 	stream.free()
 	world.free()
-	quit(int(routes == 0 or blocked != 0 or floating != 0))
+	quit(int(routes == 0 or blocked != 0 or floating != 0 or not distinct))

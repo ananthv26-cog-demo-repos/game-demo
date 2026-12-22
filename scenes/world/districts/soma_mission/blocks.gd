@@ -2,6 +2,7 @@ extends RefCounted
 ## One indexed mesh and one Jolt shell per survey cell. Only authored sites replace survey lots.
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
+const Clearance := preload("lane_clearance.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
@@ -25,6 +26,8 @@ static func material() -> ShaderMaterial:
 
 
 func build(data: CityData, lots: Array) -> void:
+	var shells: Array[Faces.Lot] = []
+	var setbacks := {}
 	for lot in lots:
 		var outline: PackedVector2Array = lot.rings[0]
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
@@ -40,26 +43,29 @@ func build(data: CityData, lots: Array) -> void:
 			continue
 		if plan[-1].distance_to(plan[0]) < 0.5:
 			plan.resize(plan.size()-1)
-		var plans := [plan] if data.osm else preload("lane_clearance.gd").fit(plan, bounds)
+		var plans := [plan] if data.osm else Clearance.fit(plan, bounds, setbacks)
 		var key: int = lot.id.hash()
-		var office := bounds.get_area() > 750 and bounds.position.y < 2900
-		var stories := 4 + key % 10 if office else 2 + key % 3
 		var color := Color(PAINT[key % PAINT.size()]).srgb_to_linear()
-		color.a = 1.0 if office else 0.5
 		for part: PackedVector2Array in plans:
-			var base := INF
-			var grade := -INF
-			var fitted := Rect2(part[0], Vector2.ZERO)
-			for p in part:
-				var y := data.height_at(p)
-				base = minf(base, y)
-				grade = maxf(grade, y)
-				fitted = fitted.expand(p)
-			var top := grade + 3.5 * stories
-			var start := vertices.size()
-			extrude(part, base - 1.5, top, color)
-			if vertices.size() > start:
-				frontages.append(Faces.Lot.new(part, fitted, top, color, key))
+			shells.append(Faces.Lot.new(part, bounds, 0, color, key))
+	for lot in shells:
+		var office := lot.bounds.get_area() > 750 and lot.bounds.position.y < 2900
+		lot.tint.a = 1.0 if office else 0.5
+		lot.ring = Clearance.separate(lot.ring, setbacks)
+		var base := INF
+		var grade := -INF
+		lot.bounds = Rect2(lot.ring[0], Vector2.ZERO)
+		for p in lot.ring:
+			var y := data.height_at(p)
+			base = minf(base, y)
+			grade = maxf(grade, y)
+			lot.bounds = lot.bounds.expand(p)
+		var stories := 4 + lot.key % 10 if office else 2 + lot.key % 3
+		lot.top = grade + 3.5 * stories
+		var start := vertices.size()
+		extrude(lot.ring, base - 1.5, lot.top, lot.tint)
+		if vertices.size() > start:
+			frontages.append(lot)
 
 
 func shell(mat: Material) -> StaticBody3D:
