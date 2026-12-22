@@ -2,6 +2,8 @@
 
 Roadway and walk dimensions: [Golden Gate Bridge District design statistics](https://www.goldengate.org/bridge/history-research/statistics-data/design-construction-stats/). The north turnout is a playable interpretation beyond the SF terrain tile, not a survey of Marin.
 
+Tower steelwork, coating map and 1937 plaque design are original. Rebuild them with `tools/golden_gate_steel.py` in Blender. The coating uses the foundation Metal Plate 02 set for surface detail.
+
 Poly Haven, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), 2K source sets:
 
 - [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) bark, [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) and [Shrub 02](https://polyhaven.com/a/shrub_02) mesh selections with resized embedded maps in `models/props/presidio_grove.glb`.

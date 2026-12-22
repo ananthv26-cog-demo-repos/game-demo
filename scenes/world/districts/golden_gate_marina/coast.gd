@@ -4,7 +4,7 @@ const DISTRICT := "res://scenes/world/districts/golden_gate_marina/"
 # Parse the shared base once, before concurrent section loads extend it.
 const Cluster := preload("cluster.gd")
 const SECTIONS := {
-	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
+	"Span": [DISTRICT + "span.tscn", Rect2(-7600, -4096, 800, 2900), 4000],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
 	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 1050],
 	"CowHollow": [DISTRICT + "cow_hollow.tscn", Rect2(-5060, -1190, 2220, 1390), 320],
