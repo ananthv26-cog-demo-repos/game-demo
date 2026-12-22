@@ -53,11 +53,11 @@ func steer(body: CharacterBody3D, offset: Vector3, speed: float) -> Vector3:
 		_desired = _avoid(body, forward, right, offset.length(), speed)
 		_next_scan = tick + 6
 	var delta := body.get_physics_process_delta_time()
-	_side = move_toward(_side, _desired, 1.8 * delta)
+	_side = move_toward(_side, _desired, maxf(1.8, absf(_desired) * 5.0) * delta)
 	glance = lerpf(glance, clampf(_side, -0.4, 0.4), 1.0 - exp(-7.0 * delta))
 	if _waiting:
 		return Vector3.ZERO
-	return (forward + right * _side).normalized()
+	return forward * cos(_side) + right * sin(_side)
 
 
 func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: float, speed: float) -> float:
@@ -103,15 +103,18 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		if oncoming and side != preferred:
 			break
 		var shift := side * SPACE + across
-		if side != preferred and absf(across) > 0.1 and absf(shift) > 0.68 * closest:
-			continue
 		var landing := origin + forward * closest + right * shift
 		if _curb.normal != Vector3.ZERO and _curb.distance_to(landing) < 0:
 			continue
+		var angle := atan2(shift, maxf(0.4, closest - 0.28))
+		if side * across > 0.0:
+			# Aim tangent to the person's clearance circle when crossing their line.
+			var distance_to_person := Vector2(closest, across).length()
+			var tangent := asin(minf(1.0, SPACE / distance_to_person))
+			angle = side * minf(1.45, tangent + atan2(absf(across), closest))
 		var step := forward * minf(closest, 1.0) + right * clampf(shift, -0.55, 0.55)
 		if _clear(space, origin, step, sweep):
-			# Reach clearance before the two capsules draw level.
-			return clampf(shift / maxf(0.4, closest - 0.28), -0.8, 0.8)
+			return angle
 	# Approach the gap before yielding so a narrow stretch can open up.
 	_waiting = closest < 1.95 and absf(across) < (0.65 if oncoming else 0.78)
 	return 0.0

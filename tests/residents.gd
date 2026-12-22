@@ -253,11 +253,13 @@ func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
 			and walker.position.x > -2.0,
 			"waits instead of stepping into traffic or turning back")
 	wall.free()
+	# An off-center player still leaves room inland, but requires a tighter turn.
+	player.position.z = -0.45
 	var inside := false
 	for tick in 290:
 		await physics_frame
 		furthest = maxf(furthest, walker.position.z)
-		if absf(walker.position.x) < 0.1 and walker.position.z < -0.78:
+		if absf(walker.position.x) < 0.1 and walker.position.z < player.position.z - 0.78:
 			inside = true
 	_check(furthest < 0.25 and inside and walker.position.x > player.position.x + 1.5,
 			"passes on the sidewalk once there is room")
