@@ -54,11 +54,16 @@ func brake(active: bool) -> void:
 
 func pose(i: int, steer: float, spin: float, height: float) -> void:
 	var pivot := Basis(Vector3.UP, steer if i < 2 else 0.0)
-	wheels[i].position.y = height
+	set_wheel_height(i, height)
 	wheels[i].basis = pivot * Basis(Vector3.RIGHT, spin)
 	if calipers[i]:
-		calipers[i].position.y = height
 		calipers[i].basis = pivot
+
+
+func set_wheel_height(i: int, height: float) -> void:
+	wheels[i].position.y = height
+	if calipers[i]:
+		calipers[i].position.y = height
 
 
 func travel(previous: Transform3D, current: Transform3D) -> void:

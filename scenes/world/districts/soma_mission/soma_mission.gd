@@ -5,6 +5,8 @@ const Blocks := preload("blocks.gd")
 const Fronts := preload("mission_fronts.gd")
 const SITES := {
 	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
+	"BartNE": [Vector2(-2154, 3259), 0.082, "bart_plaza.gd"],
+	"BartSW": [Vector2(-2198, 3298), PI + 0.082, "bart_plaza.gd"],
 	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
 	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],

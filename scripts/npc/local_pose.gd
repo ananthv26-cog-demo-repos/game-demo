@@ -12,6 +12,7 @@ const Stride := preload("res://scripts/npc/resident_stride.gd")
 var height: float
 var floor_normal := Vector3.UP
 var turn_angle := 0.0
+var passing_glance := 0.0
 var _pivot := 0.0
 var _lift := 0.0
 var _left_lead := false
@@ -28,6 +29,9 @@ var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var _talk := 0.0
 var holding_leash := false
 var _outfit: String
+var _footfalls := preload("res://scripts/audio/footfalls.gd").new()
+var contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
+var _bind := {}
 
 
 func dress(scene: PackedScene) -> void:
@@ -36,6 +40,8 @@ func dress(scene: PackedScene) -> void:
 	_model.rotation.y = PI
 	_rig = _model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
+	var fabric := mesh.get_active_material(0) as StandardMaterial3D
+	fabric.metallic_specular = 0.24
 	height = mesh.get_aabb().size.y
 	back_depth = -mesh.get_aabb().position.z
 	_outfit = scene.resource_path.get_file().get_basename()
@@ -47,8 +53,9 @@ func dress(scene: PackedScene) -> void:
 
 
 func _ready() -> void:
+	add_child(contacts)
 	animate(0, 0, false, false)
-	_stride = Stride.new(_rig)
+	_stride = Stride.new(_rig, get_parent().name.hash())
 	_left_lead = get_parent().name.hash() % 2 == 0
 
 
@@ -118,6 +125,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 				if _left_lead:
 					_player.seek(_player.current_animation_length * 0.5)
 				_left_lead = not _left_lead
+	var previous := _player.current_animation_position if gait != &"" else 0.0
 	if _blend > 0:
 		_rig.reset_bone_poses()
 	if gait == &"":
@@ -125,7 +133,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		if turn_angle > 0.001 or _lift > 0:
 			_pivot_step(delta)
 	elif gait == &"Walking":
-		_stride.advance(_player, delta, speed, floor_normal)
+		_stride.advance(_player, delta, speed, floor_normal, passing_glance)
 	else:
 		_player.advance(delta * speed / (height * 2.6))
 	turn_angle = 0.0
@@ -139,6 +147,15 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
 	_melee.apply(_rig, delta, _strike, guarding)
+	update_contacts(gait == &"" and _blend == 0.0 and _lift == 0.0)
+	if gait != &"" and contacts.visible:
+		var length := _player.current_animation_length
+		_footfalls.advance(get_parent(), contacts, delta, speed, previous / length,
+			_player.current_animation_position / length, 0.25 if gait == &"Walking" else 0.31)
+
+
+func update_contacts(standing := false) -> void:
+	contacts.follow(get_parent(), _rig, standing)
 
 
 func _stance() -> void:
@@ -171,11 +188,14 @@ func _pivot_step(delta: float) -> void:
 
 
 func _turn(joint: String, angles: Vector3, transition: Tween = null) -> void:
-	var id := _rig.find_bone("mixamorig_" + joint)
-	var rest := _rig.get_bone_rest(id).basis.get_rotation_quaternion()
-	var bind := _rig.get_bone_global_rest(id).basis.get_rotation_quaternion()
-	var turn := Quaternion.from_euler(angles)
-	var pose := (rest * bind.inverse() * turn * bind).normalized()
+	if not _bind.has(joint):
+		var bone := _rig.find_bone("mixamorig_" + joint)
+		var rest := _rig.get_bone_rest(bone).basis.get_rotation_quaternion()
+		var bind := _rig.get_bone_global_rest(bone).basis.get_rotation_quaternion()
+		_bind[joint] = [bone, rest * bind.inverse(), bind]
+	var frame: Array = _bind[joint]
+	var id: int = frame[0]
+	var pose: Quaternion = (frame[1] * Quaternion.from_euler(angles) * frame[2]).normalized()
 	if transition:
 		var apply := func(q: Quaternion): _rig.set_bone_pose_rotation(id, q)
 		transition.tween_method(apply, _rig.get_bone_pose_rotation(id), pose, 0.39)

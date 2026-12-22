@@ -44,6 +44,18 @@ func _run() -> void:
 	if "walk" in OS.get_cmdline_user_args():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
+	await _visit(mission, site)
+	player.queue_free()
+	world.queue_free()
+	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# Let the real-time mixer release the plaza birds' last flutter.
+		OS.delay_msec(120)
+	await process_frame
+	quit(int(failed))
+
+
+func _visit(mission: bool, site: String) -> void:
 	var deck := bar.get_node("Room/Jukebox")
 	_check(bar.venue_name == ("Luna" if mission else "Breakwater"), "local branding")
 	_check(deck.luna == mission and deck._sleeves.size() == 2, "local catalogue")
@@ -51,11 +63,25 @@ func _run() -> void:
 	await _face(-2, -3.3)
 	_press()
 	_check(deck._memory.get("introduced", false), "Jo introduces Mina")
+	var jo := bar.get_node("Room/Jo")
+	var clue := "luna" if mission else "blackout"
+	_check(jo.voice and jo.voice.stream and jo.voice.stream.resource_path.ends_with("jo_" + clue + ".ogg"),
+		"hear Jo's venue-specific clue")
+	jo.prompt(false)
+	jo._process(0)
+	_check(not jo.panel.visible and jo._caption.visible and jo._caption.text == jo.subtitle.text,
+		"Jo's clue stays overhead after the prompt moves away")
+	jo.prompt(true)
+	jo._process(0)
+	_check(jo.panel.visible and not jo._caption.visible, "refocusing Jo does not duplicate the clue")
 	await _ticks(110)
 	await _walk(-1.48, -4.47)
 	await _face(-0.98, -5.4)
 	_press()
 	_check(deck._next() == 2, "Mina cues side C")
+	var mina := bar.get_node("Room/Mina")
+	_check(mina.voice and mina.voice.stream and mina.voice.stream.resource_path.ends_with("mina_" + clue + ".ogg"),
+		"hear Mina's directions")
 	await _ticks(130)
 	await _walk(-1, -3.85)
 	await _walk(3.45, -4.39)
@@ -89,7 +115,7 @@ func _run() -> void:
 		await _ticks(8)
 		var departed := not is_instance_valid(bar)
 		player.position = doorstep
-		deadline = Time.get_ticks_msec() + 90000
+		var deadline := Time.get_ticks_msec() + 90000
 		while not is_instance_valid(bar) and Time.get_ticks_msec() < deadline:
 			await process_frame
 			bar = world.get_node_or_null("Districts/" + site + "/Bar")
@@ -101,14 +127,6 @@ func _run() -> void:
 			var coast := world.get_node("Districts/golden_gate_marina")
 			while not coast.pending.is_empty() and Time.get_ticks_msec() < deadline:
 				await process_frame
-	player.queue_free()
-	world.queue_free()
-	await process_frame
-	if DisplayServer.get_name() == "headless":
-		# Let the real-time mixer release the plaza birds' last flutter.
-		OS.delay_msec(120)
-	await process_frame
-	quit(int(failed))
 
 
 func _ticks(n: int) -> void:
