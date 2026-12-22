@@ -81,6 +81,7 @@ func _ready() -> void:
 	# The first frames draw the plaza and its base pipelines behind the card.
 	for i in 8:
 		await get_tree().process_frame
+	await warmup.draw(func(part: float) -> void: _report(90 + 10 * part))
 	PhysicsServer3D.set_active(true)
 	# A cold draw can take over 30 seconds. Offer a retry, never spawn on the base terrain.
 	var retry_tick := Engine.get_physics_frames() + 30 * Engine.physics_ticks_per_second

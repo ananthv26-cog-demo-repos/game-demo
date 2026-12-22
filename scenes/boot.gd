@@ -16,6 +16,8 @@ const FINISHES := ["concrete", "metal", "wood_floor", "wood_table_001", "fabric_
 ## Roughly how many resources are held once everything has loaded; only paces the bar.
 const RESOURCES := 970.0
 
+var builder := Thread.new()
+
 
 func _ready() -> void:
 	# An uncapped card would take a core from the loading threads.
@@ -57,7 +59,6 @@ func _ready() -> void:
 		$Arrival/Chart/Progress.value = 47 + 3 * warmup.progress
 		await get_tree().process_frame
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	var builder := Thread.new()
 	builder.start(held[0].instantiate)
 	while builder.is_alive():
 		await get_tree().process_frame
@@ -92,4 +93,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if not is_queued_for_deletion():
-		Warmup.drain()
+		Warmup.drain(builder)
+		if builder.is_started():
+			var game: Node = builder.wait_to_finish()
+			game.free()

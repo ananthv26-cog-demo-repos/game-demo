@@ -34,7 +34,13 @@ func _run() -> void:
 			break
 		await process_frame
 	_check(done[0], "finishes within five seconds")
-	_check(warmup.get_child_count() == 0, "adds nothing to the scene")
+	_check(warmup.get_child_count() == 0, "adds nothing to the scene before the city renders")
+	_check(warmup.tinted.size() > 0, "covers tinted batches")
+	var parts := []
+	await warmup.draw(func(part: float) -> void: parts.append(part))
+	_check(parts.size() == parts.filter(func(part: float) -> bool: return part <= 1).size() and parts.back() == 1.0,
+			"draws every finish")
+	_check(warmup.get_child_count() == 0, "removes its swatches")
 	_check(warmup.materials.size() >= Warmup.SHADERS.size(), "materials kept for the session")
 	warmup.free()
 	print("Material warm-up: %s" % ("failed" if failures else "passed"))

@@ -2,7 +2,7 @@ extends Node
 ## Builds the pipelines of each streamed finish on a worker thread behind the arrival card. The
 ## first use of a shader stalls the renderer for up to a second, which otherwise lands mid-drive.
 ## A mesh created off the render thread waits there for its base pipelines, so the window keeps
-## drawing; later variants compile in the background. Pipelines depend on shader features and
+## drawing; draw() then builds what is left, a frame apart. Pipelines depend on shader features and
 ## vertex layouts, not textures.
 
 signal finished
@@ -30,9 +30,12 @@ const EFFECTS := [&"ssao_enabled", &"ssil_enabled", &"ssr_enabled", &"sdfgi_enab
 # Releasing a built-in material's last user also discards its compiled shader.
 var materials: Array[Material] = []
 var meshes: Array[Mesh] = []
+## Finishes that Fitout and the gardens also draw as tinted MultiMesh batches.
+var tinted: Array[Material] = []
 ## Fraction of the swatches built so far.
 var progress := 0.0
 var done := false
+static var _running := -1
 
 
 func _ready() -> void:
@@ -54,21 +57,22 @@ func _ready() -> void:
 				shrubs.vertex_color_use_as_albedo = true
 				shrubs.emission_enabled = false
 				_add(shrubs, [0])
+				tinted.append(shrubs)
 		meshes.append(tree.mesh)
 	nursery.free()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await off_thread(get_tree(), _build)
-	meshes.clear()
 	done = true
 	finished.emit()
 
 
 static func off_thread(tree: SceneTree, work: Callable) -> void:
-	var task := WorkerThreadPool.add_task(work)
-	while not WorkerThreadPool.is_task_completed(task):
+	_running = WorkerThreadPool.add_task(work)
+	while not WorkerThreadPool.is_task_completed(_running):
 		await tree.process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
+	WorkerThreadPool.wait_for_task_completion(_running)
+	_running = -1
 
 
 ## Resolves once the worker pool has started every pipeline queued so far. Until then a frame that
@@ -83,13 +87,18 @@ static func settle(tree: SceneTree) -> void:
 
 
 ## Quitting while pipelines are still queued deadlocks Godot 4.4's worker pool, so wait for the
-## queue to empty first. The pool starts queued work in order.
-static func drain() -> void:
+## queue to empty first. The pool starts queued work in order. Work still using a node or scene must
+## finish too, before they are freed.
+static func drain(builder: Thread = null) -> void:
 	var last := WorkerThreadPool.add_task(func() -> void: pass)
-	while not WorkerThreadPool.is_task_completed(last):
+	while (not WorkerThreadPool.is_task_completed(last) or (builder and builder.is_alive())
+			or (_running != -1 and not WorkerThreadPool.is_task_completed(_running))):
 		RenderingServer.force_sync()
 		OS.delay_msec(5)
 	WorkerThreadPool.wait_for_task_completion(last)
+	if _running != -1:
+		WorkerThreadPool.wait_for_task_completion(_running)
+		_running = -1
 
 
 func _build() -> void:
@@ -106,17 +115,57 @@ static func rebuild(mesh: Mesh) -> void:
 		RenderingServer.free_rid(RenderingServer.mesh_create_from_surfaces([data]))
 
 
+## Draws each finish once in the city's own view, a frame apart, for the variants that only a real
+## draw builds. Call it once the city renders behind the card.
+func draw(report := Callable()) -> void:
+	var swatches := _swatches()
+	for swatch in swatches:
+		# Never culled, so the arrival camera draws it wherever it faces.
+		swatch.extra_cull_margin = 16384
+		add_child(swatch)
+		if report:
+			report.call(float(get_child_count()) / swatches.size())
+		await get_tree().process_frame
+	await get_tree().process_frame
+	for swatch in get_children():
+		swatch.free()
+	meshes.clear()
+	tinted.clear()
+
+
+func _swatches() -> Array[GeometryInstance3D]:
+	var swatches: Array[GeometryInstance3D] = []
+	for mesh in meshes:
+		var swatch := MeshInstance3D.new()
+		swatch.mesh = mesh
+		swatches.append(swatch)
+	for mat in tinted:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = _triangle(0)
+		batch.instance_count = 1
+		batch.set_instance_color(0, Color.WHITE)
+		var swatch := MultiMeshInstance3D.new()
+		swatch.multimesh = batch
+		swatch.material_override = mat
+		swatches.append(swatch)
+	return swatches
+
+
 ## Built-in materials generate their shaders on the main thread as the frame ends, so make one a frame.
 func _built_in() -> void:
 	var kit := Fitout.new(Node3D.new())
 	for key in ["concrete", "metal", "diffuser/ffffff"]:
 		var world_mapped := kit._finish_material(key)
 		_add(world_mapped, [0, PACKED])
+		tinted.append(world_mapped)
 		await get_tree().process_frame
 		# Luz carries the same finishes on a moving airframe.
 		var local := world_mapped.duplicate() as StandardMaterial3D
 		local.uv1_world_triplanar = false
 		_add(local, [0])
+		tinted.append(local)
 		await get_tree().process_frame
 	kit.finish()
 	kit.parent.free()
