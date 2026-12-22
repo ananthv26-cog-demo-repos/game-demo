@@ -507,6 +507,12 @@ func _test_junction_queue(stream: Traffic) -> void:
 		if lane[-1] == Vector2(44.77, 504.94):
 			straight += 1
 	_check(straight == 1, "redundant survey point does not split a queue into two lanes")
+	var bend := Vector2(-2208.62, 2836.03)
+	var fork := Vector2(-2207.26, 2717.74)
+	var approach := PackedVector2Array([Vector2(-2203.64, 2921.63), bend])
+	_check(stream._forced_exit(approach) == fork, "exclude U-turns when looking past the bend")
+	_check(stream._forced_exit(PackedVector2Array([bend, fork])) == Vector2.INF,
+			"fork with alternate exits is not a forced route")
 	var leader := Traffic.Driver.new()
 	var follower := Traffic.Driver.new()
 	var cross := Traffic.Driver.new()
@@ -525,6 +531,8 @@ func _test_junction_queue(stream: Traffic) -> void:
 	cross.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.DOWN * 50])
 	downstream.incoming_lane = leader.next_lane
 	downstream.junction = leader.next_lane[-1]
+	downstream.next_lane = PackedVector2Array([downstream.junction, Vector2.RIGHT * 80])
+	_check(stream._traffic_load(downstream.junction) == 3, "count current and committed approaches")
 	downstream.distance = 4
 	stream._admit(1.0 / 60.0)
 	_check(stream.reservations.get(Vector2.ZERO) == cross, "blocked exit lets cross traffic through")

@@ -11,6 +11,7 @@ const CAR_RADIUS := 2.62 # Round up the coupe's half-diagonal for angled approac
 const STOP_CENTER := 11.18 + CAR_RADIUS
 const BRAKING_DISTANCE := 11.2
 const QUEUE_SPEED := 3.0
+const BUSY_COUNT := 3
 const HEADWAY := 6.2 # Longest coupe plus a standing gap.
 const EXIT_CLEARANCE := STOP_CENTER - CORNER + HEADWAY
 
@@ -187,6 +188,11 @@ func _stream(focus: Vector2) -> void:
 				var mid: Vector2 = lane[0].lerp(lane[-1], 0.5)
 				if mid.distance_to(focus) < 230:
 					var rank := mid.distance_to(focus) + rng.randf_range(0, 35) if arrival else rng.randf()
+					if not arrival:
+						var next := _forced_exit(lane)
+						# Keep a fallback when the district has few entry lanes.
+						if next != Vector2.INF and _traffic_load(next) >= BUSY_COUNT:
+							rank += 1.0
 					nearby.append([rank, lane])
 					if arrival and mid.distance_to(focus) < 120 and lane[0].distance_to(lane[-1]) > 95:
 						nearby.append([mid.distance_to(focus) + 35, lane])
@@ -232,9 +238,29 @@ func _busy(lane: PackedVector2Array) -> bool:
 	for car in cars:
 		if car.junction == lane[-1]:
 			count += 1
-			if count >= 3 or (car.incoming_lane == lane and car.speed < QUEUE_SPEED):
+			if count >= BUSY_COUNT or (car.incoming_lane == lane and car.speed < QUEUE_SPEED):
 				return true
 	return false
+
+
+# A bend or a one-way street can leave no choice before the next queue.
+func _forced_exit(lane: PackedVector2Array) -> Vector2:
+	var next := Vector2.INF
+	for link: PackedVector2Array in exits.get(lane[-1], []):
+		if link[-1] == lane[0]:
+			continue
+		if next != Vector2.INF:
+			return Vector2.INF
+		next = link[-1]
+	return next
+
+
+func _traffic_load(junction: Vector2) -> int:
+	var count := 0
+	for other in cars:
+		if other.junction == junction or other.next_lane[-1] == junction:
+			count += 1
+	return count
 
 
 # A diagonal junction can put a crosswalk's waiting area in another street.
@@ -270,9 +296,11 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 			continue
 		# Prefer a less loaded destination without forcing turns or changing cruise speed.
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
-		for other in cars:
-			if other.junction == candidate[-1]:
-				score -= 0.4
+		var demand := _traffic_load(candidate[-1])
+		var next := _forced_exit(candidate)
+		if next != Vector2.INF:
+			demand = maxi(demand, _traffic_load(next))
+		score -= 0.4 * demand
 		if score > best:
 			car.next_lane = candidate
 			best = score
