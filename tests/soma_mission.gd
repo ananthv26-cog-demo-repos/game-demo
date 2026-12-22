@@ -124,6 +124,28 @@ func check_station(station: Node3D) -> void:
 		check(station.to_local(walker.position).distance_to(station.STREET)<0.1 and walker.is_on_floor(),"Elevator up")
 
 
+func check_fronts(site: Node3D) -> void:
+	var fronts := world.find_child("MissionFronts", true, false) as Node3D
+	check(fronts != null, "16th Street buildings stream with their survey cell")
+	if not fronts:
+		return
+	var space := site.get_world_3d().direct_space_state
+	for id in ["Sol", "Este", "Burbuja", "Orbital"]:
+		var base := fronts.find_child(id, true, false) as MeshInstance3D
+		var trim := fronts.find_child(id+"Detail", true, false) as MeshInstance3D
+		check(base != null and trim != null, id+" has both Blender layers")
+		if not base or not trim:
+			continue
+		check(base.visibility_range_end == 0 and trim.visibility_range_end > 0, id+" keeps its silhouette")
+		check(trim.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			and trim.visibility_range_end_margin > 0 and trim.get_aabb().get_center().length() < 0.1,
+			id+" fades around the same center Godot uses for culling")
+		check(base.mesh.get_faces().size() < trim.mesh.get_faces().size(), id+" lighter beyond trim range")
+		var ray := PhysicsRayQueryParameters3D.create(base.to_global(Vector3(0,1,4)),base.to_global(Vector3(0,1,-1)),1)
+		var hit := space.intersect_ray(ray)
+		check(not hit.is_empty() and fronts.is_ancestor_of(hit.collider), id+" replaces survey collision")
+
+
 func check_aurora(site: Node3D) -> void:
 	var row := site.get_node_or_null("../Aurora") as Node3D
 	check(row != null,"North-side shops stream with Sixteenth")
@@ -336,8 +358,10 @@ func run() -> void:
 	check_crossing(space)
 	for id in ["BartNE","BartSW"]:
 		await check_station(site.get_parent().get_node(id))
+	check_fronts(site)
 	walker.position = Vector3(SITES.Spool[0].x,4,SITES.Spool[0].y)
 	await frames(20)
+	check(not world.find_child("MissionFronts", true, false), "16th Street unloads on leaving Mission")
 	check(not world.has_node("Districts/soma_mission/Aurora"),"Shopfronts unload on departure")
 	var campus := world.get_node("Districts/soma_mission/Tidal")
 	check(not campus.get_parent().has_node("BartNE") and not campus.get_parent().has_node("BartSW"),"Plazas stream out")
