@@ -156,6 +156,12 @@ func _approach() -> Vector3:
 	for offset: Vector3 in [flank, street * 4.0, street * 6.0]:
 		if _path.clear(_world, global_position, above + offset):
 			return above + offset
+	# A corner can block the entire approach line but leave a clear side street.
+	# Keep bearings fixed around the suspect so replanning doesn't orbit them.
+	for i in 8:
+		var side := above + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8) * 6.0
+		if _path.clear(_world, global_position, side):
+			return side
 	var halfway := global_position.lerp(above + flank, 0.5)
 	return halfway if _path.clear(_world, global_position, halfway) else global_position
 

@@ -329,6 +329,23 @@ func _test_police_response() -> void:
 		for unit in air.responders:
 			unit._physics_process(STEP)
 	_check(heat.level == 0 and heat.fine == 75, "short-block responder reaches the suspect")
+	# At Lombard the survey blocks the entire straight approach to the sidewalk.
+	player.position = Vector3(-2183.974, 82.33952, -809.5172)
+	heat.report_crime(&"gunshot", player.position, true)
+	_check(air.responders.size() == 1, "single dispatch for a witnessed Lombard shot")
+	var responder := air.responders.front() as Patrols.Unit
+	_check(not responder.can_reach(player.position), "direct approach is blocked at Lombard")
+	var safe := true
+	var captured := false
+	for tick in 900:
+		var before := responder.global_position
+		heat._physics_process(STEP)
+		responder._physics_process(STEP)
+		safe = safe and responder._path.clear(world, before, responder.global_position)
+		if heat.level == 0:
+			captured = heat.notice > 0 and heat.fine == 75
+			break
+	_check(captured and safe, "flank the corner for a stationary bust without clipping the block")
 	world.focus = origin
 	director.free()
 	player.free()
