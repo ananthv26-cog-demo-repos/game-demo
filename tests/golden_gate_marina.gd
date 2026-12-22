@@ -35,6 +35,8 @@ func _run() -> void:
 	if park:
 		_test_grass(park)
 		await _visit(park)
+	if span:
+		await _walks(span)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
 	if marina:
@@ -60,6 +62,48 @@ func _run() -> void:
 		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _walks(span: Node3D) -> void:
+	var street_models := preload("res://scripts/npc/crowd.gd").STREET.size()
+	var traffic := world.get_node("FootTraffic")
+	var entrance := Vector3(155.5, 52.4, 1420.8)
+	world.clock.set_time(4, 22 * 60)
+	for site: Vector3 in [entrance, Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		for i in 100:
+			await physics_frame
+		var moving := [0, 0]
+		var chatting := 0
+		for person in traffic.get_children():
+			var local := span.to_local(person.global_position)
+			if site.x == 0:
+				_check(absf(local.x) > 9.48 and absf(local.x) < 13.15, "Stay on the raised walks")
+			_check(absf(local.y - site.y) < 3, "Walk on the deck, not terrain below")
+			if person.portal:
+				chatting += 1
+				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+			elif person.position.distance_to(person.home) > 0.5:
+				_check(person.model_index < street_models, "Walkers use the street cast")
+				moving[int(local.x > 0)] += 1
+		_check(moving[0] + moving[1] >= 4, "Walkers near %s" % site)
+		if site.x == 0:
+			_check(moving.min() > 0, "Both sides populated")
+		_check(traffic.get_child_count() <= traffic.LIMIT, "Share the city crowd cap")
+		_check(chatting >= 2, "Evening friends gather at the railing")
+	world.clock.set_time(5, 6 * 60 + 20)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Bridge remains populated by day")
+	_check(not traffic.get_children().any(func(person): return person.portal != null),
+			"Night groups resume walking by day")
+	world.clock.set_time(5, 12 * 60)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Daytime walkers remain on the same stretch")
+	for person in traffic.get_children():
+		_check(person.model_index < street_models, "No nightlife cast at noon")
 
 
 func _fillmore() -> void:
@@ -141,6 +185,11 @@ func _laguna() -> void:
 
 
 func _test_grass(park: Node) -> void:
+	var ground: ShaderMaterial = world.get_node("Terrain").material
+	for map in ["meadow", "meadow_n", "meadow_arm"]:
+		var texture = ground.get_shader_parameter(map)
+		_check(texture is Texture2D and texture == park.soil.get_shader_parameter(map),
+			"City and coastal grass share " + map)
 	var grove := preload("res://assets/models/props/presidio_grove.glb").instantiate()
 	var oats: Mesh = park.meshes["Oats"]
 	_check(oats != grove.get_node("Oats").mesh, "Leave the shared grove mesh untouched")
@@ -150,11 +199,20 @@ func _test_grass(park: Node) -> void:
 		for map in ["blades", "blade_normal", "arm", "meadow"]:
 			_check(material.get_shader_parameter(map) is Texture2D, "Wild oats bind " + map)
 	var fine_grass: Mesh = grove.get_node("Grass").mesh
+	var bounce: DirectionalLight3D = park.get_node("UnderstoryBounce")
+	_check((bounce.light_cull_mask & 1) == 0, "Sky bounce excludes the city layer")
 	var layers := {}
 	for field in park.get_children():
 		if field is MultiMeshInstance3D and field.multimesh.instance_count > 0:
-			layers[field.multimesh.mesh] = true
-	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
+			layers[field.multimesh.mesh] = field.layers
+	for grass in [oats, fine_grass]:
+		_check((layers.get(grass, 0) & bounce.light_cull_mask) != 0, "Both grass layers catch sky bounce")
+	var minute: int = world.clock.minute
+	world.clock.set_time(4, 12 * 60)
+	_check(bounce.visible and bounce.light_energy > 0, "Open canopy shade by day")
+	world.clock.set_time(4, 22 * 60)
+	_check(not bounce.visible, "No daytime fill at night")
+	world.clock.set_time(4, minute)
 	grove.free()
 
 
@@ -276,8 +334,17 @@ func _visit(park: Node) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * .9, 1)
 		_check(space.intersect_ray(ray).is_empty() == (x == 0), "Solid planters and clear approach")
 	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
+	var paving: Array[AABB] = []
+	for mesh in park.find_children("*", "MeshInstance3D", true, false):
+		var mat = mesh.material_override
+		if mat is ShaderMaterial and mat.shader == preload("res://scenes/world/districts/golden_gate_marina/promenade.gdshader"):
+			paving.append(mesh.global_transform * mesh.get_aabb())
 	for building in hosts:
 		var door := park.get_node(building)
+		var floor_area := AABB(door.global_position + Vector3(-4.8, -0.001, 0.2), Vector3(9.6, 0.002, 8.6))
+		_check(not paving.any(func(box): return box.intersects(floor_area)), "No paving through " + building)
+		var approach: Vector3 = door.global_position + Vector3(0, -0.001, -0.1)
+		_check(paving.any(func(box): return box.has_point(approach)), "Paving reaches " + building)
 		player.position = door.position + Vector3(0, 0.1, -1.4)
 		player.velocity = Vector3.ZERO
 		for i in 32:

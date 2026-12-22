@@ -1,5 +1,6 @@
 extends "cluster.gd"
 
+const UNDERSTORY := 1 << 8
 const TRAIL := [
 	Vector2(-6468, -800), Vector2(-6468, -884), Vector2(-6444, -940),
 	Vector2(-6444, -984), Vector2(-6492, -1032), Vector2(-6508, -1104),
@@ -17,6 +18,41 @@ const CLERK := ["Val", "outfitter", "steady", "Vera", "Headed up the trail? Take
 const GUIDE := ["Cal", "guide", "steady", "Dez", "Watch the tide on West Beach.", "Keep an eye out for harbor seals."]
 @export var soil: ShaderMaterial
 var locals: Array[Node] = []
+
+
+func _ready() -> void:
+	super()
+	# The grove shares the fern atlas with tree crowns; don't relight the trees.
+	var source: StandardMaterial3D = meshes["Bracken"].surface_get_material(0)
+	var fern := ShaderMaterial.new()
+	fern.shader = preload("bracken.gdshader")
+	fern.set_shader_parameter("leaves", source.albedo_texture)
+	fern.set_shader_parameter("relief", source.normal_texture)
+	fern.set_shader_parameter("arm", source.roughness_texture)
+	var plants := [meshes["Grass"], meshes["Oats"], meshes["Bracken"], meshes["Scrub"]]
+	for field in get_children():
+		if field is MultiMeshInstance3D and field.multimesh.mesh in plants:
+			field.layers |= UNDERSTORY
+			if field.multimesh.mesh == meshes["Bracken"]:
+				field.material_override = fern
+	# Soft sky bounce under the cypresses, not a second sun on the city or fog.
+	var bounce := DirectionalLight3D.new()
+	bounce.name = "UnderstoryBounce"
+	bounce.light_cull_mask = UNDERSTORY
+	bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	bounce.light_indirect_energy = 0.0
+	bounce.light_volumetric_fog_energy = 0.0
+	bounce.light_specular = 0.0
+	bounce.light_color = Color("d2e3ff")
+	bounce.rotation_degrees.x = -84
+	add_child(bounce)
+	world.clock.minute_changed.connect(_sky_bounce.bind(bounce))
+	_sky_bounce(0, 0, bounce)
+
+
+func _sky_bounce(_day: int, _minute: int, bounce: DirectionalLight3D) -> void:
+	bounce.light_energy = 0.28 * world.clock.daylight_fraction() + 0.12 * world.clock.sunset_fraction()
+	bounce.visible = bounce.light_energy > 0.0
 
 
 func build() -> void:
@@ -138,6 +174,7 @@ func _ground() -> void:
 	floor_mesh.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	floor_mesh.material_override = soil
 	floor_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_mesh.layers |= UNDERSTORY
 	add_child(floor_mesh)
 
 
@@ -201,7 +238,12 @@ func _plaza() -> void:
 	paving.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
 	paving.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	paving.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
-	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18), 0, 0, paving)
+	# Keep the plaza flush with the three 10 x 9 m oak floors, not underneath them.
+	slab(Vector3(-6548, 0.52, -1291), Vector3(48, 1.1, 6), 0, 0, paving)
+	slab(Vector3(-6548, 0.52, -1277.5), Vector3(48, 1.1, 3), 0, 0, paving)
+	for side in [-1, 1]:
+		slab(Vector3(-6548 + side * 8, 0.52, -1283.5), Vector3(6, 1.1, 9), 0, 0, paving)
+		slab(Vector3(-6548 + side * 22.5, 0.52, -1283.5), Vector3(3, 1.1, 9), 0, 0, paving)
 	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20, paving)
 	var terrace := preload("breakwater.gd").new()
 	terrace.name = "Terrace"
