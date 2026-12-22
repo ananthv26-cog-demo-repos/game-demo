@@ -1171,8 +1171,10 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 				var p := Vector2(base.origin.x, base.origin.z)
 				if focus == BREAKWATER:
 					_check(p.distance_to(Vector2(-6555, -1301)) >= 9, "West Beach EV exit clear")
-					_check(p.distance_to(Vector2(-6521, -1237)) >= 9, "Presidio EV exit clear")
+					_check(p.distance_to(Vector2(-6505.2, -1285)) >= 9, "Presidio EV exit clear")
 					if p.distance_to(focus) <= 20:
+						_check(absf(p.y + 1306) >= 4.4 and absf(base.basis.z.x) > 0.99,
+								"park parallel and clear of the Breakwater travel lanes")
 						_check(p.y < -1301, "off Breakwater promenade")
 						_check_tires(tires[shape], base)
 						nearby += 1

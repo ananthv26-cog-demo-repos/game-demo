@@ -38,7 +38,7 @@ static func install(world: World) -> void:
 		apron.add_point(b - axis * 9, Vector2.ZERO, axis * 5)
 	apron.add_point(apron.get_point_position(0), apron.get_point_in(0))
 	_pave(world, apron, material).name = "BreakwaterApron"
-	for x in [-6564, -6540, -6533, -6526]:
+	for x in [-6564, -6533, -6526]:
 		parking.add_space(Vector2(x, -1310.8), PI / 2, abs(x) % 4, abs(x) % 16)
 	for x in [-6570, -6563, -6525]:
 		parking.add_space(Vector2(x, -1301.2), -PI / 2, abs(x) % 4, abs(x) % 16)

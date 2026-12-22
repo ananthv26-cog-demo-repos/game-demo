@@ -19,7 +19,7 @@ func plant(terrace: Node3D, park: Node3D) -> void:
 		_patch(terrace, tuft, bed)
 
 	# Leave a clear walk from the EV to West Beach and keep the service lane open.
-	for patch in [Vector2(-6566, -1309), Vector2(-6540, -1308), Vector2(-6525, -1314),
+	for patch in [Vector2(-6566, -1319), Vector2(-6540, -1319), Vector2(-6525, -1319),
 			Vector2(-6566, -1330), Vector2(-6550, -1327), Vector2(-6520, -1290)]:
 		var field: Array[Transform3D] = []
 		for i in 340:
