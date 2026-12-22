@@ -105,6 +105,14 @@ func _bake(records: Array[Dictionary]) -> void:
 			ring.reverse()
 		var grades := builder._wall_grades(ring, base)
 		var variant := absi(hash(record.id))
+		if record.id in Fronts.ParkBuilding.HEIGHTS:
+			var top: float = base + Fronts.ParkBuilding.HEIGHTS[record.id]
+			builder.frontages.append(Fronts.ParkBuilding.new(ring, bounds, top, Fronts.IVORY, variant))
+			# Use only the solid plinth below the roof, not the shell's shop windows.
+			surface.set_color(Fronts.IVORY)
+			builder._extrude(surface, ring, top, grades.x - 1.0, 0.0, Blocks.Style.DECO)
+			empty = false
+			continue
 		var floors := 2 + variant % (4 if bounds.get_area() > 450 else 3)
 		var style := Blocks.Style.DECO if variant % 5 else Blocks.Style.LODGING
 		if center.distance_to(City.BAY_WALK) < 350:

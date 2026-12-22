@@ -50,6 +50,7 @@ func _run() -> void:
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	await _fillmore()
+	await _laguna()
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
@@ -108,6 +109,28 @@ func _fillmore() -> void:
 	for i in 3:
 		await process_frame
 	_check(is_instance_valid(detail) and not detail.mesh, "Release facades independently of shells")
+
+
+func _laguna() -> void:
+	const HEIGHTS := {Vector2(-3275.455, -1179.48): 4.25, Vector2(-3285.53, -1198.08): 3.47}
+	const FORK := Vector2(-3285.1, -1175.6)
+	world.focus = FORK
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for p: Vector2 in HEIGHTS:
+		var base := Vector3(p.x, world.ground_height(p), p.y)
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 20, base, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider)
+			and absf(hit.position.y - base.y - HEIGHTS[p]) < 0.03, "Laguna park roof at %s" % p)
+	for p: Vector2 in [Vector2(-3289, -1173.2), Vector2(-3282.4, -1177.5), Vector2(-3285, -1194.5)]:
+		var a := Vector3(FORK.x, world.ground_height(FORK) + 1, FORK.y)
+		var b := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+		_check(hit.is_empty(), "Clear Laguna footpath to %s" % p)
 
 
 func _test_flats(marina: Node) -> void:

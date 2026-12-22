@@ -10,7 +10,17 @@ const SAGE := Color(0.06, 0.18, 0.085)
 const BLADES := [11, 11, 2, 3, 1, 5, 6, 7, 11, 0, 10, 3, 4, 5, 6, 7]
 
 
+class ParkBuilding extends Lot:
+	# DataSF building footprints (ynuv-fyni), parcel SF0409002: hgt_median_m.
+	const HEIGHTS := {"201006.0149580": 4.25, "201006.0166479": 3.47}
+	const FORK := Vector2(-3285.1, -1175.6)
+	const WALK := Vector2(-3289.0, -1173.2)
+
+
 func dress(data: City, lot: Lot) -> void:
+	if lot is ParkBuilding:
+		_park(data, lot)
+		return
 	var roads := data.roads_in(lot.bounds.grow(22))
 	var ring := lot.ring
 	for i in ring.size():
@@ -62,6 +72,68 @@ func dress(data: City, lot: Lot) -> void:
 				_box(0, 0.59 + slope, width, 0.1, 0.23, METAL, IVORY)
 			_box(0, head - 0.1, width, 0.16, 0.39, METAL, IVORY)
 			_upper(width, head, top, lot.key, lot.tint, accent, key)
+
+
+func _park(data: City, lot: ParkBuilding) -> void:
+	var ring := lot.ring
+	for i in ring.size():
+		var a := ring[i]
+		var b := ring[i - 1]
+		var mid := a.lerp(b, 0.5)
+		var axis := a.direction_to(b)
+		var facing := -axis.orthogonal()
+		var width := a.distance_to(b)
+		var ground := data.height_at(mid)
+		var height := lot.top - ground
+		_origin = Vector3(a.x, ground, a.y)
+		_right = Vector3(axis.x, 0, axis.y)
+		_out = Vector3(facing.x, 0, facing.y)
+		_front(0, -0.3, width, height + 0.28, 0.03, PLASTER, lot.tint)
+		_box(0, -0.3, width, 0.66, 0.085, BRICK, BRASS)
+		_box(-0.14, height - 0.24, width + 0.28, 0.21, 0.26, METAL, SAGE)
+		_box(0, height - 0.32, width, 0.08, 0.17, METAL, BRASS)
+		var entry := facing.dot(mid.direction_to(ParkBuilding.FORK)) > 0.8
+		if entry:
+			var x := width * 0.5 - 0.54
+			_front(x, -0.05, 1.08, 2.36, 0.10, WOOD, SAGE)
+			_box(x + 0.88, 0.94, 0.046, 0.32, 0.17, METAL, BRASS)
+			for post: float in [x - 0.16, x + 1.08]:
+				_box(post, -0.10, 0.16, 2.51, 0.24, BRICK, BRASS)
+			_box(x - 0.35, 2.41, 1.78, 0.13, 0.74, METAL, SAGE)
+			if facing.x < -0.8:
+				_path(data, ParkBuilding.WALK, mid, 0.04)
+			else:
+				_path(data, ParkBuilding.FORK, mid, 0.025)
+			continue
+		var count := maxi(1, roundi(width / 3.0))
+		var span := width / count
+		for j in count:
+			var x := j * span + 0.32
+			_front(x, 1.68, span - 0.64, 0.84, 0.06, SHUTTER, SAGE)
+			for y: float in [1.59, 2.52]:
+				_box(x - 0.08, y, span - 0.48, 0.09, 0.21, METAL, SAGE)
+			_box(x + span * 0.5 - 0.36, 1.68, 0.08, 0.84, 0.13, METAL, BRASS)
+
+
+# Follow the existing terrain collider. The footpath never enters the road network.
+func _path(data: City, start: Vector2, end: Vector2, lift: float) -> void:
+	var along := start.direction_to(end)
+	var across := -along.orthogonal()
+	var rows := ceili(start.distance_to(end) / 0.75)
+	_right = Vector3.RIGHT
+	_out = Vector3.BACK
+	for i in rows:
+		var a := start.lerp(end, float(i) / rows)
+		var b := start.lerp(end, float(i + 1) / rows)
+		for j in 2:
+			var p := a + across * (j - 1) * 0.8
+			var q := p + across * 0.8
+			var r := p + (b - a)
+			var h := data.height_at(p)
+			_origin = Vector3(p.x, h + lift, p.y)
+			var u := Vector3(q.x - p.x, data.height_at(q) - h, q.y - p.y)
+			var v := Vector3(r.x - p.x, data.height_at(r) - h, r.y - p.y)
+			_quad(Vector3.ZERO, u, v, PLASTER, IVORY.lerp(BRASS, 0.15 if j == i % 2 else 0.26))
 
 
 func _street(mid: Vector2, facing: Vector2, roads: Array[PackedVector2Array]) -> bool:
