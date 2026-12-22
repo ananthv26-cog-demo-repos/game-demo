@@ -106,8 +106,43 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
 	bay.free()
+	await _check_doorway()
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _check_doorway() -> void:
+	var bar := preload("res://scenes/interiors/bar.tscn").instantiate()
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = Vector3(0, 0.02, -1.05)
+	bar.add_child(player)
+	root.add_child(bar)
+	await _frames(70)
+	var camera := player.get_node("Camera") as Camera3D
+	var closest := INF
+	var largest_step := 0.0
+	var previous := camera.global_position
+	var lost := 0
+	for action in ["move_right", "move_left"]:
+		Input.action_press(action)
+		for tick in 90:
+			await physics_frame
+			var head: Vector3 = player.global_position + Vector3.UP * 1.68
+			var chest: Vector3 = player.global_position + Vector3.UP * 1.15
+			var ray := PhysicsRayQueryParameters3D.create(camera.global_position, chest, 1)
+			ray.hit_from_inside = true
+			if not camera.is_position_in_frustum(head) or not camera.is_position_in_frustum(chest) \
+					or not camera.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				lost += 1
+			closest = minf(closest, camera.global_position.distance_to(head))
+			largest_step = maxf(largest_step, previous.distance_to(camera.global_position))
+			previous = camera.global_position
+		Input.action_release(action)
+		if action == "move_right":
+			_check(player.position.x > 1.9, "Reached Breakwater planter beside doorway")
+	_check(lost == 0 and closest > 0.8, "Doorway framing: %d lost, %.2f m from head" % [lost, closest])
+	_check(largest_step < 0.5, "Doorway camera step %.2f m" % largest_step)
+	bar.free()
 
 
 func _joint(rig: Skeleton3D, joint: String) -> Vector3:

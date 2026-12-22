@@ -26,6 +26,13 @@ func _button(button: MouseButton, down: bool) -> void:
 	root.push_input(event)
 
 
+func _motion(offset: Vector2, held := false) -> void:
+	var event := InputEventMouseMotion.new()
+	event.screen_relative = offset
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	root.push_input(event)
+
+
 func _run() -> void:
 	create_timer(20).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
@@ -52,6 +59,19 @@ func _run() -> void:
 	witness.rotation.y = PI
 	bay.add_child(witness)
 	await _ticks(25)
+	var camera := player.get_node("Camera") as Camera3D
+	_motion(Vector2(100, 500))
+	_button(MOUSE_BUTTON_LEFT, true)
+	_motion(Vector2(2, 1), true)
+	_check(camera.yaw == 0 and camera.pitch == -2, "cursor motion and small tremors leave view alone")
+	_motion(Vector2(100, 80), true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	_motion(Vector2(-400, -500))
+	await _ticks(3)
+	_check(is_equal_approx(camera.yaw, -0.3) and is_equal_approx(camera.pitch, -8.0)
+			and player.rig.punch_time == 0, "drag turns gently without punching; release locks view")
+	camera.yaw = 0
+	camera.pitch = -2.0
 	_button(MOUSE_BUTTON_RIGHT, true)
 	await _ticks(15)
 	_check(not player.rig.visible and gun.aiming and player.camera.global_position.is_equal_approx(

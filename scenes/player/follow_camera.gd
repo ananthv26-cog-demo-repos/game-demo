@@ -1,6 +1,9 @@
 extends Camera3D
 
+signal tapped
+
 const MODES := {"follow": [4.1, -11.0], "shoulder": [2.35, -6.0], "wide": [6.6, -19.0]}
+const DRAG_THRESHOLD := 6.0
 
 @onready var phantom: PhantomCamera3D = $"../PhantomCamera3D"
 @onready var blur: ColorRect = $Effects/Blur
@@ -19,10 +22,23 @@ var _offset := Vector3(0, 1.35, 0)
 var _fight_time := 0.0
 var _fight_angle := 0.0
 var _orbit_bias := 0.0
+var _press_time := -1
+var _drag := Vector2.ZERO
+var _dragging := false
+var _clearance := 4.1
+var _probe := PhysicsShapeQueryParameters3D.new()
+var _buffer := SphereShape3D.new()
 
 
 func _ready() -> void:
 	process_priority = $PhantomCameraHost.process_priority + 1
+	_probe.collision_mask = phantom.collision_mask
+	_buffer.radius = 0.75
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_press_time = -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -31,10 +47,31 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("camera_toggle_mode"):
 		var modes := MODES.keys()
 		apply_camera_tuning({"preset": modes[(modes.find(mode) + 1) % modes.size()]})
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif event.is_action_pressed("pause"):
+		_press_time = -1
+	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
+		_press_time = -1
+	elif event is InputEventMouseButton and event.is_action("melee_attack"):
+		if event.pressed:
+			_press_time = Time.get_ticks_msec()
+			_drag = Vector2.ZERO
+			_dragging = false
+		else:
+			if _press_time >= 0 and not _dragging and Time.get_ticks_msec() - _press_time < 300:
+				tapped.emit()
+			_press_time = -1
+	elif event is InputEventMouseMotion and _press_time >= 0:
+		if not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_press_time = -1
+			return
+		if not _dragging:
+			_drag += event.screen_relative
+			if _drag.length() < DRAG_THRESHOLD:
+				return
+			_dragging = true
 		_cancel_orbit()
 		yaw = wrapf(yaw - event.screen_relative.x * 0.003, -PI, PI)
-		pitch = clampf(pitch - event.screen_relative.y * 0.16, -68, 22)
+		pitch = clampf(pitch - event.screen_relative.y * 0.075, -55, 12)
 
 
 func camera_tuning() -> Dictionary:
@@ -84,6 +121,7 @@ func _cancel_orbit() -> void:
 
 
 func clear_effects() -> void:
+	_press_time = -1
 	blur.hide()
 	_cancel_orbit()
 	trauma = 0.0
@@ -128,16 +166,48 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 			if not Input.is_action_pressed("camera_look_back"):
 				yaw = angle
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
-	phantom.follow_offset = _offset
-	phantom.spring_length = lerpf(phantom.spring_length, length + sprint * 0.55, blend)
+	length += sprint * 0.55
 	fov = lerpf(fov, minf(150, base_fov + sprint * 7), blend)
 	_time += delta
 	trauma = move_toward(trauma, 0, delta * 2.3)
 	var noise := Vector3(sin(_time * 47), cos(_time * 41), sin(_time * 31))
 	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
+	phantom.follow_offset = _offset
+	if not swimming and not get_parent().is_climbing() and not is_instance_valid(cargo.ride):
+		var framing := _frame_near_walls(delta, orbit, length)
+		orbit.x = framing.x
+		phantom.spring_length = framing.y
+	else:
+		_clearance = length
+		phantom.spring_length = lerpf(phantom.spring_length, length, blend)
 	phantom.set_third_person_rotation(orbit)
 	set_process(true)
+
+
+func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector2:
+	var space := get_world_3d().direct_space_state
+	var direction := Basis.from_euler(orbit).z
+	_probe.transform = Transform3D(Basis.IDENTITY, get_parent().global_position + _offset)
+	_probe.motion = direction * length
+	_probe.shape = phantom.shape
+	var hit := space.cast_motion(_probe)[0]
+	var limit := length if hit == 1.0 else maxf(0.04, length * hit - phantom.margin - 0.05)
+	# A wider sweep sees the edge of a doorway before the lens reaches it.
+	_probe.shape = _buffer
+	var edge := space.cast_motion(_probe)[0]
+	var target := limit
+	if edge < 1.0 and orbit.x < 0.0:
+		target = minf(target, length * edge + _buffer.radius - phantom.shape.radius - phantom.margin)
+	_clearance = minf(limit, move_toward(_clearance, target, delta * (12.0 if target < _clearance else 4.5)))
+	# Trade horizontal distance for height without changing the player's heading.
+	var close := 1.0 - smoothstep(0.7, 3.2, _clearance)
+	if close <= 0:
+		return Vector2(orbit.x, _clearance)
+	phantom.follow_offset = _offset.lerp(Vector3.UP * (_offset.y - 0.18), close)
+	var back := _clearance * cos(orbit.x)
+	var rise := lerpf(-_clearance * sin(orbit.x), 1.93, close)
+	return Vector2(-atan2(rise, back), Vector2(back, rise).length())
 
 
 func _process(_delta: float) -> void:
