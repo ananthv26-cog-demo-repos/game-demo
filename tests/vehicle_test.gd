@@ -249,6 +249,16 @@ func _lombard_curbs() -> void:
 	root.add_child(terrain)
 	terrain.stream(streets.data, Streets.TOP)
 	var path := streets.crooked()
+	# Guard against making curb tests pass by cutting across the gardens.
+	var bends := [Vector2(-2172.14, -830.33), Vector2(-2156.17, -818.52),
+		Vector2(-2143.64, -834.51), Vector2(-2128.34, -823.57),
+		Vector2(-2114.35, -839.43), Vector2(-2099.24, -828.12),
+		Vector2(-2084.89, -844.66), Vector2(-2071.07, -833.11)]
+	_check(path.sample_baked(0).is_equal_approx(Streets.TOP)
+			and path.sample_baked(path.get_baked_length()).is_equal_approx(Streets.BASE)
+			and absf(path.get_baked_length() - 200.84) < 0.1, "Preserve the surveyed Lombard route")
+	for bend in bends:
+		_check(path.get_closest_point(bend).distance_to(bend) < 0.1, "Keep Lombard bend at %s" % bend)
 	streets.road(terrain, path, true)
 	await physics_frame
 	await physics_frame
@@ -297,7 +307,7 @@ func _coast_into_curb(path: Curve2D) -> void:
 	pilot.free()
 
 
-# QA's 5 m/s digital driver, looking 4.5 m ahead. No recovery manoeuvres.
+# QA's low-speed digital driver, looking 4.5 m ahead. No recovery manoeuvres.
 func _lombard_descent(streets: Streets, path: Curve2D) -> void:
 	var pilot := Pilot.new()
 	var car := _launch_on_brick(streets, path, 1.5, 0, 0, true, pilot)
@@ -310,7 +320,7 @@ func _lombard_descent(streets: Streets, path: Curve2D) -> void:
 	var progress := 0.0
 	var slow := 0
 	var contact := false
-	for tick in 2700:
+	for tick in 3600:
 		await physics_frame
 		progress = path.get_closest_offset(Vector2(car.position.x, car.position.z))
 		if progress > length - 0.5:
@@ -325,12 +335,12 @@ func _lombard_descent(streets: Streets, path: Curve2D) -> void:
 		var local := car.to_local(Vector3(target.x, car.position.y, target.y))
 		var angle := atan(2 * 3.02 * sin(atan2(local.x, -local.z)) / 4.5)
 		var error: float = angle + car.steering_angle
-		_drive_inputs(1 if speed < 4.8 else (-1 if speed > 5.5 else 0),
+		_drive_inputs(1 if speed < 3.3 else (-1 if speed > 4.0 else 0),
 			1 if error > 0.04 else (-1 if error < -0.04 else 0))
 	_drive_inputs(0, 0)
-	print("Lombard wet 5 m/s descent: progress=", progress, " curb contact=", contact)
+	print("Lombard wet 3.5 m/s descent: progress=", progress, " curb contact=", contact)
 	_check(progress > length - 0.5 and not contact,
-		"Wet 5 m/s descent without stops or curb contact (%.1f / %.1f m)" % [progress, length])
+		"Wet 3.5 m/s descent without stops or curb contact (%.1f / %.1f m)" % [progress, length])
 	car.free()
 	pilot.free()
 

@@ -46,27 +46,7 @@ func crooked() -> Curve2D:
 	curve.bake_interval = 0.4
 	for point in bends:
 		curve.add_point(point)
-	return _round_switchbacks(curve)
-
-
-# The survey vertices are unevenly spaced. Average by metres, not vertex
-# count, so the tightest hairpins also have room for the EV's wheelbase.
-# Keep the Hyde entry through its first turn and both junctions anchored.
-func _round_switchbacks(curve: Curve2D) -> Curve2D:
-	var result := Curve2D.new()
-	result.bake_interval = curve.bake_interval
-	var length := curve.get_baked_length()
-	var s := 0.0
-	for i in curve.point_count:
-		var point := curve.get_point_position(i)
-		if i > 0:
-			s += point.distance_to(curve.get_point_position(i - 1))
-		var center := Vector2.ZERO
-		for offset in range(-5, 6):
-			center += curve.sample_baked(clampf(s + offset * 1.2, 0, length))
-		var weight := smoothstep(32, 43, s) * smoothstep(0, 11, length - s)
-		result.add_point(point.lerp(center / 11.0, weight))
-	return result
+	return curve
 
 
 func line(start: Vector2, end: Vector2) -> Curve2D:
