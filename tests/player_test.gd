@@ -226,6 +226,14 @@ func _check_sprint(player: CharacterBody3D) -> void:
 			outfit + " keeps a supporting foot under the body after braking")
 		_check(absf(left.z - right.z) < 0.1 or (left.z - right.z) * (end_left.z - end_right.z) > 0,
 			outfit + " planted feet do not trade places after sprint")
+		# A wall can cut travel to zero in one tick, skipping the walk entirely.
+		for stride in 4:
+			for tick in 22:
+				player.rig.animate(1.0 / 60, 7.5, false, false, true)
+			var lead := _joint(rig, "LeftFoot").z - _joint(rig, "RightFoot").z
+			player.rig.animate(1.0 / 60, 0, false, false, true)
+			var stopped := _joint(rig, "LeftFoot").z - _joint(rig, "RightFoot").z
+			_check(absf(lead) < 0.1 or lead * stopped > 0, outfit + " wall stop preserves lead foot")
 
 
 func _check_turn(player: CharacterBody3D) -> void:

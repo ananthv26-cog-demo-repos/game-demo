@@ -84,13 +84,16 @@ func _sample_walk(target: Skeleton3D, phase: float, weight: float, punch: float)
 
 # The sprint can brake before it fully blends into the walk. Use actual
 # ankle positions, not the earlier sprint phase, to finish the last step.
-func finish_step() -> float:
-	var index := 0 if _legs[0].goal.y < _legs[1].goal.y else 1
+func finish_step(target: Skeleton3D) -> float:
+	var left := target.get_bone_global_pose(_legs[0].foot).origin
+	var right := target.get_bone_global_pose(_legs[1].foot).origin
+	var index := 0 if left.y < right.y else 1
 	var planted := _legs[index]
 	var moving := _legs[1 - index]
-	var lead := 1.0 if planted.goal.z > moving.goal.z else -1.0
-	planted.stance.x = planted.side * clampf(planted.side * planted.goal.x, 0.1, 0.18)
-	planted.stance.z = lead * clampf(lead * planted.goal.z, 0.02, 0.30)
+	var contact := left if index == 0 else right
+	var lead := planted.side * (1.0 if left.z > right.z else -1.0)
+	planted.stance.x = planted.side * clampf(planted.side * contact.x, 0.1, 0.18)
+	planted.stance.z = lead * clampf(lead * contact.z, 0.02, 0.30)
 	moving.stance.x = moving.side * 0.148
 	moving.stance.z = -lead * 0.10
 	return planted.side

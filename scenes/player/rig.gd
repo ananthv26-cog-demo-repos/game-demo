@@ -12,7 +12,7 @@ var _relax: int
 var _phase := 0.0
 var _walk := 0.0
 var _support := 1.0
-var _stopping := false
+var _stepping := false
 var _cycle: WalkCycle
 var _breath := 0.0
 var _swim := 0.0
@@ -50,6 +50,7 @@ func set_outfit(id: String) -> bool:
 		_body = skeleton.find_children("*", "MeshInstance3D")[0]
 		_relax = _body.find_blend_shape_by_name("Relax")
 		_cycle = WalkCycle.new(skeleton)
+		_stepping = false
 		_bind.clear()
 		for i in skeleton.get_bone_count():
 			var key := skeleton.get_bone_name(i).trim_prefix("mixamorig_")
@@ -83,9 +84,9 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	var on_foot := grounded and not (swimming or crouch)
 	var weight := smoothstep(0.0, 0.9, speed) * (1.0 - smoothstep(1.9, 4.5, speed))
 	var stopping := on_foot and speed < 0.9
-	if stopping and not _stopping and _walk > 0.7:
-		_support = _cycle.finish_step()
-	_stopping = stopping
+	if stopping and _stepping:
+		_support = _cycle.finish_step(skeleton)
+	_stepping = on_foot and not stopping
 	_walk = move_toward(_walk, weight if on_foot else 0.0, delta * (4 if stopping else 8))
 	var walk := smoothstep(0, 1, _walk)
 	if on_foot:
@@ -159,6 +160,7 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 
 
 func climb(travel: Vector3, mantle: float) -> void:
+	_stepping = false
 	_walk = 0
 	_hands(0)
 	skeleton.reset_bone_poses()
@@ -205,6 +207,7 @@ func latch() -> void:
 
 
 func hang(delta: float, speed: float) -> void:
+	_stepping = false
 	_hands(0)
 	skeleton.reset_bone_poses()
 	_phase += delta * 4.2
