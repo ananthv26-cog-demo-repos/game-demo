@@ -18,7 +18,7 @@ var _away: Array[Parking.Space] = []
 var marker := Vector3.INF
 var _scan := 0.0
 var _origin := Vector3.INF
-var _traffic: Traffic
+var _traffic: Array[Driver] = []
 
 
 class TrafficSpace extends Parking.Space:
@@ -74,7 +74,9 @@ func _physics_process(delta: float) -> void:
 	var next: Parking.Space
 	if not player.has_meta(&"active_vehicle") and player.is_visible_in_tree() \
 			and player.controls_enabled and not (player.has_method("is_swimming") and player.is_swimming()):
-		_traffic = get_node_or_null("../StreetTraffic") as Traffic
+		_traffic.clear()
+		for stream in get_tree().get_nodes_in_group(&"road_traffic"):
+			_traffic.append_array(stream.cars)
 		next = _near_door(player)
 		_scan -= delta
 		if _scan <= 0 or _origin.distance_squared_to(player.global_position) > 1.0 or next != _nearby:
@@ -109,10 +111,8 @@ func _physics_process(delta: float) -> void:
 func _near_door(player: CharacterBody3D) -> Parking.Space:
 	var feet := player.global_position
 	var next := parking.closest(feet)
-	if not _traffic:
-		return next
 	var best := feet.distance_squared_to(next.pose.origin) if next else 9.0
-	for driver in _traffic.cars:
+	for driver in _traffic:
 		var distance := feet.distance_squared_to(driver.global_position)
 		if distance >= best or driver.speed > 0.1:
 			continue
@@ -136,16 +136,15 @@ func _find_car(player: CharacterBody3D) -> void:
 			marker = car.global_position
 			return
 		_consider(car.global_transform, player, car.get_rid())
-	if _traffic:
-		for driver in _traffic.cars:
-			var distance := _origin.distance_squared_to(driver.global_position)
-			var person := driver.get_node_or_null("Motorist")
-			if not person and distance < 22 * 22:
-				driver.add_child(Motorist.new(false, driver.get_instance_id()))
-			elif person and distance > 30 * 30:
-				person.free()
-			if driver.speed <= 0.1:
-				_consider(driver.global_transform, player, driver.get_rid())
+	for driver in _traffic:
+		var distance := _origin.distance_squared_to(driver.global_position)
+		var person := driver.get_node_or_null("Motorist")
+		if not person and distance < 22 * 22:
+			driver.add_child(Motorist.new(false, driver.get_instance_id()))
+		elif person and distance > 30 * 30:
+			person.free()
+		if driver.speed <= 0.1:
+			_consider(driver.global_transform, player, driver.get_rid())
 	for space in parking.nearby(_origin, 120.0):
 		if _origin.distance_squared_to(space.pose.origin) >= _origin.distance_squared_to(marker):
 			break
@@ -193,7 +192,7 @@ func _take_traffic(space: TrafficSpace, car: Car) -> void:
 		rig.model = space.source.coach
 		rig.visuals = space.source.visuals
 		rig.model.reparent(rig, false)
-		_traffic.surrender(space.source)
+		space.source.get_parent().surrender(space.source)
 		space.source = null
 		car.traffic_source = null
 	else:

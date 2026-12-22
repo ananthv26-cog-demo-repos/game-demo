@@ -44,6 +44,7 @@ var last_focus := Vector2.INF
 func _init(city: World) -> void:
 	world = city
 	name = "StreetTraffic"
+	add_to_group(&"road_traffic")
 	rng.seed = 2084
 	var file := FileAccess.open("res://assets/city/traffic.sfdata", FileAccess.READ)
 	var size := file.get_32()
@@ -147,7 +148,7 @@ func _physics_process(delta: float) -> void:
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
-		car.advance(world, delta, 0.0 if car.held_at_door else target)
+		car.advance(world, delta, target)
 		if car.departure != Vector2.INF and car.distance >= car.clear_at:
 			reservations.erase(car.departure)
 			car.departure = Vector2.INF
