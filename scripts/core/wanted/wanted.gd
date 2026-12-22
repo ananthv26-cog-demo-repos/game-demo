@@ -4,13 +4,14 @@ signal level_changed(level: int)
 signal busted(fine: int)
 signal dispatch_requested(at: Vector3)
 
-const Drone := preload("res://scripts/core/wanted/patrol_drone.gd")
 const AirPatrols := preload("drone_patrols.gd")
-const HEAT := {&"theft": 1, &"vehicle_theft": 2, &"assault": 1, &"killing": 3}
+const Drone := preload("res://scripts/core/wanted/patrol_drone.gd")
+const HEAT := {&"theft": 1, &"vehicle_theft": 2, &"assault": 1, &"killing": 3, &"gunshot": 1}
 const LOCK_TIME := 4.0
 
+@export var air: AirPatrols
+
 var patrols: Array[Drone] = []
-var air: AirPatrols
 var level := 0
 var last_seen := Vector3.ZERO
 var search := 0.0

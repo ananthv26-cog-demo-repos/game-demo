@@ -241,9 +241,10 @@ func _test_police_response() -> void:
 	const Patrols := preload("res://scripts/core/wanted/drone_patrols.gd")
 	const STEP := 1.0 / 60
 	var air: Patrols = world.get_node("DronePatrols")
+	var heat := world.get_node("Wanted") as Director.Wanted
+	_check(heat.air == air and get_nodes_in_group(&"wanted") == [heat],
+		"district visits have one crime listener linked to street drones")
 	var director := Director.new()
-	root.add_child(director)
-	var heat := director.wanted
 	var player := Node3D.new()
 	player.add_to_group("player")
 	root.add_child(player)
@@ -259,9 +260,15 @@ func _test_police_response() -> void:
 		var across := location + Vector3(cross_street.x, 0, cross_street.y)
 		_check(not local._path.clear(world, location, across), "reject shortcut across surveyed block")
 		var count := air.get_child_count()
-		heat.report_crime(&"assault", player.position)
-		_check(air.responders == [local] and air.get_child_count() == count and not director.backup,
-			"street witness takes the call without spawning a replacement")
+		call_group(&"wanted", &"report_crime", &"gunshot", player.position + Vector3.UP * 100)
+		_check(heat.level == 0 and air.responders.is_empty(), "unwitnessed shot ignored")
+		call_group(&"wanted", &"report_crime", &"gunshot", player.position)
+		_check(heat.level == 1 and air.responders == [local] and air.get_child_count() == count,
+			"one witnessed shot dispatches the street witness once without a replacement")
+		if not director.is_inside_tree():
+			root.add_child(director)
+			_check(director.wanted == heat and get_nodes_in_group(&"wanted") == [heat],
+				"free roam shares the district listener without losing active pursuit")
 		for tick in 60:
 			heat._physics_process(STEP)
 			local._physics_process(STEP)

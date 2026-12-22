@@ -16,7 +16,7 @@ const WATERFRONT := [
 ]
 
 var fleet := Fleet.new()
-var wanted := Wanted.new()
+var wanted: Wanted
 var mission: Courier
 var backup: Drone
 
@@ -25,8 +25,10 @@ func _ready() -> void:
 	add_child(fleet)
 	var world := get_tree().get_first_node_in_group(&"sf_world")
 	if world:
-		wanted.air = world.get_node_or_null("DronePatrols")
-	add_child(wanted)
+		wanted = world.get_node_or_null("Wanted")
+	if not wanted:
+		wanted = Wanted.new()
+		add_child(wanted)
 	_setup_waterfront.call_deferred()
 
 
