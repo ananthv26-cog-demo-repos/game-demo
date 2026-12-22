@@ -176,6 +176,26 @@ func check_aurora(site: Node3D) -> void:
 	walker.position = start
 
 
+func check_tidal_bend(campus: Node3D) -> void:
+	var space := campus.get_world_3d().direct_space_state
+	# Sweep the coupe along the southbound leg between the bend and the junction.
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.05,1.14,4.8)
+	query.shape = box
+	for z in range(1946,1956,2):
+		var lane := Vector2(-857.2,z)
+		query.transform.origin = Vector3(lane.x,world.ground_height(lane)+0.965,lane.y)
+		check(space.intersect_shape(query,1).is_empty(),"Clear Tidal bend at "+str(lane))
+	var post: Vector3 = campus.to_global(campus.ground(147,7.9)+Vector3.UP)
+	var ray := PhysicsRayQueryParameters3D.create(post-campus.global_basis.z*0.4,post+campus.global_basis.z*0.4,1)
+	check(not space.intersect_ray(ray).is_empty(),"Tidal warning pole remains solid at the curb")
+	box.size = Vector3(4,1.8,1.1)
+	query.transform = campus.global_transform.translated_local(campus.ground(147,8.7)+Vector3.UP)
+	check(space.intersect_shape(query,1).is_empty(),"Walk between the warning pole and the storefront")
+
+
 func test_repair_counter(site: Node3D) -> void:
 	var luz := site.get_node("Luz") as Node3D
 	var tech := site.get_node("Teo")
@@ -272,7 +292,67 @@ func test_spool(site: Node3D) -> void:
 		await walk_to(site,point)
 
 
+func test_approach(cell: Vector2i, start: Vector2, end: Vector2, stations: Array) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
+	var blocks := Blocks.new()
+	blocks.build(world.data, world.data.footprints_in_cell(cell))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var stream := Traffic.new(world)
+	var lanes := [PackedVector2Array([start,end])]
+	if lanes[0] not in stream.exits[start]:
+		check(false, "Missing approach "+str(start))
+	if PackedVector2Array([end,start]) in stream.exits[end]:
+		lanes.append(PackedVector2Array([end,start]))
+	for lane in lanes:
+		for kind in [0,1]:
+			var car := Traffic.Driver.new()
+			stream._route(car,lane,0)
+			car.setup(kind,Color.WHITE)
+			root.add_child(car)
+			car.place(world)
+			for tick in 1800:
+				if car.distance >= car.stop_line:
+					break
+				car.advance(world,1.0/60,10.0)
+			check(car.distance >= car.stop_line,"Approach stopped at "+str(car.xz()))
+			car.free()
+	var along := start.direction_to(end)
+	var side := -along.orthogonal()
+	for lot in blocks.frontages:
+		if lot.key == "201006.0166657".hash():
+			for p in lot.ring:
+				check((p-start).dot(side) <= 10.57, "South inset preserves the rear passage")
+	var space := root.world_3d.direct_space_state
+	for station: int in stations:
+		var center := start + along*station
+		var origin := Vector3(center.x,world.ground_height(center)+1,center.y)
+		var ray := PhysicsRayQueryParameters3D.create(origin,origin+Vector3(side.x,0,side.y)*9,1)
+		var hit := space.intersect_ray(ray)
+		check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 5.85+2.0,
+			"Solid frontage beyond two meters of sidewalk at "+str(center))
+	var query := PhysicsShapeQueryParameters3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.8
+	query.shape = capsule
+	query.collision_mask = 1
+	for meter in range(7, floori(start.distance_to(end))-7):
+		var point := start + along*meter + side*7
+		query.transform.origin = Vector3(point.x,world.ground_height(point)+0.9,point.y)
+		check(space.intersect_shape(query,1).is_empty(), "Pedestrian clearance at "+str(point))
+	stream.free()
+	shell.free()
+
+
 func run() -> void:
+	if not world.data.osm and "walk" not in OS.get_cmdline_user_args():
+		await test_approach(Vector2i(-10,10), Vector2(-2345.77,2740.09), Vector2(-2361.5,2548.9),
+			[65,70,87,109,120,127,165])
+		await test_approach(Vector2i(-8,9), Vector2(-1964.37,2455.8), Vector2(-1936.51,2415.92),
+			[10,20,25,30,35,40])
 	var spool := "walk" in OS.get_cmdline_user_args() and "spool" in OS.get_cmdline_user_args()
 	world.focus = SITES.Spool[0] if spool else SITES.Sixteenth[0]
 	root.add_child(world)
@@ -396,6 +476,7 @@ func run() -> void:
 	var campus := world.get_node("Districts/soma_mission/Tidal")
 	check(not campus.get_parent().has_node("BartNE") and not campus.get_parent().has_node("BartSW"),"Plazas stream out")
 	await test_spool(world.get_node("Districts/soma_mission/Spool"))
+	check_tidal_bend(campus)
 	walker.free()
 	check(campus.is_physics_processing(),"Night flybys")
 	var post: Vector3 = campus.ground(-16,1.8)+Vector3(0.65,1.4,0)
