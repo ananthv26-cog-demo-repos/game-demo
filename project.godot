@@ -70,6 +70,10 @@ enter_exit_vehicle={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":70)]
 }
+vehicle_flip={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
 vehicle_accelerate={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":87), Object(InputEventKey,"physical_keycode":4194320)]

@@ -36,6 +36,7 @@ func _run() -> void:
 	_visuals()
 	_rounded_lane()
 	await _doors()
+	await _rollover()
 	await _impact_recovery()
 	await _road_weather()
 	var dry: Dictionary = await _measure(false)
@@ -369,6 +370,60 @@ func _press_f() -> void:
 	await physics_frame
 
 
+func _rollover() -> void:
+	var player := Pilot.new()
+	player.add_to_group("player")
+	player.collision_layer = 2
+	player.collision_mask = 15
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.shape.radius = 0.32
+	shape.shape.height = 1.82
+	shape.position.y = 0.91
+	player.add_child(shape)
+	player.add_child(Camera3D.new())
+	root.add_child(player)
+	for roll in [PI / 2, PI, -PI / 2]:
+		var car := CAR.instantiate() as RigidBody3D
+		car.transform = Transform3D(HILL * Basis(Vector3.BACK, roll), HILL * Vector3(0, 1.12, -30))
+		root.add_child(car)
+		car._enter(player)
+		await physics_frame
+		_check("Flip car" in car.driving_hint(), "Rollover shows recovery control")
+		if roll < 0:
+			var obstacle := _road(Transform3D(HILL, HILL * Vector3(1.43, 0.65, -30)), Vector3(0.2, 1, 1))
+			await physics_frame
+			_check(not car._right_car(), "Never flip into an occupied space")
+			obstacle.free()
+			var event := InputEventKey.new()
+			event.physical_keycode = KEY_R
+			event.pressed = true
+			Input.parse_input_event(event)
+			for i in 45:
+				await physics_frame
+			_check(car.global_basis.y.dot(HILL.y) > 0.99 and car.driver == player
+				and car.linear_velocity.length() < 0.75, "R rights the occupied EV on the grade")
+		await _press_f()
+		_check(not car.driver and player.visible and player.controls_enabled
+			and not player.has_meta("active_vehicle") and player.collision_layer == 2
+			and absf(player.position.dot(HILL.y)) < 0.09, "F lands on the hill after a rollover")
+		car.free()
+	var moving := CAR.instantiate() as RigidBody3D
+	moving.position.z = 60
+	root.add_child(moving)
+	moving._enter(player)
+	moving.linear_velocity = Vector3.FORWARD * 8.0
+	await _press_f()
+	_check(moving.driver == player and moving.brake, "F brakes before exit at speed")
+	for i in 150:
+		await physics_frame
+		if not moving.driver:
+			break
+	_check(not moving.driver and player.controls_enabled, "One press exits when stopped")
+	moving.free()
+	player.free()
+
+
 func _doors() -> void:
 	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
 	root.add_child(wanted)
@@ -419,6 +474,11 @@ func _doors() -> void:
 	_check_driver(car, rig)
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
+	var other_wall := _road(Transform3D(Basis.IDENTITY, Vector3(1.6, 1, 12)), Vector3(0.2, 2, 2))
+	await _press_f()
+	_check(not car.driver and absf(player.position.z - 12) > 1.43,
+		"Clear both 2 m barriers with room for the player capsule: %s" % player.position)
+	other_wall.free()
 	wall.free()
 	car.free()
 	player.free()
