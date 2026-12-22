@@ -27,7 +27,6 @@ var _active: Dictionary[Vector2i, StaticBody3D] = {}
 var _pending: Array[Vector2i] = []
 var _center := Vector2i.MAX
 var _meshes: Array[Mesh] = []
-var _materials: Array[ShaderMaterial] = []
 var _offsets: Array[Transform3D] = []
 var _shapes: Array[BoxShape3D] = []
 @onready var _data: CityData = get_parent().data
@@ -44,22 +43,46 @@ func _ready() -> void:
 		cursor += 6 + _bytes.decode_u16(cursor + 4) * STRIDE
 	for scene: PackedScene in MODELS:
 		var car := scene.instantiate() as Node3D
-		var part := car.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var part := car.get_node_or_null("Coachwork") as MeshInstance3D
+		if not part:
+			part = car.find_children("*", "MeshInstance3D", true, false)[0]
 		var offset := part.get_parent().transform * part.transform as Transform3D
-		var finish := part.get_active_material(0) as StandardMaterial3D
-		var paint := ShaderMaterial.new()
-		paint.shader = preload("curb_paint.gdshader")
-		paint.set_shader_parameter("finish", finish.albedo_texture)
-		paint.set_shader_parameter("bump", finish.normal_texture)
-		paint.set_shader_parameter("metal_rough", finish.roughness_texture)
-		paint.set_shader_parameter("vermilion", scene == MODELS[0])
+		var mesh := part.mesh.duplicate() as ArrayMesh
+		for i in mesh.get_surface_count():
+			var finish := part.get_active_material(i) as StandardMaterial3D
+			if mesh.get_surface_count() == 1 or finish.resource_name == "Enamel":
+				mesh.surface_set_material(i, _paint(finish, scene == MODELS[0]))
+		if part.name == "Coachwork":
+			_add_wheels(mesh, car, part.transform)
 		var box := BoxShape3D.new()
-		box.size = (offset * part.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
+		box.size = (offset * mesh.get_aabb()).size - Vector3(0.19, 0.26, 0.12)
 		_shapes.append(box)
-		_meshes.append(part.mesh)
+		_meshes.append(mesh)
 		_offsets.append(offset)
-		_materials.append(paint)
 		car.free()
+
+
+func _paint(finish: StandardMaterial3D, vermilion: bool) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("curb_paint.gdshader")
+	paint.set_shader_parameter("finish", finish.albedo_texture)
+	paint.set_shader_parameter("bump", finish.normal_texture)
+	paint.set_shader_parameter("metal_rough", finish.roughness_texture)
+	paint.set_shader_parameter("vermilion", vermilion)
+	return paint
+
+
+# The parked wheels share an atlas and never steer. Batch them as one extra
+# surface in shell space, leaving the imported traffic model untouched.
+func _add_wheels(mesh: ArrayMesh, car: Node3D, shell: Transform3D) -> void:
+	var wheels := SurfaceTool.new()
+	wheels.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var first: MeshInstance3D = car.get_node("Wheel0")
+	wheels.set_material(first.get_active_material(0))
+	for wheel: MeshInstance3D in car.find_children("Wheel*", "MeshInstance3D", false, false):
+		wheels.append_from(wheel.mesh, 0, shell.affine_inverse() * wheel.transform)
+	mesh.shadow_mesh = null
+	wheels.commit(mesh)
 
 
 func _process(_delta: float) -> void:
@@ -126,7 +149,6 @@ func _install(key: Vector2i) -> void:
 			batch.set_instance_custom_data(i, cars[i][1])
 		var row := MultiMeshInstance3D.new()
 		row.multimesh = batch
-		row.material_override = _materials[model]
 		row.lod_bias = 0.25
 		row.visibility_range_end = draw_distance
 		row.visibility_range_end_margin = 8

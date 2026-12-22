@@ -534,15 +534,43 @@ func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
 		_check(absf(gap) < 0.025, "all tires on pavement: %.3f m at %s" % [gap, pose.origin])
 
 
+func _test_parked_hatch(parking: CurbParking) -> void:
+	var source := parking.MODELS[0].instantiate()
+	var shell := source.get_node_or_null("Coachwork") as MeshInstance3D
+	var parked: Mesh = parking._meshes[0]
+	if not shell:
+		shell = source.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(parked != shell.mesh, "parked paint leaves the shared hatchback intact")
+	var painted := 0
+	for i in shell.mesh.get_surface_count():
+		var original := shell.get_active_material(i)
+		var material := parked.surface_get_material(i)
+		if material is ShaderMaterial:
+			painted += 1
+			_check(original is StandardMaterial3D and (shell.mesh.get_surface_count() == 1
+				or original.resource_name == "Enamel"), "only hatchback paint changes")
+		else:
+			_check(material == original, "keep original parked trim and lamp emission: " + original.resource_name)
+	_check(painted == 1, "one painted hatchback surface")
+	if source.has_node("Wheel0"):
+		var wheel: MeshInstance3D = source.get_node("Wheel0")
+		_check(parked.surface_get_material(parked.get_surface_count() - 1) == wheel.get_active_material(0),
+			"wheels keep their original material")
+	source.free()
+
+
 func _test_parking() -> void:
 	var parking := world.get_node("CurbParking") as CurbParking
+	_test_parked_hatch(parking)
 	var tires := {}
 	for i in parking.MODELS.size():
 		var contact := PackedVector3Array()
-		for raw: Vector3 in parking._meshes[i].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-			var vertex := parking._offsets[i] * raw
-			if vertex.y < 0.08:
-				contact.append(vertex)
+		var mesh: Mesh = parking._meshes[i]
+		for surface in mesh.get_surface_count():
+			for raw: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var vertex := parking._offsets[i] * raw
+				if vertex.y < 0.08:
+					contact.append(vertex)
 		tires[parking._shapes[i]] = contact
 	var blocks := {
 		Vector2(-2379.98, -147.56): Vector2(-2397.60, -253.34), # Polk
@@ -564,6 +592,7 @@ func _test_parking() -> void:
 		for tile: StaticBody3D in parking.get_children():
 			for row: MultiMeshInstance3D in tile.get_children():
 				var batch := row.multimesh
+				_check(row.material_override == null, "paint must not replace trim and lights")
 				_check(batch.use_custom_data, "per-car paint enabled")
 				cars += batch.instance_count
 			# Headless MultiMesh reads return identity. Inspect the matching Jolt poses.
