@@ -68,6 +68,15 @@ and base terrain. Click a district to zoom, drag to pan, scroll to zoom, click t
 pin, and right-click to clear. **M** toggles the map. This is the shared layer,
 not the populated free-roam scene. See the [district integration guide](scenes/world/README.md).
 
+### Pacific Heights
+
+Run `godot --path . scenes/world/districts/golden_gate_marina/bay_walk.tscn`
+for a walk along Broadway at golden hour. Append `-- --night` for the evening
+lamps. Follow the pergolas past the fountain to the public overlook, or
+walk through the estate gates and press **E** near a resident to talk.
+The gardens are open; the houses are private. The shared atlas marks the
+entrance as **Pacific Heights · Bay Walk**.
+
 ### Replay a visual regression
 
 Run these from an imported checkout with a display (or prefix with `xvfb-run -a` on Linux).

@@ -64,6 +64,12 @@ def on_land(path, heights):
     return True
 
 
+def right_offset(path):
+    x, z = path[0]
+    dx, dz = path[-1][0] - x, path[-1][1] - z
+    return sum(dx * (pz - z) - dz * (px - x) for px, pz in path) / len(path)
+
+
 def lanes():
     roads, heights = survey()
     graph = defaultdict(dict)
@@ -89,6 +95,13 @@ def lanes():
         # The district's Hyde and Mason shuttles return on the same east track.
         east_track = ((name == "HYDE ST" and -1360 < path[0][1] < -300) or
                       (name == "MASON ST" and -920 < path[0][1] < -230))
+        # Both halves of divided Broadway are tagged bidirectional. Take
+        # the right-hand carriageway each way, independent of survey order.
+        if name == "BROADWAY" and row["oneway"] == "B" and path[-1] in graph[path[0]]:
+            left, right = sorted((graph[path[0]][path[-1]], path), key=right_offset)
+            graph[path[0]][path[-1]] = right
+            graph[path[-1]][path[0]] = left[::-1]
+            continue
         if row["oneway"] in ("F", "B") and not east_track:
             graph[path[0]][path[-1]] = path
         if row["oneway"] in ("T", "B"):
