@@ -25,6 +25,8 @@ func _run() -> void:
 	root.add_child(environment)
 	root.add_child(sun)
 	world = SF.instantiate()
+	if not world.data.osm:
+		await _test_chispa_approach()
 	root.add_child(world)
 	_test_lighting(environment, sun)
 	environment.free()
@@ -406,6 +408,53 @@ func _wait_for_district(id: String) -> bool:
 	while not districts.has_node(id) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	return districts.has_node(id)
+
+
+func _test_chispa_approach() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const START := Vector2(-2243.64, 2411.68)
+	const END := Vector2(-2302.13, 2470.63)
+	# Use the actual cell shell before the ambient fleet streams in.
+	var blocks := Blocks.new()
+	blocks.build(world.data, world.data.footprints_in_cell(Vector2i(-9, 9)))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var stream := Traffic.new(world)
+	for kind in [0, 1]:
+		var pair: Array[Traffic.Driver] = []
+		for origin in [START, END]:
+			var destination := END if origin == START else START
+			for lane: PackedVector2Array in stream.exits[origin]:
+				if lane[-1] != destination:
+					continue
+				var car := Traffic.Driver.new()
+				stream._route(car, lane, 0)
+				car.setup(kind, Color.WHITE)
+				root.add_child(car)
+				car.place(world)
+				pair.append(car)
+		_check(pair.size() == 2, "both directions of the Chispa approach remain routed")
+		for tick in 720:
+			for car in pair:
+				if car.distance < car.stop_line:
+					car.advance(world, 1.0 / 60, 8.0)
+		for car in pair:
+			_check(car.distance >= car.stop_line, "opposing model %d clears Chispa: %s" % [kind, car.xz()])
+			car.free()
+	# Check all four frontages, including the opposing lane. The wall must
+	# remain solid beyond the 4 m half-road and 2 m of clear pavement.
+	var along := START.direction_to(END)
+	for station: float in [-20.0, -41.0, -61.0, 61.0]:
+		var center := START + along * absf(station)
+		var origin := Vector3(center.x, world.ground_height(center) + 1.0, center.y)
+		var normal := -along.orthogonal() * signf(station)
+		var ray := PhysicsRayQueryParameters3D.create(origin, origin + Vector3(normal.x, 0, normal.y) * 7, 1)
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		_check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 6.0,
+			"solid Chispa frontage behind sidewalk at signed station %s" % station)
+	stream.free()
+	shell.free()
 
 
 func _test_stop_offsets(stream: Traffic) -> void:
