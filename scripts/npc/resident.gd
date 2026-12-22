@@ -132,17 +132,17 @@ func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float
 			continue
 		var top := pose.global_position + Vector3.UP * (pose.height + 0.1)
 		var distance := -lens.to_local(top).z
-		if distance <= lens.near or distance >= depth:
+		if distance <= lens.near or distance >= depth or lens.is_position_behind(pose.global_position):
 			continue
 		var head := lens.unproject_position(top)
+		var feet := lens.unproject_position(pose.global_position)
 		var radius := lens.unproject_position(top + lens.global_basis.x * 0.32).x - head.x
 		# Expand each silhouette by the caption half-size so we can test just its center.
-		var left := head - Vector2(radius, 0) - margin
-		var right := Vector2(head.x + radius, lens.unproject_position(pose.global_position).y) + margin
-		var area := Rect2(left, right - left)
+		var pad := margin + Vector2(radius, 0)
+		var area := Rect2(head, feet - head).abs().grow_individual(pad.x, pad.y, pad.x, pad.y)
 		blocked.append(area)
 		if area.has_point(center):
-			above.y = minf(above.y, left.y - 1)
+			above.y = minf(above.y, area.position.y - 1)
 	if above.y >= margin.y and not blocked.any(func(area): return area.has_point(above)):
 		return above
 	# At the top edge, take the closest free space beside a passerby.
