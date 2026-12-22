@@ -53,6 +53,10 @@ class Tile extends StaticBody3D:
 		var pos := Vector2(point.x, point.z)
 		if not CityData.FRAME.has_point(pos) or pos.length_squared() < 350 * 350:
 			return false
+		for overlay in get_tree().get_nodes_in_group(&"terrain_cover"):
+			var cover: StringName = overlay.ground_cover_at(point)
+			if cover != &"":
+				return cover == &"grass"
 		if _turf.is_empty():
 			var file := FileAccess.open("res://assets/city/turf.sfdata", FileAccess.READ)
 			var size := file.get_32()

@@ -116,6 +116,7 @@ func _run() -> void:
 	Input.action_release("jump")
 	_check(heard == ["wade"] and not player.is_on_floor(), "wet takeoff overrides ramp material")
 	var tile := Terrain.Tile.new(Vector2i.ZERO)
+	root.add_child(tile)
 	_check(tile.is_turf(Vector3(-6620, 0, -1240)) and not tile.is_turf(Vector3.ZERO), "field vs city")
 	tile.free()
 	bay.free()
