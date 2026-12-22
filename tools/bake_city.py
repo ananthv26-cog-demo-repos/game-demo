@@ -88,6 +88,26 @@ def round_roads(heights, mask):
     return np.rint(ground + weight * land * (rounded - ground)).astype("<i2")
 
 
+def grade_optica_court(heights):
+    # The DEM rises through the open court between the two office wings.
+    # Carry the cross street's grade inland with 1% drainage toward the walk.
+    z, x = np.ogrid[2456:2536:4, -2376:-2280:4]
+    grid = (z - NORTH) // 4, (x - WEST) // 4
+    patch = heights[grid]
+    junction = np.array([-2302.13, 2470.63])
+    approach = junction - [-2243.64, 2411.68]
+    ux, uz = approach / np.linalg.norm(approach)
+    dx, dz = x - junction[0], z - junction[1]
+    depth = ux * dx + uz * dz
+    across = -uz * dx + ux * dz
+    # Keep the sidewalk plus a triangle of clearance. Feather the cut under
+    # the buildings, stopping short of the next street on the west side.
+    inset = np.minimum(49 - depth, np.minimum(across + 23, 34 - across))
+    weight = np.clip(inset / 7, 0, 1) * np.clip((depth - 14) / 2, 0, 1)
+    grade_cm = 1225 + 3.5 * across + (depth - 13)
+    heights[grid] = np.rint(patch + weight * np.minimum(grade_cm - patch, 0))
+
+
 def city_geometry(cache):
     for shape, p in city(cache, "3psu-pn9h"):
         if not p["layer"].startswith(("STREETS", "PARKS", "PRIVATE", "FREEWAYS")):
@@ -166,6 +186,8 @@ def bake(cache, output, osm):
                for line in geo.get_parts(shape.intersection(FRAME))]
     mask = street.resize(houses.size, Image.Resampling.BOX)
     heights = round_roads(heights, mask)
+    if not osm:
+        grade_optica_court(heights)
     with (output / "city.sfdata").open("wb") as f:
         f.write(pack(heights.tobytes()))
         f.write(pack(dict(roads=roads, transit=transit, osm=bool(osm))))
@@ -175,6 +197,10 @@ def bake(cache, output, osm):
     print(len(roads), "street segments;", sum(map(len, blocks.values())), "footprints")
     urban = houses.filter(ImageFilter.GaussianBlur(15)).point(lambda n: min(255, n * 6))
     Image.merge("RGB", (mask, urban, houses)).save(output / "cover.png")
+    # CPU foot contacts: one bit per 4 m patch, no render-thread readback.
+    soft = np.asarray(mask.resize((SIZE // 4,) * 2)) < 72
+    soft &= np.asarray(urban.resize((SIZE // 4,) * 2)) < 128
+    (output / "turf.sfdata").write_bytes(pack(np.packbits(soft).tobytes()))
     render_chart(output, heights, street, houses)
 
 
