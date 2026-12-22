@@ -1,6 +1,7 @@
 shader_type spatial;
 
 #include "res://shaders/road_rain.gdshaderinc"
+#include "res://shaders/grass_steps.gdshaderinc"
 
 instance uniform float wetness : hint_range(0, 1) = 1.0;
 uniform sampler2D cover : filter_linear_mipmap, repeat_disable;
@@ -255,6 +256,7 @@ void fragment() {
 		normal_map = mix(normal_map, textureGrad(meadow_n, uv, dx, dy).rgb, turf);
 		rough = mix(rough, soil.g, turf);
 		arm = mix(arm, soil, turf);
+		press_turf(vec3(xz.x, height, xz.y), turf, albedo, normal_map);
 	}
 	SPECULAR = mix(0.5, 0.18, turf);
 	ALBEDO = albedo;

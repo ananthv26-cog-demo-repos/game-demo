@@ -196,6 +196,7 @@ func _joint(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_walk(player: CharacterBody3D) -> void:
 	var start := player.position
+	var grass := preload("res://scenes/world/grass_steps.gd").new()
 	player.position.z = 12
 	Input.action_press("move_forward")
 	await _frames(15)
@@ -207,9 +208,14 @@ func _check_walk(player: CharacterBody3D) -> void:
 		var forward := [false, false]
 		var behind := [false, false]
 		var plants := [0, 0]
+		var pressed := [false, false]
 		var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				if grass.steps[slot].w >= 0.99:
+					pressed[slot % 2] = true
 			for i in 2:
 				var side := "Left" if i == 0 else "Right"
 				var foot := _joint(rig, side + "Foot")
@@ -226,6 +232,16 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
 			outfit + " wrists stay near the hips and swing opposite the legs")
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
+		_check(not pressed.has(false), outfit + " each sole presses the grass")
+	var last := grass.steps
+	grass.advance(null, 0.25)
+	_check(last != grass.steps and grass.steps != Projection.ZERO, "Grass rebounds gradually")
+	grass.advance(null, 1.5)
+	_check(grass.steps == Projection.ZERO, "Released grass recovers fully")
+	player.set_meta(&"active_vehicle", player)
+	grass.advance(player, 0.1)
+	_check(grass.steps == Projection.ZERO, "Driving doesn't stamp footsteps")
+	player.remove_meta(&"active_vehicle")
 	await _check_turn(player)
 	player.rotation.y = 0
 	await _check_stops(player)
@@ -278,7 +294,10 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		Input.action_press("sprint")
 		player.position.z = 12
 		_check(player.set_outfit(outfit), "equip " + outfit)
-		await _frames(20)
+		var grass := preload("res://scenes/world/grass_steps.gd").new()
+		for tick in 20:
+			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
 		var rig: Skeleton3D = player.rig.skeleton
 		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
 		# The mesh AABB includes the open hand target. Check the grip itself.
@@ -293,8 +312,17 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		var lowest := INF
 		var drive := [0.0, 0.0]
 		var stance := 0.0
+		var contacts := 0
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			var before := grass.steps
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				var old: Vector4 = before[slot]
+				var current: Vector4 = grass.steps[slot]
+				if current.w > 0 and current.z != old.z:
+					_check(old.w == 0, "Sprint never replaces a still-bent footprint")
+					contacts += 1
 			var hips := _joint(rig, "Hips")
 			stance = maxf(stance, _joint(rig, "RightFoot").x - _joint(rig, "LeftFoot").x)
 			for i in 2:
@@ -303,6 +331,7 @@ func _check_sprint(player: CharacterBody3D) -> void:
 				lowest = minf(lowest, wrist.y)
 				drive[i] = maxf(drive[i], wrist.y)
 		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
+		_check(contacts >= 3, outfit + " sprint leaves successive contacts")
 		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
 			outfit + " sprint wrists drive from waist to chest")
 		Input.action_release("sprint")
