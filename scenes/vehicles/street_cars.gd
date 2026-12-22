@@ -85,6 +85,8 @@ func _physics_process(delta: float) -> void:
 		marker = Vector3.INF
 		_scan = 0.0
 	if next == _nearby:
+		if next is TrafficSpace:
+			next.source.held_at_door = _preview.can_enter(player)
 		return
 	if _preview:
 		if is_instance_valid(_preview.traffic_source):
@@ -98,7 +100,7 @@ func _physics_process(delta: float) -> void:
 		_preview = _make_car(next, false)
 		if next is TrafficSpace:
 			_preview.traffic_source = next.source
-			next.source.held_at_door = true
+			next.source.held_at_door = _preview.can_enter(player)
 		elif hash(next.id) % 5 == 0:
 			_preview.add_child(Motorist.new(true, next.id))
 		_preview.stolen.connect(_take, CONNECT_ONE_SHOT)

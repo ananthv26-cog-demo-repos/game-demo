@@ -472,6 +472,11 @@ func _traffic_theft() -> void:
 			await physics_frame
 		_check(not cars._preview and cars.marker != motor.position, "Do not direct player into moving traffic")
 		motor.speed = 0
+		player.position = motor.position + Vector3.BACK * 2.8
+		for i in 4:
+			await physics_frame
+		_check(not motor.held_at_door, "A pedestrian behind the bumper does not hold traffic")
+		player.position = motor.position + Vector3.LEFT * 1.8
 		for i in 4:
 			await physics_frame
 		var car := cars._preview
