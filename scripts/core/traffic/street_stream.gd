@@ -16,6 +16,15 @@ const SHAPED_BLOCKS := [
 	[Vector2(-2379.98, -147.56), Vector2(-2234.05, -165.01)],
 	[Vector2(-3660.34, -679.94), Vector2(-3698.48, -881.02)],
 	[Vector2(-3660.34, -679.94), Vector2(-3639.64, -572.31)],
+	[Vector2(-4632.72, -1156.34), Vector2(-4488.77, -1180.31)],
+	[Vector2(-4488.77, -1180.31), Vector2(-4342.2, -1204.78)],
+	[Vector2(-4342.2, -1204.78), Vector2(-4186.2, -1228.47)],
+	[Vector2(-4186.2, -1228.47), Vector2(-3991.8, -1261.91)],
+	[Vector2(-3991.8, -1261.91), Vector2(-3768.6, -1299.26)],
+	[Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89)],
+	[Vector2(-3608.7, -1276.89), Vector2(-3445.21, -1150.48)],
+	[Vector2(-3445.21, -1150.48), Vector2(-3295.03, -1168.73)],
+	[Vector2(-3295.03, -1168.73), Vector2(-3275.32, -1062.9)],
 ]
 
 var world: World
@@ -308,6 +317,15 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 
 
 func _yield_offset(car: Driver, incoming: Vector2, origin: Vector2, setback: float) -> float:
+	# The westbound lane splits at the harbor entrance; the last two-way
+	# block continues around the corner. Use the painted chord at arrival.
+	if origin == Vector2(-3648.84, -1310.76) and car.junction == Vector2(-3768.6, -1299.26):
+		origin = Vector2(-3608.7, -1276.89)
+	elif [origin, car.junction] in [
+		[Vector2(-3275.32, -1062.9), Vector2(-3445.21, -1150.48)],
+		[Vector2(-3445.21, -1150.48), Vector2(-3275.32, -1062.9)],
+	]:
+		origin = Vector2(-3295.03, -1168.73)
 	var shaped := [origin, car.junction] in SHAPED_BLOCKS or [car.junction, origin] in SHAPED_BLOCKS
 	var chord := origin.direction_to(car.junction)
 	# Arc length overstates clearance on bends. Walk back to the outside of
