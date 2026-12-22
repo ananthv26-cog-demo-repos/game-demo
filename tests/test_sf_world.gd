@@ -1536,6 +1536,7 @@ func _test_parked_hatch(parking: CurbParking) -> void:
 func _test_parking() -> void:
 	var parking := world.get_node("CurbParking") as CurbParking
 	_test_parked_hatch(parking)
+	_test_ev_reservations(parking)
 	var tires := {}
 	for i in parking.MODELS.size():
 		var contact := PackedVector3Array()
@@ -1601,6 +1602,29 @@ func _test_parking() -> void:
 		await physics_frame
 		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")
 	await _test_curb_restrictions(parking, tires)
+
+
+func _test_ev_reservations(parking: CurbParking) -> void:
+	const FreeRoam := preload("res://scenes/free_roam.gd")
+	const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+	var starts := [Vector2(-2137.198, 3279.416), Streets.TOP - Streets.EAST * 15]
+	for spot: Vector3 in FreeRoam.PARKING.values():
+		starts.append(Vector2(spot.x, spot.y))
+	# Check the bake itself, even if terrain fitting would skip a car at runtime.
+	for start: Vector2 in starts:
+		var nearest := INF
+		for cell: Vector2i in parking._index:
+			var origin := Vector2(cell * parking.CELL)
+			if not Rect2(origin, Vector2.ONE * parking.CELL).grow(9).has_point(start):
+				continue
+			var cursor := parking._index[cell]
+			var count := parking._bytes.decode_u16(cursor)
+			cursor += 2
+			for i in count:
+				var offset := Vector2(parking._bytes.decode_u16(cursor), parking._bytes.decode_u16(cursor + 2))
+				nearest = minf(nearest, start.distance_to(origin + offset * 0.001))
+				cursor += parking.STRIDE
+		_check(nearest >= 9, "EV at %s has %.2f m of parking clearance" % [start, nearest])
 
 
 func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:

@@ -42,6 +42,9 @@ func _run() -> void:
 	bay.add_child(combat)
 	var player := bay.get_node("Player")
 	var gun := player.get_node("Camera/Sidearm")
+	var hud := preload("res://scenes/ui/play_hud.tscn").instantiate()
+	bay.add_child(hud)
+	var readouts := hud.get_node("Readouts")
 	player.position.x = 6
 	player.camera.pitch = -2.0
 	var cover := StaticBody3D.new()
@@ -59,6 +62,21 @@ func _run() -> void:
 	witness.rotation.y = PI
 	bay.add_child(witness)
 	await _ticks(25)
+	for outfit in ["casual", "climbing-suit", "casual"]:
+		if player.rig.outfit_id != outfit:
+			_check(player.set_outfit(outfit), "switch to " + outfit)
+		await _ticks(2)
+		var belt := player.rig.skeleton.get_node("Belt") as BoneAttachment3D
+		_check(belt.bone_idx == player.rig.skeleton.find_bone("mixamorig_Hips")
+				and belt.get_child(0).is_visible_in_tree(), "visible hip holster: " + outfit)
+		var mount := player.to_local(belt.get_child(0).global_position) as Vector3
+		_check(mount.x > 0 and mount.z > 0.12 and absf(mount.y - 1.0) < 0.12, "rear right belt position")
+	_check(readouts.holstered_ammo == 12 and not gun.visible, "start with loaded sidearm and draw hint")
+	_button(MOUSE_BUTTON_LEFT, true)
+	_button(MOUSE_BUTTON_LEFT, false)
+	await _ticks(3)
+	_check(player.rig.punch_time > 0 and gun.ammo == 12, "plain click before drawing punches")
+	await _ticks(32)
 	var camera := player.get_node("Camera") as Camera3D
 	_motion(Vector2(100, 500))
 	_button(MOUSE_BUTTON_LEFT, true)
@@ -74,6 +92,7 @@ func _run() -> void:
 	camera.pitch = -2.0
 	_button(MOUSE_BUTTON_RIGHT, true)
 	await _ticks(15)
+	_check(readouts.holstered_ammo == -1 and gun.visible, "sights replace draw hint")
 	_check(not player.rig.visible and gun.aiming and player.camera.global_position.is_equal_approx(
 		player.global_position + Vector3.UP * 1.65), "on-foot eye, no avatar clipping")
 	_button(MOUSE_BUTTON_LEFT, true)
@@ -110,6 +129,7 @@ func _run() -> void:
 	_button(MOUSE_BUTTON_RIGHT, false)
 	await _ticks(15)
 	_check(not gun.aiming and player.rig.visible and player.camera.position.z > player.position.z + 3, "return to follow")
+	_check(readouts.holstered_ammo == 12, "release restores draw hint")
 	_button(MOUSE_BUTTON_LEFT, true)
 	_button(MOUSE_BUTTON_LEFT, false)
 	await _ticks(3)
@@ -132,6 +152,7 @@ func _run() -> void:
 	player.set_controls_enabled(false)
 	await _ticks(18)
 	_check(not gun.aiming and gun.ammo == 11 and not gun.get_node("Overlay").visible, "possession cancels held fire")
+	_check(readouts.holstered_ammo == -1, "no draw hint without control")
 	_button(MOUSE_BUTTON_LEFT, false)
 	_button(MOUSE_BUTTON_RIGHT, false)
 	player.set_controls_enabled(true)
