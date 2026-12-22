@@ -163,7 +163,14 @@ func _polk_lamps(tile: StaticBody3D) -> void:
 		_solid(tile, pole, _boxes[LAMP])
 		var fixture := pole.translated_local(Vector3.LEFT * 0.31)
 		_mesh(tile, LAMP).transform = fixture * _local[LAMP]
-		tile.add_child(CrossingLight.new(world.clock, fixture, center))
+		tile.add_child(CrossingLight.new(world.clock, fixture * CrossingLight.HEAD, center))
+	# Spill from the lit shop window across the narrow southeast landing.
+	var window := POLK + Vector2(10.2, 15.5)
+	var source := Vector3(window.x, world.ground_height(window) + 3.1, window.y)
+	var spill := CrossingLight.new(world.clock, source, center + Vector3(4, 0, 8), 5.0)
+	spill.spot_range = 14
+	spill.spot_angle = 78
+	tile.add_child(spill)
 
 
 func _grade(p: Vector2) -> Basis:

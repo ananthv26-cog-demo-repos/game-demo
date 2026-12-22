@@ -1,14 +1,16 @@
 extends SpotLight3D
-## Road-facing optic under the long arm of a coastal wayfinder.
+## Local pools of light on the approaches, controlled by the street clock.
 
 const Clock := preload("res://scenes/world/city_clock.gd")
 const HEAD := Vector3(-0.83, 4.85, 0)
 var _clock: Clock
+var _peak: float
 
 
-func _init(clock: Clock, fixture: Transform3D, junction: Vector3) -> void:
+func _init(clock: Clock, source: Vector3, junction: Vector3, peak := 16.0) -> void:
 	_clock = clock
-	position = fixture * HEAD
+	_peak = peak
+	position = source
 	# Tilt down toward the near stripes rather than firing across at the far windows.
 	var aim := position.lerp(junction, 0.58)
 	aim.y = junction.y
@@ -28,5 +30,5 @@ func _init(clock: Clock, fixture: Transform3D, junction: Vector3) -> void:
 
 
 func _update(_day: int, _minute: int) -> void:
-	light_energy = 16.0 * _clock.night_fraction()
+	light_energy = _peak * _clock.night_fraction()
 	visible = light_energy > 0

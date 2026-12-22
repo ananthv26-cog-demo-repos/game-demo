@@ -417,7 +417,8 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
 			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
 			if i == -1 or i == 0:
-				parent.add_child(CrossingLight.new(world.clock, fixture.transform, streets.at(TOP)))
+				var head := fixture.transform * CrossingLight.HEAD
+				parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 

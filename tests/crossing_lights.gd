@@ -26,6 +26,7 @@ func _run() -> void:
 	for center: Vector2 in [POLK, HYDE, POLK]:
 		world.clock.set_time(4, 20 * 60 + 14)
 		world.focus = center
+		var junction := Vector3(center.x, world.ground_height(center), center.y)
 		var lights: Array[CrossingLight] = []
 		for frame in 240:
 			await process_frame
@@ -33,10 +34,12 @@ func _run() -> void:
 			for light in world.find_children("*", "SpotLight3D", true, false):
 				if light is CrossingLight:
 					lights.append(light)
-			if lights.size() == (3 if center == POLK else 4):
+			if lights.size() == 4 and lights.all(func(light): return light.global_position.distance_to(junction) < 22):
 				break
-		_check(lights.size() == (3 if center == POLK else 4), "bounded lamp count at %s" % center)
+		_check(lights.size() == 4, "bounded lamp count at %s" % center)
+		var peaks := {}
 		for light in lights:
+			peaks[light] = light.light_energy
 			_check(light.visible and light.light_energy > 0, "streams in lit after dark")
 			_check(not light.shadow_enabled and light.distance_fade_enabled
 					and light.distance_fade_begin + light.distance_fade_length <= 100, "local light budget")
@@ -47,15 +50,21 @@ func _run() -> void:
 					for height in [0.0, 1.5]:
 						var point := Vector3(p.x, world.ground_height(p) + height, p.y)
 						_check(_covered(lights, point), "unlit paint or walker at %s" % point)
-		var peak: float = lights.front().light_energy if not lights.is_empty() else 0.0
+		if center == POLK:
+			var curb := center + Vector2(8.22, 9.78)
+			_check(_covered(lights, Vector3(curb.x, world.ground_height(curb) + 1.5, curb.y)),
+					"pedestrians on the southeast landing")
 		world.clock.set_time(4, 19 * 60)
 		for light in lights:
-			_check(light.visible and is_equal_approx(light.light_energy, peak * 0.5), "twilight glow")
+			_check(light.visible and is_equal_approx(light.light_energy, peaks[light] * 0.5), "twilight glow")
 		world.clock.set_time(4, 12 * 60)
 		for light in lights:
 			_check(not light.visible and is_zero_approx(light.light_energy), "off at noon")
+	while not world._loading.is_empty():
+		await process_frame
+	for frame in 3:
+		await process_frame
 	world.free()
-	OS.delay_msec(120)
 	await process_frame
 	print("Crossing lights: ", "failed" if failed else "passed")
 	quit(int(failed))
