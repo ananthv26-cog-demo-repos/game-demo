@@ -7,6 +7,7 @@ const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
 const StreetTrees := preload("res://scenes/props/street_tree.gd")
+const CrossingLight := preload("res://scenes/props/crossing_light.gd")
 const TOP := Streets.TOP
 const EAST := Streets.EAST
 const NORTH := Streets.HYDE
@@ -54,6 +55,9 @@ func _ready() -> void:
 		return
 	streets = Streets.new(world.data)
 	blocks = Blocks.new(streets)
+	var traffic := world.get_node_or_null("StreetTraffic")
+	if traffic:
+		blocks.lanes = traffic.exits.values()
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
@@ -92,6 +96,7 @@ func _process(_delta: float) -> void:
 			_square_requested = true
 			for path in SQUARE_SCENES:
 				ResourceLoader.load_threaded_request(path, "PackedScene")
+	_stream(TOP + EAST * 108 - NORTH * 56, _fog_court)
 	_stream(SQUARE, _square)
 	_stream(Blocks.COIT, _pioneer)
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
@@ -229,6 +234,12 @@ func _light(parent: Node3D, pos: Vector3, color: String, radius := 8.0) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 83
 	parent.add_child(lamp)
+
+
+func _fog_court(parent: Node3D) -> void:
+	parent.position = Vector3(TOP.x, 0, TOP.y)
+	parent.rotation.y = EAST.angle() * -1
+	preload("fog_court.gd").new().build(parent, frontages)
 
 
 func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> void:
@@ -414,7 +425,10 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-			_model(parent, LAMP, p, YAW + side * PI / 2)
+			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+			if i == -1 or i == 0:
+				var head := fixture.transform * CrossingLight.HEAD
+				parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 
@@ -475,19 +489,23 @@ func _square(parent: Node3D) -> void:
 	var plaza := Node3D.new()
 	plaza.name = "UnionStreet"
 	plaza.rotation.y = YAW + PI
-	plaza.position = Vector3(SQUARE.x, 22.42, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 10
+	plaza.position = Vector3(SQUARE.x, 22.7, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 13.5
 	parent.add_child(plaza)
+	# Local +X faces west. The two houses continue east of the three venues.
+	var center := -Blocks.FRONTAGE.get_center().x
+	var width := Blocks.FRONTAGE.size.x
 	var kit := Fitout.new(plaza)
-	kit.solid("concrete", Vector3(0, -0.5, 0.85), Vector3(80, 1, 1.7), "ebdcc7")
+	kit.solid("concrete", Vector3(0, -0.7, -4.5), Vector3(30, 1, 9), "97847a")
+	kit.solid("concrete", Vector3(center, -0.5, 0.85), Vector3(width, 1, 1.7), "ebdcc7")
 	var ramp := StaticBody3D.new()
-	# Align the upper edge with the landing; bury the toe under the street.
-	var run := 4.2
-	var rise := 0.84
-	ramp.position = Vector3(0, -rise / 2, 1.7 + run / 2)
+	# Bury the toe behind Union's through sidewalk, clear of curb parking.
+	var run := 3.5
+	var rise := 1.1
+	ramp.position = Vector3(center, -rise / 2, 1.7 + run / 2)
 	ramp.rotation.x = atan2(rise, run)
 	plaza.add_child(ramp)
 	var slab := Fitout.new(ramp)
-	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(80, 0.2, Vector2(run, rise).length()), "fff4dd")
+	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(width, 0.2, Vector2(run, rise).length()), "fff4dd")
 	slab.finish()
 	for i in 3:
 		var id: String = ["shop", "bar", "office"][i]
@@ -501,17 +519,17 @@ func _square(parent: Node3D) -> void:
 		kit.solid("concrete", venue.position + Vector3(0, 7.6, -4.5), Vector3(9.99, 7.2, 9), Blocks.PAINTS[i])
 		frontages.upper(plaza, venue.position, i)
 	kit.finish()
-	for side: int in [-1, 1]:
-		for i in 3:
-			frontages.house(plaza, Vector3(side * (19.5 + i * 9), 0, 0), 0, i + side)
-	for i in range(-3, 4):
+	for i in 2:
+		frontages.house(plaza, Vector3(-19.5 - i * 9, 0, 0), 0, i - 1)
+	for i in range(-2, 3):
 		var p := SQUARE + EAST * (i * 10 + 5)
 		_tree(parent, p + NORTH * 9.2, i, 1.82, i)
 		_model(parent, LAMP, p - NORTH * 6.2, YAW)
-		_model(parent, PLANTER, p - NORTH * 8.7, YAW).position.y = 22.42
+		if i in [-1, 0, 1]:
+			_model(parent, PLANTER, p - NORTH * 12.2, YAW).position.y = plaza.position.y
 		_light(parent, streets.at(p - NORTH * 6.2, 3.6), "ffba88")
-	_model(parent, _square_scene("res://assets/models/props/neighborhood_newsrack.glb"), SQUARE + EAST * 17 - NORTH * 8, YAW)
-	_model(parent, _square_scene("res://assets/models/props/curbside_bike_dock.glb"), SQUARE - EAST * 19 - NORTH * 8, YAW)
+	_model(parent, _square_scene("res://assets/models/props/neighborhood_newsrack.glb"), SQUARE + EAST * 17 - NORTH * 6.2, YAW)
+	_model(parent, _square_scene("res://assets/models/props/curbside_bike_dock.glb"), SQUARE - EAST * 13 - NORTH * 6.2, YAW)
 	if not cast:
 		cast = ResourceLoader.load_threaded_get(CAST) if cast_requested else load(CAST)
 		cast_requested = false
