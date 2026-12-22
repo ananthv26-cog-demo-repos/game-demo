@@ -60,12 +60,15 @@ func create(profile: StringName, distant_shadow_proxy := false) -> MeshInstance3
 		near_shadow.mesh = _trees[profile]
 		near_shadow.set_surface_override_material(LEAF_SURFACE, _foliage)
 		near_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		near_shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		near_shadow.visibility_range_end = 35.0
 		tree.add_child(near_shadow)
 		var far_shadow := MeshInstance3D.new()
 		far_shadow.mesh = _shadow_proxies[profile]
+		far_shadow.custom_aabb = _trees[profile].get_aabb()
 		far_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		far_shadow.visibility_range_begin = 35.0
+		far_shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		far_shadow.visibility_range_begin = 34.5
 		far_shadow.visibility_range_end = 175.0
 		tree.add_child(far_shadow)
 	return tree
