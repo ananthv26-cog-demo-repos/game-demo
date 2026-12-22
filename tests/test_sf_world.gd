@@ -402,6 +402,14 @@ func _test_route(atlas: Control) -> void:
 	for sign in [-1.0, 1.0]:
 		route.update(stop + south * 4.65 * sign, pin, true, east * sign, 0.1)
 		_check(route.final_leg and not route.arrived and route.path.is_empty(), "stop at the right curb")
+	var full := func(_bay: Vector2, _axis: Vector2) -> bool: return true
+	var first_taken := func(bay: Vector2, _axis: Vector2) -> bool: return bay.distance_to(stop) < 6
+	route.update(stop - east * 13, pin, true, east, 0.1, 3.0, full)
+	_check(route.curb == Route.Curb.OCCUPIED and not route.final_leg, "no pull-over into an occupied curb")
+	route.update(stop - east * 13, pin, true, east, 0.1, 3.0, first_taken)
+	_check(route.path[-1].distance_to(stop + east * 8) < 0.1, "drive to the next clear parking bay")
+	route.update(stop + east * 8 + south * 4.65, pin, true, east, 0.1, 0.0, first_taken)
+	_check(route.final_leg, "exit at the alternate curb")
 	route.update(pin + Vector2.UP * 8, pin, false, Vector2.RIGHT, 0.1)
 	_check(not route.arrived and route.course == Vector2.DOWN, "walk from the car to the sidewalk")
 	route.update(pin, pin, false, Vector2.RIGHT, 0.1)

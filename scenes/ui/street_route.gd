@@ -17,7 +17,7 @@ const ROAD_HALF_WIDTH := 6.05
 const START := 0
 const END := 1
 
-enum Curb { NONE, PULL_OVER, EASE_LEFT, ALIGN, BRAKE, EXIT }
+enum Curb { NONE, PULL_OVER, EASE_LEFT, ALIGN, BRAKE, EXIT, OCCUPIED }
 
 var path := PackedVector2Array()
 var destination := Vector2.INF
@@ -171,12 +171,35 @@ func _destination_edge() -> PackedVector2Array:
 	return edge
 
 
-func _approach_curb(origin: Vector2, forward: Vector2, speed: float) -> void:
+func _approach_curb(origin: Vector2, forward: Vector2, speed: float, occupied: Callable) -> void:
 	var axis := _end[0].direction_to(_end[1])
 	if axis.dot(forward) < 0:
 		axis = -axis
 	var along := axis.dot(_end[2] - origin)
 	var across := axis.cross(origin - _end[2])
+	if occupied.is_valid() and along >= -STOP_WINDOW and along < 30 and absf(across) < ROAD_HALF_WIDTH \
+			and axis.dot(forward) > 0.7:
+		var lateral := Vector2(-axis.y, axis.x) * PARKING_OFFSET
+		if occupied.call(_end[2] + lateral, axis):
+			# Try the next bay, or the one just before it when approaching
+			# a red corner. Never send the driver back to a missed space.
+			var available := false
+			for step in [8.0, -8.0]:
+				var candidate := _end[2] + axis * float(step)
+				var inset := STOP_MARGIN + STOP_WINDOW
+				if axis.dot(candidate - origin) < 0 or candidate.distance_to(_end[0]) < inset \
+						or candidate.distance_to(_end[1]) < inset or occupied.call(candidate + lateral, axis):
+					continue
+				_end[2] = candidate
+				along = axis.dot(candidate - origin)
+				path.clear()
+				_last_search = Vector2.INF
+				available = true
+				break
+			if not available:
+				curb = Curb.OCCUPIED
+				remaining = maxf(along, 0)
+				return
 	if along < -STOP_WINDOW or along > 12 or absf(across) > ROAD_HALF_WIDTH or axis.dot(forward) < 0.7:
 		return
 	# Project the EV's box onto the road normal. A nose over the curb
@@ -200,7 +223,8 @@ func _approach_curb(origin: Vector2, forward: Vector2, speed: float) -> void:
 	final_leg = curb == Curb.EXIT
 
 
-func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: float, speed := 0.0) -> void:
+func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: float, speed := 0.0,
+		occupied := Callable()) -> void:
 	var changed := destination != pin or driving != car
 	destination = pin
 	driving = car
@@ -216,7 +240,7 @@ func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: f
 	if changed:
 		_end = _destination_edge() if pin.is_finite() else PackedVector2Array()
 	if car and not _end.is_empty():
-		_approach_curb(origin, forward, speed)
+		_approach_curb(origin, forward, speed, occupied)
 	if final_leg or curb != Curb.NONE or not pin.is_finite():
 		path.clear()
 		_last_search = Vector2.INF

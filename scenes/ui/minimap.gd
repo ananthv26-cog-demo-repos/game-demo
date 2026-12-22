@@ -43,7 +43,8 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 		var on_land: bool = actor is RigidBody3D if driving else not (actor.has_method("is_swimming") and actor.is_swimming())
 		var target := waypoint if on_land and not activity.is_empty() else Vector2.INF
 		var speed := (actor as RigidBody3D).linear_velocity.length() if driving and on_land else 0.0
-		route.update(origin, target, driving, Vector2.UP.rotated(heading), delta, speed)
+		var occupied := _bay_occupied.bind(actor) if driving and on_land else Callable()
+		route.update(origin, target, driving, Vector2.UP.rotated(heading), delta, speed, occupied)
 		if target.is_finite():
 			radius = clampf(route.remaining * 1.5, 70 if driving else 42, 205 if driving else 105)
 	meters = lerpf(meters, radius, 1.0 - exp(-3.0 * delta))
@@ -64,6 +65,18 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 		_places = world.points_of_interest()
 		_poi_timer = 1.0
 	queue_redraw()
+
+
+func _bay_occupied(center: Vector2, axis: Vector2, car: RigidBody3D) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.3, 1.4, 6.0)
+	query.shape = box
+	query.collision_mask = 4 | 8 # Vehicles and street traffic
+	query.exclude = [car.get_rid()]
+	query.transform = Transform3D(Basis(Vector3.UP, -Vector2.UP.angle_to(axis)),
+			Vector3(center.x, _world.ground_height(center) + 0.7, center.y))
+	return not car.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func project(point: Vector2) -> Vector2:

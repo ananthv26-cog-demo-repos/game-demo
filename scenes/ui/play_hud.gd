@@ -77,6 +77,8 @@ func _guidance(at: Vector2) -> void:
 				cue = "Stop & exit  ·  F" if driving else "Walk to pin"
 			elif route.curb == Minimap.StreetRoute.Curb.BRAKE:
 				cue = "Stop at curb"
+			elif route.curb == Minimap.StreetRoute.Curb.OCCUPIED:
+				cue = "Curb occupied"
 			elif route.curb == Minimap.StreetRoute.Curb.ALIGN:
 				cue = "Align with curb"
 			elif route.curb == Minimap.StreetRoute.Curb.EASE_LEFT:
