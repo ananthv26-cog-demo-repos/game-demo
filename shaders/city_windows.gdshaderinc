@@ -44,6 +44,16 @@ vec3 window_light(vec2 pane_uv, vec2 eye, float facing, float distance_m,
 		float finish = side ? mod(slot + floor(seed * 4.0), 4.0)
 			: (hit.y < 0.5 ? (office ? 7.0 : 6.0) : 4.0 + mod(slot, 2.0));
 		vec2 surface = side ? vec2(depth, hit.y) : vec2(hit.x, depth);
+		if (finish == 6.0) {
+			// Eight residential ceilings share this tile with the shop ceiling on the right.
+			float variant = slot - 8.0 + 4.0 * step(0.5, seed);
+			vec2 origin = shop ? vec2(384.0, 0.0)
+				: vec2(96.0 * mod(variant, 4.0), 128.0 * floor(variant * 0.25));
+			vec2 size = shop ? vec2(128.0, 256.0) : vec2(96.0, 128.0);
+			lod = clamp(lod - 1.5, 0.0, 3.0);
+			vec2 pad = vec2(exp2(lod));
+			surface = (origin + clamp(surface * size, pad, size - pad)) / vec2(512.0, 256.0);
+		}
 		room = textureLod(window_returns, window_tile(finish, surface, lod) * 0.25, lod).rgb;
 		room *= 0.46 + 0.41 * smoothstep(0.0, 0.48, depth);
 	}
