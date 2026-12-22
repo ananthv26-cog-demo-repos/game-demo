@@ -22,7 +22,7 @@ Use these Input Map action names; do not read raw gameplay keycodes. Movement an
 
 | Context | Actions and default keys |
 | --- | --- |
-| On foot | `move_forward` W, `move_back` S, `move_left` A, `move_right` D, `sprint` Shift, `jump` Space, `crouch` Ctrl/C, `interact` E |
+| On foot | `move_forward` W/↑, `move_back` S/↓, `move_left` A/←, `move_right` D/→, `sprint` Shift, `jump` Space, `crouch` Ctrl/C, `interact` E |
 | Vehicle | `enter_exit_vehicle` F, `vehicle_accelerate` W/↑, `vehicle_brake` S/↓, `vehicle_steer_left` A/←, `vehicle_steer_right` D/→, `vehicle_handbrake` Space, `vehicle_boost` Shift |
 | Camera | `camera_toggle_mode` V, `camera_look_back` B |
 | UI / tools | `toggle_hud` H, `toggle_minimap` M, `toggle_tuning_lab` F9, `pause` Esc |
