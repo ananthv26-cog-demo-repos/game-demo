@@ -1127,6 +1127,136 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+	if not world.data.osm:
+		await _test_mission_frontages()
+
+
+func _test_mission_curbs(district: Node, cells: Array) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var expected := {}
+	# Include the original obstructions even when lane clearance alone handles them.
+	for number in [
+		"0008473", "0006422", "0135206", "0022213", "0004749", "0009225", "0006040",
+		"0002424", "0018285", "0003323", "0014425", "0019459", "0022543", "0162887",
+		"0158189", "0147420", "0066786", "0011260", "0022223", "0003609", "0002556",
+		"0012984", "0006373", "0148096", "0011080", "0046534", "0097984",
+	]:
+		var id := "201006." + String(number)
+		expected[id.hash()] = id
+	var fronts := []
+	for cell in cells:
+		var tile := district._cells[cell].get_node("StreetFaces") as Blocks.Tile
+		for lot in tile._lots:
+			if expected.has(lot.key):
+				fronts.append(lot)
+	_check(fronts.size() == expected.size(), "all Mission storefronts retained")
+	for lot: Blocks.Faces.Lot in fronts:
+		if lot.key == "201006.0008473".hash():
+			var faces := Blocks.Faces.new()
+			faces.add_lot(world.data, lot, false)
+			var mesh := faces.bake()
+			var signed_corner := false
+			if not mesh.is_empty():
+				for i in mesh[Mesh.ARRAY_VERTEX].size():
+					var kind := roundi(mesh[Mesh.ARRAY_COLOR][i].a * 255)
+					if kind == Blocks.Faces.LETTERS + 18 and mesh[Mesh.ARRAY_VERTEX][i].z > 3270:
+						signed_corner = true
+						break
+			_check(signed_corner, "Flor de Sal sign retained at the alley entrance")
+		var gap := INF
+		for i in lot.ring.size():
+			var a := lot.ring[i - 1]
+			var b := lot.ring[i]
+			# Include intersecting streets and the rounded ends of the baked curbs.
+			for step in ceili(a.distance_to(b)):
+				var point := a.move_toward(b, step)
+				for entry in _profiles(point):
+					var line: Color = entry[0]
+					var profile: Color = entry[1]
+					if profile.b < 0:
+						continue
+					var start := Vector2(line.r, line.g)
+					var end := start + Vector2(line.b, line.a) * profile.r
+					var pair := Geometry2D.get_closest_points_between_segments(a, b, start, end)
+					gap = minf(gap, pair[0].distance_to(pair[1]) - absf(profile.g) - 0.20)
+		_check(is_finite(gap) and gap >= 1.69, "Mission curb to wall %.3f m at %s" % [gap, expected[lot.key]])
+
+
+func _test_mission_turns() -> void:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.82
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.collision_mask = 1
+	var space := world.get_world_3d().direct_space_state
+	# Follow the walking strip 0.75 m behind the lip, including both legs of each turn.
+	for turn in [
+		[Vector2(-2228.50, 3276.45), Vector2(-2241.15, 3277.49), Vector2(-2242.08, 3266.19)],
+		[Vector2(-2349.59, 3208.70), Vector2(-2336.28, 3207.61), Vector2(-2335.55, 3216.80)],
+		[Vector2(-2337.95, 3186.60), Vector2(-2337.07, 3197.74), Vector2(-2350.42, 3198.84)],
+		[Vector2(-2163.97, 3483.82), Vector2(-2162.93, 3496.46), Vector2(-2174.22, 3497.39)],
+		[Vector2(-2173.39, 3507.26), Vector2(-2162.11, 3506.33), Vector2(-2161.06, 3519.00)],
+	]:
+		var corner: Vector2 = turn[1]
+		for end: Vector2 in [turn[0], turn[2]]:
+			var steps := ceili(corner.distance_to(end) / 0.1)
+			for step in steps + 1:
+				var p := corner.lerp(end, float(step) / steps)
+				query.transform.origin = Vector3(p.x, world.ground_height(p) + 1.02, p.y)
+				if not space.intersect_shape(query, 1).is_empty():
+					_check(false, "Mission sidewalk blocks player at %s" % p)
+					return
+
+
+func _test_mission_frontages() -> void:
+	const CROSSING := Vector2(-2331.74, 3202.27)
+	const WEST := Vector2(-2376.52, 3205.95)
+	const SOUTH_WEST := Vector2(-2350.86, 3516.9)
+	const SOUTH_EAST := Vector2(-2155.54, 3500.82)
+	var district := world.get_node("Districts/soma_mission")
+	var deadline := Time.get_ticks_msec() + 10000
+	const CELLS := [Vector2i(-9, 12), Vector2i(-10, 12), Vector2i(-9, 13), Vector2i(-10, 13)]
+	while not district._cells.has_all(CELLS):
+		if Time.get_ticks_msec() >= deadline:
+			_check(false, "Mission storefronts streamed")
+			return
+		await process_frame
+	await physics_frame
+	_test_mission_curbs(district, CELLS)
+	_test_mission_turns()
+	var stream: Traffic = world.get_node("StreetTraffic")
+	var car := Traffic.Driver.new()
+	car.setup(1, Color.WHITE)
+	car.collision_mask = 1 # Isolate static clearance from live traffic.
+	world.add_child(car)
+	var state := stream.rng.state
+	# Distances along each route where a solid wall borders the walking strip.
+	for route in [
+		[Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96), [20, 145]],
+		[Vector2(-2324.66, 3291.38), CROSSING, [80]],
+		[CROSSING, Vector2(-2338.96, 3111.43), [25, 45]],
+		[CROSSING, WEST, [15]],
+		[WEST, CROSSING, [15]],
+		[Vector2(-2346.16, 3023.9), Vector2(-2338.96, 3111.43), [66]],
+		[Vector2(-2300.92, 3427.09), Vector2(-2312.16, 3290.36), [3]],
+		[SOUTH_WEST, SOUTH_EAST, [15, 47, 62, 111, 125, 140, 148, 165]],
+		[SOUTH_EAST, SOUTH_WEST, [15, 54, 105, 165]],
+	]:
+		stream._route(car, PackedVector2Array([route[0], route[1]]), 0)
+		for meter in ceili(car.path.get_baked_length()):
+			car.distance = meter
+			car.place(world)
+			if car.test_move(car.global_transform, -car.basis.z * 1.15, null, 0.001, true):
+				_check(false, "Mission storefront blocks coupe at %s" % car.position)
+				break
+		for meter in route[2]:
+			car.distance = meter
+			car.place(world)
+			_check(car.test_move(car.global_transform, car.basis.x * 6),
+				"solid storefront beside coupe at %s" % car.position)
+	stream.rng.state = state
+	car.free()
 
 
 func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
