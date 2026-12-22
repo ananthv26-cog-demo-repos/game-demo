@@ -70,6 +70,9 @@ func _physics_process(delta: float) -> void:
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
+		var to_exit := car.path.get_baked_length() - car.distance - CAR_RADIUS
+		if to_exit < BRAKING_DISTANCE and _crossing_occupied(car):
+			target = minf(target, sqrt(10.0 * maxf(0, to_exit)))
 		car.advance(world, delta, target)
 		if car.distance >= car.path.get_baked_length():
 			_release(car)
@@ -108,7 +111,7 @@ func _crossing_occupied(car: Driver) -> bool:
 		var here := Vector2(person.position.x, person.position.z)
 		if here.distance_squared_to(exit) > 64:
 			continue
-		var ahead := here + Vector2(person.velocity.x, person.velocity.z) * 3.0
+		var ahead := here + Vector2(person.velocity.x, person.velocity.z) * 2.0
 		if exit.distance_squared_to(Geometry2D.get_closest_point_to_segment(exit, here, ahead)) < 6.25:
 			return true
 	return false
@@ -122,7 +125,7 @@ func _admit(delta: float) -> void:
 		if gap >= BRAKING_DISTANCE:
 			continue
 		car.waited += delta
-		if reservations.has(car.junction) or not _clear_exit(car) or _crossing_occupied(car):
+		if reservations.has(car.junction) or not _clear_exit(car):
 			continue
 		var first: Driver = leaders.get(car.junction)
 		if not first or car.waited > first.waited or (car.waited == first.waited

@@ -482,7 +482,7 @@ func _test_exit_crosswalk(stream: Traffic) -> void:
 	var car := Traffic.Driver.new()
 	car.path = Curve2D.new()
 	car.path.add_point(Vector2(7, 1.85))
-	walker.position = Vector3(9, 0, -3)
+	walker.position = Vector3(9, 0, -2)
 	walker.velocity = Vector3(0, 0, 1.3)
 	_check(stream._crossing_occupied(car), "anticipate walker approaching far lane")
 	walker.collision_layer = 0
