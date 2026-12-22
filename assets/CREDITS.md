@@ -133,7 +133,8 @@ Derived from City and County of San Francisco [street centerlines](https://data.
 The Embarcadero patrol loop is sketched from the City and County of San
 Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
 (segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
-The rotor, traction and dispatch loops are original synthesized audio.
+The rotor and dispatch loops are original synthesized audio. The four mono
+loops in `audio/traffic/` are original synthesis by `tools/render_traffic_audio.py`.
 
 ## Curb parking
 
