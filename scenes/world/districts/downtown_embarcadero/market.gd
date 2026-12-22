@@ -5,6 +5,8 @@ const Tent := preload("tent.gd")
 const Pack := preload("pack_up.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const NOON := 12 * 60
+# Trucks unload out of sight an hour ahead, one stand a frame, so opening only reveals them.
+const SETUP := 7 * 60
 const PRODUCE := [
 	["Ana", "DELTA  PEARS", "add645", "Golden pears. Picked yesterday in the Delta."],
 	["Omar", "BLOOD  ORANGE", "ff6925", "Take a slice. The juice stains, though."],
@@ -20,6 +22,8 @@ var world: World
 var hall: Node3D
 var vendors: Array[Node3D] = []
 var occupied := {}
+var open := false
+var _setup: Array[Callable] = []
 var canopy := Tent.canopy()
 
 
@@ -41,14 +45,21 @@ func install(city: World, building: Node3D) -> void:
 	directions.material_override.emission_energy_multiplier = 0.6
 	finish()
 	clock.market_changed.connect(_toggle)
-	clock.minute_changed.connect(_check_cleanup)
-	_toggle(clock.market_open())
+	clock.minute_changed.connect(_check_schedule)
+	_check_schedule(clock.weekday, clock.minute)
+	if clock.market_open():
+		_toggle(true)
 
 
 const PATINA_BLUE := "126071"
 
 
-func _check_cleanup(day: int, minute: int) -> void:
+func _check_schedule(day: int, minute: int) -> void:
+	var due: bool = day == world.clock.Day.SATURDAY and minute >= SETUP and minute < NOON
+	if due and not stalls:
+		_plan()
+	elif not due and stalls and not open:
+		_discard()
 	if packing and (day != world.clock.Day.SATURDAY or minute < NOON or minute > NOON + Pack.DURATION):
 		_clear()
 
@@ -59,9 +70,20 @@ func _clear() -> void:
 	packing = null
 
 
-func _toggle(open: bool) -> void:
+func _discard() -> void:
+	_setup.clear()
+	occupied.clear()
+	vendors.clear()
+	parent.remove_child(stalls)
+	stalls.queue_free()
+	stalls = null
+
+
+func _toggle(opening: bool) -> void:
+	open = opening
 	if not open:
 		if stalls:
+			_setup.clear()
 			occupied.clear()
 			vendors.clear()
 			packing = stalls
@@ -76,17 +98,23 @@ func _toggle(open: bool) -> void:
 			timer.tween_interval(Pack.DURATION)
 			timer.tween_callback(_clear)
 		return
-	if stalls:
-		return
-	stalls = Node3D.new()
 	stalls.name = "SaturdayStalls"
+	stalls.process_mode = Node.PROCESS_MODE_INHERIT
+	stalls.show()
+
+
+func _plan() -> void:
+	stalls = Node3D.new()
+	stalls.name = "MarketSetup"
+	stalls.hide()
+	# Hidden stands must not block the plaza before opening.
+	stalls.process_mode = Node.PROCESS_MODE_DISABLED
 	parent.add_child(stalls)
 	stalls.global_transform = hall.global_transform
 	# Metres from the clock: +X south along the facade, -Z toward the bay.
 	# Leave the central arcade, doors and the road at Z=32 open.
 	for i in PRODUCE.size():
-		var stand := _place("Orchard", -20.5 - 4.6 * (i % 3), 23.6 if i < 3 else 17.6, PI if i < 3 else 0.0)
-		Stand.new(stand.get_node("Frame")).build(i, PRODUCE[i])
+		_setup.append(_orchard.bind(i))
 	_pair("South", Vector2(20.5, 20.9), 3)
 	for side in [-1, 1]:
 		for start in [35, 56, 77]:
@@ -131,7 +159,18 @@ func _street_tent(zone: String, along: float, across: float, yaw: float) -> void
 	_tent(zone, local.x, local.z, yaw)
 
 
+func _orchard(i: int) -> void:
+	var stand := _place("Orchard", -20.5 - 4.6 * (i % 3), 23.6 if i < 3 else 17.6, PI if i < 3 else 0.0)
+	var kit := Stand.new(stand.get_node("Frame"))
+	kit.build(i, PRODUCE[i])
+	_setup.push_front(func(): kit.staff(i, PRODUCE[i]))
+
+
 func _tent(zone: String, x: float, z: float, yaw: float) -> void:
+	_setup.append(_pitch.bind(zone, x, z, yaw))
+
+
+func _pitch(zone: String, x: float, z: float, yaw: float) -> void:
 	var stand := _place(zone, x, z, yaw)
 	Tent.new(stand.get_node("Frame")).set_up(vendors.size() - 1, canopy, zone)
 
@@ -156,7 +195,10 @@ func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
 
 # Keep the full footprint visible. Only simulate people within walking range.
 func stream(focus: Vector2) -> void:
-	var budget := 3
+	if _setup:
+		_setup.pop_front().call()
+	if not open:
+		return
 	for i in vendors.size():
 		var vendor := vendors[i]
 		var p := vendor.global_position
@@ -171,6 +213,4 @@ func stream(focus: Vector2) -> void:
 			vendor.add_child(crowd)
 			occupied[i] = crowd
 			Tent.new(crowd).populate(i)
-			budget -= 1
-			if budget == 0:
-				break
+			break
