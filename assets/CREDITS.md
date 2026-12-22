@@ -22,6 +22,20 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## Neighborhood storefronts
+
+Original generated artwork in `textures/interiors/`: `neighborhood.jpg` follows
+the first 16 fascia rows in reading order. `shop_walls.jpg` supplies the
+returns (barber, brick, books, paneling); `barber_chair.png` is a keyed cutout.
+
+The first 16 rows of `textures/signs/fascias.png` are original shop graphics.
+Lettering was rasterized using Roboto (below) and the following
+[Google Fonts](https://github.com/google/fonts/tree/main/ofl) families under
+the [SIL Open Font License 1.1](https://openfontlicense.org/): Abril Fatface,
+Alfa Slab One, Bebas Neue, Black Ops One, Bungee, Courgette, DM Serif Display,
+Fugaz One, Italianno, Limelight, Lobster, Monoton, Pacifico and Yesteryear.
+No additional font files are shipped.
+
 ## City birds
 
 `models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
@@ -55,6 +69,9 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 `fonts/roboto/`. [Roboto 2.001047, hinted fonts](https://github.com/googlefonts/roboto/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted)
 — Copyright 2015 Google Inc. All Rights Reserved.
 [Apache License 2.0](fonts/roboto/LICENSE.txt).
+
+The original Chestnut shop signs also use lettering rasterized from
+DejaVu Sans Mono and Liberation Serif Bold. Neither font file is bundled.
 
 ## Russian Hill street scene
 
