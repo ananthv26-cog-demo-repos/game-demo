@@ -254,6 +254,9 @@ func _test_grass(park: Node) -> void:
 			layers[field.multimesh.mesh] = field.layers
 	for grass in [oats, fine_grass]:
 		_check((layers.get(grass, 0) & bounce.light_cull_mask) != 0, "Both grass layers catch sky bounce")
+	var rye: Mesh = park.get_node("Bar/Terrace").rye.tuft
+	_check(rye != null and park.meshes["BeachRye"] == rye and layers.has(rye),
+		"Torpedo Wharf plants rooted West Beach rye")
 	var minute: int = world.clock.minute
 	world.clock.set_time(4, 12 * 60)
 	_check(bounce.visible and bounce.light_energy > 0, "Open canopy shade by day")
