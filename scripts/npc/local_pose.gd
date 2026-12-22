@@ -36,6 +36,8 @@ func dress(scene: PackedScene) -> void:
 	_model.rotation.y = PI
 	_rig = _model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
+	var fabric := mesh.get_active_material(0) as StandardMaterial3D
+	fabric.metallic_specular = 0.24
 	height = mesh.get_aabb().size.y
 	back_depth = -mesh.get_aabb().position.z
 	_outfit = scene.resource_path.get_file().get_basename()

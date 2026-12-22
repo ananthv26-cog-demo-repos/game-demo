@@ -52,18 +52,23 @@ func _materials(parent: Node3D, index: int) -> Dictionary:
 	var metal := kit._finish_material("metal")
 	var trim := kit._finish_material("concrete")
 	var warm := kit._finish_material("diffuser/ffd797")
+	var awning := kit._finish_material("fabric_leather_02")
 	kit.finish()
 	var paint := trim.duplicate() as StandardMaterial3D
 	paint.albedo_color = Color(Blocks.PAINTS[index])
 	var enamel := paint.duplicate() as StandardMaterial3D
 	enamel.albedo_color = paint.albedo_color.darkened(0.46)
-	enamel.roughness = 0.45
+	enamel.roughness_texture = preload("res://assets/textures/metal/finishes.png")
+	enamel.metallic_specular = 0.32
+	awning.albedo_color = enamel.albedo_color
+	awning.roughness_texture = trim.roughness_texture
+	awning.metallic_specular = 0.2
 	var brass := metal.duplicate() as StandardMaterial3D
 	brass.albedo_color = Color("edb570")
 	metal.albedo_color = Color("526976")
 	return {
 		"Body": paint, "Stone": trim, "Trim": trim, "Brass": brass, "Steel": metal,
-		"Enamel": enamel, "Patina": metal, "Roof": metal, "Awning": enamel,
+		"Enamel": enamel, "Patina": metal, "Roof": metal, "Awning": awning,
 		"Room": _window(index, false), "Light": warm, "Shop": _window(index, true),
 		"Pane": _window(index + 1, false)
 	}

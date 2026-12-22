@@ -1,5 +1,9 @@
 # Lookdev asset credits
 
+`textures/metal/finishes.png` is an original seamless Blender data bake
+(`tools/bake_finishes.py`): powder-coat roughness, automotive lacquer
+roughness and broad wear in the red, green and blue channels respectively.
+
 The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

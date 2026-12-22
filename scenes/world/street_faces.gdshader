@@ -3,6 +3,7 @@ shader_type spatial;
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D arm;
+uniform sampler2D finish : filter_linear_mipmap_anisotropic;
 uniform sampler2D brick : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_normal : hint_normal;
 uniform sampler2D brick_arm;
@@ -155,11 +156,22 @@ void fragment() {
 	} else if (kind == 3) {
 		float rib = fract(UV.y*12.0);
 		base = mix(base,vec3(0.21),0.36) * (0.48+0.52*smoothstep(0.06,0.34,rib));
-		shine = 0.73;
+		shine = 0.41;
 	} else if (kind == 5) {
 		base = mix(base,surface*1.85,step(0.48,fract(UV.x*2.85)));
 	} else if (kind == 2) {
-		shine = 0.55;
+		shine = 0.19;
+	}
+	if (kind < 6) {
+		// Rain streaks and rubbed edges vary by shop; keep neon and glazing clean.
+		vec3 coat = texture(finish, UV * vec2(0.47, 0.16) + phase).rgb;
+		float runoff = smoothstep(0.54, 0.96, coat.b);
+		float scuff = 1.0 - smoothstep(0.0, 0.11, min(edge.x, edge.y));
+		base *= 1.0 - (0.09 + 0.15 * scuff) * runoff;
+		if (kind == 2 || kind == 3) {
+			maps.g = coat.r;
+			shine *= 1.0 - runoff * 0.66;
+		}
 	}
 	if (room.w > -0.5) {
 		float facing = max(dot(NORMAL,VIEW),0.001);

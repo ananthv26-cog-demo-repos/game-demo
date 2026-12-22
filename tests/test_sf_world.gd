@@ -551,14 +551,24 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 
 	current_scene = lighting
 	var lab := root.get_node("TuningLab")
+	var hill := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd").new(world.data)
+	var hyde := hill._road_material(false, true)
 	for preset in [&"sf_coastal_fog", &"sf_midnight_neon", &"sf_dusk_rain"]:
 		_check(lab.apply_tuning({"environment": {"preset": String(preset)}}), "select " + preset)
 		world.clock.set_time(5, 9 * 60)
 		_check(lighting.environment.get_meta(World.Presets.ROAD_WETNESS) == float(preset == &"sf_dusk_rain"),
 			"only explicit rain wets the road: " + preset)
+		hill.set_wetness(World.Presets.road_wetness(lighting.environment))
+		_check(hyde.get_shader_parameter("wetness") == float(preset == &"sf_dusk_rain"),
+			"Hyde changes with the surface streets: " + preset)
 		_check(is_equal_approx(sun.light_energy, World.Presets.SUNLIGHT[preset][1])
 			and is_equal_approx(lighting.environment.volumetric_fog_density,
 				World.Presets.PRESETS[preset].volumetric_fog_density), "clock respects " + preset)
+	var lombard := hill._road_material(true, false)
+	_check(lombard.get_shader_parameter("wetness") == 1.0, "Lombard streams into rain")
+	hill.set_wetness(0.0)
+	_check(lombard.get_shader_parameter("wetness") == 0.0 and hyde.get_shader_parameter("wetness") == 0.0,
+		"both cached hill decks dry out")
 	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}}),
 		"select golden sky with custom fog")
 	world.clock.set_time(5, 22 * 60)
