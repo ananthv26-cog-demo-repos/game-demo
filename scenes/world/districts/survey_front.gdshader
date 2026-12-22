@@ -45,7 +45,7 @@ void fragment() {
 	METALLIC = finish.b;
 	ALBEDO = paint * COLOR.rgb * (mill ? 1.45 : 2.05);
 	vec2 aa = clamp(fwidth(UV), vec2(0.0005), vec2(0.12));
-	float id = round(UV2.x);
+	float id = floor(round(UV2.x) / 8.0);
 	float elevation = noise_at(vec2(id, 17.0));
 	vec3 accent = mix(vec3(0.035,0.82,1.0),vec3(1.0,0.24,0.075),step(0.56,elevation));
 	float floors = round(UV2.y);
@@ -54,7 +54,7 @@ void fragment() {
 		vec2 p = fract(UV);
 		vec2 d = abs(p - 0.5);
 		bool base = UV.y >= floors - 1.0 && floors > 0.0;
-		bool retail = base && style >= 3 && style <= 7 && (mill ? elevation > 0.53 : true);
+		bool retail = base && style >= 3 && style <= 7;
 		float room = noise_at(cell + vec2(id, 73.0));
 		float suite = noise_at(vec2(floor(cell.x / 3.0) + id, cell.y));
 		float floor_use = noise_at(vec2(id, cell.y + 105.0));
@@ -117,8 +117,8 @@ void fragment() {
 			// Each mill arch spans a shop; narrower windows share a storefront in pairs.
 			float bays = mill ? 1.0 : 2.0;
 			float shop = floor(cell.x / bays);
-			float stride = elevation < 0.5 ? 3.0 : 5.0;
-			float slot = mod(floor(elevation * 16.0) + shop * stride, 8.0);
+			// Continue the same eight-display cycle around clipped corners.
+			float slot = mod((mod(round(UV2.x), 8.0) + shop) * 3.0, 8.0);
 			vec2 origin = vec2(mod(slot, 2.0), floor(slot * 0.5));
 			// Stop at the first wall instead of stretching the photo's edge.
 			vec2 entry = vec2((mod(cell.x, bays) + p.x) / bays, p.y);

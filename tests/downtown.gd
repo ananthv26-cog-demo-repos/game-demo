@@ -24,7 +24,27 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 
 
+func _check_corner_shops() -> void:
+	const Survey := preload("res://scenes/world/districts/survey_block.gd")
+	var block := Survey.new()
+	var plan := PackedVector2Array([Vector2.ZERO, Vector2(9.2, 0), Vector2(9.2, 9.16),
+		Vector2(9.16, 9.2), Vector2(0, 9.2)])
+	block.building(plan, -5, 0, 14, Survey.MILL, 37)
+	var shops := {}
+	var returns := 0
+	for i in block.vertices.size():
+		if block.vertices[i].y != -5 or block.uv[i].x == 0:
+			continue
+		if block.parcel[i].y == 0:
+			returns += 1
+			continue
+		for arch in roundi(block.uv[i].x):
+			shops[(roundi(block.parcel[i].x) + arch) % 8] = true
+	_check(returns == 1 and shops.size() == 8, "Eight distinct mill shops around a solid clipped corner")
+
+
 func _run() -> void:
+	_check_corner_shops()
 	var world := SF.instantiate()
 	world.set_script(DowntownOnly)
 	root.add_child(world)

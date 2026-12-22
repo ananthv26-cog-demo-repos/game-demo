@@ -122,6 +122,7 @@ func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float,
 	var floors := maxf(1, roundf((top - grade) / (4.4 if style == MILL else 3.6)))
 	var pitch := (top - grade) / floors
 	tint.a = style * 0.1
+	var first_shop := phase % 8
 	for i in plan.size():
 		var a := plan[i-1]
 		var b := plan[i]
@@ -129,13 +130,18 @@ func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float,
 		if length < 0.01:
 			continue
 		var count := maxf(1, roundf(length / BAY[style]))
-		# UV2 carries a stable elevation seed and the street floor; terraces have no shops.
+		# Terraces have no shops.
 		var street := floors if bottom < grade else -floors
 		if terrain and street > 0 and length >= 2:
 			street = maxf(1, roundf((top - terrain.height_at((a + b) * 0.5)) / pitch))
 		if street > 0 and not shop_tops.is_empty():
 			shop_tops[i] = top - (street - 1) * pitch
-		var info := Vector2(phase + i * 3, street)
+		# Keep narrow returns at clipped corners solid instead of squeezing in a window.
+		var display_floors := street if length >= 1.5 else 0.0
+		# Store the first shop in the low three bits of each elevation seed.
+		var info := Vector2((phase + i * 3) * 8 + first_shop, display_floors)
+		if display_floors > 0 and style >= MILL and style <= SOLAR:
+			first_shop = (first_shop + (int(count) if style == MILL else ceili(count * 0.5))) % 8
 		_wall(a, b, bottom, top, top, pitch, count, tint, info)
 		# Grip suit rays and Jolt see the building envelope, not individual fins or moldings.
 		for j in range(indices.size() - 6, indices.size()):
