@@ -155,11 +155,20 @@ func _test_grass(park: Node) -> void:
 		for map in ["blades", "blade_normal", "arm", "meadow"]:
 			_check(material.get_shader_parameter(map) is Texture2D, "Wild oats bind " + map)
 	var fine_grass: Mesh = grove.get_node("Grass").mesh
+	var bounce: DirectionalLight3D = park.get_node("UnderstoryBounce")
+	_check((bounce.light_cull_mask & 1) == 0, "Sky bounce excludes the city layer")
 	var layers := {}
 	for field in park.get_children():
 		if field is MultiMeshInstance3D and field.multimesh.instance_count > 0:
-			layers[field.multimesh.mesh] = true
-	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
+			layers[field.multimesh.mesh] = field.layers
+	for grass in [oats, fine_grass]:
+		_check((layers.get(grass, 0) & bounce.light_cull_mask) != 0, "Both grass layers catch sky bounce")
+	var minute: int = world.clock.minute
+	world.clock.set_time(4, 12 * 60)
+	_check(bounce.visible and bounce.light_energy > 0, "Open canopy shade by day")
+	world.clock.set_time(4, 22 * 60)
+	_check(not bounce.visible, "No daytime fill at night")
+	world.clock.set_time(4, minute)
 	grove.free()
 
 
