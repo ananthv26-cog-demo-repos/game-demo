@@ -257,11 +257,10 @@ func _approach_curb(origin: Vector2, forward: Vector2, speed: float, occupied: C
 			and axis.dot(forward) > 0.7:
 		var lateral := Vector2(-axis.y, axis.x) * PARKING_OFFSET
 		if occupied.call(_end[2] + lateral, axis):
-			# Try the next bay, or the one just before it when approaching
-			# a red corner. Never send the driver back to a missed space.
+			# Search past rows of parked cars without sending the driver back.
 			var available := false
-			for step in [8.0, -8.0]:
-				var candidate := _end[2] + axis * float(step)
+			for step: int in [8, -8] + range(10, 33, 2):
+				var candidate := _end[2] + axis * step
 				var inset := STOP_MARGIN + STOP_WINDOW
 				if axis.dot(candidate - origin) < 0 or candidate.distance_to(_end[0]) < inset \
 						or candidate.distance_to(_end[1]) < inset or occupied.call(candidate + lateral, axis):

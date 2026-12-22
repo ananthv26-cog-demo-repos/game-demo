@@ -70,12 +70,13 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 func _bay_occupied(center: Vector2, axis: Vector2, car: RigidBody3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.3, 1.4, 6.0)
+	# Baked curb cars are world bodies. Probe above the sloping road.
+	box.size = Vector3(2.3, 0.9, 6.0)
 	query.shape = box
-	query.collision_mask = 4 | 8 # Vehicles and street traffic
+	query.collision_mask = 1 | 4 | 8
 	query.exclude = [car.get_rid()]
 	query.transform = Transform3D(Basis(Vector3.UP, -Vector2.UP.angle_to(axis)),
-			Vector3(center.x, _world.ground_height(center) + 0.7, center.y))
+			Vector3(center.x, _world.ground_height(center) + 0.95, center.y))
 	return not car.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 

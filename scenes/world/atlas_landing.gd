@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CityData := preload("city_data.gd")
+const CurbParking := preload("curb_parking.gd")
 const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
 const SEARCH_RADIUS := 48
 var lots: Array[PackedVector2Array] = []
@@ -38,6 +39,8 @@ func find(city: CityData, player: CharacterBody3D, pin: Vector2) -> Vector3:
 			ray.to = Vector3(at.x, y - 0.5, at.y)
 			var hit := space.intersect_ray(ray)
 			if hit.is_empty() or hit.normal.y < 0.90 or hit.position.y > y + 1.25:
+				continue
+			if hit.collider.get_parent() is CurbParking:
 				continue
 			var feet: Vector3 = hit.position + Vector3.UP * 0.08
 			clearance.transform.origin = feet + Vector3.UP

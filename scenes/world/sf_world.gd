@@ -153,6 +153,8 @@ func _prepare_landing() -> bool:
 		var ready := _loading.is_empty() and _active.has(data.district_at(focus).get("id", ""))
 		if not $Sidewalks.can_process():
 			$Sidewalks._process(0.0)
+		if $CurbParking.is_processing() and not $CurbParking.can_process():
+			$CurbParking._process(0.0)
 		for region in data.districts:
 			if not _active.has(region.id) or CityData.distance_to(focus, region.boundary) > RELEASE_RADIUS:
 				continue

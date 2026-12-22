@@ -687,6 +687,21 @@ func _test_teleport() -> void:
 	_check(not car.driver and car.freeze and car.linear_velocity.is_zero_approx(), "park abandoned EV")
 	_check(not player.has_meta(&"active_vehicle") and player.visible and player.controls_enabled
 			and player.camera.current and player.collision_layer == 2, "EV travel restores pedestrian")
+	var map := preload("res://scenes/ui/minimap.gd").new()
+	map._world = world
+	var east := Vector2(-2173.89, 3278.97).direction_to(Vector2(-2088.45, 3271.94))
+	_check(map._bay_occupied(Vector2(-2144.08, 3280.997), east, car), "stream parked cars before arrival")
+	var route := map.StreetRoute.new(world.get_node("StreetTraffic").exits, world.data)
+	var approach := Vector2(-2173.89, 3278.97) + east * 11
+	var occupied := map._bay_occupied.bind(car)
+	route.update(approach, world.waypoint, true, east, 0.1, 3.0, occupied)
+	_check(not route.path.is_empty(), "find a space beyond parked cars on 16th")
+	if not route.path.is_empty():
+		var bay_center: Vector2 = route.path[-1] + Vector2(-east.y, east.x) * 4.65
+		_check(not occupied.call(bay_center, east), "selected bay is physically clear")
+		route.update(bay_center, world.waypoint, true, east, 0.1, 0.0, occupied)
+		_check(route.final_leg, "offer exit in the clear bay")
+	map.free()
 	car.free()
 	_check(world.focus.distance_to(world.waypoint) < 10 and world.pinned_activity() == "Chispa", "arrive near activity")
 	_check(player.position.distance_to(Vector3(world.focus.x, world.ground_height(world.focus), world.focus.y)) < 1.5, "focus follows landing")
