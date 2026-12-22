@@ -338,6 +338,7 @@ func _check_passing(world: Node3D) -> void:
 	wall.free()
 	await _check_curb(world, player)
 	await _check_crossing_player(world, player)
+	await _check_diagonal_crossing(world, player)
 	player.free()
 
 
@@ -360,6 +361,18 @@ func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
 		gap = minf(gap, player.position.distance_to(walker.position))
 	_check(gap > 0.85 and player.position.z < -0.9, "leaves room for the player to cross to the curb")
 	_check(walker.position.x > 1.5, "continues along the sidewalk after the player crosses")
+	walker.free()
+
+
+func _check_diagonal_crossing(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Local.new()
+	walker.configure(Crowd.STREET[0])
+	world.add_child(walker)
+	player.position = Vector3(1.1, 0, 1.5)
+	player.velocity = Vector3(-1, 0, -1.4)
+	await physics_frame
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).x > 0,
+			"doesn't stop in the path of a player crossing behind")
 	walker.free()
 
 

@@ -86,10 +86,8 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		var crossing := other.velocity.dot(right)
 		if other.is_in_group(&"player") and absf(crossing) > maxf(0.5, absf(along)):
 			var separation := Vector2(ahead, lateral)
-			var relative := Vector2(-closing, crossing)
-			var nearest := Geometry2D.get_closest_point_to_segment(
-					Vector2.ZERO, separation, separation + relative * CROSSING_SECONDS)
-			if nearest.length_squared() < SPACE * SPACE:
+			var moving := _clearance_squared(separation, Vector2(-closing, crossing))
+			if moving < SPACE * SPACE and moving < _clearance_squared(separation, Vector2(along, crossing)):
 				_waiting = true
 				_target = RID()
 				return 0.0
@@ -142,6 +140,11 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	# Approach the gap before yielding so a narrow stretch can open up.
 	_waiting = closest < 1.95 and absf(across) < (0.65 if oncoming else 0.78)
 	return 0.0
+
+
+func _clearance_squared(gap: Vector2, relative_velocity: Vector2) -> float:
+	var future := gap + relative_velocity * CROSSING_SECONDS
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap, future).length_squared()
 
 
 func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3,
