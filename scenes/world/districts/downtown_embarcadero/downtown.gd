@@ -10,6 +10,7 @@ const Skyline := preload("skyline.gd")
 const Boulevard := preload("boulevard.gd")
 const Kit := preload("kit.gd")
 const PYRAMID := Vector2(-706.093, -72.454)
+const MARKET_SIGHT := 600.0
 const SALESFORCE := Vector2(-186.181, 521.701)
 const COMMUTERS := ["May", "Bo", "Inez", "Cass", "Ari", "Lin", "Len", "Dev",
 	"Faye", "Raj", "Anaïs", "Sid", "Em", "Vi", "Ash", "Jules"]
@@ -35,6 +36,8 @@ func _ready() -> void:
 	Plaza.new(_anchor("FerryPlaza", City.MARKET, -0.933)).build(world, ferry.parent)
 	market = Market.new(_anchor("MarketHours", City.MARKET, -0.933))
 	market.install(world, ferry.parent)
+	# Tents draw to 310 m. This close, show the district once its open market is complete.
+	visible = market.settled() or world.focus.distance_to(City.MARKET) > MARKET_SIGHT
 	# Spread the longer construction passes across the district prefetch window.
 	await get_tree().process_frame
 	Skyline.new(_anchor("Transamerica", PYRAMID, 0.154)).pyramid()
@@ -71,6 +74,8 @@ func _anchor(label: String, p: Vector2, yaw: float, y := INF) -> Node3D:
 func _process(_delta: float) -> void:
 	blocks.stream(self, world.focus)
 	market.stream(world.focus)
+	if not visible and market.settled():
+		show()
 	var distance := world.focus.distance_to(City.MARKET)
 	if not locals and distance < 235:
 		locals = _anchor("Plaza", Vector2.ZERO, 0.0, 0.0)

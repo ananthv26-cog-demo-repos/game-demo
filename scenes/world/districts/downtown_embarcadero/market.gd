@@ -7,6 +7,8 @@ const World := preload("res://scenes/world/sf_world.gd")
 const NOON := 12 * 60
 # Trucks unload out of sight an hour ahead, one stand a frame, so opening only reveals them.
 const SETUP := 7 * 60
+# Opening late, as when the district loads mid-market, spends this much of each frame catching up.
+const CATCH_UP_USEC := 8000
 const PRODUCE := [
 	["Ana", "DELTA  PEARS", "add645", "Golden pears. Picked yesterday in the Delta."],
 	["Omar", "BLOOD  ORANGE", "ff6925", "Take a slice. The juice stains, though."],
@@ -82,8 +84,9 @@ func _discard() -> void:
 func _toggle(opening: bool) -> void:
 	open = opening
 	if not open:
-		if stalls:
-			_setup.clear()
+		if stalls and not stalls.visible:
+			_discard()
+		elif stalls:
 			occupied.clear()
 			vendors.clear()
 			packing = stalls
@@ -99,6 +102,15 @@ func _toggle(opening: bool) -> void:
 			timer.tween_callback(_clear)
 		return
 	stalls.name = "SaturdayStalls"
+	if settled():
+		_reveal()
+
+
+func settled() -> bool:
+	return not open or _setup.is_empty()
+
+
+func _reveal() -> void:
 	stalls.process_mode = Node.PROCESS_MODE_INHERIT
 	stalls.show()
 
@@ -195,10 +207,15 @@ func _place(zone: String, x: float, z: float, yaw: float) -> Node3D:
 
 # Keep the full footprint visible. Only simulate people within walking range.
 func stream(focus: Vector2) -> void:
-	if _setup:
+	var started := Time.get_ticks_usec()
+	while _setup:
 		_setup.pop_front().call()
-	if not open:
+		if not open or Time.get_ticks_usec() - started >= CATCH_UP_USEC:
+			break
+	if not open or _setup:
 		return
+	if not stalls.visible:
+		_reveal()
 	for i in vendors.size():
 		var vendor := vendors[i]
 		var p := vendor.global_position
