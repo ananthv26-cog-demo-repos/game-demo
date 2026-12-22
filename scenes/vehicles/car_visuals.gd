@@ -22,6 +22,10 @@ func _init(model: Node3D, autonomous := false) -> void:
 		wheels.append(model.get_node("Wheel%d" % i))
 		calipers.append(model.get_node_or_null("Caliper%d" % i))
 	_radius = wheels[0].position.y * model.scale.y
+	if autonomous:
+		for wheel in wheels:
+			wheel.set_meta(&"tire_radius", _radius)
+			wheel.add_to_group(&"traffic_wheels")
 	_wheelbase = (wheels[2].position.z - wheels[0].position.z) * model.scale.z
 	var shell: MeshInstance3D = model.get_node("Coachwork")
 	if autonomous:
@@ -54,11 +58,16 @@ func brake(active: bool) -> void:
 
 func pose(i: int, steer: float, spin: float, height: float) -> void:
 	var pivot := Basis(Vector3.UP, steer if i < 2 else 0.0)
-	wheels[i].position.y = height
+	set_wheel_height(i, height)
 	wheels[i].basis = pivot * Basis(Vector3.RIGHT, spin)
 	if calipers[i]:
-		calipers[i].position.y = height
 		calipers[i].basis = pivot
+
+
+func set_wheel_height(i: int, height: float) -> void:
+	wheels[i].position.y = height
+	if calipers[i]:
+		calipers[i].position.y = height
 
 
 func travel(previous: Transform3D, current: Transform3D) -> void:

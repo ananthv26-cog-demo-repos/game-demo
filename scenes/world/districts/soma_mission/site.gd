@@ -52,7 +52,7 @@ func sidewalk(left: int, right: int, depth := 4.0) -> void:
 
 
 func poster(id: String, p: Vector3, width: float, height: float, glow: float,
-		angles := Vector3.ZERO, parent: Node3D = self, region := Rect2()) -> void:
+		angles := Vector3.ZERO, parent: Node3D = self, region := Rect2()) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load(TEXTURES+id+".jpg")
 	if region.has_area():
@@ -76,6 +76,13 @@ func poster(id: String, p: Vector3, width: float, height: float, glow: float,
 	sheet.position = p
 	sheet.rotation = angles
 	parent.add_child(sheet)
+	return mat
+
+
+func _on_foot(body: Node3D) -> bool:
+	return body is CharacterBody3D and body.is_in_group("player") and body.is_visible_in_tree() \
+		and body.get("controls_enabled") != false and not body.has_meta("active_vehicle") \
+		and (body.collision_layer & 2) != 0 and (body.collision_layer & 4) == 0 and not city.is_map_open()
 
 
 func lamp(p: Vector3, color: Color, radius: float, energy: float) -> OmniLight3D:
@@ -116,10 +123,13 @@ func prop(id: String, p: Vector3, scale_factor: float, yaw := 0.0) -> Node3D:
 
 
 func person(profile: Array, p: Vector3, route := Vector3.ZERO, parent: Node3D = self, yaw := PI, npc := Resident.new()) -> Resident:
-	# Use shared wardrobe entries; district names, routines and memories stay local.
-	var wardrobe: Array = Crowd.STREET + Crowd.BAR.values()
-	var look: Array = wardrobe[profile[3]]
-	npc.configure(profile.slice(0,3) + look.slice(3,-2) + profile.slice(4))
+	# Named characters may supply their own rig instead of a wardrobe index.
+	if profile[3] is PackedScene:
+		npc.configure(profile)
+	else:
+		var wardrobe: Array = Crowd.STREET + Crowd.BAR.values()
+		var look: Array = wardrobe[profile[3]]
+		npc.configure(profile.slice(0,3) + look.slice(3,-2) + profile.slice(4))
 	npc.position = p + Vector3.UP*0.05
 	npc.rotation.y = yaw
 	if not city.has_meta("soma_regulars"):

@@ -19,7 +19,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	create_timer(35).timeout.connect(func(): quit(1))
+	create_timer(50).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
 	root.add_child(bay)
 	current_scene = bay
@@ -30,6 +30,10 @@ func _run() -> void:
 	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
 		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
 	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	camera.apply_camera_tuning({"preset": "shoulder", "pitch": 12.0})
+	await _frames(20)
+	_check(absf(camera.global_rotation_degrees.x - 12.0) < 0.1, "unobstructed shoulder view looks up")
+	camera.apply_camera_tuning({"preset": "follow"})
 	var contacts: Node3D = player._contacts
 	_check(contacts.is_visible_in_tree() and contacts.get_child_count() == 2, "grounded shoe contacts")
 	for outfit in ["climbing-suit", "casual"]:
@@ -42,7 +46,9 @@ func _run() -> void:
 		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
+	_check(player._footfalls._voices.is_empty(), "idle and outfit changes stay silent")
 	await _check_walk(player)
+	_check(player._footfalls._voices.size() == 2, "walking reuses two spatial foot sources")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
 	var opponent := CharacterBody3D.new()
 	bay.add_child(opponent)
@@ -117,8 +123,71 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
 	bay.free()
+	for preset in ["follow", "shoulder", "wide"]:
+		await _check_doorway(preset)
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _check_doorway(preset: String) -> void:
+	var bar := preload("res://scenes/interiors/bar.tscn").instantiate()
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = Vector3(0, 0.02, -1.05)
+	bar.add_child(player)
+	if preset == "follow":
+		var drone := preload("res://scripts/core/traffic/cargo_drone.gd").new(
+			Vector3.ZERO, 0.0, Vector3.UP * 10, Vector3.ONE * 10)
+		bar.add_child(drone)
+		drone.set_physics_process(false)
+		drone.position = Vector3(0, 2, 5)
+	root.add_child(bar)
+	var camera := player.get_node("Camera") as Camera3D
+	camera.apply_camera_tuning({"preset": preset})
+	await _frames(70)
+	if preset == "follow":
+		_check(player.cargo.approaching and is_equal_approx(camera.phantom.spring_length, camera.distance),
+			"passing cargo does not widen the view in the doorway")
+	var closest := INF
+	var largest_step := 0.0
+	var positions: Array[Vector3] = []
+	var lost := 0
+	for action in ["move_right", "move_left"]:
+		Input.action_press(action)
+		for tick in 90:
+			await physics_frame
+			var head: Vector3 = player.global_position + Vector3.UP * 1.68
+			var chest: Vector3 = player.global_position + Vector3.UP * 1.15
+			var ahead := chest + Vector3.FORWARD * 3.0
+			var ray := PhysicsRayQueryParameters3D.create(camera.global_position, chest, 1)
+			ray.hit_from_inside = true
+			if not camera.is_position_in_frustum(head) or not camera.is_position_in_frustum(chest) \
+					or not camera.is_position_in_frustum(ahead) \
+					or not camera.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				lost += 1
+			closest = minf(closest, camera.global_position.distance_to(head))
+			# Cover four physics ticks per draw on a busy T4.
+			if positions.size() == 4:
+				largest_step = maxf(largest_step, camera.global_position.distance_to(positions.pop_front()))
+			positions.append(camera.global_position)
+		Input.action_release(action)
+		if action == "move_right":
+			_check(player.position.x > 1.9, "Reached Breakwater planter beside doorway")
+	_check(lost == 0 and closest > 1.0, "%s framing: %d lost, %.2f m from head" % [preset, lost, closest])
+	_check(largest_step < 0.5, "%s doorway camera step %.2f m" % [preset, largest_step])
+	if preset == "follow":
+		player.position = Vector3(0.5, 0.02, -1.05)
+		camera.pitch = 12.0
+		await _frames(70)
+		_check(camera.global_rotation_degrees.x > 10.0, "can look up beside an open door")
+		camera.pitch = -11.0
+		player.position = Vector3(4.5, 0.02, -8.32)
+		Input.action_press("camera_look_back")
+		await _frames(70)
+		Input.action_release("camera_look_back")
+		_check(camera.is_position_in_frustum(player.position + Vector3.UP * 1.68)
+			and camera.is_position_in_frustum(player.position + Vector3.UP * 1.15),
+			"look back in a corner keeps the player in frame")
+	bar.free()
 
 
 func _joint(rig: Skeleton3D, joint: String) -> Vector3:
@@ -127,6 +196,7 @@ func _joint(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_walk(player: CharacterBody3D) -> void:
 	var start := player.position
+	var grass := preload("res://scenes/world/grass_steps.gd").new()
 	player.position.z = 12
 	Input.action_press("move_forward")
 	await _frames(15)
@@ -138,9 +208,14 @@ func _check_walk(player: CharacterBody3D) -> void:
 		var forward := [false, false]
 		var behind := [false, false]
 		var plants := [0, 0]
+		var pressed := [false, false]
 		var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				if grass.steps[slot].w >= 0.99:
+					pressed[slot % 2] = true
 			for i in 2:
 				var side := "Left" if i == 0 else "Right"
 				var foot := _joint(rig, side + "Foot")
@@ -157,6 +232,16 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
 			outfit + " wrists stay near the hips and swing opposite the legs")
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
+		_check(not pressed.has(false), outfit + " each sole presses the grass")
+	var last := grass.steps
+	grass.advance(null, 0.25)
+	_check(last != grass.steps and grass.steps != Projection.ZERO, "Grass rebounds gradually")
+	grass.advance(null, 1.5)
+	_check(grass.steps == Projection.ZERO, "Released grass recovers fully")
+	player.set_meta(&"active_vehicle", player)
+	grass.advance(player, 0.1)
+	_check(grass.steps == Projection.ZERO, "Driving doesn't stamp footsteps")
+	player.remove_meta(&"active_vehicle")
 	await _check_turn(player)
 	player.rotation.y = 0
 	await _check_stops(player)
@@ -209,7 +294,10 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		Input.action_press("sprint")
 		player.position.z = 12
 		_check(player.set_outfit(outfit), "equip " + outfit)
-		await _frames(20)
+		var grass := preload("res://scenes/world/grass_steps.gd").new()
+		for tick in 20:
+			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
 		var rig: Skeleton3D = player.rig.skeleton
 		var body := rig.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
 		# The mesh AABB includes the open hand target. Check the grip itself.
@@ -224,8 +312,17 @@ func _check_sprint(player: CharacterBody3D) -> void:
 		var lowest := INF
 		var drive := [0.0, 0.0]
 		var stance := 0.0
+		var contacts := 0
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			var before := grass.steps
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				var old: Vector4 = before[slot]
+				var current: Vector4 = grass.steps[slot]
+				if current.w > 0 and current.z != old.z:
+					_check(old.w == 0, "Sprint never replaces a still-bent footprint")
+					contacts += 1
 			var hips := _joint(rig, "Hips")
 			stance = maxf(stance, _joint(rig, "RightFoot").x - _joint(rig, "LeftFoot").x)
 			for i in 2:
@@ -234,6 +331,7 @@ func _check_sprint(player: CharacterBody3D) -> void:
 				lowest = minf(lowest, wrist.y)
 				drive[i] = maxf(drive[i], wrist.y)
 		_check(player.velocity.z < -7 and stance < 0.3, outfit + " narrow sprint stride")
+		_check(contacts >= 3, outfit + " sprint leaves successive contacts")
 		_check(widest < 0.31 and lowest > 0.06 and minf(drive[0], drive[1]) > 0.3,
 			outfit + " sprint wrists drive from waist to chest")
 		Input.action_release("sprint")

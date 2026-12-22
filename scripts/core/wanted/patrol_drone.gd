@@ -1,10 +1,13 @@
 extends CharacterBody3D
 
+const Lights := preload("drone_lights.gd")
 const ALTITUDE := Vector3.UP * 7.0
 var route: Curve3D
 var distance := 0.0
 var phase := 0.0
 var beam: SpotLight3D
+var _lights: Lights
+var _sensor: Vector3
 var siren := AudioStreamPlayer3D.new()
 
 
@@ -13,9 +16,10 @@ func start(path: Curve3D, offset: float) -> void:
 	distance = offset
 	phase = offset
 	global_position = path.sample_baked(offset) + ALTITUDE
-	beam = find_children("*", "SpotLight3D", true, false)[0]
-	beam.spot_range = 27.0
-	beam.light_volumetric_fog_energy = 2.5
+	_lights = Lights.new(self, phase)
+	beam = _lights.beam
+	# Sight stays at the original mount, independent of the moving lamp.
+	_sensor = to_local(beam.global_position)
 	siren.stream = preload("res://assets/audio/dispatch.wav")
 	siren.max_distance = 75
 	siren.unit_size = 10
@@ -23,7 +27,7 @@ func start(path: Curve3D, offset: float) -> void:
 
 
 func sees(at: Vector3) -> bool:
-	var eye := beam.global_position
+	var eye := to_global(_sensor)
 	var target := at + Vector3.UP
 	if eye.distance_to(target) > 21.0:
 		return false
@@ -50,6 +54,4 @@ func fly(delta: float, alert: int, last_seen: Vector3, flank: Vector3) -> void:
 	move_and_slide()
 	if Vector2(velocity.x, velocity.z).length() > 0.2:
 		rotation.y = lerp_angle(rotation.y, atan2(velocity.x, velocity.z), 4 * delta)
-	beam.look_at(aim, Vector3.FORWARD if absf(aim.y - beam.global_position.y) > 0.1 else Vector3.UP)
-	beam.light_energy = 8.0 if alert else 4.5
-	beam.light_color = Color("ff3253") if alert and sin(phase * 11) > 0 else Color("91ceff")
+	_lights.aim_at(aim)

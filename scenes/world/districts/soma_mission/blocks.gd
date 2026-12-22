@@ -2,10 +2,28 @@ extends RefCounted
 ## One indexed mesh and one set of Jolt shells per survey cell. Only authored sites replace survey lots.
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
+const Clearance := preload("lane_clearance.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 const SHELL_INDICES := 1536 * 3
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
+# Baked street profiles (endpoints and half-widths). Corner lots face both curbs.
+const EAST := [Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96), 4.0]
+const WEST := [Vector2(-2331.74, 3202.27), Vector2(-2338.96, 3111.43), 4.0]
+const CROSS := [Vector2(-2376.52, 3205.95), WEST[0], 4.0]
+const SOUTH := [Vector2(-2350.86, 3516.9), Vector2(-2155.54, 3500.82), 4.0]
+const ARTERIAL := [Vector2(-2159.02, 3458.85), Vector2(-2240.02, 3465.32), 6.05]
+const REAR_WEST := [Vector2(-2280.71, 3548.86), Vector2(-2347.78, 3554.38), 5.85]
+const REAR_EAST := [Vector2(-2152.44, 3538.3), Vector2(-2220.29, 3543.89), 5.85]
+const FRONTAGES := {
+	"201006.0008473": [EAST], "201006.0012984": [EAST],
+	"201006.0006373": [WEST], "201006.0006040": [CROSS, WEST],
+	"201006.0003323": [SOUTH, REAR_WEST], "201006.0014425": [SOUTH, REAR_WEST],
+	"201006.0019459": [SOUTH, REAR_EAST], "201006.0022543": [SOUTH, REAR_EAST],
+	"201006.0011080": [SOUTH, ARTERIAL],
+	"201006.0046534": [REAR_WEST], "201006.0097984": [REAR_EAST],
+}
+const SIDEWALK := 0.20 + 1.50 + 0.20 # Ground shader curb lip, clear path and facade trim.
 
 var frontages: Array[Faces.Lot] = []
 var vertices := PackedVector3Array()
@@ -27,42 +45,92 @@ static func material() -> ShaderMaterial:
 	return mat
 
 
+func build_cell(data: CityData, lots: Array) -> void:
+	build(data, lots)
+	# The pedestrian court beside Óptica has no street centerline.
+	const COURT := Rect2(-2355, 2467, 56, 31)
+	for frontage in frontages:
+		if not COURT.intersects(frontage.bounds):
+			continue
+		if frontage.key in ["201006.0001085".hash(), "201006.0001119".hash()]:
+			frontage.courtyard = COURT
+			var grade := -INF
+			for point in frontage.ring:
+				grade = maxf(grade, data.height_at(point))
+			frontage.court_upper = grade + 3.5
+
+
+static func _street_outline(id: String, outline: PackedVector2Array) -> PackedVector2Array:
+	if not FRONTAGES.has(id):
+		return outline
+	var adjusted := outline.duplicate()
+	for street in FRONTAGES[id]:
+		var origin: Vector2 = street[0]
+		var normal := origin.direction_to(street[1]).orthogonal()
+		if (adjusted[0] - origin).dot(normal) < 0:
+			normal = -normal
+		var nearest := INF
+		var farthest := -INF
+		for p in adjusted:
+			var distance := (p - origin).dot(normal)
+			nearest = minf(nearest, distance)
+			farthest = maxf(farthest, distance)
+		var inset := maxf(0, street[2] + SIDEWALK - nearest)
+		# Keep rear walls fixed. End the taper before the Flor de Sal sign bay.
+		var taper := minf(farthest - nearest, 4.15 if id == "201006.0008473" else 8.0)
+		for i in adjusted.size():
+			var depth := (adjusted[i] - origin).dot(normal) - nearest
+			adjusted[i] += normal * inset * maxf(0, 1.0 - depth / taper)
+	return adjusted
+
+
 func build(data: CityData, lots: Array) -> void:
+	var shells: Array[Faces.Lot] = []
+	var setbacks := {}
 	for lot in lots:
 		var outline := _street_level(lot.id, lot.rings[0])
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
 			continue
+		outline = _street_outline(lot.id, outline)
 		var plan := PackedVector2Array()
-		var base := INF
-		var grade := -INF
 		var bounds := Rect2(outline[0], Vector2.ZERO)
 		for p in outline:
 			if not plan.is_empty() and p.distance_squared_to(plan[-1]) < 0.25:
 				continue
 			plan.append(p)
-			var y := data.height_at(p)
-			base = minf(base, y)
-			grade = maxf(grade, y)
 			bounds = bounds.expand(p)
 		if plan.size() < 3 or bounds.get_area() < 18:
 			continue
 		if plan[-1].distance_to(plan[0]) < 0.5:
 			plan.resize(plan.size()-1)
+		var plans := [plan] if data.osm else Clearance.fit(plan, bounds, setbacks)
 		var key: int = lot.id.hash()
-		var office := bounds.get_area() > 750 and bounds.position.y < 2900
-		var stories := 4 + key % 10 if office else 2 + key % 3
 		var color := Color(PAINT[key % PAINT.size()]).srgb_to_linear()
-		color.a = 1.0 if office else 0.5
+		for part: PackedVector2Array in plans:
+			shells.append(Faces.Lot.new(part, bounds, 0, color, key))
+	for lot in shells:
+		var office := lot.bounds.get_area() > 750 and lot.bounds.position.y < 2900
+		lot.tint.a = 1.0 if office else 0.5
+		lot.ring = Clearance.separate(lot.ring, setbacks)
+		var base := INF
+		var grade := -INF
+		lot.bounds = Rect2(lot.ring[0], Vector2.ZERO)
+		for p in lot.ring:
+			var y := data.height_at(p)
+			base = minf(base, y)
+			grade = maxf(grade, y)
+			lot.bounds = lot.bounds.expand(p)
+		var stories := 4 + lot.key % 10 if office else 2 + lot.key % 3
+		lot.top = grade + 3.5 * stories
 		var start := vertices.size()
-		var top := grade + 3.5 * stories
-		extrude(plan, base - 1.5, top, color)
+		extrude(lot.ring, base - 1.5, lot.top, lot.tint)
 		if vertices.size() > start:
-			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
+			frontages.append(lot)
 
 
 ## Everything that can be prepared away from the main thread.
 func bake(data: CityData, lots: Array) -> void:
-	build(data, lots)
+	build_cell(data, lots)
 	if vertices.is_empty():
 		return
 	mesh = _array_mesh()

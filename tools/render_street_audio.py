@@ -89,12 +89,6 @@ def patrol():
         blades = 0.8 + 0.16 * np.sin(phase / 4) + 0.1 * np.sin(phase * 3)
         motor += blades * (noise(len(t), 96, 520) + noise(len(t), 500, 3600) * 0.34)
         motor += 0.55 * np.sin(phase) + 0.38 * np.sin(phase * 2) + 0.21 * np.sin(phase * 5)
-    # A short two-note sensor sweep, localized to the patrol drone.
-    for at in [5.1, 16.4]:
-        u = clock(0.44)
-        for delay, hz in [(0, 740), (0.143, 1109)]:
-            chirp = np.sin(TAU * hz * u - 4 * np.exp(-u / 0.017))
-            add(motor, at + delay, chirp * 2.8 * (1 - np.exp(-u / 0.005)) * np.exp(-u / 0.072))
     save("patrol", reflections(motor, 0.16), 0.6)
 
 

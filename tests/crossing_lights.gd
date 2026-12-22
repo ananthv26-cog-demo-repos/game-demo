@@ -28,7 +28,9 @@ func _run() -> void:
 		world.focus = center
 		var junction := Vector3(center.x, world.ground_height(center), center.y)
 		var lights: Array[CrossingLight] = []
-		for frame in 240:
+		# Worker threads bake the street in real time, which headless frames outrun.
+		var deadline := Time.get_ticks_msec() + 60000
+		while Time.get_ticks_msec() < deadline:
 			await process_frame
 			lights.clear()
 			for light in world.find_children("*", "SpotLight3D", true, false):

@@ -11,6 +11,7 @@ const JUNCTION := Vector2(-2194.49, -819.92)
 const NORTH := Vector2(-0.163578, -0.98653)
 const EAST := Vector2(0.98653, -0.163578)
 const START := JUNCTION - NORTH * 25 + EAST * 1.85
+const IMPACT_TRAFFIC_SEED := 2096
 var failed := false
 
 
@@ -32,6 +33,11 @@ func _replay(drive: bool) -> void:
 	var city := SF.instantiate()
 	city.focus = START
 	root.add_child(city)
+	var traffic: Traffic = city.get_node("StreetTraffic")
+	# The default stream has already stopped for the walker at impact.
+	# Keep it for the yield replay; use a later arrival for the drive.
+	if drive:
+		traffic.rng.seed = IMPACT_TRAFFIC_SEED
 	for tick in 4:
 		await physics_frame
 	var car := EV.instantiate()
@@ -48,7 +54,6 @@ func _replay(drive: bool) -> void:
 	for tick in 8:
 		await physics_frame
 	car._enter(player)
-	var traffic: Traffic = city.get_node("StreetTraffic")
 	var walker := await _crossing(city.get_node("FootTraffic"))
 	_check(is_instance_valid(walker), "pedestrian steps into the south crosswalk")
 	if is_instance_valid(walker):

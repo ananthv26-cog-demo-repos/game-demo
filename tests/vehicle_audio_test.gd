@@ -4,7 +4,7 @@ const VehicleAudio := preload("res://scripts/audio/vehicle_audio.gd")
 
 
 class Telemetry extends RigidBody3D:
-	const REST := [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]
+	var wheel_contacts := [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]
 	var loads := PackedFloat32Array([4000, 4000, 4000, 4000])
 	var water := PackedFloat32Array([0, 0, 0, 0])
 	var throttle := 0.0
@@ -49,7 +49,7 @@ static func run(tree: SceneTree, check: Callable) -> void:
 	await tree.create_timer(0.1).timeout
 	check.call(mix.spray[1].volume_linear > mix.spray[2].volume_linear * 3, "spray follows depth")
 	check.call(not mix.spray[0].playing and not mix.spray[3].playing, "unloaded or dry tire")
-	check.call(mix.splash.playing and mix.splash.position == car.REST[1], "loaded wheel hits pool")
+	check.call(mix.splash.playing and mix.splash.position == car.wheel_contacts[1], "loaded wheel hits pool")
 	check.call(mix.scrub.playing and not mix.slide.playing, "scrub warns before squeal")
 	check.call(mix.scrub.position.x > 0.5 and mix.scrub.position.z < -0.5, "front right grip loss")
 	car.lateral_slip[1] = 2.5
