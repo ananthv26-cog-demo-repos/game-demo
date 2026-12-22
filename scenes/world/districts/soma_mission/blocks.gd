@@ -67,6 +67,7 @@ func build(data: CityData, lots: Array) -> void:
 		var height := stories * (4.4 if style == MILL else 3.6)
 		var start := vertices.size()
 		var face := Faces.Lot.new(plan, bounds, grade + height, paint_for(style, key), key)
+		face.freight = style == MILL and bounds.get_center().y < 2830
 		if style != STUCCO:
 			face.shop_tops.resize(plan.size())
 		building(plan, base - 1.5, grade, height, style, key, face.shop_tops)

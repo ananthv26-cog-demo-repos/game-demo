@@ -5,7 +5,8 @@ const IVORY := Color(0.8, 0.71, 0.55)
 const INK := Color(0.022, 0.028, 0.033)
 # COLOR.a stores the surface treatment, including atlas slots.
 enum { PLASTER, BRICK, METAL, SHUTTER, CANVAS, STRIPE, WOOD, GLASS_DOOR,
-	FLAT, BAY, LOFT, SIDE, DISPLAY = 16, LETTERS = 32 }
+	FLAT, BAY, LOFT, SIDE, DISPLAY = 16, LETTERS = 32,
+	FREIGHT = 64, GHOST = 72, NEON = 80 }
 
 class Lot:
 	var ring: PackedVector2Array
@@ -13,6 +14,7 @@ class Lot:
 	var top: float
 	var tint: Color
 	var key: int
+	var freight := false
 	# Stop the detail layer below upper stories already modeled by the shell.
 	var shell_upper := INF
 	var shop_tops := PackedFloat32Array()
@@ -33,6 +35,7 @@ var _count := 0
 var _origin: Vector3
 var _right: Vector3
 var _out: Vector3
+var _docks := {}
 
 
 func _init() -> void:
@@ -56,6 +59,7 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	mat.set_shader_parameter("signs", preload("res://assets/textures/signs/fascias.png"))
+	mat.set_shader_parameter("freight", preload("res://assets/textures/signs/freight.png"))
 	return mat
 
 
@@ -87,7 +91,8 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			if width < 3.6:
 				_facet(width, slope, lot.key, i, north, 0.0 if lot.shop_tops.is_empty() else ceiling - base)
 				continue
-			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47, north, ceiling - base)
+			_unit(width, lot.top - base, slope, lot.tint, lot.key + i * 137 + j * 47,
+				north, ceiling - base, lot.freight)
 
 
 func _faces_street(center: Vector2, normal: Vector2, roads: Array[PackedVector2Array]) -> bool:
@@ -118,7 +123,8 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool, ceiling: f
 	_box(0, 3.35, w, 0.14, 0.27, METAL, IVORY)
 
 
-func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool, shell_upper: float) -> void:
+func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
+		shell_upper: float, freight := false) -> void:
 	var style := key % 7
 	var index := (key / 7) % 6
 	var accent: Color = (_trim[index] if north else _tile[index]).srgb_to_linear()
@@ -141,7 +147,12 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 	_front(door, foot, 1.08, head - foot, 0.045, GLASS_DOOR if shop else WOOD, accent)
 	_box(door + (0.86 if left_door else 0.18), 0.91, 0.04, 0.34, 0.105, METAL, IVORY)
 	_box(x if left_door else door - 0.09, foot, 0.09, head - foot, 0.13, METAL, accent)
-	if style == 5:
+	var dock := -1
+	if freight and (style == 4 or style == 5) and span >= 3.8 and slope < 0.48:
+		dock = _dock_slot(key)
+	if dock >= 0:
+		_loading_bay(x, span, foot, head, dock)
+	elif style == 5:
 		_front(x, foot, span, head - foot, 0.062, SHUTTER, accent)
 	else:
 		var sill := (0.39 if shop else 0.91) + slope * 0.6
@@ -149,6 +160,13 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 		_box(x, sill - 0.09, span, 0.09, 0.165, METAL, IVORY if north else INK)
 		_front(x, sill, span, head - sill, 0.055, DISPLAY + (key / 5) % 8 + (0 if shop else 8), accent)
 	_box(reveal, head, w - 2 * reveal, upper - head, 0.16, METAL, accent)
+	if dock >= 0:
+		var fascia := w - reveal * 2.0
+		_front(reveal, head, fascia, upper - head, 0.17, GHOST + dock, accent)
+		var plate := minf(fascia * 0.61, 4.6)
+		var left := reveal + (0.12 if left_door else fascia - plate - 0.12)
+		_box(left, head - 0.07, plate, 0.58, 0.25, METAL, INK)
+		_front(left, head - 0.07, plate, 0.58, 0.26, NEON + dock, accent)
 	if shop:
 		var sign_width := minf(w - reveal * 2.0 - 0.14, 5.7)
 		_front((w - sign_width) * 0.5, head + 0.07, sign_width, upper - head - 0.14, 0.175, LETTERS + key % 16 + (0 if north else 16), accent)
@@ -176,6 +194,30 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 	else:
 		_front(0, upper + 0.12, w, height, 0.044, LOFT if stone else FLAT, paint)
 	_box(0, h - 0.27, w, 0.27, 0.41, METAL, IVORY if north else INK)
+
+
+func _dock_slot(key: int) -> int:
+	for i in 8:
+		var slot := (key + i) % 8
+		if not _docks.has(slot):
+			_docks[slot] = []
+		var nearby := false
+		for point: Vector3 in _docks[slot]:
+			if _origin.distance_squared_to(point) < 32 * 32:
+				nearby = true
+				break
+		if nearby:
+			continue
+		_docks[slot].append(_origin)
+		return slot
+	return -1
+
+
+func _loading_bay(x: float, span: float, foot: float, head: float, slot: int) -> void:
+	_front(x, foot, span, head - foot, 0.062, FREIGHT + slot, INK)
+	for rail in [x, x + span - 0.07]:
+		_box(rail, foot, 0.07, head - foot, 0.12, METAL, INK)
+		_box(rail, 0.21, 0.07, 0.62, 0.19, METAL, IVORY)
 
 
 func _front(x: float, y: float, w: float, h: float, z: float, kind: int, tint: Color) -> void:
