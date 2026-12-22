@@ -1,6 +1,7 @@
 extends Node3D
 
 # Child of the Jolt EV. REST, loads and water share FL, FR, RL, RR order.
+const Cue := preload("res://scripts/audio/spatial_cue.gd")
 const SPRAY := preload("res://assets/audio/vehicle/spray.wav")
 const POOL_GAP_M := 2.5
 
@@ -12,11 +13,16 @@ const POOL_GAP_M := 2.5
 @onready var slide := _voice("Slide", preload("res://assets/audio/vehicle/slide.wav"))
 @onready var splash := _voice("Splash", preload("res://assets/audio/vehicle/splash.wav"))
 var spray: Array[AudioStreamPlayer3D] = []
+var _last_velocity := Vector3.ZERO
+var _impact_delay := 0.0
 var _clear_distance := POOL_GAP_M
 
 
 func _ready() -> void:
 	name = "VehicleAudio"
+	car.max_contacts_reported = maxi(car.max_contacts_reported, 4)
+	if car.has_signal("door_used"):
+		car.connect("door_used", _door)
 	for point in car.REST:
 		spray.append(_voice("Spray%d" % spray.size(), SPRAY, point))
 
@@ -35,7 +41,31 @@ func _voice(label: String, stream: AudioStream, at := Vector3.ZERO) -> AudioStre
 	return player
 
 
+func _door(side: float, entering: bool) -> void:
+	var latch := get_node_or_null("Latch") as AudioStreamPlayer3D
+	if not latch:
+		latch = _voice("Latch", preload("res://assets/audio/foley/latch.wav"))
+	latch.position = Vector3(side, 0.8, 0.0)
+	Cue.play(latch, -4, 0.91 if entering else 1.1)
+
+
+func _impact(delta: float) -> void:
+	_impact_delay -= delta
+	var change := _last_velocity - car.linear_velocity
+	_last_velocity = car.linear_velocity
+	if car.freeze or _impact_delay > 0 or change.length_squared() < 4 or car.get_contact_count() == 0:
+		return
+	var crush := get_node_or_null("Impact") as AudioStreamPlayer3D
+	if not crush:
+		crush = _voice("Impact", preload("res://assets/audio/foley/crush.wav"))
+	crush.position = Vector3.UP * 0.65 + car.global_basis.inverse() * change.normalized()
+	var severity := smoothstep(2, 14, change.length())
+	Cue.play(crush, lerpf(-8, 2, severity), lerpf(1.24, 0.82, severity))
+	_impact_delay = 0.38
+
+
 func _physics_process(delta: float) -> void:
+	_impact(delta)
 	var velocity := car.global_basis.inverse() * car.linear_velocity
 	var speed := Vector2(velocity.x, velocity.z).length() if not car.freeze else 0.0
 	var moving := smoothstep(0.25, 2.4, speed)
