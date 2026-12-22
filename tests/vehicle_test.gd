@@ -237,6 +237,18 @@ func _impact_recovery() -> void:
 	for tick in 90:
 		await physics_frame
 	_check(not car.brake and car.linear_velocity.z < -2.0, "Held accelerator stops a reversing EV, then drives off")
+	var replay := preload("res://tools/traffic_pilot.gd").new(car)
+	Input.action_release("vehicle_accelerate")
+	car.linear_velocity = car.global_basis.z * 4.0
+	await physics_frame
+	for tick in 90:
+		var demand := replay.pedal(car, 8.0)
+		if demand > 0:
+			Input.action_press("vehicle_accelerate", demand)
+		else:
+			Input.action_release("vehicle_accelerate")
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z < -2, "Replay brakes out of reverse, then drives off")
 	Input.action_release("vehicle_accelerate")
 	car.free()
 	pilot.free()
