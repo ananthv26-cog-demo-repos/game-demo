@@ -1,6 +1,7 @@
 extends "res://tests/free_roam.gd"
 ## Walk from Breakwater to the player's EV. Use --theft to steal WestBeach instead.
 
+const BOARD_TICK := 344
 const Drive := preload("res://scenes/world/crissy_drive.gd")
 
 
@@ -11,12 +12,20 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	player = game.get_node("Player")
+	var theft := OS.get_cmdline_user_args().has("--theft")
+	# Free roam starts StreetTraffic with the controls. Start the replay's
+	# pedestrian spawner then too, so loading time doesn't move the crossings.
+	var walkers := game.world.get_node("FootTraffic") as Node
+	if not theft:
+		walkers.set_physics_process(false)
 	while not player.controls_enabled:
 		await process_frame
+	if not theft:
+		walkers.set_physics_process(true)
+	var traffic_start := Engine.get_physics_frames()
 	var apron := game.world.get_node("BreakwaterApron") as MeshInstance3D
 	_check(_faces_up(apron.mesh), "plaza paving has no folded or collapsed triangles")
 	await _ticks(90)
-	var theft := OS.get_cmdline_user_args().has("--theft")
 	var wanted: Node = game.get_node("StreetDirector").wanted
 	var car := game.get_node("WestBeach") as RigidBody3D
 	_check(not car.owned, "WestBeach is unowned")
@@ -26,9 +35,10 @@ func _run() -> void:
 		wanted.busted.connect(func(_fine): _check(false, "unexpected bust"))
 	await _walk(Vector2(car.position.x, car.position.z + 1.7))
 	if not theft:
-		# Leave the door prompt readable and keep the same cross-traffic encounter
-		# despite the shorter walk and the new bay being closer to the bend.
-		await _ticks(120)
+		# A longer walk shortens the door wait, not the time left to yield.
+		var boarding := traffic_start + BOARD_TICK
+		await _ticks(maxi(0, boarding - Engine.get_physics_frames()))
+		_check(Engine.get_physics_frames() == boarding, "board on the scheduled traffic tick")
 	_check(car.owned == (not theft) and car.prompt.visible, "correct EV available at the door")
 	_tap("enter_exit_vehicle")
 	await _ticks(25)
