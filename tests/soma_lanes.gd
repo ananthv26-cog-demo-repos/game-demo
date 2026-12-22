@@ -13,6 +13,7 @@ func run() -> void:
 	var material := Blocks.material()
 	var cells := {}
 	var lots := 0
+	var floating := 0
 	for cell in world.data._blocks:
 		var blocks := Blocks.new()
 		blocks.build(world.data, world.data.footprints_in_cell(cell))
@@ -21,6 +22,14 @@ func run() -> void:
 		var shell := blocks.shell(material)
 		root.add_child(shell)
 		lots += blocks.frontages.size()
+		for i in blocks.vertices.size():
+			if blocks.uv[i].y <= 0 or blocks.normals[i].y != 0:
+				continue
+			var corner := blocks.vertices[i]
+			var ground: float = world.data.height_at(Vector2(corner.x, corner.z))
+			if corner.y > ground:
+				push_error("Wall at %s floats %.2f m above grade" % [corner, corner.y - ground])
+				floating += 1
 		for lot in blocks.frontages:
 			for key in world.data._cells(lot.bounds.grow(20)):
 				cells[key] = true
@@ -65,4 +74,4 @@ func run() -> void:
 	car.free()
 	stream.free()
 	world.free()
-	quit(int(routes == 0 or blocked != 0))
+	quit(int(routes == 0 or blocked != 0 or floating != 0))

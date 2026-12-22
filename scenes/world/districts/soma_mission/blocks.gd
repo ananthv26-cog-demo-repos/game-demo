@@ -30,16 +30,11 @@ func build(data: CityData, lots: Array) -> void:
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
 			continue
 		var plan := PackedVector2Array()
-		var base := INF
-		var grade := -INF
 		var bounds := Rect2(outline[0], Vector2.ZERO)
 		for p in outline:
 			if not plan.is_empty() and p.distance_squared_to(plan[-1]) < 0.25:
 				continue
 			plan.append(p)
-			var y := data.height_at(p)
-			base = minf(base, y)
-			grade = maxf(grade, y)
 			bounds = bounds.expand(p)
 		if plan.size() < 3 or bounds.get_area() < 18:
 			continue
@@ -51,12 +46,20 @@ func build(data: CityData, lots: Array) -> void:
 		var stories := 4 + key % 10 if office else 2 + key % 3
 		var color := Color(PAINT[key % PAINT.size()]).srgb_to_linear()
 		color.a = 1.0 if office else 0.5
-		var top := grade + 3.5 * stories
 		for part: PackedVector2Array in plans:
+			var base := INF
+			var grade := -INF
+			var fitted := Rect2(part[0], Vector2.ZERO)
+			for p in part:
+				var y := data.height_at(p)
+				base = minf(base, y)
+				grade = maxf(grade, y)
+				fitted = fitted.expand(p)
+			var top := grade + 3.5 * stories
 			var start := vertices.size()
 			extrude(part, base - 1.5, top, color)
 			if vertices.size() > start:
-				frontages.append(Faces.Lot.new(part, bounds, top, color, key))
+				frontages.append(Faces.Lot.new(part, fitted, top, color, key))
 
 
 func shell(mat: Material) -> StaticBody3D:
