@@ -541,19 +541,18 @@ func _square(parent: Node3D) -> void:
 	var plaza := Node3D.new()
 	plaza.name = "UnionStreet"
 	plaza.rotation.y = YAW + PI
-	plaza.position = Vector3(SQUARE.x, 22.42, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 10
+	plaza.position = Vector3(SQUARE.x, 22.7, SQUARE.y) - Vector3(NORTH.x, 0, NORTH.y) * 13.5
 	parent.add_child(plaza)
 	_later(parent, SQUARE, _square_frontage.bind(plaza))
 	for i in 3:
 		_later(parent, SQUARE, _square_venue.bind(plaza, i))
 		_later(parent, SQUARE, frontages.upper.bind(plaza, _venue_at(i), i))
-	for side: int in [-1, 1]:
-		for i in 3:
-			_later(parent, SQUARE, frontages.house.bind(plaza, Vector3(side * (19.5 + i * 9), 0, 0), 0.0, i + side))
-	for i in range(-3, 4):
-		_later(parent, SQUARE, _square_planting.bind(parent, i))
+	for i in 2:
+		_later(parent, SQUARE, frontages.house.bind(plaza, Vector3(-19.5 - i * 9, 0, 0), 0.0, i - 1))
+	for i in range(-2, 3):
+		_later(parent, SQUARE, _square_planting.bind(parent, plaza.position.y, i))
 	_later(parent, SQUARE, _square_prop.bind(parent, "neighborhood_newsrack", 17.0))
-	_later(parent, SQUARE, _square_prop.bind(parent, "curbside_bike_dock", -19.0))
+	_later(parent, SQUARE, _square_prop.bind(parent, "curbside_bike_dock", -13.0))
 	_later(parent, SQUARE, _square_crowd.bind(plaza))
 
 
@@ -562,17 +561,21 @@ func _venue_at(i: int) -> Vector3:
 
 
 func _square_frontage(plaza: Node3D) -> void:
+	# Local +X faces west. The two houses continue east of the three venues.
+	var center := -Blocks.FRONTAGE.get_center().x
+	var width := Blocks.FRONTAGE.size.x
 	var kit := Fitout.new(plaza)
-	kit.solid("concrete", Vector3(0, -0.5, 0.85), Vector3(80, 1, 1.7), "ebdcc7")
+	kit.solid("concrete", Vector3(0, -0.7, -4.5), Vector3(30, 1, 9), "97847a")
+	kit.solid("concrete", Vector3(center, -0.5, 0.85), Vector3(width, 1, 1.7), "ebdcc7")
 	var ramp := StaticBody3D.new()
-	# Align the upper edge with the landing; bury the toe under the street.
-	var run := 4.2
-	var rise := 0.84
-	ramp.position = Vector3(0, -rise / 2, 1.7 + run / 2)
+	# Bury the toe behind Union's through sidewalk, clear of curb parking.
+	var run := 3.5
+	var rise := 1.1
+	ramp.position = Vector3(center, -rise / 2, 1.7 + run / 2)
 	ramp.rotation.x = atan2(rise, run)
 	plaza.add_child(ramp)
 	var slab := Fitout.new(ramp)
-	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(80, 0.2, Vector2(run, rise).length()), "fff4dd")
+	slab.solid("concrete", Vector3(0, -0.1, 0), Vector3(width, 0.2, Vector2(run, rise).length()), "fff4dd")
 	slab.finish()
 	for i in 3:
 		var at := _venue_at(i)
@@ -591,16 +594,17 @@ func _square_venue(plaza: Node3D, i: int) -> void:
 	_light(plaza, venue.position + Vector3(0, 3.1, 1.2), VENUE_COLORS[i])
 
 
-func _square_planting(parent: Node3D, i: int) -> void:
+func _square_planting(parent: Node3D, landing: float, i: int) -> void:
 	var p := SQUARE + EAST * (i * 10 + 5)
 	_tree(parent, p + NORTH * 9.2, i, 1.82, i)
 	_model(parent, LAMP, p - NORTH * 6.2, YAW)
-	_model(parent, PLANTER, p - NORTH * 8.7, YAW).position.y = 22.42
+	if i in [-1, 0, 1]:
+		_model(parent, PLANTER, p - NORTH * 12.2, YAW).position.y = landing
 	_light(parent, streets.at(p - NORTH * 6.2, 3.6), "ffba88")
 
 
 func _square_prop(parent: Node3D, id: String, along: float) -> void:
-	_model(parent, _square_scene("res://assets/models/props/%s.glb" % id), SQUARE + EAST * along - NORTH * 8, YAW)
+	_model(parent, _square_scene("res://assets/models/props/%s.glb" % id), SQUARE + EAST * along - NORTH * 6.2, YAW)
 
 
 func _square_crowd(plaza: Node3D) -> void:

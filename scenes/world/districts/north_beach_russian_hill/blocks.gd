@@ -4,10 +4,15 @@ const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
 const Streets := preload("streets.gd")
 const COIT := Vector2(-981, -875)
-const SQUARE := Vector2(-1337, -643.4)
-const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
+# Union runs east from the diagonal Columbus crossing. Leave room for the
+# back corner of the office as well as the sidewalk along Columbus.
+const SQUARE := Vector2(-1365.14, -638.78) + Streets.EAST * 46.5
+const FRONTAGE := Rect2(-15, 8, 48, 18) # East and south from SQUARE.
+# Packed because Godot 4.4 returns elements of a constant Array through one shared slot,
+# which races when a worker and another thread read it at once.
+const PAINTS: PackedStringArray = ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
 enum Style { CLAPBOARD, ITALIANATE, LODGING, DECO, SOLAR, BAY, SHOPHOUSE }
-const PITCH := [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
+const PITCH: PackedFloat64Array = [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
 # About 1.5 ms each for Jolt to index on the main thread.
 const COLLISION_VERTICES := 1500 * 3
 var finish := Faces.material()
@@ -37,7 +42,7 @@ func reserved(p: Vector2) -> bool:
 	if x > 0 and x < 147 and absf(z) < 31:
 		return true
 	local = p - SQUARE
-	return (absf(local.dot(Streets.EAST)) < 48 and absf(local.dot(Streets.HYDE) + 16) < 10
+	return (FRONTAGE.grow(1).has_point(Vector2(local.dot(Streets.EAST), -local.dot(Streets.HYDE)))
 		or p.distance_to(COIT) < 23)
 
 
