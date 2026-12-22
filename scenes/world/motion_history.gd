@@ -20,6 +20,19 @@ vec3 to_rgb(vec3 c) {
 	return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
 }
 
+// Motion points backwards. Look for a surface moving away from p within
+// a few pixels, even after both velocities at p have settled to zero.
+bool receding_edge(ivec2 p, ivec2 size) {
+	const int radius = 4;
+	if (any(lessThan(p, ivec2(radius))) || any(greaterThanEqual(p, size - radius))) return false;
+	ivec2 dx = ivec2(radius, 0);
+	ivec2 dy = ivec2(0, radius);
+	return imageLoad(previous, p - dx).x * size.x >= 0.25 ||
+			imageLoad(previous, p + dx).x * size.x <= -0.25 ||
+			imageLoad(previous, p - dy).y * size.y >= 0.25 ||
+			imageLoad(previous, p + dy).y * size.y <= -0.25;
+}
+
 void main() {
 	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = imageSize(velocity);
@@ -27,7 +40,11 @@ void main() {
 	vec2 motion = imageLoad(velocity, p).xy * size;
 	vec2 prior = imageLoad(previous, p).xy * size;
 	float delta = length(prior - motion);
-	if (max(length(motion), delta) < 0.75) return;
+	float speed = max(length(motion), delta);
+	// The trailing-edge guard can preserve a shared sample for the foreground.
+	// Recheck the exposed background once the edge has moved past it.
+	bool wake = speed < 0.2 && receding_edge(p, size);
+	if (speed < 0.75 && !wake) return;
 
 	// One writer per history texel. Motion points backwards: predict its
 	// current position and require the surface there to agree within a pixel.
@@ -48,10 +65,11 @@ void main() {
 	vec3 total = vec3(0.0);
 	vec3 square = vec3(0.0);
 	float count = 0.0;
+	float tolerance = wake ? 0.25 : 1.0;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			ivec2 s = now + ivec2(x, y);
-			if (length(imageLoad(velocity, s).xy * size - motion) > 1.0) continue;
+			if (length(imageLoad(velocity, s).xy * size - motion) > tolerance) continue;
 			vec3 c = to_ycocg(imageLoad(color, s).rgb);
 			total += c;
 			square += c * c;
@@ -64,7 +82,7 @@ void main() {
 	// Tighten to the local mean only at a motion boundary, not on camera
 	// acceleration alone. Elsewhere keep history inside the variance bounds.
 	float change = min(delta, length(front - motion));
-	float reject = smoothstep(0.75, 2.0, change);
+	float reject = wake ? 0.5 : smoothstep(0.75, 2.0, change);
 	vec3 margin = (1.0 - reject) * (0.003 + 0.02 * abs(mean) + 0.85 * dev);
 	vec4 old = imageLoad(history, p);
 	vec3 clipped = clamp(to_ycocg(old.rgb), mean - margin, mean + margin);

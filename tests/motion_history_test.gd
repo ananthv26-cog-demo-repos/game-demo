@@ -92,4 +92,31 @@ func _run() -> void:
 		push_error("Expected less color bleed with the camera following the panel")
 		quit(1)
 		return
+
+	# Ferry walkers cross stationary, textured pavement at roughly a pixel
+	# per frame. Measure the wake past the shared antialiased edge.
+	material.albedo_color = Color(0.02, 0.36, 0.6)
+	for step in [0.6, 1.4]:
+		var trail := 0.0
+		var inside := 0.0
+		var count := 0
+		for frame in 64:
+			var offset: float = (frame - 63) * step
+			panel.position.x = 0.5 + offset * camera.size / root.size.y
+			await RenderingServer.frame_post_draw
+			if frame < 48:
+				continue
+			var image := root.get_texture().get_image()
+			var edge := image.get_size() / 2 + Vector2i(roundi(offset), 0)
+			for row in range(-32, 32):
+				for x in range(2, 9):
+					var pixel := image.get_pixel(edge.x - x, edge.y + row)
+					trail += absf(pixel.b - pixel.r)
+					inside += image.get_pixel(edge.x + x, edge.y + row).r
+					count += 1
+		print("Walk %.1f px/frame: trail %.4f, inside red %.4f" % [step, trail / count, inside / count])
+		if trail / count > 0.04 or inside / count > 0.05:
+			push_error("Slow edge left a colored trail or picked up the pavement")
+			quit(1)
+			return
 	quit()
