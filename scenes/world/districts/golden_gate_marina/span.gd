@@ -43,9 +43,10 @@ func _ready() -> void:
 				var light := SpotLight3D.new()
 				elevation.add_child(light)
 				light.position = Vector3(x, 66.0, 13.5)
-				light.rotation.x = deg_to_rad(78.0)
+				light.rotation.x = deg_to_rad(75.0)
 				light.light_color = Color("ffe6c5")
-				light.spot_angle = 17.0
+				light.spot_angle = 19.0
+				light.spot_angle_attenuation = 0.5
 				light.spot_range = 182.0
 				light.spot_attenuation = 0.45
 				light.distance_fade_enabled = true
@@ -62,4 +63,4 @@ func _wash(_day: int, _minute: int) -> void:
 	var night: float = world.clock.night_fraction()
 	for light in uplights:
 		light.visible = night > 0.0
-		light.light_energy = 9.0 * night
+		light.light_energy = 5.0 * night
