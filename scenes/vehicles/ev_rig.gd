@@ -58,6 +58,38 @@ func _update_headlights() -> void:
 		lamp.light_volumetric_fog_energy = _day_fog * pow(0.08, night)
 
 
+# The raised asphalt is visual only. Fit the unloaded tread plane before
+# applying tire squash, without writing back to the suspension.
+func _visual_travel(travel: PackedFloat32Array) -> PackedFloat32Array:
+	const CityData := preload("res://scenes/world/city_data.gd")
+	var world := get_tree().get_first_node_in_group(&"sf_world")
+	var data: CityData = world.data if world else null
+	if not data or car.global_basis.y.y < 0.7:
+		return travel
+	if data.asphalt_strips.is_empty() and data.brick_entries.is_empty():
+		return travel
+	var t := travel.duplicate()
+	for i in 4:
+		# Sample at the ray hit, not the bottom of a rebounding tire: the
+		# visible tread must keep the same air gap as the physical wheel.
+		var gap: float = car.clearance[i]
+		if not is_finite(gap):
+			continue
+		var foot := car.to_global(car.REST[i] + Vector3.UP * (t[i] - gap))
+		var steer: float = car.steering_angle if i < 2 else 0.0
+		var axle := car.global_basis * Vector3.RIGHT.rotated(Vector3.UP, steer)
+		var rise := 0.0
+		for offset: float in [-0.10, 0.0, 0.10]:
+			var p := foot + axle * offset
+			for strip in data.asphalt_strips:
+				rise = maxf(rise, strip.height_at(Vector2(p.x, p.z)) - p.y)
+			for entry in data.brick_entries:
+				rise = maxf(rise, entry.height_at(p) - p.y)
+		# Keep the tread inside the wheel arch even during body impacts.
+		t[i] += minf(rise * car.global_basis.y.y, 0.1)
+	return t
+
+
 func _sprayer() -> CPUParticles3D:
 	var mist := CPUParticles3D.new()
 	mist.emitting = false
@@ -104,6 +136,7 @@ func _physics_process(_delta: float) -> void:
 		_update_headlights()
 	steering_wheel.basis = Basis(COLUMN.normalized(), car.steering_angle) * Basis.from_scale(SCALE)
 	var t: PackedFloat32Array = car.travel
+	t = _visual_travel(t)
 	var speed := car.linear_velocity.length()
 	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))
 	for i in 4:
