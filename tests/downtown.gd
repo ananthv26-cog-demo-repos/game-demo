@@ -25,22 +25,30 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _check_corner_shops() -> void:
+	var clipped := PackedVector2Array([Vector2.ZERO, Vector2(9.2, 0), Vector2(9.2, 9.16),
+		Vector2(9.16, 9.2), Vector2(0, 9.2)])
+	var shops := _mill_displays(clipped)
+	_check(shops.size() == 8 and shops.all(func(s): return shops.count(s) == 1),
+		"Eight distinct mill shops around a solid clipped corner")
+	clipped[2] = Vector2(9.2, 8)
+	clipped[3] = Vector2(8, 9.2)
+	shops = _mill_displays(clipped)
+	_check(shops.size() == 9, "A wider bevel fits a ninth shop")
+	for i in shops.size():
+		_check(shops[i] != shops[i - 1], "No duplicate shop across corner %d" % i)
+
+
+func _mill_displays(plan: PackedVector2Array) -> Array[int]:
 	const Survey := preload("res://scenes/world/districts/survey_block.gd")
 	var block := Survey.new()
-	var plan := PackedVector2Array([Vector2.ZERO, Vector2(9.2, 0), Vector2(9.2, 9.16),
-		Vector2(9.16, 9.2), Vector2(0, 9.2)])
 	block.building(plan, -5, 0, 14, Survey.MILL, 37)
-	var shops := {}
-	var returns := 0
+	var shops: Array[int] = []
 	for i in block.vertices.size():
-		if block.vertices[i].y != -5 or block.uv[i].x == 0:
-			continue
-		if block.parcel[i].y == 0:
-			returns += 1
+		if block.vertices[i].y != -5 or block.uv[i].x == 0 or block.parcel[i].y == 0:
 			continue
 		for arch in roundi(block.uv[i].x):
-			shops[(roundi(block.parcel[i].x) + arch) % 8] = true
-	_check(returns == 1 and shops.size() == 8, "Eight distinct mill shops around a solid clipped corner")
+			shops.append((roundi(block.parcel[i].x) + arch) % 8)
+	return shops
 
 
 func _run() -> void:

@@ -2,6 +2,7 @@ extends RefCounted
 ## One indexed mesh per survey cell. Upper setbacks also form the playable roof terraces.
 enum { ROOF, EDWARDIAN, STUCCO, MILL, CLASSICAL, DECO, CURTAIN, SOLAR, TRIM, LANTERN }
 const CityData := preload("res://scenes/world/city_data.gd")
+const MIN_WINDOW_SPAN := 1.5
 const PAINT := [
 	[], ["ffdcb3", "c1ded7", "a7c8df", "ead2de", "edbb89"],
 	["e99568", "f8d690", "d9ddb3", "f9cfc5", "eff0db"],
@@ -123,6 +124,9 @@ func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float,
 	var pitch := (top - grade) / floors
 	tint.a = style * 0.1
 	var first_shop := phase % 8
+	var last_front := plan.size() - 1
+	while last_front > 0 and plan[last_front].distance_to(plan[last_front - 1]) < MIN_WINDOW_SPAN:
+		last_front -= 1
 	for i in plan.size():
 		var a := plan[i-1]
 		var b := plan[i]
@@ -137,11 +141,16 @@ func _extrude(plan: PackedVector2Array, bottom: float, grade: float, top: float,
 		if street > 0 and not shop_tops.is_empty():
 			shop_tops[i] = top - (street - 1) * pitch
 		# Keep narrow returns at clipped corners solid instead of squeezing in a window.
-		var display_floors := street if length >= 1.5 else 0.0
+		var display_floors := street if length >= MIN_WINDOW_SPAN else 0.0
+		var shops := 0
+		if display_floors > 0 and style >= MILL and style <= SOLAR:
+			shops = int(count) if style == MILL else ceili(count * 0.5)
+			# On an 8n+1 loop rotate the last front, so its last arch differs from the first.
+			if i == last_front and (first_shop + shops - 1) % 8 == phase % 8:
+				first_shop = (first_shop + 4) % 8
 		# Store the first shop in the low three bits of each elevation seed.
 		var info := Vector2((phase + i * 3) * 8 + first_shop, display_floors)
-		if display_floors > 0 and style >= MILL and style <= SOLAR:
-			first_shop = (first_shop + (int(count) if style == MILL else ceili(count * 0.5))) % 8
+		first_shop = (first_shop + shops) % 8
 		_wall(a, b, bottom, top, top, pitch, count, tint, info)
 		# Grip suit rays and Jolt see the building envelope, not individual fins or moldings.
 		for j in range(indices.size() - 6, indices.size()):
