@@ -19,7 +19,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	create_timer(35).timeout.connect(func(): quit(1))
+	create_timer(50).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
 	root.add_child(bay)
 	current_scene = bay
@@ -30,6 +30,10 @@ func _run() -> void:
 	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
 		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
 	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	camera.apply_camera_tuning({"preset": "shoulder", "pitch": 12.0})
+	await _frames(20)
+	_check(absf(camera.global_rotation_degrees.x - 12.0) < 0.1, "unobstructed shoulder view looks up")
+	camera.apply_camera_tuning({"preset": "follow"})
 	var contacts: Node3D = player._contacts
 	_check(contacts.is_visible_in_tree() and contacts.get_child_count() == 2, "grounded shoe contacts")
 	for outfit in ["climbing-suit", "casual"]:
@@ -119,8 +123,71 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	_check(not player.is_swimming() and player.is_on_floor() and player.position.z > -12, "dock exit")
 	bay.free()
+	for preset in ["follow", "shoulder", "wide"]:
+		await _check_doorway(preset)
 	print("Player traversal: %d failures" % failures)
 	quit(int(failures != 0))
+
+
+func _check_doorway(preset: String) -> void:
+	var bar := preload("res://scenes/interiors/bar.tscn").instantiate()
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = Vector3(0, 0.02, -1.05)
+	bar.add_child(player)
+	if preset == "follow":
+		var drone := preload("res://scripts/core/traffic/cargo_drone.gd").new(
+			Vector3.ZERO, 0.0, Vector3.UP * 10, Vector3.ONE * 10)
+		bar.add_child(drone)
+		drone.set_physics_process(false)
+		drone.position = Vector3(0, 2, 5)
+	root.add_child(bar)
+	var camera := player.get_node("Camera") as Camera3D
+	camera.apply_camera_tuning({"preset": preset})
+	await _frames(70)
+	if preset == "follow":
+		_check(player.cargo.approaching and is_equal_approx(camera.phantom.spring_length, camera.distance),
+			"passing cargo does not widen the view in the doorway")
+	var closest := INF
+	var largest_step := 0.0
+	var positions: Array[Vector3] = []
+	var lost := 0
+	for action in ["move_right", "move_left"]:
+		Input.action_press(action)
+		for tick in 90:
+			await physics_frame
+			var head: Vector3 = player.global_position + Vector3.UP * 1.68
+			var chest: Vector3 = player.global_position + Vector3.UP * 1.15
+			var ahead := chest + Vector3.FORWARD * 3.0
+			var ray := PhysicsRayQueryParameters3D.create(camera.global_position, chest, 1)
+			ray.hit_from_inside = true
+			if not camera.is_position_in_frustum(head) or not camera.is_position_in_frustum(chest) \
+					or not camera.is_position_in_frustum(ahead) \
+					or not camera.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				lost += 1
+			closest = minf(closest, camera.global_position.distance_to(head))
+			# Cover four physics ticks per draw on a busy T4.
+			if positions.size() == 4:
+				largest_step = maxf(largest_step, camera.global_position.distance_to(positions.pop_front()))
+			positions.append(camera.global_position)
+		Input.action_release(action)
+		if action == "move_right":
+			_check(player.position.x > 1.9, "Reached Breakwater planter beside doorway")
+	_check(lost == 0 and closest > 1.0, "%s framing: %d lost, %.2f m from head" % [preset, lost, closest])
+	_check(largest_step < 0.5, "%s doorway camera step %.2f m" % [preset, largest_step])
+	if preset == "follow":
+		player.position = Vector3(0.5, 0.02, -1.05)
+		camera.pitch = 12.0
+		await _frames(70)
+		_check(camera.global_rotation_degrees.x > 10.0, "can look up beside an open door")
+		camera.pitch = -11.0
+		player.position = Vector3(4.5, 0.02, -8.32)
+		Input.action_press("camera_look_back")
+		await _frames(70)
+		Input.action_release("camera_look_back")
+		_check(camera.is_position_in_frustum(player.position + Vector3.UP * 1.68)
+			and camera.is_position_in_frustum(player.position + Vector3.UP * 1.15),
+			"look back in a corner keeps the player in frame")
+	bar.free()
 
 
 func _joint(rig: Skeleton3D, joint: String) -> Vector3:
