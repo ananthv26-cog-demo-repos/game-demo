@@ -293,13 +293,17 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 	var exposure := env.tonemap_exposure
 	var dusk := sun.light_energy
 	var dusk_fog := env.volumetric_fog_density
+	var fog_light := sun.light_volumetric_fog_energy
 	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
 	world.clock.set_time(4, 19 * 60)
 	var halfway := sun.light_energy
 	_check(is_equal_approx(sky.get_shader_parameter("night"), 0.5), "halfway to night")
+	_check(is_zero_approx(sun.light_volumetric_fog_energy), "no moving shadow in fog during moon handoff")
 	world.clock.set_time(4, 22 * 60)
 	_check(is_equal_approx(sky.get_shader_parameter("night"), 1.0), "night sky at 22:00")
 	_check(dusk > halfway and halfway > sun.light_energy, "gradual moonlight")
+	_check(fog_light > 0.0 and is_equal_approx(sun.light_volumetric_fog_energy, fog_light),
+		"moonlight reaches the fog again after sunset")
 	_check(lighting.environment == env and env.tonemap_exposure == exposure, "fixed exposure, no resource churn")
 	world.clock.set_time(4, 1440)
 	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")

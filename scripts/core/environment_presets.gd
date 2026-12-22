@@ -4,6 +4,7 @@ extends RefCounted
 const ROAD_WETNESS := &"_sf_road_wetness"
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
+const FOG_LIGHT_ENERGY := 0.36
 const DAY_SUN := [Color("#ffe7c4"), 3.1, Vector3(-0.88, -0.35, 0.0)]
 const LOW_SUN := [Color("#ffac65"), 2.4, Vector3(-0.12, -1.55, 0.0)]
 const SUNSET := {
@@ -114,7 +115,7 @@ static func apply(
 		sun.light_energy = lighting[1]
 		sun.rotation = lighting[2]
 		sun.light_indirect_energy = 1.5 if golden_hour else 1.0
-		sun.light_volumetric_fog_energy = 0.65 if golden_hour else 0.36
+		sun.light_volumetric_fog_energy = 0.65 if golden_hour else FOG_LIGHT_ENERGY
 		sun.light_angular_distance = 0.12 if golden_hour else 0.0
 	return true
 
@@ -145,13 +146,17 @@ static func twilight(
 	var moon: Array = SUNLIGHT[&"sf_midnight_neon"]
 	sun.light_color = haze[0].lerp(moon[0], night) * blue + DAY_SUN[0] * daylight + LOW_SUN[0] * sunset
 	sun.light_energy = lerpf(haze[1], moon[1], night) * blue + DAY_SUN[1] * daylight + LOW_SUN[1] * sunset
+	sun.light_volumetric_fog_energy = FOG_LIGHT_ENERGY
 	if sunset > 0.0:
 		# Lower the disc to the western horizon before handing shadows to the moon.
+		var horizon := smoothstep(0.0, 0.32, night)
 		var setting: Vector3 = LOW_SUN[2]
-		setting.x *= 1.0 - smoothstep(0.0, 0.32, night)
+		setting.x *= 1.0 - horizon
 		var arc: Vector3 = setting.lerp(DAY_SUN[2], daylight)
 		var direction := Basis.from_euler(environment.sky_rotation).inverse() * Basis.from_euler(arc).z
 		material.set_shader_parameter("sun_direction", direction)
 		sun.rotation = arc.lerp(moon[2], smoothstep(0.32, 0.84, night))
+		# Keep the moving terrain shadow out of the haze during the handoff.
+		sun.light_volumetric_fog_energy *= 1.0 - horizon + smoothstep(0.65, 0.84, night)
 	else:
 		sun.rotation = haze[2].lerp(DAY_SUN[2], daylight)
