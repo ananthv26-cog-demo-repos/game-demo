@@ -12,6 +12,7 @@ var _crouched := false
 var _jump_window := 0.0
 var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
+var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var cargo := preload("res://scenes/player/cargo_hitch.gd").new()
 
 
@@ -26,6 +27,7 @@ func set_controls_enabled(enabled: bool) -> void:
 	_jump_window = 0.0
 	_grip.release()
 	cargo.release()
+	_lower_guard()
 	if enabled:
 		camera.make_current()
 	else:
@@ -40,8 +42,24 @@ func is_climbing() -> bool:
 	return not _grip.normal.is_zero_approx()
 
 
+func can_melee() -> bool:
+	return not is_climbing() and not is_instance_valid(cargo.ride)
+
+
 func punch() -> void:
 	rig.punch_time = 0.35
+	_melee.punch()
+
+
+func _lower_guard() -> void:
+	rig.punch_time = 0
+	_melee.reset()
+
+
+func melee_impact(received: bool) -> void:
+	camera.impact(6.5 if received else 4.0)
+	if received:
+		_melee.flinch()
 
 
 func set_outfit(id: String) -> bool:
@@ -85,12 +103,14 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if cargo.step(self, delta, not (_swimming or _crouched or is_climbing())):
+		_lower_guard()
 		_jump_window = 0.0
 		_coyote = 0.0
 		return
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
 	if not _swimming and not _crouched and rig.grip_suit and get_meta(&"can_climb", false) \
 			and Input.is_action_pressed("jump") and _grip.step(self, input, direction):
+		_lower_guard()
 		_jump_window = 0.0
 		_coyote = 0.0
 		move_and_slide()
@@ -143,3 +163,7 @@ func _physics_process(delta: float) -> void:
 	var pace := Vector2(travel.x, travel.z).length() / delta
 	rig.animate(delta, pace, _swimming, _crouched, is_on_floor())
 	camera.track(delta, planar.length(), _swimming, _crouched)
+	if _swimming or not rig.visible:
+		_lower_guard()
+	else:
+		_melee.apply(rig.skeleton, delta, rig.punch_time)
