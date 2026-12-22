@@ -65,35 +65,56 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Array:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
 	var start := 0.0
+	var mouth_north := 0.0
 	if brick:
 		# The survey starts on the tracks. Cut the straight approach at Hyde's
 		# asphalt edge, with a 2 cm overlap to seal the independently sampled meshes.
 		var approach := TOP.direction_to(curve.sample_baked(5))
 		start = (ASPHALT_HALF_WIDTH - 0.02) / approach.dot(EAST)
+		mouth_north = (curve.sample_baked(start) - TOP).dot(HYDE) + 3.0
 	var steps := ceili((length - start) / (0.55 if brick else 2.0))
 	var width := 4
 	var stride := 2 * width + 1
 	for i in steps + 1:
 		var s := lerpf(start, length, float(i) / steps)
+		var entry := s - start
 		var center := curve.sample_baked(s)
 		var delta := curve.sample_baked(minf(length, s + 2)) - curve.sample_baked(maxf(0, s - 2))
 		var side := Vector2(-delta.y, delta.x).normalized()
 		if brick:
 			# Square the mouth against Hyde, then follow the first bend.
-			side = (-HYDE).slerp(side, smoothstep(0, 4, s - start))
-		var ease := smoothstep(0, 13, minf(s - start, length - s))
+			side = (-HYDE).slerp(side, smoothstep(0, 4, entry))
+		var ease := smoothstep(0, 13, minf(entry, length - s))
+		var deck := data.height_at(center) + 0.9 if brick else 0.0
 		for j in stride:
 			var x := float(j - width) if brick else (j - width) * ASPHALT_HALF_WIDTH / width
 			var lateral := clampf(x, -3, 3) if brick else x
-			var point := at(center + lateral * side)
+			var position := center + lateral * side
+			if brick and lateral == -3 and entry < 9:
+				# Flare the edge from the mouth until the bend takes over.
+				# A straight approach must not leave and re-enter the deck.
+				var north := (position - TOP).dot(HYDE)
+				position += HYDE * maxf(0, mouth_north + 0.02 * entry - north)
+			var point := at(position)
 			if brick:
-				# Lift the outside wheel track out of the hillside; feather into
-				# the shared Jolt floor across both junctions.
-				point.y = lerpf(point.y, data.height_at(center) + 0.9, 0.64 * ease)
+				# At the first bend the inner rows converge. Blend by eastward
+				# distance there, not by the much longer centerline distance.
+				var rise := (deck - point.y) * ease
+				if lateral < 0 and entry < 15:
+					var inside := smoothstep(0, 3, -lateral) * (1.0 - smoothstep(7, 15, entry))
+					var run := (position - TOP).dot(EAST) - ASPHALT_HALF_WIDTH
+					rise = lerpf(rise, 0.9 * smoothstep(0, 16, run), inside)
+				point.y += 0.64 * rise
 				if abs(x) == 4:
 					point.y -= 1.4
 			surface.set_uv(Vector2(x, s))
 			var lift := 0.025 if brick else lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(x)))
+			if brick:
+				# The asphalt uses terrain collision. Keep the anti-flicker offset
+				# visual only at the joint, then blend into the raised deck.
+				var bias := lift * (1.0 - smoothstep(0, 4, entry))
+				surface.set_uv2(Vector2(bias, 0))
+				lift -= bias
 			surface.add_vertex(point + Vector3.UP * lift)
 			if i > 0 and j > 0:
 				var k := i * stride + j
