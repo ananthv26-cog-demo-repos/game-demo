@@ -8,8 +8,10 @@ opens the counter menu at the center of the bar. Buy a cold brew, drink it,
 or confirm a theft. **I** opens the wardrobe. Headlands Supply is next door.
 Purchases and cash persist. Residents remember encounters for this session.
 
-Hold **↑** to walk forward. **↓** backs up and **←/→**
-move sideways. **WASD** also works. **Shift** sprints, **Space** jumps and
+Hold **↑** to walk forward. On the Golden Gate sidewalks, face along the
+path and hold **↑** to follow the bends and straighten the view behind you.
+**↓** backs up and **←/→** move sideways. **WASD** also works.
+**Shift** sprints, **Space** jumps and
 **Ctrl/C** crouches. **J** or left click punches at close range. Watch the
 upper-right search timer and break drone sightlines to avoid a fine.
 **M** opens the city map and pauses play. **V** changes the camera,

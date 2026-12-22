@@ -119,6 +119,8 @@ func _physics_process(delta: float) -> void:
 		_coyote = 0.0
 		return
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
+	if input.y < 0 and is_zero_approx(input.x) and is_on_floor() and not (_swimming or is_climbing()):
+		direction = camera.guide_forward(direction, delta)
 	if not _swimming and not _crouched and rig.grip_suit and get_meta(&"can_climb", false) \
 			and Input.is_action_pressed("jump") and _grip.step(self, input, direction):
 		_lower_guard()

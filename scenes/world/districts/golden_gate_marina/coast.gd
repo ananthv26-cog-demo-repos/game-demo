@@ -53,6 +53,8 @@ func _bridge_walks(span: Node3D) -> void:
 		var walk := Path3D.new()
 		walk.add_to_group(&"elevated_walk")
 		walk.curve = Curve3D.new()
+		# Straight segments need few samples for the player's nearest-path query.
+		walk.curve.bake_interval = 3.0
 		var points := PackedVector3Array()
 		var x := side * 11.31
 		for sample: Vector2 in [Vector2(-1300, 54.18), Vector2(-1100, 54.18),

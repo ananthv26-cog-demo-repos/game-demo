@@ -32,6 +32,7 @@ func _run() -> void:
 		await physics_frame
 		_crossing(span)
 		await _walk_onto_bridge()
+		await _follow_walks()
 	if park:
 		_test_grass(park)
 		await _visit(park)
@@ -337,6 +338,44 @@ func _walk_onto_bridge() -> void:
 		var delta: Vector3 = player.position - rail
 		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
 				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
+
+
+func _follow_walks() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	root.add_child(player)
+	var walks := get_nodes_in_group(&"elevated_walk")
+	_check(walks.size() == 2, "Both bridge sidewalks have paths")
+	for walk: Path3D in walks:
+		var curve := walk.curve
+		# Both sidewalks bend on the Presidio approach. Start aimed at the rail.
+		var start := curve.get_closest_offset(Vector3(40, 54, 1270))
+		for sign_z: int in [-1, 1]:
+			var center := curve.sample_baked(start)
+			var along := walk.global_basis * (curve.sample_baked(start + sign_z * 3) - center)
+			player.position = walk.to_global(center) + Vector3.UP * 0.3
+			player.velocity = Vector3.ZERO
+			player.camera.yaw = atan2(-along.x, -along.z) + sign_z * deg_to_rad(20)
+			for i in 30:
+				await physics_frame
+			Input.action_press("move_forward")
+			Input.action_press("sprint")
+			var hit_rail := false
+			var biggest_turn := 0.0
+			for i in 180:
+				var previous: float = player.camera.yaw
+				await physics_frame
+				hit_rail = hit_rail or player.is_on_wall()
+				biggest_turn = maxf(biggest_turn, absf(angle_difference(previous, player.camera.yaw)))
+			Input.action_release("sprint")
+			Input.action_release("move_forward")
+			var here := walk.to_local(player.position)
+			var finish := curve.get_closest_offset(here)
+			var ahead := walk.global_basis * (curve.sample_baked(finish + sign_z * 3) - here)
+			_check(not hit_rail and (finish - start) * sign_z > 20 and here.distance_to(curve.sample_baked(finish)) < 0.8,
+				"Forward follows the bend without running into the rail")
+			_check(biggest_turn < deg_to_rad(3) and -player.camera.global_basis.z.dot(ahead.normalized()) > 0.96,
+				"View eases behind the player along the sidewalk")
 	player.free()
 
 
