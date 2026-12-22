@@ -278,6 +278,25 @@ func _response() -> void:
 	_check(reversal < 0.5, "Steering reversal at 100 km/h")
 	Input.action_release("vehicle_steer_right")
 	Input.action_release("vehicle_accelerate")
+	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, car.position.y, 60))
+	car.linear_velocity = Vector3.BACK * 20.0
+	car.angular_velocity = Vector3.ZERO
+	for tick in 10:
+		await physics_frame
+	Input.action_press("vehicle_steer_left")
+	for tick in 30:
+		await physics_frame
+	Input.action_release("vehicle_steer_left")
+	Input.action_press("vehicle_steer_right")
+	reversal = INF
+	for tick in 90:
+		await physics_frame
+		if car.angular_velocity.y > 0:
+			reversal = (tick + 1) / 60.0
+			break
+	print("Steering reversal backing up at 72 km/h: ", reversal, " s")
+	_check(reversal < 1.0, "Steering reversal while backing up")
+	Input.action_release("vehicle_steer_right")
 	car.free()
 	pilot.free()
 

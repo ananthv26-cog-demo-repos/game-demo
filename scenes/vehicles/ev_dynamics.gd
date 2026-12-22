@@ -57,7 +57,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var held := 0.55 / (1.0 + speed * speed * 0.009)
 	var lock := maxf(held, 0.054 * grip)
 	held = minf(held, 1.12 * grip_yaw * WHEELBASE / maxf(speed, 1.0))
-	var turning := state.angular_velocity.dot(pose.basis.y) * signf(steer) / grip_yaw
+	# The same lock yaws the car the other way when it rolls backwards.
+	var travel_sign := signf(-pose.basis.z.dot(state.linear_velocity))
+	var turning := state.angular_velocity.dot(pose.basis.y) * signf(steer) * travel_sign / grip_yaw
 	lock = lerpf(lock, held, clampf(turning * 2.0 - 1.0, 0.0, 1.0))
 	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 8.0 + 0.3))
 	var force := -state.linear_velocity * (speed * 0.48 + 12.0)
