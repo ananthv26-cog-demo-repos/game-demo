@@ -15,6 +15,7 @@ var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
 var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var cargo := preload("res://scenes/player/cargo_hitch.gd").new()
+var _footfalls := preload("res://scripts/audio/footfalls.gd").new()
 var _contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
 
 
@@ -102,6 +103,7 @@ func _physics_process(delta: float) -> void:
 		swimming_changed.emit(_swimming)
 		if _swimming:
 			camera.impact(absf(velocity.y))
+			_footfalls.plunge(self, surface)
 			velocity.y = maxf(velocity.y, -2.0)
 
 	var crouch := not _swimming and Input.is_action_pressed("crouch")
@@ -162,6 +164,7 @@ func _physics_process(delta: float) -> void:
 			_swimming = false
 			swimming_changed.emit(false)
 	elif _jump_window > 0 and _coyote > 0 and not _crouched:
+		_footfalls.jump(self, depth)
 		velocity.y = 6.8
 		_jump_window = 0.0
 		_coyote = 0.0
@@ -173,6 +176,7 @@ func _physics_process(delta: float) -> void:
 		camera.impact(fall)
 	var travel := get_position_delta()
 	var pace := Vector2(travel.x, travel.z).length() / delta
+	var previous: float = rig.cycle
 	rig.animate(delta, pace, _swimming, _crouched, is_on_floor())
 	camera.track(delta, planar.length(), _swimming, _crouched)
 	if _swimming or not rig.visible:
@@ -181,3 +185,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		_melee.apply(rig.skeleton, delta, rig.punch_time)
 		_contacts.follow(self, rig.skeleton)
+	var strike := 0.25 if _swimming or _crouched else lerpf(0.25, 0.44, smoothstep(2, 5.5, pace))
+	_footfalls.advance(self, _contacts, delta, pace, previous, rig.cycle, strike,
+		_crouched, depth, _swimming, fall)
