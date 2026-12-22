@@ -56,7 +56,15 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 by Eric Chadwick (model and textures), © 2024 Darmstadt Graphics Group GmbH,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reoriented and
 batched the mesh, replaced the original branded plate and tire graphics,
-reworked materials and lighting, and added a rear light bar.
+reworked materials and lighting, and added a rear light bar. Further Blender
+edits split the wheels and calipers, straightened the front hubs, reshaped
+the canopy and rear quarters, and added original aero trim, vents, handles,
+lettering and registration plates.
+The civilian electric hatchback was also reworked in Blender with independent
+round wheels, reshaped roof and shoulders, sill trim, rails, plates and light
+guides. Both cars use heated rear glass, original embedded plate atlases
+and procedural trim maps. The traffic-only `models/vehicles/autopilot.glb`
+is an original Blender roof sensor with a rasterized DejaVu Sans Bold display.
 
 These [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Poly Haven
 models use adapted geometry and repacked PBR textures. The window atlases
