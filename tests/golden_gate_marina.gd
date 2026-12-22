@@ -84,6 +84,9 @@ func _walks(span: Node3D) -> void:
 			if person.portal:
 				chatting += 1
 				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+				_check(person.voice and person.voice.recordings.has_all(person._lines)
+					and person._lines[1] in ["Still watching the lights?", "See you at the next show."],
+					"Night visitors talk about the ships or the show")
 			elif person.position.distance_to(person.home) > 0.5:
 				_check(person.model_index < street_models, "Walkers use the street cast")
 				moving[int(local.x > 0)] += 1

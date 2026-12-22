@@ -88,7 +88,6 @@ func _plan(focus: Vector2) -> void:
 				continue
 			if person.portal:
 				person.portal = null
-				person._chat = false
 				person.path.reverse()
 		person.check_pavement()
 		person.pose_interval = 0.0 if distance < 22 else 0.06 if distance < 50 else 0.11

@@ -2,7 +2,6 @@ extends SceneTree
 
 const SF := preload("res://scenes/world/sf_world.tscn")
 const Walker := preload("res://scripts/npc/pedestrian.gd")
-const Traffic := preload("res://scripts/npc/foot_traffic.gd")
 const POLK := Vector2(-2379.98, -147.56)
 const HYDE := Vector2(-2177.25, -716.55)
 var failed := false
@@ -17,11 +16,6 @@ func _run() -> void:
 	city.focus = POLK
 	root.add_child(city)
 	var traffic := city.get_node("FootTraffic")
-	for profile in Traffic.Cast.BAR.values():
-		for topic in ["ships", "band"]:
-			var lines := Traffic.Dialogue.walker(profile[0], topic)
-			_check(lines.values()[0].resource_path.ends_with("_" + topic + ".ogg")
-				and lines.values()[1].resource_path.ends_with("_" + topic + "_back.ogg"), "night visitor lines")
 	await _ticks(90)
 	var crossing: Walker
 	var moving := 0
