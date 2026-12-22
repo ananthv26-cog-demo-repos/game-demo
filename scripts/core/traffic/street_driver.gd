@@ -9,6 +9,11 @@ const MODELS := [
 ]
 const PAINT := [Color("9ab8cb"), Color("b25d49"), Color("faf3df"), Color("617b79"),
 	Color("f6ba5f"), Color("747282"), Color("fafaff"), Color("45485c")]
+const DETAIL_RANGE := 50.0
+const TREAD_DEPTH := 0.006
+const SECTORS := 32
+const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
+static var tread_cache: Dictionary[int, Array] = {}
 
 var junction: Vector2
 var departure := Vector2.INF
@@ -28,14 +33,23 @@ var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var model: Node3D
+var axles: Vector3
+var tread: Array[PackedVector3Array]
+var wheel_heights := Vector4.ZERO
+var strips: Array[World.CityData.AsphaltStrip] = []
+var detailed := false
+var strip_count := 0
+var model_scale := Vector3.ONE
 
 
 func setup(kind: int, paint: Color) -> void:
 	var tram := kind == 2
-	var model: Node3D = MODELS[kind].instantiate()
+	model = MODELS[kind].instantiate()
 	add_child(model)
 	if kind == 1:
-		model.scale = Vector3(0.9, 1.05, 1)
+		model_scale = Vector3(0.9, 1.05, 1)
+	model.scale = model_scale
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_end = 225
 		mesh.visibility_range_end_margin = 35
@@ -56,14 +70,15 @@ func setup(kind: int, paint: Color) -> void:
 				tinted.albedo_color = paint
 				mesh.set_surface_override_material(index, tinted)
 	if not tram:
-		model.position.y = -0.04 # Seat the tires below the path's 35 mm clearance.
 		visuals = Visuals.new(model, true)
-		var patch := Visuals.shadow(Vector3(0.84, 1, 0.86) if kind == 0 else Vector3(1, 1, 0.93))
-		patch.position.y = -0.03
+		_setup_treads(kind)
+		var length := (axles.z - axles.y) / (Visuals.Dynamics.REAR - Visuals.Dynamics.FRONT)
+		var patch := Visuals.shadow(Vector3(axles.x / Visuals.Dynamics.TRACK, 1, length) / model_scale)
+		patch.position.z = (axles.y - length * Visuals.Dynamics.FRONT) / model_scale.z
 		patch.distance_fade_enabled = true
-		patch.distance_fade_begin = 32
+		patch.distance_fade_begin = DETAIL_RANGE
 		patch.distance_fade_length = 12
-		add_child(patch)
+		model.add_child(patch)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = [Vector3(1.89, 1.32, 4.2), Vector3(2.05, 1.14, 4.8), Vector3(2.6, 3.6, 8.4)][kind]
@@ -100,11 +115,42 @@ func setup(kind: int, paint: Color) -> void:
 	add_child(sound)
 
 
+func _setup_treads(kind: int) -> void:
+	axles = Vector3(absf(visuals.wheels[0].position.x), visuals.wheels[0].position.z,
+		visuals.wheels[2].position.z) * model_scale
+	for i in 4:
+		wheel_heights[i] = visuals.wheels[i].position.y
+	if not tread_cache.has(kind):
+		var samples: Array[PackedVector3Array] = []
+		for i in 4:
+			var wheel := visuals.wheels[i] as MeshInstance3D
+			var arcs: Array[PackedVector3Array] = []
+			arcs.resize(SECTORS)
+			var seen := {}
+			for surface in wheel.mesh.get_surface_count():
+				for p: Vector3 in wheel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					if seen.has(p) or Vector2(p.y, p.z).length() < wheel_heights[i] - TREAD_DEPTH:
+						continue
+					seen[p] = true
+					# Overlap adjacent arcs so a contact patch can straddle a sector boundary.
+					var sector := roundi(atan2(p.z, p.y) * SECTORS / TAU)
+					for j in range(sector - 1, sector + 2):
+						arcs[posmod(j, SECTORS)].append(p)
+			samples.append_array(arcs)
+		tread_cache[kind] = samples
+	tread = tread_cache[kind]
+
+
 func xz() -> Vector2:
 	return Vector2(position.x, position.z)
 
 
 func place(world: World) -> void:
+	_place_body(world)
+	_fit_model(world)
+
+
+func _place_body(world: World) -> void:
 	if elevated_path:
 		var p := elevated_path.sample_baked(distance)
 		var before := elevated_path.sample_baked(maxf(0, distance - 1.45))
@@ -122,6 +168,70 @@ func place(world: World) -> void:
 	var up := Vector3(-side.x * bank, 1, -side.y * bank)
 	basis = Basis.looking_at(Vector3(tangent.x, rise, tangent.y) * direction, up)
 	position = Vector3(p.x, world.ground_height(p) + 0.035, p.y)
+
+
+func _offset(world: World, x: float, z: float) -> float:
+	var point := transform * Vector3(x, 0, z)
+	return (world.data.pavement_height(Vector2(point.x, point.z), strips) - point.y) * basis.y.y
+
+
+# Fit the visible car to all four tires without moving its collider or obstacle probe.
+func _fit_model(world: World) -> void:
+	if not visuals:
+		return
+	if elevated_path:
+		# The bridge lane already follows the deck, not the terrain below.
+		model.position.y = -0.035
+		return
+	# Cull overlays once per car, not once per tread vertex.
+	strips.clear()
+	strip_count = world.data.asphalt_strips.size()
+	var center := xz()
+	for strip in world.data.asphalt_strips:
+		var nearest := Geometry2D.get_closest_point_to_segment(center, strip.origin, strip.origin + strip.axis)
+		if center.distance_squared_to(nearest) <= STRIP_RANGE * STRIP_RANGE:
+			strips.append(strip)
+	var fl := _offset(world, -axles.x, axles.y)
+	var fr := _offset(world, axles.x, axles.y)
+	var rl := _offset(world, -axles.x, axles.z)
+	var rr := _offset(world, axles.x, axles.z)
+	var pitch := (fl + fr - rl - rr) / (2 * (axles.z - axles.y))
+	var roll := (fr + rr - fl - rl) / (4 * axles.x)
+	var up := Vector3(-roll, 1, pitch)
+	model.basis = Basis.looking_at(Vector3(0, pitch, -1), up) * Basis.from_scale(model_scale)
+	model.position.y = (fl + fr) * 0.5 + pitch * axles.y
+	var twist := (fl + rr - fr - rl) * 0.25 / model_scale.y
+	var lifts := Vector4(twist, -twist, -twist, twist)
+	# The rigid plane misses opposing diagonals. Resolve the whole patch
+	# nearby, and just its centre once the tires are too small to distinguish.
+	detailed = center.distance_squared_to(world.focus) < DETAIL_RANGE * DETAIL_RANGE
+	var pose := transform * model.transform
+	for i in 4:
+		if detailed:
+			lifts[i] = _tread_lift(world, pose, i, lifts[i])
+		visuals.set_wheel_height(i, wheel_heights[i] + clampf(lifts[i], -0.07, 0.07))
+
+
+func _tread_lift(world: World, pose: Transform3D, i: int, lift: float) -> float:
+	var wheel := visuals.wheels[i]
+	var center := wheel.position
+	center.y = wheel_heights[i] + lift
+	var origin := pose * center
+	var basis_at_wheel := pose.basis * wheel.basis
+	# Reject sidewalls and the upper arc before sampling the pavement.
+	var down := wheel.basis.transposed() * Vector3.DOWN
+	var sector := roundi(atan2(down.z, down.y) * SECTORS / TAU)
+	var patch := tread[i * SECTORS + posmod(sector, SECTORS)]
+	var depth := 0.0
+	for p in patch:
+		depth = maxf(depth, p.dot(down))
+	var gap := -INF
+	for p in patch:
+		if p.dot(down) < depth - 0.003:
+			continue
+		var q := origin + basis_at_wheel * p
+		gap = maxf(gap, world.data.pavement_height(Vector2(q.x, q.z), strips) - q.y)
+	return lift if gap == -INF else lift + gap * pose.basis.y.normalized().y / model_scale.y
 
 
 func advance(world: World, delta: float, target: float) -> void:
@@ -150,17 +260,22 @@ func advance(world: World, delta: float, target: float) -> void:
 		if audible != sound.playing:
 			sound.playing = audible
 	if speed <= 0.0:
+		if strip_count != world.data.asphalt_strips.size() or (
+				not detailed and xz().distance_squared_to(world.focus) < DETAIL_RANGE * DETAIL_RANGE):
+			_fit_model(world)
 		return
 	var previous := transform
 	var step := speed * delta * direction
 	distance += step
-	place(world)
+	_place_body(world)
 	if test_move(previous, position - previous.origin):
 		transform = previous
 		distance -= step
 		speed = 0
-	elif visuals:
-		visuals.travel(previous, transform)
+	else:
+		if visuals:
+			visuals.travel(previous, transform)
+		_fit_model(world)
 
 
 func shuttle(world: World, delta: float) -> void:

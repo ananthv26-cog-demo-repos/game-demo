@@ -53,6 +53,10 @@ func _run() -> void:
 			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	world.focus = Vector2(-4732, -908)
+	var palace := await _section("Palace")
+	if palace:
+		await _palace(palace)
 	await _fillmore()
 	await _laguna()
 	if span:
@@ -64,6 +68,43 @@ func _run() -> void:
 		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _palace(site: Node3D) -> void:
+	await physics_frame
+	var space := site.get_world_3d().direct_space_state
+	for i in 8:
+		var radial := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8)
+		var start := site.global_position + Vector3.UP
+		var passage := PhysicsRayQueryParameters3D.create(start + radial * 2, start + radial * 25, 1)
+		_check(space.intersect_ray(passage).is_empty(), "Open vault %d" % i)
+		var pier := radial.rotated(Vector3.UP, PI / 8)
+		var wall := PhysicsRayQueryParameters3D.create(start + pier * 10, start + pier * 25, 1)
+		_check(space.intersect_ray(wall).get("collider") == site, "Solid pier %d" % i)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = site.to_global(Vector3(-99, 0.3, 0))
+	player.rotation.y = -PI / 2
+	root.add_child(player)
+	Input.action_press("sprint")
+	Input.action_press("move_forward")
+	for i in 1200:
+		await physics_frame
+		if site.to_local(player.position).x >= -2.5:
+			break
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	for i in 22:
+		await physics_frame
+	var point := site.to_local(player.position)
+	_check(point.x > -3 and point.x < -0.8 and player.is_on_floor(),
+		"Walk from Palace Drive through the hall to the instrument: %s" % point)
+	var harp := site.get_node("SkyHarp")
+	await _toggle("interact")
+	_check(harp.flock.visible, "Sky harp starts the flock")
+	await _toggle("interact")
+	_check(not harp.flock.visible, "Sky harp stops the flock")
+	player.queue_free()
+	await process_frame
 
 
 func _walks(span: Node3D) -> void:
@@ -86,6 +127,9 @@ func _walks(span: Node3D) -> void:
 			if person.portal:
 				chatting += 1
 				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+				_check(person.voice and person.voice.recordings.has_all(person._lines)
+					and person._lines[1] in ["Still watching the lights?", "See you at the next show."],
+					"Night visitors talk about the ships or the show")
 			elif person.position.distance_to(person.home) > 0.5:
 				_check(person.model_index < street_models, "Walkers use the street cast")
 				moving[int(local.x > 0)] += 1
@@ -246,6 +290,8 @@ func _bridge_traffic(span: Node3D) -> void:
 					moving[int(car.direction > 0)] = true
 				var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, at + Vector3.DOWN * 0.15, 1)
 				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
+				var deck: Vector3 = car.elevated_path.sample_baked(car.distance)
+				_check(car.model.global_position.distance_to(deck) < 0.005, "Car model stays on bridge deck")
 			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
 		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
 		if site.z > 0:
@@ -369,6 +415,7 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+		_check(resident.voice and resident.voice.recordings.has_all(resident._lines), "Trail dialogue " + resident.name)
 	var terrace := park.get_node("Bar/Terrace")
 	var closed_db: float = terrace.music.volume_db
 	var closed_light: float = terrace.spill.light_energy

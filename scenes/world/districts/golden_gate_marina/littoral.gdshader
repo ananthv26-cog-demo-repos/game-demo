@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/grass_steps.gdshaderinc"
 uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_n : hint_normal;
 uniform sampler2D meadow_arm;
@@ -42,6 +43,7 @@ void fragment() {
 	vec3 dirt = textureGrad(sand, st, dst_dx, dst_dy).rgb * mix(vec3(1.44, 1.21, 0.97), vec3(1.7, 1.5, 1.25), beach);
 	ALBEDO = mix(field, dirt, amount) * (0.7 + grain * 1.3) * mix(0.35, 1., smoothstep(-2.1, -1.35, p.y));
 	NORMAL_MAP = mix(textureGrad(meadow_n, turf, dturf_dx, dturf_dy).rgb, textureGrad(sand_n, st, dst_dx, dst_dy).rgb, amount);
+	press_turf(p, 1. - amount, ALBEDO, NORMAL_MAP);
 	vec3 arm = mix(textureGrad(meadow_arm, turf, dturf_dx, dturf_dy).rgb, textureGrad(sand_arm, st, dst_dx, dst_dy).rgb, amount);
 	ROUGHNESS = arm.g * mix(0.28, 1., smoothstep(-2., -1.28, p.y));
 	AO = arm.r;

@@ -3,7 +3,7 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 uniform sampler2D blade : source_color;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D arm;
-uniform vec2 observer;
+#include "res://shaders/grass_steps.gdshaderinc"
 varying float wheat;
 varying vec2 st;
 
@@ -12,10 +12,8 @@ void vertex() {
 	float gust = sin(dot(p.xz, vec2(.86, .49)) - TIME * 2.8);
 	float ripple = sin(dot(p.xz, vec2(4.6, 2.3)) - TIME * 5.4);
 	vec2 wind = vec2(.075, .024) * (1. + .77 * gust + .25 * ripple);
-	vec2 away = p.xz - observer;
-	vec2 push = away * (1. - smoothstep(.16, .83, length(away)));
-	vec2 offset = (wind + push) * UV.y * UV.y;
-	VERTEX += transpose(MODEL_NORMAL_MATRIX) * vec3(offset.x, -.45 * length(push) * UV.y, offset.y);
+	VERTEX += transpose(MODEL_NORMAL_MATRIX) * vec3(wind.x, 0., wind.y) * UV.y * UV.y;
+	VERTEX = bend_grass(VERTEX, MODEL_MATRIX, .39);
 	wheat = clamp(.52 * COLOR.r + .12 + .2 * sin(p.x + p.z) + .32 * UV.y, 0., 1.);
 	st = UV * vec2(.019, .24) + MODEL_MATRIX[3].xz * .25;
 }
