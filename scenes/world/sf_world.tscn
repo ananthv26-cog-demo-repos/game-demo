@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scenes/world/terrain.gd" id="3_mesh"]
+[ext_resource type="Script" path="res://scenes/world/curb_parking.gd" id="19_parking"]
 [ext_resource type="Script" path="res://scenes/world/supertalls.gd" id="16_towers"]
 [ext_resource type="Shader" path="res://scenes/world/market_mist.gdshader" id="17_mist"]
 [ext_resource type="Shader" path="res://scenes/world/ground.gdshader" id="4_ground"]
@@ -70,6 +71,9 @@ collision_mask = 2
 [node name="Volume" type="CollisionShape3D" parent="WaterArea"]
 position = Vector3(0, -16, 0)
 shape = SubResource("Swim")
+
+[node name="CurbParking" type="Node3D" parent="."]
+script = ExtResource("19_parking")
 
 [node name="Supertalls" type="Node3D" parent="."]
 script = ExtResource("16_towers")

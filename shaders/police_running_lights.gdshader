@@ -5,6 +5,7 @@ uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D bump : hint_normal;
 uniform sampler2D metal_rough;
 uniform float phase;
+uniform float power = 1.0;
 uniform vec3 pivot;
 uniform mat3 gimbal;
 varying vec3 local;
@@ -35,5 +36,5 @@ void fragment() {
 	vec3 lamp = mix(vec3(1.0, 0.016, 0.035), vec3(0.015, 0.23, 1.0), side);
 	EMISSION = lamp * strip * (1.8 + pulse * 16.0);
 	float lens = 1.0 - smoothstep(0.10, 0.126, length(local.yz - vec2(-0.305, 0.0)));
-	EMISSION += vec3(8.0, 12.0, 16.0) * lens * (1.0 - smoothstep(-0.73, -0.70, local.x));
+	EMISSION += vec3(6.0, 9.0, 12.0) * power * lens * (1.0 - smoothstep(-0.73, -0.70, local.x));
 }

@@ -32,13 +32,14 @@ func _run() -> void:
 		await physics_frame
 		_crossing(span)
 		_test_steel(span)
+		await _walk_onto_bridge()
 	if park:
 		_test_grass(park)
 		await _visit(park)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
 	if marina:
-		_check(marina.get("meshes") != null and marina.meshes.has("Boulevard"), "Marina lane paint")
+		_check_waterfront(marina)
 		_test_flats(marina)
 		_check(not marina.lamps.is_empty(), "Marina fixtures have lights")
 		if not marina.lamps.is_empty():
@@ -54,6 +55,10 @@ func _run() -> void:
 	await _fillmore()
 	await _laguna()
 	world.free()
+	if DisplayServer.get_name() == "headless":
+		# The mixer releases playing streams in real time, not at fixed simulation FPS.
+		OS.delay_msec(120)
+		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
 
@@ -225,6 +230,36 @@ func _crossing(span: Node3D) -> void:
 				height = hit.position.y
 
 
+func _walk_onto_bridge() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var forward := Vector3(-0.671, 0, -0.741).normalized()
+	var right := forward.cross(Vector3.UP)
+	root.add_child(player)
+	for side: int in [1, -1]:
+		# From the Presidio pavement, cross the deck edge just south of the first rail.
+		var rail := Vector3(-7109.625, 52.115, -1373.725) if side == 1 else Vector3(-7128.87, 52.115, -1356.095)
+		var outward := right * side
+		player.position = rail - forward * 2.0 + outward * 4.4 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		player.camera.yaw = atan2(-forward.x, -forward.z)
+		for tick in 25:
+			await physics_frame
+		var across := "move_left" if side == 1 else "move_right"
+		Input.action_press(across)
+		for tick in 225:
+			await physics_frame
+		Input.action_release(across)
+		_check((player.position - rail).dot(outward) < -1.0, "Walk across deck edge %d" % side)
+		Input.action_press("move_forward")
+		for tick in 240:
+			await physics_frame
+		Input.action_release("move_forward")
+		var delta: Vector3 = player.position - rail
+		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
+				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
+
+
 func _visit(park: Node) -> void:
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	var start: Vector2 = park.TRAIL[0]
@@ -323,3 +358,28 @@ func _toggle(action := "enter_exit_vehicle") -> void:
 	await physics_frame
 	event.pressed = false
 	root.push_input(event)
+
+
+func _check_waterfront(marina: Node) -> void:
+	var overlays := 0
+	for batch in marina.find_children("*", "MultiMeshInstance3D", true, false):
+		if batch.multimesh.mesh == marina.meshes.Boulevard:
+			overlays += 1
+	_check(overlays == int(world.data.osm), "only the mask-only OSM build needs the old paint")
+	var wheel := marina.get_node_or_null("Green/Tidewheel") as MeshInstance3D
+	_check(wheel != null, "stream the kinetic sculpture with the boulevard")
+	if not wheel:
+		return
+	var green := wheel.get_parent()
+	var sign := green.get_node_or_null("Laguna") as MeshInstance3D
+	var driver := Vector3(-3354, 5.7, -1159)
+	_check(sign != null and sign.basis.z.dot(sign.position.direction_to(driver)) > 0.98
+			and sign.visibility_range_end > driver.distance_to(sign.position),
+			"Laguna chevrons face eastbound traffic before the bend")
+	var approach := Vector3(-3994.0, 1.0, -1273.5)
+	var end := wheel.position + Vector3(0.7, 0.8, 4.0)
+	var space := wheel.get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(approach, end, 1)
+	_check(space.intersect_ray(query).is_empty(), "clear trail from the curb to the sculpture")
+	_check(wheel.position.distance_to(approach) > 80 and green.lamps.size() > 20,
+			"open Green with lights on the perimeter")

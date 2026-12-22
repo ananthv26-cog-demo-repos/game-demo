@@ -6,6 +6,7 @@ const Cluster := preload("cluster.gd")
 const DOWNHILL := Rect2(-5060, -1350, 2220, 1550)
 const SECTIONS := {
 	"Span": [DISTRICT + "span.tscn", Rect2(-7600, -4096, 800, 2900), 4000],
+	"EastCrissy": [DISTRICT + "east_crissy.tscn", Rect2(-5580, -1320, 810, 420), 560],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
 	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 1050],
 	"CowHollow": [DISTRICT + "cow_hollow.tscn", DOWNHILL, 320],
