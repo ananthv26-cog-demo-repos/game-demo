@@ -61,7 +61,7 @@ void fragment() {
 		EMISSION = art * (0.15 + night*(i >= 8.0 && i < 12.0 ? 2.9 : 0.68));
 		if (i == 12.0) { EMISSION *= 0.16; }
 		NORMAL_MAP_DEPTH = 0.09;
-		ROUGHNESS = 0.31;
+		ROUGHNESS = 0.31 + 0.2 * maps.g;
 	} else if (kind >= 8) {
 		float slot = mod(float(kind), 8.0);
 		bool shop = kind >= 16;
@@ -96,8 +96,8 @@ void fragment() {
 	} else if (kind == 3) {
 		EMISSION = COLOR.rgb * (1.45 + night*3.0);
 	} else if (kind == 2) {
-		METALLIC = metal;
-		ROUGHNESS = maps.g*0.54;
+		METALLIC = metal * 0.39;
+		ROUGHNESS = maps.g * 0.79;
 	} else if (kind >= 4) {
 		bool ceramic = kind == 4 || kind == 7;
 		if (kind == 6 && local.x > 7.99) {
@@ -121,7 +121,7 @@ void fragment() {
 		vec2 seam = abs(fract(grid)-0.5);
 		float joint = ceramic ? max(seam.x, seam.y) : seam.y;
 		color *= 1.0-0.53*smoothstep(0.44,0.5,joint)*(1.0-smoothstep(0.15,0.5,fwidth(grid.y)));
-		if (ceramic) { ROUGHNESS = 0.25; }
+		if (ceramic) { ROUGHNESS = 0.31 + 0.18 * maps.g; }
 	}
 	if ((kind < 8 && kind != 3) || (kind >= 32 && kind < 48)) {
 		// Runoff, damp patches, chips. Keep the glass and neon clean.

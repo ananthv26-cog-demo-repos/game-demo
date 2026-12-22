@@ -18,6 +18,8 @@ class Lot:
 	var key: int
 	# Stop the detail layer below upper stories already modeled by the shell.
 	var shell_upper := INF
+	var courtyard := Rect2()
+	var court_upper := INF
 
 	func _init(plan: PackedVector2Array, area: Rect2, roof: float, color: Color, id: int):
 		ring = plan
@@ -60,6 +62,7 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
+	mat.set_shader_parameter("finish", preload("res://assets/textures/metal/finishes.png"))
 	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	mat.set_shader_parameter("businesses", preload("res://assets/textures/interiors/neighborhood.jpg"))
@@ -80,8 +83,11 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			continue
 		var axis := a.direction_to(b)
 		var normal := Vector2(-axis.y, axis.x)
-		if not _faces_street((a + b) * 0.5, normal, roads):
+		var center := (a + b) * 0.5
+		var faces_court := lot.courtyard.has_point(center) and normal.dot(lot.courtyard.get_center() - center) > 0
+		if not faces_court and not _faces_street(center, normal, roads):
 			continue
+		var upper := lot.court_upper if faces_court else lot.shell_upper
 		_right = Vector3(axis.x, 0, axis.y)
 		_out = Vector3(normal.x, 0, normal.y)
 		var units := maxi(1, roundi(length / (6.4 if north else 8.4)))
@@ -95,7 +101,7 @@ func add_lot(data: City, lot: Lot, north: bool) -> void:
 			_origin = Vector3(start.x, base, start.y)
 			# Surveyed jambs are too narrow for glass. Cover the fallback shell
 			# window instead of squeezing a whole interior between adjacent shops.
-			var shell_upper := lot.shell_upper - base
+			var shell_upper := upper - base
 			if width < 1.0:
 				var foot := -0.32 - slope
 				var head := shell_upper if is_finite(shell_upper) else 3.48

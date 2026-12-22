@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CityData := preload("res://scenes/world/city_data.gd")
+const CurbParking := preload("res://scenes/world/curb_parking.gd")
 const Clock := preload("res://scenes/world/city_clock.gd")
 const World := preload("res://scenes/world/sf_world.gd")
 const SF := preload("res://scenes/world/sf_world.tscn")
@@ -40,6 +41,7 @@ func _run() -> void:
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+		await _test_parking()
 		_check(await _test_downtown_clearance(), "Downtown clearance sweep completed")
 	var data := world.data
 	world.free()
@@ -112,6 +114,7 @@ func _test_data() -> void:
 		# Mission crosses Z=3072 on the next block north.
 		_test_approach(Vector2(-2188.77, 3099.07), Vector2(-2203.64, 2921.63), 2)
 		_test_skewed_blocks()
+		_test_marina()
 		_check(_keeps_mask(Vector2(-754, 758)), "no side-street curb across Market at 3rd")
 		_check(_keeps_mask(Vector2(39, 39)), "no traffic paint on the Steuart F alignment")
 		_check(not _keeps_mask(Vector2(-2124.21, 2734.19)), "parallel road keeps its centreline")
@@ -234,6 +237,39 @@ func _test_skewed_blocks() -> void:
 	for entry in _profiles(split):
 		cover_edge = minf(cover_edge, entry[2])
 	_check(cover_edge >= 3.0 and _keeps_mask(split), "no resurfacing beyond the Fillmore block")
+
+
+func _test_marina() -> void:
+	# Surveyed carriageways share a single painted surface, including the
+	# split around the harbor entrance and the transition back to two-way.
+	for point in [
+		Vector2(-4560, -1168), Vector2(-4410, -1194), Vector2(-4225, -1218),
+		Vector2(-4100, -1237), Vector2(-4100, -1251), Vector2(-3890, -1272),
+		Vector2(-3890, -1286), Vector2(-3683, -1306), Vector2(-3683, -1318),
+		Vector2(-3648, -1298), Vector2(-3550, -1222), Vector2(-3550, -1237),
+		Vector2(-3380, -1156), Vector2(-3321.5, -1164.5),
+		Vector2(-3291.31, -1160.21), Vector2(-3283.3, -1111.5), Vector2(-3277.1, -1073.4),
+	]:
+		var road := _street_at(point)
+		_check(not road.is_empty() and road.interiors == 1 and road.edge < -2.5,
+				"one Marina roadway at %s" % point)
+	for seam in [Vector2(-4096, -1244), Vector2(-3840, -1287), Vector2(-3584, -1257)]:
+		var west := _street_at(seam - Vector2.RIGHT * 0.01)
+		var east := _street_at(seam + Vector2.RIGHT * 0.01)
+		_check(not west.is_empty() and not east.is_empty() and absf(west.edge - east.edge) < 0.03,
+				"Marina tile seam at %s" % seam)
+	_check(_keeps_mask(Vector2(-3900, -1360)), "keep harbor access loop open")
+	var laguna := Vector2(-3295.03, -1168.73)
+	var north_point := Vector2(-3275.32, -1062.9)
+	for side: int in [-1, 1]:
+		var curb := Vector2(-3283.315, -1111.555) + laguna.direction_to(north_point).orthogonal() * (6.05 * side)
+		var road := _street_at(curb)
+		_check(not road.is_empty() and absf(road.edge) < 0.12, "Laguna curb through first block")
+	var center := Vector2(-3991.8, -1261.91)
+	var axis := center.direction_to(Vector2(-3768.6, -1299.26))
+	for side in [-1, 1]:
+		var edge := _street_at(center + axis * 100 + axis.orthogonal() * (13.04 * side))
+		_check(not edge.is_empty() and absf(edge.edge) < 0.05, "curb outside both carriageways")
 
 
 func _test_leg(node: Vector2, other: Vector2, left: float, right: float) -> void:
@@ -551,14 +587,24 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 
 	current_scene = lighting
 	var lab := root.get_node("TuningLab")
+	var hill := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd").new(world.data)
+	var hyde := hill._road_material(false, true)
 	for preset in [&"sf_coastal_fog", &"sf_midnight_neon", &"sf_dusk_rain"]:
 		_check(lab.apply_tuning({"environment": {"preset": String(preset)}}), "select " + preset)
 		world.clock.set_time(5, 9 * 60)
 		_check(lighting.environment.get_meta(World.Presets.ROAD_WETNESS) == float(preset == &"sf_dusk_rain"),
 			"only explicit rain wets the road: " + preset)
+		hill.set_wetness(World.Presets.road_wetness(lighting.environment))
+		_check(hyde.get_shader_parameter("wetness") == float(preset == &"sf_dusk_rain"),
+			"Hyde changes with the surface streets: " + preset)
 		_check(is_equal_approx(sun.light_energy, World.Presets.SUNLIGHT[preset][1])
 			and is_equal_approx(lighting.environment.volumetric_fog_density,
 				World.Presets.PRESETS[preset].volumetric_fog_density), "clock respects " + preset)
+	var lombard := hill._road_material(true, false)
+	_check(lombard.get_shader_parameter("wetness") == 1.0, "Lombard streams into rain")
+	hill.set_wetness(0.0)
+	_check(lombard.get_shader_parameter("wetness") == 0.0 and hyde.get_shader_parameter("wetness") == 0.0,
+		"both cached hill decks dry out")
 	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}}),
 		"select golden sky with custom fog")
 	world.clock.set_time(5, 22 * 60)
@@ -741,6 +787,20 @@ func _test_stop_offsets(stream: Traffic) -> void:
 			var setback := (car.junction - car.path.sample_baked(car.yield_at)).dot(axis)
 			matched = setback - Vector2(2.4, 1.025).length() > 11.18 and setback < 14.4
 		_check(matched, "yield just behind the chord-frame stop bar from %s" % ends[0])
+	for route in [
+		[Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89), Vector2(-3768.6, -1299.26)],
+		[Vector2(-3648.84, -1310.76), Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89)],
+		[Vector2(-3275.32, -1062.9), Vector2(-3445.21, -1150.48), Vector2(-3295.03, -1168.73)],
+		[Vector2(-3445.21, -1150.48), Vector2(-3275.32, -1062.9), Vector2(-3295.03, -1168.73)],
+	]:
+		var clear := false
+		for approach: PackedVector2Array in stream.exits[route[0]]:
+			if approach[-1] == route[1]:
+				stream._route(car, approach, 0)
+				var axis: Vector2 = route[2].direction_to(car.junction)
+				var setback := (car.junction - car.path.sample_baked(car.yield_at)).dot(axis)
+				clear = setback > 13.79
+		_check(clear, "Marina bumper clears the painted crossing from %s" % route[0])
 	stream._route(car, PackedVector2Array([lane[0], lane[-1]]), 0)
 	_check(is_equal_approx(car.stop_line - car.yield_at, 6.8), "straight stop unchanged")
 	car.free()
@@ -793,6 +853,54 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+
+
+func _test_market_boulevard() -> void:
+	# Inspect the submitted boxes before the headless renderer discards instance transforms.
+	var anchor := Node3D.new()
+	var boulevard = load("res://scenes/world/districts/downtown_embarcadero/boulevard.gd").new(anchor)
+	boulevard.build(world)
+	var paint: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	var direction := Vector2(-1360.01, 1367.78).normalized()
+	for batch in ["concrete:box", "metal:box"]:
+		for piece in boulevard.batches[batch]:
+			var box: Transform3D = piece[0]
+			if box.origin.length() < 1000:
+				continue
+			if batch == "concrete:box":
+				paint.append(box.affine_inverse())
+			elif piece[1] == Color("bec9c5"):
+				rails.append(box.affine_inverse())
+	anchor.free()
+	var ground: ShaderMaterial = world.get_node("Terrain").material
+	var axis: Vector2 = ground.get_shader_parameter("market_axis")
+	var junctions: Vector3 = ground.get_shader_parameter("market_junctions")
+	_check(axis.is_equal_approx(direction), "crossings perpendicular to Market")
+	_check(junctions.distance_to(Vector3(1652.12, 1762.46, 1928.85)) < 0.01, "Market crossings on survey nodes")
+	var coverage := func(boxes: Array[Transform3D], along: float, across: float) -> int:
+		var p := direction * along + direction.orthogonal() * across
+		var sample := Vector3(p.x, world.ground_height(p) + 0.005, p.y)
+		var hits := 0
+		for inverse in boxes:
+			if AABB(-Vector3.ONE / 2, Vector3.ONE).has_point(inverse * sample):
+				hits += 1
+		return hits
+	for side: int in [-1, 1]:
+		for along in [1035, 1540, 1562, 1580, 1635, 1685, 1730, 1790, 1810, 1850, 1900]:
+			_check(coverage.call(paint, along, side * 8.2) == 1, "single Market edge at %d" % along)
+		for dash in [1032, 1560, 1572, 1632, 1680, 1740, 1788, 1812, 1896]:
+			_check(coverage.call(paint, dash, side * 4.92) == 1 and coverage.call(paint, dash + 6, side * 4.92) == 0,
+				"Market dash and gap at %d" % dash)
+		for junction: float in [1652.12, 1762.46]:
+			for offset in [1.17, 2.61]:
+				_check(coverage.call(rails, junction, side * offset) == 1, "rail through %s" % junction)
+			_check(coverage.call(paint, junction, side * 8.2) == 0, "open Market junction at %s" % junction)
+			for across in [-8.1, -4.92, 0.0, 4.92, 8.1]:
+				_check(coverage.call(paint, junction + side * 11, across) == 0
+					and coverage.call(paint, junction + side * 12, across) == 0
+					and coverage.call(paint, junction + side * 14, across) == 0,
+					"no raised geometry over asphalt crossing at %s, offset %s" % [junction, across])
 
 
 func _test_downtown_clearance() -> bool:
@@ -908,6 +1016,7 @@ func _test_streaming() -> void:
 			hit = space.intersect_ray(ray)
 		_check(not hit.is_empty() and absf(hit.position.y - y) < 0.04, "Jolt seam at %s" % x)
 	slab.free()
+	_test_market_boulevard()
 	_test_birds()
 	world.focus = Vector2(-2740, -800)
 	_check(await _wait_for_district("golden_gate_marina"), "prefetch Marina")
@@ -931,6 +1040,170 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+
+
+func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
+	var gaps := [INF, INF, INF, INF]
+	for vertex in vertices:
+		var wheel := int(vertex.x > 0) + 2 * int(vertex.z > 0)
+		var tire := pose * vertex
+		var gap := tire.y - world.ground_height(Vector2(tire.x, tire.z))
+		gaps[wheel] = minf(gaps[wheel], gap)
+	for gap: float in gaps:
+		_check(absf(gap) < 0.025, "all tires on pavement: %.3f m at %s" % [gap, pose.origin])
+
+
+func _test_parked_hatch(parking: CurbParking) -> void:
+	var source := parking.MODELS[0].instantiate()
+	var shell := source.get_node_or_null("Coachwork") as MeshInstance3D
+	var parked: Mesh = parking._meshes[0]
+	if not shell:
+		shell = source.find_children("*", "MeshInstance3D", true, false)[0]
+	_check(parked != shell.mesh, "parked paint leaves the shared hatchback intact")
+	var painted := 0
+	for i in shell.mesh.get_surface_count():
+		var original := shell.get_active_material(i)
+		var material := parked.surface_get_material(i)
+		if material is ShaderMaterial:
+			painted += 1
+			_check(original is StandardMaterial3D and (shell.mesh.get_surface_count() == 1
+				or original.resource_name == "Enamel"), "only hatchback paint changes")
+		else:
+			_check(material == original, "keep original parked trim and lamp emission: " + original.resource_name)
+	_check(painted == 1, "one painted hatchback surface")
+	if source.has_node("Wheel0"):
+		var wheel: MeshInstance3D = source.get_node("Wheel0")
+		_check(parked.surface_get_material(parked.get_surface_count() - 1) == wheel.get_active_material(0),
+			"wheels keep their original material")
+	source.free()
+
+
+func _test_parking() -> void:
+	var parking := world.get_node("CurbParking") as CurbParking
+	_test_parked_hatch(parking)
+	var tires := {}
+	for i in parking.MODELS.size():
+		var contact := PackedVector3Array()
+		var mesh: Mesh = parking._meshes[i]
+		for surface in mesh.get_surface_count():
+			for raw: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				var vertex := parking._offsets[i] * raw
+				if vertex.y < 0.08:
+					contact.append(vertex)
+		tires[parking._shapes[i]] = contact
+	var blocks := {
+		Vector2(-2379.98, -147.56): Vector2(-2397.60, -253.34), # Polk
+		Vector2(-2177.25, -716.55): Vector2(-2194.49, -819.92), # Hyde
+	}
+	for start: Vector2 in blocks:
+		var north := start.direction_to(blocks[start])
+		var length := start.distance_to(blocks[start])
+		world.focus = start + north * 50
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var space := world.get_world_3d().direct_space_state
+		var models := {}
+		var sides := Vector2i.ZERO
+		var sample := Vector3.ZERO
+		var shapes := 0
+		var cars := 0
+		for tile: StaticBody3D in parking.get_children():
+			for row: MultiMeshInstance3D in tile.get_children():
+				var batch := row.multimesh
+				_check(row.material_override == null, "paint must not replace trim and lights")
+				_check(batch.use_custom_data, "per-car paint enabled")
+				cars += batch.instance_count
+			# Headless MultiMesh reads return identity. Inspect the matching Jolt poses.
+			for id in tile.get_shape_owners():
+				shapes += 1
+				var pose := tile.shape_owner_get_transform(id)
+				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
+				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var ground := base.origin
+				var p := Vector2(ground.x, ground.z)
+				var along := (p - start).dot(north)
+				var lateral := north.cross(p - start)
+				if along < 0 or along > length or absf(lateral) > 7:
+					continue
+				_check(minf(along, length - along) > 13 and absf(lateral) > 4.2, "clear lanes and junctions")
+				var nose := -pose.basis.z
+				_check(Vector2(nose.x, nose.z).dot(north) * signf(lateral) > 0.94, "right-hand parking")
+				_check(absf(ground.y - world.ground_height(p)) < 0.12, "car on grade")
+				_check(absf(pose.basis.x.y) < 0.045, "parked level across curb")
+				_check_tires(tires[shape], base)
+				sides[int(lateral > 0)] += 1
+				models[shape] = true
+				sample = pose.origin
+		_check(sides.x >= 4 and sides.y >= 4 and models.size() >= 3, "varied occupied curbs")
+		_check(parking.get_child_count() <= 49 and cars == shapes, "bounded, one collider per car")
+		var ray := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 2, sample, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and parking.is_ancestor_of(hit.collider), "parked car blocks movement")
+		world.focus = Vector2(400, -3000)
+		await process_frame
+		await physics_frame
+		await physics_frame
+		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")
+	await _test_curb_restrictions(parking, tires)
+
+
+func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
+	const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+	const COLUMBUS := Vector2(-1365.14, -638.78)
+	const FRONTAGE := Rect2(31.5, 8, 48, 18)
+	const HYDE := Vector2(-2134.09, -457.76)
+	const MISSION := Vector2(-2144, 3277)
+	const BREAKWATER := Vector2(-6548, -1294)
+	for focus in [COLUMBUS, HYDE, MISSION, BREAKWATER]:
+		world.focus = focus
+		await process_frame
+		await process_frame
+		var nearby := 0
+		var runs := Vector3i.ZERO
+		for tile: StaticBody3D in parking.get_children():
+			for id in tile.get_shape_owners():
+				var pose := tile.shape_owner_get_transform(id)
+				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
+				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var p := Vector2(base.origin.x, base.origin.z)
+				if focus == BREAKWATER:
+					_check(p.distance_to(Vector2(-6555, -1301)) >= 9, "West Beach EV exit clear")
+					_check(p.distance_to(Vector2(-6521, -1237)) >= 9, "Presidio EV exit clear")
+					if p.distance_to(focus) <= 20:
+						_check(p.y < -1301, "off Breakwater promenade")
+						_check_tires(tires[shape], base)
+						nearby += 1
+					continue
+				if p.distance_to(focus) > (85 if focus == COLUMBUS else 48):
+					continue
+				nearby += 1
+				if focus == COLUMBUS:
+					var delta := p - COLUMBUS
+					var local := Vector2(delta.dot(Streets.EAST), -delta.dot(Streets.HYDE))
+					_check(not FRONTAGE.grow(2.75).has_point(local), "east lot and ramp clear")
+					_check(p.distance_to(Vector2(-1337.82, -647.90)) >= 9, "Union EV approach clear")
+				elif focus == MISSION:
+					var local := (p - Vector2(-2145.884, 3264.677)).rotated(0.082)
+					_check(not Rect2(7.5, 6, 11, 3).has_point(local), "red curb opposite Colibrí clear")
+					_check(p.distance_to(Vector2(-2153.51, 3272.79)) >= 9, "Mission EV approach clear")
+				else:
+					var offset := (p - Streets.TOP).dot(Streets.EAST)
+					if absf(offset) > 6:
+						continue
+					var along := (p - HYDE).dot(Streets.HYDE)
+					var run := roundi(along / 19)
+					_check(absf(absf(offset) - 4.45) < 0.05, "aligned with Hyde cable-car deck")
+					_check(absf(along - run * 19) < 4.5, "clear of Hyde crossings and red curbs")
+					_check((offset > 0) == (run == 0), "opposite the side street")
+					_check_tires(tires[shape], base)
+					if absi(run) <= 1:
+						runs[run + 1] += 1
+		_check(nearby > 0, "parking streamed near %s" % focus)
+		if focus == BREAKWATER:
+			_check(nearby >= 2, "two parked cars within 20 m of Breakwater spawn")
+		if focus == HYDE:
+			_check(runs.x >= 1 and runs.y >= 1 and runs.z >= 1, "all three continuous curbs occupied")
 
 
 func _test_soma_blocks(district: Node3D) -> void:
@@ -1009,7 +1282,44 @@ func _test_terrain(data: CityData) -> void:
 	for z in range(0, CityData.CELL, Terrain.STRIP_ROWS * CityData.STEP):
 		for offset in [-0.01, 0.0, 0.01]:
 			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
+	if not data.osm:
+		await _test_optica_court(terrain, data)
 	terrain.free()
+
+
+func _test_optica_court(terrain: Terrain, data: CityData) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const JUNCTION := Vector2(-2302.13, 2470.63)
+	var along := Vector2(-2243.64, 2411.68).direction_to(JUNCTION)
+	var walk := JUNCTION + along * 8.5
+	terrain.stream(data, walk)
+	var blocks := Blocks.new()
+	blocks.bake(data, data.footprints_in_cell(Vector2i(-10, 9)))
+	var wings := 0
+	for frontage in blocks.frontages:
+		if frontage.courtyard.has_area() and frontage.court_upper < frontage.top:
+			wings += 1
+	_check(wings == 2, "both Óptica wings have ground-floor court frontage")
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var space := terrain.get_world_3d().direct_space_state
+	for offset in range(-9, 10):
+		var curb := walk - along.orthogonal() * offset
+		_check_ground(space, data, curb)
+		var start := Vector3(curb.x, data.height_at(curb) + 1, curb.y)
+		var end := start + Vector3(along.x, 0, along.y) * 14
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+		_check(hit.is_empty(), "clear view into Óptica court at %s" % curb)
+		_check_ground(space, data, curb + along * 14)
+	for pair in [[Vector2(-2321, 2490), Vector2(-2321, 2498)],
+			[Vector2(-2346, 2482), Vector2(-2356, 2482)]]:
+		var y := data.height_at(pair[0]) + 1
+		var start := Vector3(pair[0].x, y, pair[0].y)
+		var end := Vector3(pair[1].x, y, pair[1].y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+		_check(hit.get("collider") == shell, "solid courtyard wall from %s" % start)
+	shell.free()
 
 
 func _test_terrain_paint(data: CityData) -> void:

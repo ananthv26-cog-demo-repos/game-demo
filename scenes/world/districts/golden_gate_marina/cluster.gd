@@ -25,6 +25,10 @@ func _ready() -> void:
 	if not lamps.is_empty():
 		world.clock.minute_changed.connect(_light_lamps)
 		_light_lamps(world.clock.weekday, world.clock.minute)
+	flush_batches()
+
+
+func flush_batches() -> void:
 	for key in batches:
 		var batch := MultiMesh.new()
 		batch.mesh = meshes[key[0]]
