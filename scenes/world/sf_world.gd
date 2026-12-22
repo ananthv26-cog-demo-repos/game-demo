@@ -22,6 +22,7 @@ var _loading: Dictionary[String, String] = {}
 var _twilight: Environment
 var _light_weights := Vector3.INF
 var _grass := preload("grass_steps.gd").new()
+var _tracks := preload("grass_tracks.gd").new()
 
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func _update_lighting(_day: int, _minute: int) -> void:
 
 func _exit_tree() -> void:
 	_grass.clear()
+	_tracks.clear()
 
 
 func _process(delta: float) -> void:
@@ -87,6 +89,7 @@ func _process(delta: float) -> void:
 		vehicle = player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
 		var pos := vehicle.global_position if is_instance_valid(vehicle) else player.global_position
 		focus = Vector2(pos.x, pos.z)
+	_tracks.advance(get_tree(), focus, delta)
 	$Birds.observer = vehicle if is_instance_valid(vehicle) else player
 	$Birds.in_vehicle = is_instance_valid(vehicle)
 	$Terrain.stream(data, focus)

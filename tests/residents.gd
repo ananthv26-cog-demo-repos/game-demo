@@ -514,6 +514,13 @@ func _check_contacts(world: Node3D) -> void:
 			"project along the grade normal")
 		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
 	var left := contacts.get_child(0) as Decal
+	var tracks := preload("res://scenes/world/grass_tracks.gd").new()
+	tracks.advance(self, Vector2.ZERO, 0.05)
+	var pressed := left.global_position
+	_check(tracks.remaining(pressed) > 1.0, "The resident's planted foot presses the grass")
+	_check(tracks.remaining(pressed + Vector3.UP) == 0, "No impression on another level")
+	tracks.advance(self, Vector2(3, 0), 0.05)
+	_check(tracks.remaining(pressed) > 1.0, "Impressions stay in place across streamed cells")
 	var planted := left.position
 	person._visual.turn_angle = PI / 4.8
 	person._visual.animate(0.1, 0, false, false)
@@ -542,6 +549,9 @@ func _check_contacts(world: Node3D) -> void:
 	_check(contacts.visible, "nearby contacts restored")
 	person.on_defeated()
 	_check(not contacts.visible, "no standing contacts during knockdown")
+	tracks.advance(self, Vector2.ZERO, 2.0)
+	_check(tracks.remaining(pressed) == 0, "The old footprint recovers after the resident leaves")
+	tracks.clear()
 	person.free()
 	ramp.free()
 	camera.free()

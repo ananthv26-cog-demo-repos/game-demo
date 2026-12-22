@@ -1,10 +1,21 @@
 global uniform mat4 grass_steps;
 global uniform mat4 grass_axes;
+global uniform sampler2D grass_tracks : filter_linear, repeat_disable;
+global uniform vec4 grass_region;
 
 // xy: lay direction in the horizontal plane; z: compression. Short blades
 // take a shoe-shaped impression; taller blades brush against the lower leg.
 vec3 grass_pressure(vec3 p, float reach) {
 	vec3 result = vec3(0.0);
+	vec2 tracks_uv = (p.xz - grass_region.xy) * grass_region.z;
+	if (min(tracks_uv.x, tracks_uv.y) > 0. && max(tracks_uv.x, tracks_uv.y) < 1.) {
+		vec4 track = textureLod(grass_tracks, tracks_uv, 0.);
+		float remaining = track.w - grass_region.w;
+		if (remaining > 0. && abs(p.y - track.z) < .32) {
+			float weight = smoothstep(0., 1.6, remaining);
+			result = vec3(track.xy, mix(weight * weight, sqrt(weight), min(1., reach * 3.)));
+		}
+	}
 	for (int i = 0; i < 4; i++) {
 		vec4 sole = grass_steps[i];
 		vec3 d = p - sole.xyz;

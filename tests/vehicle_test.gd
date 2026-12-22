@@ -37,6 +37,7 @@ func _run() -> void:
 	_visuals()
 	_rounded_lane()
 	_headlights()
+	await _tire_tracks()
 	await _doors()
 	await _impact_recovery()
 	await _road_weather()
@@ -56,6 +57,50 @@ func _run() -> void:
 		OS.delay_msec(120)
 		await process_frame
 	quit(int(failed))
+
+
+func _tire_tracks() -> void:
+	var tracks := preload("res://scenes/world/grass_tracks.gd").new()
+	const Dynamics := preload("res://scenes/vehicles/ev_dynamics.gd")
+	var car: Dynamics = CAR.instantiate()
+	car.position.z = 20
+	car.freeze = false
+	root.add_child(car)
+	for i in 12:
+		await physics_frame
+	var focus := Vector2(0, 20)
+	tracks.advance(self, focus, 0.05)
+	for offset: Vector3 in car.REST:
+		_check(tracks.remaining(car.to_global(offset)) > 1.0, "Grounded tire presses grass")
+	_check(tracks.remaining(car.position) == 0.0, "Grass between tires stays upright")
+	var start := car.position
+	car.linear_velocity.z = 12
+	for i in 6:
+		await physics_frame
+	tracks.advance(self, focus, 0.1)
+	var mid := start.lerp(car.position, 0.5) + Vector3(car.TRACK, 0, car.REAR)
+	_check(tracks.remaining(mid) > 1.0, "Fast wheels leave an unbroken track")
+	car.position.y = 4
+	for i in 5:
+		await physics_frame
+	tracks.advance(self, focus, 2.0)
+	_check(tracks.remaining(mid) == 0 and tracks.remaining(car.to_global(car.REST[0])) == 0,
+		"Tracks fade and unloaded tires do not stamp")
+	car.free()
+	var driver := preload("res://scripts/core/traffic/street_driver.gd").new()
+	driver.setup(0, Color.WHITE)
+	driver.position = Vector3(-3, 0.035, 20)
+	root.add_child(driver)
+	tracks.advance(self, focus, 0.05)
+	var wheel: Node3D = driver.visuals.wheels[0]
+	var tread := wheel.global_position
+	tread.y = 0.0
+	_check(tracks.remaining(tread) > 1.0, "Street traffic presses at the tire, not the chassis")
+	driver.position.x += 6
+	tracks.advance(self, focus, 0.05)
+	_check(tracks.remaining(tread + 3 * Vector3.RIGHT) == 0, "No track across a traffic respawn")
+	driver.free()
+	tracks.clear()
 
 
 func _headlights() -> void:
