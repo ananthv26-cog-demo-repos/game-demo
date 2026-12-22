@@ -1,5 +1,7 @@
 extends RigidBody3D
 
+const Presets := preload("res://scripts/core/environment_presets.gd")
+
 # The chassis origin is on the road at design load. Jolt resolves body impacts;
 # the four contact patches supply suspension and tire forces at ground level.
 const TRACK := 0.89
@@ -27,6 +29,7 @@ var clearance := PackedFloat32Array([0, 0, 0, 0])
 var spin := PackedFloat32Array([0, 0, 0, 0])
 var slip := 0.0
 var lateral_slip := PackedFloat32Array([0, 0, 0, 0])
+var _road_wetness := 1.0
 var _spring := 50000.0
 var _drift_grip := 1.0
 var _boost_force := 2500.0
@@ -38,13 +41,22 @@ func _ready() -> void:
 	var lab := get_node("/root/TuningLab")
 	lab.tuning_changed.connect(_tune)
 	_tune(lab.get_state())
+	_road_wetness = Presets.road_wetness(get_world_3d().environment)
+	wetness = _road_wetness
+
+
+# Follow changes only, so a caller can still pin wetness for a test drive.
+func _process(_delta: float) -> void:
+	var road := Presets.road_wetness(get_world_3d().environment)
+	if road != _road_wetness:
+		_road_wetness = road
+		wetness = road
 
 
 func _tune(state: Dictionary) -> void:
 	_spring = maxf(state.vehicle.suspension_stiffness * 1000.0, 10000.0)
 	_drift_grip = state.vehicle.drift_grip
 	_boost_force = state.vehicle.boost_force
-	wetness = 1.0 if state.environment.preset == "sf_dusk_rain" else 0.0
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:

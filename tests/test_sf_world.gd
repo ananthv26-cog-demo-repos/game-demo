@@ -25,6 +25,8 @@ func _run() -> void:
 	root.add_child(environment)
 	root.add_child(sun)
 	world = SF.instantiate()
+	if not world.data.osm:
+		await _test_chispa_approach()
 	root.add_child(world)
 	_test_lighting(environment, sun)
 	environment.free()
@@ -37,9 +39,12 @@ func _run() -> void:
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+		_check(await _test_downtown_clearance(), "Downtown clearance sweep completed")
 	var data := world.data
 	world.free()
 	await _test_terrain(data)
+	if not data.osm:
+		await _test_terrain_paint(data)
 	print("SF world suite: %d checks, %d failures." % [checks, failures])
 	quit(int(failures > 0))
 
@@ -547,6 +552,53 @@ func _wait_for_district(id: String) -> bool:
 	return districts.has_node(id)
 
 
+func _test_chispa_approach() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const START := Vector2(-2243.64, 2411.68)
+	const END := Vector2(-2302.13, 2470.63)
+	# Use the actual cell shell before the ambient fleet streams in.
+	var blocks := Blocks.new()
+	blocks.build(world.data, world.data.footprints_in_cell(Vector2i(-9, 9)))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var stream := Traffic.new(world)
+	for kind in [0, 1]:
+		var pair: Array[Traffic.Driver] = []
+		for origin in [START, END]:
+			var destination := END if origin == START else START
+			for lane: PackedVector2Array in stream.exits[origin]:
+				if lane[-1] != destination:
+					continue
+				var car := Traffic.Driver.new()
+				stream._route(car, lane, 0)
+				car.setup(kind, Color.WHITE)
+				root.add_child(car)
+				car.place(world)
+				pair.append(car)
+		_check(pair.size() == 2, "both directions of the Chispa approach remain routed")
+		for tick in 720:
+			for car in pair:
+				if car.distance < car.stop_line:
+					car.advance(world, 1.0 / 60, 8.0)
+		for car in pair:
+			_check(car.distance >= car.stop_line, "opposing model %d clears Chispa: %s" % [kind, car.xz()])
+			car.free()
+	# Check all four frontages, including the opposing lane. The wall must
+	# remain solid beyond the 4 m half-road and 2 m of clear pavement.
+	var along := START.direction_to(END)
+	for station: float in [-20.0, -41.0, -61.0, 61.0]:
+		var center := START + along * absf(station)
+		var origin := Vector3(center.x, world.ground_height(center) + 1.0, center.y)
+		var normal := -along.orthogonal() * signf(station)
+		var ray := PhysicsRayQueryParameters3D.create(origin, origin + Vector3(normal.x, 0, normal.y) * 7, 1)
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		_check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 6.0,
+			"solid Chispa frontage behind sidewalk at signed station %s" % station)
+	stream.free()
+	shell.free()
+
+
 func _test_stop_offsets(stream: Traffic) -> void:
 	var car := Traffic.Driver.new()
 	# This bend east of Polk cuts inside the nominal setback by 5 mm.
@@ -627,6 +679,94 @@ func _test_traffic() -> void:
 	_test_stop_offsets(stream)
 
 
+func _test_downtown_clearance() -> bool:
+	world.focus = Vector2(-835, -138)
+	const DISTRICT := "downtown_embarcadero"
+	if not await _wait_for_district(DISTRICT):
+		return false
+	var district := world.get_node("Districts/" + DISTRICT)
+	await _stream_lots(district, [Vector2i(-4, -1), Vector2i(-3, -1), Vector2i(-3, -2)])
+	_sweep_lanes([
+		[Vector2(-862.45, -135.35), Vector2(-821.76, -170.51)],
+		[Vector2(-867.12, -163.07), Vector2(-821.76, -170.51)],
+		[Vector2(-891.97, -36.42), Vector2(-899.48, -88.2)],
+		[Vector2(-776.47, -238.18), Vector2(-680.85, -253.8)],
+		[Vector2(-680.85, -253.8), Vector2(-632.03, -261.78)],
+		[Vector2(-720.77, -218.46), Vector2(-704.66, -119.49)],
+		[Vector2(-771.67, -210.04), Vector2(-720.77, -218.46)],
+		[Vector2(-765.99, -361.73), Vector2(-774.99, -415.35)],
+		[Vector2(-718.64, -319.01), Vector2(-735.9, -421.73)],
+	])
+	var space := world.get_world_3d().direct_space_state
+	# Both sides must still have solid storefronts beyond the curb and sidewalk.
+	var corner := Vector2(-827.79, -141.38)
+	var axis := corner.direction_to(Vector2(-862.45, -135.35))
+	for along in [7.7, 19.0]:
+		var p: Vector2 = corner + axis * along
+		var start := Vector3(p.x, world.ground_height(p) + 1.2, p.y)
+		for side: int in [-1, 1]:
+			var end := start + Vector3(-axis.y, 0, axis.x) * (side * 10.0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+			_check(not hit.is_empty() and district.is_ancestor_of(hit.collider)
+					and start.distance_to(hit.position) >= 6.0,
+				"4 m half-road, 2 m sidewalk and solid facade from %s toward %s" % [start, end])
+
+	world.focus = Vector2(-1859.224, 1655.534)
+	await _stream_lots(district, [Vector2i(-8, 6), Vector2i(-7, 6)])
+	var west := Vector2(-1928.44, 1664.95)
+	var east := Vector2(-1784.07, 1641.4)
+	_sweep_lanes([[west, east], [east, west]])
+	var center := Geometry2D.get_closest_point_to_segment(Vector2(-1854.25, 1652.05), west, east)
+	var north := west.direction_to(east).orthogonal()
+	var origin := Vector3(center.x, world.ground_height(center) + 1.2, center.y)
+	var target := origin + Vector3(north.x, 0, north.y) * 18
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, target, 1))
+	_check(not wall.is_empty() and district.is_ancestor_of(wall.collider)
+			and origin.distance_to(wall.position) >= 8.1, "solid plaza structure beyond the sidewalk")
+	return true
+
+
+func _stream_lots(district: Node, cells: Array[Vector2i]) -> void:
+	var deadline := Time.get_ticks_msec() + 10000
+	for cell in cells:
+		while not district.blocks.tiles.has(cell) and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_check(district.blocks.tiles.has(cell), "streamed Downtown lots at %s" % cell)
+	await physics_frame
+	await physics_frame
+
+
+func _sweep_lanes(pairs: Array) -> void:
+	var stream: Traffic = world.get_node("StreetTraffic")
+	stream.rng.seed = 2084
+	var ev := preload("res://scenes/vehicles/hover_car.tscn").instantiate()
+	root.add_child(ev)
+	var body: CollisionShape3D = ev.get_node("Body")
+	var driver := Traffic.Driver.new()
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body.shape
+	query.collision_mask = 1 # Only static world geometry, not stopped traffic.
+	var space := world.get_world_3d().direct_space_state
+	for pair in pairs:
+		var found := false
+		for lane: PackedVector2Array in stream.exits.get(pair[0], []):
+			if lane[-1] != pair[1]:
+				continue
+			found = true
+			stream._route(driver, lane, 0.0)
+			var length := driver.path.get_baked_length()
+			for i in ceili(length * 4) + 1:
+				driver.distance = minf(i * 0.25, length)
+				driver.place(world)
+				query.transform = driver.transform * body.transform
+				if not space.intersect_shape(query, 1).is_empty():
+					_check(false, "EV blocked at %s on %s" % [driver.xz(), lane])
+					break
+		_check(found, "retained Downtown traffic lane %s" % [pair])
+	driver.free()
+	ev.free()
+
+
 func _test_streaming() -> void:
 	var terrain := world.get_node("Terrain")
 	_check(await _wait_for_district("downtown_embarcadero"), "spawn district")
@@ -681,8 +821,24 @@ func _test_terrain(data: CityData) -> void:
 	root.add_child(terrain)
 	terrain.stream(data, Vector2.ZERO)
 	var outer: Vector2i = terrain._pending.back()
+	_check(not terrain._tiles.has(outer), "distant geometry does not block the caller")
+	var deadline := Time.get_ticks_msec() + 5000
+	while not WorkerThreadPool.is_task_completed(terrain._job) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	terrain.stream(data, Vector2.ZERO)
+	_check(terrain._tiles.has(outer), "distant geometry becomes ready")
+	if not terrain._tiles.has(outer):
+		terrain.free()
+		return
 	var tile := terrain._tiles[outer]
-	_check(not tile.complete() and tile.get_child_count() == 1, "only one distant strip per frame")
+	_check(not tile.complete() and tile.get_child_count() == 1 and tile.get_child(0) is MeshInstance3D,
+		"distant mesh publishes without installing a strip on the same frame")
+	deadline = Time.get_ticks_msec() + 5000
+	while tile.get_child_count() == 1 and Time.get_ticks_msec() < deadline:
+		await process_frame
+		terrain.stream(data, Vector2.ZERO)
+	_check(not tile.complete() and tile.get_child_count() == 2, "one distant strip and a mesh before collision completion")
+	_check(tile.get_child(0) is MeshInstance3D and tile.get_child(1) is CollisionShape3D, "distant mesh publishes before collision completion")
 	var corner := Vector2(outer * CityData.CELL)
 	terrain.stream(data, corner)
 	_check(tile.complete(), "teleport finishes a partial tile synchronously")
@@ -706,6 +862,53 @@ func _test_terrain(data: CityData) -> void:
 		for offset in [-0.01, 0.0, 0.01]:
 			_check_ground(space, data, Vector2(-2018.5, -1024 + z + offset))
 	terrain.free()
+
+
+func _test_terrain_paint(data: CityData) -> void:
+	var terrain := Terrain.new()
+	var ground := ShaderMaterial.new()
+	ground.shader = preload("res://scenes/world/ground.gdshader")
+	terrain.material = ground
+	root.add_child(terrain)
+	var market := Vector2i(-2, 2)
+	var focus := Vector2(market * CityData.CELL)
+	terrain.stream(data, focus)
+	_check(terrain._tiles[market].complete() and _has_street_paint(terrain._tiles[market]),
+		"initial Market safety ring binds street paint synchronously")
+
+	for teleport in [false, true]:
+		var cell: Vector2i = terrain._pending.back()
+		var deadline := Time.get_ticks_msec() + 5000
+		while not terrain._tiles.has(cell) and Time.get_ticks_msec() < deadline:
+			await process_frame
+			terrain.stream(data, focus)
+		_check(terrain._tiles.has(cell), "distant painted tile publishes its mesh")
+		if not terrain._tiles.has(cell):
+			break
+		var tile := terrain._tiles[cell]
+		_check(not tile.complete() and tile.surface.material_override == ground,
+			"distant mesh uses base material while strips are pending")
+		if teleport:
+			focus = Vector2(cell * CityData.CELL)
+			terrain.stream(data, focus)
+		else:
+			var unpainted_until_complete := true
+			while not tile.complete() and Time.get_ticks_msec() < deadline:
+				await process_frame
+				terrain.stream(data, focus)
+				if not tile.complete():
+					unpainted_until_complete = unpainted_until_complete and tile.surface.material_override == ground
+			_check(unpainted_until_complete, "partly registered tile stays unpainted")
+		_check(tile.complete() and _has_street_paint(tile), "final strip binds street paint (teleport: %s)" % teleport)
+		var painted := tile.surface.material_override
+		terrain.stream(data, focus)
+		_check(tile.surface.material_override == painted, "completed tile does not rebind paint")
+	terrain.free()
+
+
+func _has_street_paint(tile: Terrain.Tile) -> bool:
+	var ground := tile.surface.material_override as ShaderMaterial
+	return ground.get_shader_parameter("streets") is Texture2D
 
 
 func _check_ground(space: PhysicsDirectSpaceState3D, data: CityData, at: Vector2) -> void:
