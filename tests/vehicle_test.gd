@@ -33,9 +33,11 @@ func _run() -> void:
 		trace.store_line("rounded,wet,tick,x,z,speed,steer,yaw_rate,camera_yaw,front_N,rear_N,front_travel,slip,gap,FL,FR,RL,RR")
 	_road(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 80)))
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
+	_visuals()
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
+	await _road_weather()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -51,12 +53,73 @@ func _run() -> void:
 	quit(int(failed))
 
 
+func _visuals() -> void:
+	var car = CAR.instantiate()
+	root.add_child(car)
+	var rig = car.get_node("Rig")
+	var rim: MeshInstance3D = rig.steering_wheel
+	var grip := Vector3(0.15, 0, 0)
+	var rest := rim.basis * grip
+	_check(rim.position.is_equal_approx(Vector3(0, 0.70, -1.005)), "Steering column centered on driver")
+	for angle: float in [-0.5, 0.0, 0.5]:
+		car.steering_angle = angle
+		rig._physics_process(0)
+		var expected := rest.rotated(Vector3(0, 0.39, 1).normalized(), angle)
+		_check((rim.basis * grip).is_equal_approx(expected), "Grip turns rigidly about the steering column")
+	car.free()
+	const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+	for kind in [0, 1]:
+		var first := Driver.new()
+		var second := Driver.new()
+		first.setup(kind, Color.RED)
+		second.setup(kind, Color.BLUE)
+		var parts := first.visuals
+		_check(parts.wheels[0].get_parent().has_node("Autopilot"), "Driverless traffic has a roof sensor")
+		var hill := Transform3D(HILL, Vector3.FORWARD)
+		parts.travel(Transform3D.IDENTITY, hill)
+		for wheel in parts.wheels:
+			_check(wheel.basis.x.is_equal_approx(Vector3.RIGHT) and not wheel.basis.is_equal_approx(Basis.IDENTITY),
+				"Straight rolling wheels on a grade")
+			_check_round_tire(wheel)
+		var bend := Transform3D(HILL * Basis(Vector3.UP, 0.08), Vector3.FORWARD * 2)
+		parts.travel(hill, bend)
+		_check(parts.wheels[0].basis.x.z < -0.1 and parts.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
+			"Only the front pair steers")
+		if kind == 1:
+			_check(parts.calipers[0].basis.y.is_equal_approx(Vector3.UP)
+				and parts.calipers[0].basis.x.is_equal_approx(parts.wheels[0].basis.x),
+				"Caliper steers without spinning")
+		parts.brake(true)
+		_check(parts.brake_light.emission_energy_multiplier > second.visuals.brake_light.emission_energy_multiplier,
+			"Brake light is independent of paint and other cars")
+		parts.brake(false)
+		_check(is_equal_approx(parts.brake_light.emission_energy_multiplier, second.visuals.brake_light.emission_energy_multiplier),
+			"Brake release restores the running light")
+		first.free()
+		second.free()
+
+
+func _check_round_tire(wheel: MeshInstance3D) -> void:
+	var tread := PackedVector3Array()
+	for surface in wheel.mesh.get_surface_count():
+		for vertex in wheel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if Vector2(vertex.y, vertex.z).length() > wheel.position.y - 0.01:
+				tread.append(vertex)
+	for step in 24:
+		var down := Vector3.DOWN.rotated(Vector3.RIGHT, step * TAU / 24)
+		var radius := 0.0
+		for vertex in tread:
+			radius = maxf(radius, down.dot(vertex))
+		_check(absf(radius - wheel.position.y) < 0.005, "Tread stays within 5 mm of ground through rotation")
+
+
 # Drive the actual surveyed triangles as well as the synthetic crest fixtures.
 func _survey_contact() -> void:
 	var data := preload("res://scenes/world/city_data.gd").new()
 	var terrain := preload("res://scenes/world/terrain.gd").new()
 	root.add_child(terrain)
 	var north := Vector2(-0.164, -0.986).normalized()
+	var east := north.orthogonal() * -1.0
 	var market := Vector2(-1, 1).normalized()
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
 	# peak travel (m), peak slip (m/s) and exit speed (m/s).
@@ -64,6 +127,11 @@ func _survey_contact() -> void:
 		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
 		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
 		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+		# Cross both zebra bands at Broadway/Polk and Chestnut/Fillmore.
+		[Vector2(-2399.41, -142.45), east, 0, 0.011, 0.466, 16.47],
+		[Vector2(-2374.87, -128.13), north, 0, 0.022, 0.454, 17.38],
+		[Vector2(-3679.77, -674.83), east, 0, 0.013, 0.456, 16.68],
+		[Vector2(-3652.6, -661.38), north, 0, 0.011, 0.453, 17.04],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]
@@ -172,6 +240,37 @@ func _crest(wet: bool, rounded: bool) -> float:
 	return minimum
 
 
+# The lab still reports its rainy default here, as it does when the city clock lights the road.
+func _road_weather() -> void:
+	const Presets := preload("res://scripts/core/environment_presets.gd")
+	var lab := root.get_node("TuningLab")
+	_check(lab.get_state().environment.preset == "sf_dusk_rain", "Lab preset stays rainy")
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	Presets.apply(sky, &"sf_midnight_neon")
+	root.add_child(sky)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 60)
+	car.freeze = false
+	root.add_child(car)
+	car.linear_velocity = Vector3(0, 0, -15)
+	for preset in [&"sf_midnight_neon", &"sf_dusk_rain", &"sf_golden_optimism"]:
+		Presets.apply(sky, preset)
+		lab.tuning_changed.emit(lab.get_state())
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var wet := float(preset == &"sf_dusk_rain")
+		_check(car.wetness == wet and Presets.road_wetness(sky.environment) == wet, "EV follows %s road" % preset)
+		_check(car.water.count(0.0) == (0 if wet else 4), "Tire water on %s road" % preset)
+	car.wetness = 1.0
+	await process_frame
+	await process_frame
+	_check(car.wetness == 1.0, "Pinned wetness holds until the road changes")
+	car.free()
+	sky.free()
+
+
 func _measure(wet: bool) -> Dictionary:
 	var seam := await _crest(wet, false)
 	var rounded := await _crest(wet, true)
@@ -236,6 +335,15 @@ func _impact_recovery() -> void:
 	for tick in 90:
 		await physics_frame
 	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
+	var replay := preload("res://tools/traffic_pilot.gd").new(car)
+	for tick in 45:
+		var demand := replay.pedal(car, 8.0)
+		if demand > 0:
+			Input.action_press("vehicle_accelerate", demand)
+		else:
+			Input.action_release("vehicle_accelerate")
+		await physics_frame
+	_check(not car.brake and car.linear_velocity.z < -2, "Replay releases and reapplies W after braking")
 	Input.action_release("vehicle_accelerate")
 	car.free()
 	pilot.free()
@@ -277,6 +385,8 @@ func _doors() -> void:
 	var car = CAR.instantiate()
 	car.position.z = 12
 	root.add_child(car)
+	_check(not car.get_node("Rig").visuals.wheels[0].get_parent().has_node("Autopilot"),
+		"Player coupe has no autonomous marker")
 	await physics_frame
 	await physics_frame
 	_check(not car.prompt.visible, "No prompt by bumper")
