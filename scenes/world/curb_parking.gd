@@ -24,6 +24,8 @@ var draw_distance := 175.0
 var _bytes := FileAccess.get_file_as_bytes("res://assets/city/parking.sfdata")
 var _index: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[Vector2i, StaticBody3D] = {}
+var _next_extra_id := -1
+var _extra: Dictionary[Vector2i, Array] = {}
 var _pending: Array[Vector2i] = []
 var _center := Vector2i.MAX
 var _meshes: Array[Mesh] = []
@@ -170,6 +172,12 @@ func _add_wheels(mesh: ArrayMesh, car: Node3D, shell: Transform3D) -> void:
 	wheels.commit(mesh)
 
 
+func add_space(p: Vector2, yaw: float, model: int, finish: int) -> void:
+	var key := Vector2i((p / CELL).floor())
+	_extra.get_or_add(key, []).append([p, yaw, model, Color(FINISHES[finish]).srgb_to_linear(), _next_extra_id])
+	_next_extra_id -= 1
+
+
 func _process(_delta: float) -> void:
 	var focus: Vector2 = get_parent().focus
 	var center := Vector2i((focus / CELL).floor())
@@ -183,7 +191,7 @@ func _process(_delta: float) -> void:
 		for x in range(-RADIUS, RADIUS + 1):
 			for z in range(-RADIUS, RADIUS + 1):
 				var key := center + Vector2i(x, z)
-				if _index.has(key) and not _active.has(key):
+				if (_index.has(key) or _extra.has(key)) and not _active.has(key):
 					_pending.append(key)
 		_pending.sort_custom(func(a, b): return _distance(a) > _distance(b))
 	# Immediate collision on arrival, amortize the distant rows while driving.
@@ -202,27 +210,30 @@ func _install(key: Vector2i) -> void:
 	var tile := StaticBody3D.new()
 	tile.collision_mask = 0
 	_active[key] = tile
-	var cursor := _index[key]
-	var count := _bytes.decode_u16(cursor)
+	var slots: Array = _extra.get(key, []).duplicate()
+	var cursor: int = _index.get(key, 0)
+	var count := _bytes.decode_u16(cursor) if _index.has(key) else 0
 	cursor += 2
 	var groups := [[], [], [], []]
 	for i in count:
-		if _vacancies.has(cursor):
-			cursor += STRIDE
-			continue
 		var p := Vector2(key * CELL) + Vector2(_bytes.decode_u16(cursor), _bytes.decode_u16(cursor + 2)) * 0.001
 		var yaw := _bytes.decode_s16(cursor + 4) * 0.0001
 		var model := _bytes[cursor + 6]
 		var color := Color(FINISHES[_bytes[cursor + 7]]).srgb_to_linear()
+		slots.append([p, yaw, model, color, cursor])
 		cursor += STRIDE
-		var pose := _on_grade(p, yaw, AXLES[model])
+	for slot in slots:
+		if _vacancies.has(slot[4]):
+			continue
+		var model: int = slot[2]
+		var pose := _on_grade(slot[0], slot[1], AXLES[model])
 		if pose == Transform3D.IDENTITY or pose.origin.y < -1.0 or pose.basis.y.y < 0.94:
 			continue
 		var space := Space.new()
-		space.id = cursor - STRIDE
+		space.id = slot[4]
 		space.model = model
 		space.pose = pose
-		space.color = color
+		space.color = slot[3]
 		groups[model].append(space)
 		var owner_id := tile.create_shape_owner(tile)
 		space.owner_id = owner_id

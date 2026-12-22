@@ -11,6 +11,9 @@ var _occupant: PlayerRig
 var _return_camera: Camera3D
 var _layers: Vector2i
 var _use := false
+var _getting_out := false
+var _flip := false
+var _blocked := false
 var _stopping := false
 var _backing := false
 var _last_speed := 0.0
@@ -32,6 +35,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("enter_exit_vehicle") and (driver or prompt.visible):
 		_use = true
 		get_viewport().set_input_as_handled()
+	elif driver and event.is_action_pressed("vehicle_flip"):
+		_flip = true
+		get_viewport().set_input_as_handled()
 
 
 func _physics_process(_delta: float) -> void:
@@ -40,13 +46,20 @@ func _physics_process(_delta: float) -> void:
 		if _occupant:
 			_occupant.steering_grip.steer(steering_angle)
 		_controls()
-		if _use and linear_velocity.length() < 0.75 and global_basis.y.y > 0.7:
-			for side in [-1.0, 1.0]:
-				var landing := door_landing(global_transform, side, driver, get_rid())
-				if landing.is_finite():
-					door_used.emit(side, false)
-					_release(landing, true)
-					break
+		if linear_velocity.length() >= 0.75:
+			_blocked = false
+		elif _flip and not _use and global_basis.y.y <= 0.7:
+			_blocked = not _right_car()
+		if _use:
+			_getting_out = true
+		if _getting_out:
+			# Keep the pedal direction so holding the brake cannot engage reverse.
+			_stopping = true
+			boost = false
+			brake = true
+			if linear_velocity.length() < 0.75:
+				_getting_out = false
+				_try_exit()
 	else:
 		var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 		prompt.visible = can_enter(player)
@@ -60,6 +73,44 @@ func _physics_process(_delta: float) -> void:
 			if _use:
 				_enter(player)
 	_use = false
+	_flip = false
+
+
+func driving_hint() -> String:
+	if _getting_out:
+		return "F   Get out   ·   Braking…"
+	if _blocked:
+		return "No room here   ·   F   Get out" + ("   ·   R   Flip car" if global_basis.y.y <= 0.7 else "")
+	return "F   Get out   ·   R   Flip car" if global_basis.y.y <= 0.7 else "F   Get out"
+
+
+func _right_car() -> bool:
+	var space := get_world_3d().direct_space_state
+	var body: CollisionShape3D = $Body
+	var center := body.global_position
+	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		center, center + Vector3.DOWN * 4.0, 1))
+	if ground.is_empty() or ground.normal.y < 0.74:
+		return false
+	var up: Vector3 = ground.normal
+	var forward := -global_basis.z.slide(up)
+	if forward.length_squared() < 0.01:
+		forward = up.cross(global_basis.x)
+	var pose := Transform3D(Basis.looking_at(forward, up), ground.position + up * 0.09)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body.shape
+	query.transform = pose * body.transform
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid(), driver.get_rid()]
+	if not space.intersect_shape(query, 1).is_empty():
+		return false
+	global_transform = pose
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sleeping = false
+	reset_physics_interpolation()
+	$Chase.follow()
+	return true
 
 
 func can_enter(player: CharacterBody3D) -> bool:
@@ -119,6 +170,14 @@ static func door_landing(pose: Transform3D, side: float, player: CharacterBody3D
 		step + Vector3.UP * 0.48, step + Vector3.DOWN * 0.65, 1))
 	if ground.is_empty() or ground.normal.y < 0.74 or not _clear(pose, ground.position, side, player, body):
 		return Vector3.INF
+	var query := _standing_space(player)
+	query.transform.origin = ground.position + Vector3.UP * 1.045
+	if not space.intersect_shape(query, 1).is_empty():
+		return Vector3.INF
+	return ground.position + Vector3.UP * 0.055
+
+
+static func _standing_space(player: CharacterBody3D) -> PhysicsShapeQueryParameters3D:
 	var query := PhysicsShapeQueryParameters3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.43
@@ -126,10 +185,48 @@ static func door_landing(pose: Transform3D, side: float, player: CharacterBody3D
 	query.shape = capsule
 	query.collision_mask = 15
 	query.exclude = [player.get_rid()]
-	query.transform.origin = ground.position + Vector3.UP * 1.045
-	if not space.intersect_shape(query, 1).is_empty():
-		return Vector3.INF
-	return ground.position + Vector3.UP * 0.055
+	return query
+
+
+func _try_exit() -> void:
+	if global_basis.y.y > 0.7:
+		for side in [-1.0, 1.0]:
+			var landing := door_landing(global_transform, side, driver, get_rid())
+			if landing.is_finite():
+				door_used.emit(side, false)
+				_release(landing, true)
+				return
+	var fallback := _emergency_landing()
+	_blocked = not fallback.is_finite()
+	if not _blocked:
+		_release(fallback, true)
+
+
+func _emergency_landing() -> Vector3:
+	# Rolled doors can point into the ground. Search around the chassis in world space.
+	var space := get_world_3d().direct_space_state
+	var center: Vector3 = $Body.global_position
+	var query := _standing_space(driver)
+	var path := _standing_space(driver)
+	path.exclude = [get_rid(), driver.get_rid()]
+	for radius in [2.0, 3.4, 5.0]:
+		for i in 12:
+			var step := center + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 12) * float(radius)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				step + Vector3.UP, step + Vector3.DOWN * 4.0, 1))
+			if hit.is_empty() or hit.normal.y < 0.74:
+				continue
+			query.transform.origin = hit.position + Vector3.UP * 1.045
+			if not space.intersect_shape(query, 1).is_empty():
+				continue
+			# Sweep back along the grade, including obstacles below waist height.
+			path.transform = query.transform
+			var normal: Vector3 = hit.normal
+			var offset := center - path.transform.origin
+			path.motion = offset - Vector3.UP * offset.dot(normal) / normal.y
+			if space.cast_motion(path)[0] >= 1.0:
+				return hit.position + Vector3.UP * 0.055
+	return Vector3.INF
 
 
 func _motorist() -> Motorist:
@@ -197,6 +294,8 @@ func _end_exit(player: CharacterBody3D) -> void:
 
 
 func _release(feet: Vector3, at_door := false) -> void:
+	_getting_out = false
+	_blocked = false
 	if _occupant:
 		_occupant.queue_free()
 		_occupant = null

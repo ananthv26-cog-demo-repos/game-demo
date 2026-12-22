@@ -189,8 +189,12 @@ func _take_traffic(space: TrafficSpace, car: Car) -> void:
 	var rig := TrafficRig.new()
 	car.add_child(rig)
 	if space.source:
-		rig.model = space.source.coach
+		rig.model = space.source.model
 		rig.visuals = space.source.visuals
+		# Driving takes over suspension from the traffic road fit.
+		rig.model.basis = Basis.from_scale(space.source.model_scale)
+		for i in 4:
+			rig.visuals.set_wheel_height(i, space.source.wheel_heights[i])
 		rig.model.reparent(rig, false)
 		space.source.get_parent().surrender(space.source)
 		space.source = null
