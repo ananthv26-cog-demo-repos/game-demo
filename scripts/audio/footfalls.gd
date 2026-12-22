@@ -38,7 +38,7 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 		voice.unit_size = 6.0 if local else 3.8
 		voice.panning_strength = 1.25
 		body.add_child(voice)
-		_voices.append(voice)
+		_voices.push_front(voice)
 	# Let the previous toe-off decay in place even as the actor runs past.
 	var source: AudioStreamPlayer3D = _voices.pop_front()
 	_voices.append(source)

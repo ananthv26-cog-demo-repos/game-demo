@@ -23,6 +23,8 @@ func _check(ok: bool, label: String) -> void:
 func _listen(mix: RefCounted, frames: int) -> void:
 	for i in frames:
 		await physics_frame
+		if mix._voices.size() == 2 and not mix._voices.front().stream:
+			_check(false, "both spatial sources used by the second step")
 		if mix._voices.is_empty() or mix._voices.back() == last:
 			continue
 		last = mix._voices.back()
