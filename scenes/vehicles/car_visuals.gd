@@ -22,6 +22,10 @@ func _init(model: Node3D, autonomous := false) -> void:
 		wheels.append(model.get_node("Wheel%d" % i))
 		calipers.append(model.get_node_or_null("Caliper%d" % i))
 	_radius = wheels[0].position.y * model.scale.y
+	if autonomous:
+		for wheel in wheels:
+			wheel.set_meta(&"tire_radius", _radius)
+			wheel.add_to_group(&"traffic_wheels")
 	_wheelbase = (wheels[2].position.z - wheels[0].position.z) * model.scale.z
 	var shell: MeshInstance3D = model.get_node("Coachwork")
 	if autonomous:
