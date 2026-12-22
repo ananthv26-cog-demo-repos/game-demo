@@ -20,11 +20,13 @@ var _loading: Dictionary[String, String] = {}
 @onready var _lighting := get_node_or_null("../Environment") as WorldEnvironment
 @onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
 var _twilight: Environment
-var _night := -1.0
+var _light_weights := Vector3.INF
 
 
 func _ready() -> void:
 	if _lighting and _sun and _lighting.environment == preload("res://scenes/world/sf_cyberpunk_environment.tres"):
+		if not _lighting.has_meta(&"tuning_sun"):
+			_lighting.set_meta(&"tuning_sun", _sun)
 		var exposure := _lighting.environment.tonemap_exposure
 		Presets.apply(_lighting, &"sf_midnight_neon", _sun)
 		_twilight = _lighting.environment
@@ -66,10 +68,10 @@ func _update_lighting(_day: int, _minute: int) -> void:
 		clock.minute_changed.disconnect(_update_lighting)
 		_twilight = null
 		return
-	var night := clock.night_fraction()
-	if not is_equal_approx(night, _night):
-		_night = night
-		Presets.twilight(_twilight, _sun, night)
+	var weights := Vector3(clock.night_fraction(), clock.daylight_fraction(), clock.sunset_fraction())
+	if weights != _light_weights:
+		_light_weights = weights
+		Presets.twilight(_twilight, _sun, weights.x, weights.y, weights.z)
 
 
 func _process(_delta: float) -> void:
@@ -127,12 +129,15 @@ func points_of_interest() -> Array[Dictionary]:
 		points.append({"name": d.landmark, "position": d.position})
 	points.append({"name": "Transamerica Pyramid", "position": Vector2(-706.093, -72.454)})
 	points.append({"name": "Salesforce Tower", "position": Vector2(-186.181, 521.701)})
+	points.append({"name": "Pacific Heights · Bay Walk", "position": CityData.BAY_WALK})
 	if clock.market_open():
 		points.append({"name": "Farmers Market", "position": CityData.MARKET})
 	return points
 
 
 func district_name_at(xz: Vector2) -> String:
+	if xz.distance_squared_to(CityData.BAY_WALK) < 140.0 * 140.0:
+		return "Pacific Heights"
 	return data.district_at(xz).get("name", "San Francisco Bay")
 
 

@@ -5,10 +5,12 @@ const Combat := preload("res://scripts/npc/melee_combat.gd")
 class Actor extends CharacterBody3D:
 	var controls_enabled := true
 	var swimming := false
+	var hands_free := true
 	var retaliates := true
 	var fighting := false
 	var defeated := false
 	var punches := 0
+	var impacts: Array[bool] = []
 	var incidents: Array[StringName] = []
 
 	func is_swimming() -> bool:
@@ -16,6 +18,12 @@ class Actor extends CharacterBody3D:
 
 	func set_controls_enabled(enabled: bool) -> void:
 		controls_enabled = enabled
+
+	func can_melee() -> bool:
+		return hands_free
+
+	func melee_impact(received: bool) -> void:
+		impacts.append(received)
 
 	func punch() -> void:
 		punches += 1
@@ -51,6 +59,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	await _check_contact()
 	var combat := Combat.new()
 	combat.npc_health_changed.connect(func(_npc, hp): hits.append(hp))
 	var police := Police.new()
@@ -70,7 +79,11 @@ func _run() -> void:
 	_strike()
 	await _frames(12)
 	player.swimming = false
-	_check(player.punches == 0, "no attacks when swimming or controls disabled")
+	player.hands_free = false
+	_strike()
+	await _frames(12)
+	player.hands_free = true
+	_check(player.punches == 0, "no attacks when swimming, hanging or controls disabled")
 	var wall := _box(Vector3(0, 1, -0.55), Vector3(4, 2, 0.1))
 	await physics_frame
 	var click := InputEventMouseButton.new()
@@ -104,10 +117,30 @@ func _run() -> void:
 	_strike()
 	await _frames(4)
 	npc.position.z = -3.0
+	other.position.z = -1.1
 	await _frames(28)
-	_check(hits.is_empty(), "moving away during windup evades attack")
+	_check(hits.is_empty() and player.impacts.is_empty(), "no retarget or impact when a bystander steps in")
+	player.position = Vector3.ZERO
+	other.position.z = 0.7
+	var departing := _actor(Vector3(0, 0, -1.1), &"npc")
+	await _frames(2)
+	_strike()
+	await _frames(4)
+	_check(combat._target == departing, "acquire opponent before despawn")
+	departing.free()
+	await _frames(28)
+	_check(hits.is_empty() and combat._target == null, "target can stream out during windup")
 	player.position = Vector3.ZERO
 	npc.position.z = -1.1
+	await _frames(2)
+	_strike()
+	await _frames(4)
+	_check(combat._target == npc, "acquire opponent before sidestep")
+	npc.position.x = 0.4
+	await _frames(28)
+	_check(hits.is_empty(), "a short sidestep evades the fist even inside the initial targeting cone")
+	player.position = Vector3.ZERO
+	npc.position.x = 0
 	other.position = Vector3(0.55, 0, -1.1)
 	_strike()
 	await _frames(12)
@@ -122,6 +155,7 @@ func _run() -> void:
 	other.position = Vector3(3, 0, 0)
 	await _frames(88)
 	_check(combat.player_health == 80, "opponent retaliates")
+	_check(player.impacts == [false, true], "one impact each for the hit and the undodged counter")
 	for i in 3:
 		_strike()
 		await _frames(34)
@@ -185,6 +219,40 @@ func _run() -> void:
 		"counter from a close stance when the approach is clear")
 	print("Melee suite: %d failures." % failures)
 	quit(int(failures != 0))
+
+
+func _check_contact() -> void:
+	var floor_body := _box(Vector3(0, -0.5, 0), Vector3(8, 1, 8))
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	root.add_child(player)
+	await _frames(4)
+	for outfit in ["casual", "climbing-suit"]:
+		_check(player.set_outfit(outfit), "load " + outfit)
+		var bones: Skeleton3D = player.rig.skeleton
+		var body := bones.find_children("*", "MeshInstance3D")[0] as MeshInstance3D
+		var original := body.mesh
+		for side in ["Right", "Left"]:
+			player.punch()
+			for frame in 30:
+				await physics_frame
+				if frame not in [7, 8]:
+					continue
+				var hand := bones.find_bone("mixamorig_" + side + "Hand")
+				var wrist: Vector3 = player.to_local(bones.global_transform * bones.get_bone_global_pose(hand).origin)
+				_check(absf(wrist.x) < 0.10 and wrist.z < -0.50 and wrist.y > 1.25,
+					"%s %s wrist lines up at contact: %s" % [outfit, side, wrist])
+		var bounds := body.mesh.get_aabb()
+		for side in ["Right", "Left"]:
+			var tip := bones.find_bone("mixamorig_" + side + "HandMiddle4")
+			var reach := absf(bones.get_bone_global_rest(tip).origin.x)
+			var edge := -bounds.position.x if side == "Right" else bounds.end.x
+			_check(edge < reach - 0.02 and bounds.size.x < original.get_aabb().size.x - 0.01,
+				"%s %s fingers tuck into guard" % [outfit, side])
+		_check(body.mesh.surface_get_material(0) == original.surface_get_material(0), "preserve outfit PBR")
+		await _frames(60)
+		_check(body.mesh == original, "return to the open hand mesh")
+	player.free()
+	floor_body.free()
 
 
 func _actor(at: Vector3, group: StringName) -> Actor:
