@@ -1,5 +1,6 @@
 extends "kit.gd"
 
+const Shuttle := preload("ferry_shuttle.gd")
 const PATINA := "285854"
 const CityData := preload("res://scenes/world/city_data.gd")
 const SIXTH := CityData.MARKET_SIXTH
@@ -64,7 +65,7 @@ func build(city: Node3D) -> void:
 	for i in range(-12, 13):
 		if i == 0:
 			continue
-		var p := Vector2(38, -39) + Vector2(0.59, 0.81) * (i * 12.0)
+		var p := Shuttle.MEDIAN + Shuttle.AXIS * (i * 12.0)
 		palm(p, 11 + cos(i * 1.75) * 2.1)
 		if abs(i) < 5:
 			var at := ground(p + Vector2(2.4, 3.25))
@@ -101,7 +102,41 @@ func build(city: Node3D) -> void:
 		hologram(high + Vector3.UP * 8, -0.785, 4.6, side < 0)
 		prop("coastal_transit_shelter", ground(p + Vector2(4, 4) * side), 2.34)
 		prop("neighborhood_newsrack", ground(p + Vector2(6, 6) * side), -0.8)
+	_waterfront_line()
 	finish()
+	parent.add_child(Shuttle.new(city))
+
+
+func _waterfront_line() -> void:
+	# Inlaid heads and flangeways, flush through the pedestrian crossing.
+	for i in range(Shuttle.NORTH - 6, Shuttle.SOUTH + 6):
+		for side in [-1, 1]:
+			var a := ground(Shuttle.point(i, side * 0.72))
+			var b := ground(Shuttle.point(i + 1, side * 0.72))
+			beam(a - Vector3.UP * 0.062, b - Vector3.UP * 0.062, 0.16, "342f2e")
+			beam(a - Vector3.UP * 0.01, b - Vector3.UP * 0.01, 0.084, "c2bfb8")
+	_ferry_stop(Shuttle.NORTH, "PLAZA NORTH")
+	_ferry_stop(Shuttle.PLAZA, "FERRY PLAZA")
+	_ferry_stop(Shuttle.SOUTH, "PLAZA SOUTH")
+
+
+func _ferry_stop(at: float, label: String) -> void:
+	var yaw := PI - Shuttle.AXIS.angle()
+	for i in range(-5, 5):
+		var a := ground(Shuttle.point(at + i, -1.9)) - Vector3.UP * 0.09
+		var b := ground(Shuttle.point(at + i + 1, -1.9)) - Vector3.UP * 0.09
+		beam(a, b, 0.24, "f8b941", STONE)
+	var foot := ground(Shuttle.point(at + 5.5, -2.9))
+	var top := foot + Vector3.UP * 3.35
+	beam(foot, top, 0.12, PATINA)
+	block(foot + Vector3.UP * 1.7, Vector3(0.18, 3.4, 0.18))
+	part(METAL, foot + Vector3.UP * 0.19, Vector3(0.32, 0.38, 0.32), PATINA, "round")
+	part(METAL, top, Vector3(2.3, 0.88, 0.12), PATINA, "box", Vector3(0, yaw, 0))
+	part(LIGHT, top + Vector3.UP * 0.44, Vector3(2.3, 0.045, 0.14), CYAN, "box", Vector3(0, yaw, 0))
+	for angle in [yaw, yaw + PI]:
+		var face := top + Basis(Vector3.UP, angle).z * 0.078
+		lettering(label, face + Vector3.UP * 0.13, 2.02, IVORY, angle)
+		lettering("F   /   HERITAGE SHUTTLE", face - Vector3.UP * 0.22, 1.95, AMBER, angle)
 
 
 func ground(p: Vector2) -> Vector3:

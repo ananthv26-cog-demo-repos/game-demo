@@ -22,6 +22,22 @@ hide the player, disable collisions and switch cameras; reverse on exit and call
 `set_controls_enabled(true)` to restore the camera. The wardrobe can call
 `set_outfit(id)` to change the rig; purchases and permissions belong to that module.
 
+## ARC-12 pulse sidearm
+
+Try the neighborhood with `godot --path . scenes/world/districts/north_beach_russian_hill/visit.tscn -- --square`.
+On foot, hold **right mouse** to aim in first person. Tap **left mouse** for a single pulse
+or hold for sustained fire. **R** recharges the 12-shot cell; stay aimed until it finishes.
+An amber X confirms a hit on a resident. Cover stops the pulse. Residents may flee
+or report shots to patrols in scenes with a wanted system.
+
+Hits use the resident's height and the shot's offset from the body centerline.
+Head hits take a resident down immediately. Torso hits stagger (40 damage),
+arm hits break a counterattack (20), and leg hits cause a five-second limp (25).
+Blood spray comes from the point of contact; nearby surface marks fade.
+
+Release **right mouse** to return to your previous third-person view and melee controls.
+Swimming, climbing, hitching and driving put the sidearm away.
+
 ## Climbing
 
 Run `godot --path . --script res://tests/wall_grip_test.gd -- --play` to try the west

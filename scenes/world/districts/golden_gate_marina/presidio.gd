@@ -136,7 +136,21 @@ func _ground() -> void:
 	add_child(floor_mesh)
 
 
+func _wild_oats() -> Mesh:
+	var oats: Mesh = meshes["Oats"].duplicate()
+	var source := oats.surface_get_material(0) as StandardMaterial3D
+	var material := ShaderMaterial.new()
+	material.shader = preload("wild_oats.gdshader")
+	material.set_shader_parameter("blades", source.albedo_texture)
+	material.set_shader_parameter("blade_normal", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	material.set_shader_parameter("meadow", soil.get_shader_parameter("meadow"))
+	oats.surface_set_material(0, material)
+	return oats
+
+
 func _plant() -> void:
+	meshes["Oats"] = _wild_oats()
 	var cover := preload("res://assets/city/cover.png").get_image()
 	for i in 14700:
 		var z := rng.randf_range(-1330, -811)

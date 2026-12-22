@@ -42,6 +42,7 @@ func _ready() -> void:
 	player.position = roads.at(start - Streets.HYDE * 1.83, 0.2)
 	player.rotation.y = 0.164 - (PI if square else PI / 2)
 	add_child(player)
+	add_child(preload("res://scripts/npc/melee_combat.gd").new())
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	var map := $SFWorld/DistrictMap as CanvasLayer
