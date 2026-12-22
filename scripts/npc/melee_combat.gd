@@ -9,11 +9,12 @@ const Feedback := preload("res://scripts/npc/melee_feedback.gd")
 const Shot := preload("res://scripts/npc/shot_impact.gd")
 const Fall := preload("res://scripts/npc/fall_pose.gd")
 const MAX_HEALTH := 100
-const STEP_RANGE := 1.35
+const STEP_RANGE := 1.85
 const STANCE_DISTANCE := 0.68
 const REACH := 0.90
 const HIT_WIDTH := 0.32
 const PLAYER_WINDUP := preload("res://scripts/animation/melee_pose.gd").CONTACT
+const TURN_SPEED := PI / 2.0 / (PLAYER_WINDUP * 0.65)
 const PLAYER_RECOVERY := 0.5
 const INPUT_BUFFER := 0.1
 const COUNTER_WINDUP := 0.48
@@ -98,6 +99,7 @@ var _opponents: Dictionary[int, Opponent] = {}
 var _cooldown := 0.0
 var _windup := 0.0
 var _step := Vector3.ZERO
+var _strike_yaw := 0.0
 var _target: CharacterBody3D
 var _respawn_time := 0.0
 var _requested := false
@@ -165,9 +167,11 @@ func _physics_process(delta: float) -> void:
 		_windup = PLAYER_WINDUP
 		_target = _select_target(STEP_RANGE)
 		_step = _attack_step(_target)
-		_player.punch()
+		_player.punch(PLAYER_WINDUP if _target else 0.0)
 		_feedback.swing(_player)
 	if _windup > 0.0:
+		if is_instance_valid(_target):
+			_player.global_rotation.y = rotate_toward(_player.global_rotation.y, _strike_yaw, TURN_SPEED * delta)
 		if not _step.is_zero_approx():
 			var collision := _player.move_and_collide(_step * (minf(delta, _windup) / PLAYER_WINDUP))
 			if collision and collision.get_angle() <= _player.floor_max_angle:
@@ -203,11 +207,11 @@ func _attack_step(target: CharacterBody3D) -> Vector3:
 		return Vector3.ZERO
 	var offset := target.global_position - _player.global_position
 	offset.y = 0
-	_player.look_at(_player.global_position + offset)
+	_strike_yaw = atan2(-offset.x, -offset.z)
 	var step := offset.limit_length(maxf(0.0, offset.length() - STANCE_DISTANCE))
 	var landing := _player.global_position + step
 	var floor_ray := PhysicsRayQueryParameters3D.create(
-		landing + Vector3.UP * 0.2, landing + Vector3.DOWN * 0.3, 1)
+		landing + Vector3.UP * 0.3, landing + Vector3.DOWN * 0.3, 1)
 	if _player.get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
 		return Vector3.ZERO
 	return step
@@ -227,7 +231,8 @@ func _select_target(reach: float) -> CharacterBody3D:
 		if not _eligible(npc):
 			continue
 		var distance := _player.global_position.distance_squared_to(npc.global_position)
-		if distance < nearest and _in_reach(_player, npc, reach):
+		# Turn to anyone in the forward half-circle, but keep actual contact narrow.
+		if distance < nearest and _in_reach(_player, npc, reach, 0.0):
 			target = npc
 			nearest = distance
 	return target
@@ -238,12 +243,12 @@ func _connects(attacker: CharacterBody3D, target: CharacterBody3D) -> bool:
 	return absf(attacker.global_basis.x.dot(offset)) <= HIT_WIDTH and _in_reach(attacker, target, REACH)
 
 
-func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float) -> bool:
+func _in_reach(attacker: CharacterBody3D, target: CharacterBody3D, reach: float, min_facing := 0.65) -> bool:
 	var offset := target.global_position - attacker.global_position
 	if absf(offset.y) > 0.55 or offset.length_squared() > reach * reach:
 		return false
 	offset.y = 0
-	if -attacker.global_basis.z.dot(offset.normalized()) < 0.65:
+	if offset.is_zero_approx() or -attacker.global_basis.z.dot(offset.normalized()) < min_facing:
 		return false
 	var chest := Vector3.UP * 1.25
 	var ray := PhysicsRayQueryParameters3D.create(attacker.global_position + chest,

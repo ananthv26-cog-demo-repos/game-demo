@@ -25,7 +25,7 @@ class Actor extends CharacterBody3D:
 	func melee_impact(received: bool) -> void:
 		impacts.append(received)
 
-	func punch() -> void:
+	func punch(_step_time := 0.0) -> void:
 		punches += 1
 
 	func begin_fight(_player: Node3D) -> bool:
@@ -60,6 +60,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _check_contact()
+	await _check_click_assist()
 	var combat := Combat.new()
 	combat.npc_health_changed.connect(func(_npc, hp): hits.append(hp))
 	var police := Police.new()
@@ -86,12 +87,7 @@ func _run() -> void:
 	_check(player.punches == 0, "no attacks when swimming, hanging or controls disabled")
 	var wall := _box(Vector3(0, 1, -0.55), Vector3(4, 2, 0.1))
 	await physics_frame
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	root.push_input(click)
-	click.pressed = false
-	root.push_input(click)
+	_click()
 	await _frames(30)
 	_check(hits.is_empty() and player.punches == 1, "wall and rear target both excluded")
 	_strike()
@@ -197,7 +193,7 @@ func _run() -> void:
 	var hill := _box(Vector3(20, 1.5, 0), Vector3(5, 1, 6))
 	hill.rotation.x = atan(0.18)
 	player.position = Vector3(20, 2.055, 0)
-	var uphill := _actor(Vector3(20, 2.253, -1.1), &"npc")
+	var uphill := _actor(Vector3(20, 2.379, -1.8), &"npc")
 	await _frames(3)
 	_strike()
 	await _frames(32)
@@ -219,6 +215,46 @@ func _run() -> void:
 		"counter from a close stance when the approach is clear")
 	print("Melee suite: %d failures." % failures)
 	quit(int(failures != 0))
+
+
+func _check_click_assist() -> void:
+	var floor_body := _box(Vector3(0, -0.5, 0), Vector3(8, 1, 8))
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	root.add_child(player)
+	player.camera.make_current()
+	var combat := Combat.new()
+	root.add_child(combat)
+	var npc := _actor(Vector3(0, 0, -2.2), &"npc")
+	npc.retaliates = false
+	var struck: Array[Node] = []
+	combat.npc_health_changed.connect(func(actor, _hp): struck.append(actor))
+	await _frames(5)
+	_click()
+	await _frames(32)
+	_check(struck.is_empty() and absf(player.position.z) < 0.01, "no lunge at distant pedestrians")
+
+	Input.action_press("move_forward")
+	await _frames(8)
+	npc.position = player.position + Vector3(1.7, 0, -0.45)
+	await physics_frame
+	_click()
+	await _frames(10)
+	_check(struck == [npc], "click while walking turns and steps into an off-center punch")
+	var contact: Vector3 = player.position
+	await _frames(22)
+	Input.action_release("move_forward")
+	_check(player.position.distance_to(contact) > 0.3, "walking resumes after contact")
+	await _frames(10)
+	player.rotation.y = 0
+	npc.position = player.position + Vector3.LEFT
+	await physics_frame
+	_click()
+	await _frames(12)
+	_check(struck == [npc, npc], "click reaches someone directly beside the player")
+	combat.free()
+	npc.free()
+	player.free()
+	floor_body.free()
 
 
 func _check_contact() -> void:
@@ -282,6 +318,15 @@ func _shape(body: PhysicsBody3D, size: Vector3, at: Vector3) -> void:
 	shape.shape.size = size
 	shape.position = at
 	body.add_child(shape)
+
+
+func _click() -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	click.pressed = false
+	root.push_input(click)
 
 
 func _strike() -> void:
