@@ -11,6 +11,7 @@ const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4c
 const EAST_ALLEY := [Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96)]
 const WEST_ALLEY := [Vector2(-2331.74, 3202.27), Vector2(-2338.96, 3111.43)]
 const CROSS_STREET := [Vector2(-2376.52, 3205.95), Vector2(-2331.74, 3202.27)]
+const SOUTH_CROSS_STREET := [Vector2(-2350.86, 3516.9), Vector2(-2155.54, 3500.82)]
 const SETBACK := 4.25 # Lane offset 1.85 m, half a car 1.07 m, then walking space.
 const TAPER := 4.5 # Keep the Flor de Sal sign bay wider than 1.95 m.
 
@@ -60,6 +61,15 @@ static func _street_outline(id: String, outline: PackedVector2Array) -> PackedVe
 			street = CROSS_STREET
 		"201006.0006040":
 			street = [CROSS_STREET[1], CROSS_STREET[0]]
+		"201006.0002424":
+			street = [Vector2(-2346.16, 3023.9), WEST_ALLEY[1]]
+		"201006.0018285":
+			street = [Vector2(-2300.92, 3427.09), Vector2(-2312.16, 3290.36)]
+		"201006.0003323", "201006.0014425", "201006.0162887", "201006.0158189", \
+		"201006.0019459", "201006.0147420", "201006.0022543", "201006.0066786":
+			street = SOUTH_CROSS_STREET
+		"201006.0011260", "201006.0022223", "201006.0003609", "201006.0002556":
+			street = [SOUTH_CROSS_STREET[1], SOUTH_CROSS_STREET[0]]
 		_:
 			return outline
 	var origin: Vector2 = street[0]

@@ -1047,9 +1047,12 @@ func _test_streaming() -> void:
 func _test_mission_frontages() -> void:
 	const CROSSING := Vector2(-2331.74, 3202.27)
 	const WEST := Vector2(-2376.52, 3205.95)
+	const SOUTH_WEST := Vector2(-2350.86, 3516.9)
+	const SOUTH_EAST := Vector2(-2155.54, 3500.82)
 	var district := world.get_node("Districts/soma_mission")
 	var deadline := Time.get_ticks_msec() + 10000
-	while not (district._cells.has(Vector2i(-9, 12)) and district._cells.has(Vector2i(-10, 12))):
+	while not district._cells.has_all([Vector2i(-9, 12), Vector2i(-10, 12),
+			Vector2i(-9, 13), Vector2i(-10, 13)]):
 		if Time.get_ticks_msec() >= deadline:
 			_check(false, "Mission storefronts streamed")
 			return
@@ -1068,6 +1071,10 @@ func _test_mission_frontages() -> void:
 		[CROSSING, Vector2(-2338.96, 3111.43), [25, 45]],
 		[CROSSING, WEST, [15]],
 		[WEST, CROSSING, [15]],
+		[Vector2(-2346.16, 3023.9), Vector2(-2338.96, 3111.43), [66]],
+		[Vector2(-2300.92, 3427.09), Vector2(-2312.16, 3290.36), [3]],
+		[SOUTH_WEST, SOUTH_EAST, [15, 47, 62, 111, 125, 140, 148, 165]],
+		[SOUTH_EAST, SOUTH_WEST, [15, 54, 105, 165]],
 	]:
 		stream._route(car, PackedVector2Array([route[0], route[1]]), 0)
 		for meter in ceili(car.path.get_baked_length()):
