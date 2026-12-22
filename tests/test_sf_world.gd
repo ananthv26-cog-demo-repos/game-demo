@@ -657,6 +657,14 @@ func _click_at(pixel: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func _test_teleport() -> void:
+	# The city bake reserves the Mission EV spawn. Occupy two bays for this test.
+	var corner := Vector2(-2173.89, 3278.97)
+	var east := corner.direction_to(Vector2(-2088.45, 3271.94))
+	var curb := Vector2(-east.y, east.x) * 4.65
+	var first_bay := corner + east * 24.5 + curb
+	var parking := world.get_node("CurbParking") as CurbParking
+	for offset in [0.0, 8.0]:
+		parking.add_space(first_bay + east * offset, -Vector2.UP.angle_to(east), 1, 0)
 	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
 	var start := Vector3(0, 0.1, 0)
 	player.position = start
@@ -689,15 +697,15 @@ func _test_teleport() -> void:
 			and player.camera.current and player.collision_layer == 2, "EV travel restores pedestrian")
 	var map := preload("res://scenes/ui/minimap.gd").new()
 	map._world = world
-	var east := Vector2(-2173.89, 3278.97).direction_to(Vector2(-2088.45, 3271.94))
-	_check(map._bay_occupied(Vector2(-2144.08, 3280.997), east, car), "stream parked cars before arrival")
+	_check(map._bay_occupied(first_bay, east, car), "stream parked cars before arrival")
 	var route := map.StreetRoute.new(world.get_node("StreetTraffic").exits, world.data)
-	var approach := Vector2(-2173.89, 3278.97) + east * 11
+	var approach := corner + east * 11
 	var occupied := map._bay_occupied.bind(car)
 	route.update(approach, world.waypoint, true, east, 0.1, 3.0, occupied)
 	_check(not route.path.is_empty(), "find a space beyond parked cars on 16th")
 	if not route.path.is_empty():
-		var bay_center: Vector2 = route.path[-1] + Vector2(-east.y, east.x) * 4.65
+		var bay_center: Vector2 = route.path[-1] + curb
+		_check(east.dot(bay_center - first_bay) > 8, "skip both occupied spaces on 16th")
 		_check(not occupied.call(bay_center, east), "selected bay is physically clear")
 		route.update(bay_center, world.waypoint, true, east, 0.1, 0.0, occupied)
 		_check(route.final_leg, "offer exit in the clear bay")
