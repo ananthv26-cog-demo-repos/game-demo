@@ -32,7 +32,7 @@ func _run() -> void:
 		await physics_frame
 		_crossing(span)
 		await _walk_onto_bridge()
-		await _follow_walks()
+		await _follow_walks(span)
 	if park:
 		_test_grass(park)
 		await _visit(park)
@@ -341,9 +341,18 @@ func _walk_onto_bridge() -> void:
 	player.free()
 
 
-func _follow_walks() -> void:
+func _follow_walks(span: Node3D) -> void:
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	root.add_child(player)
+	# The west bend flares away from a straight chord between approach samples.
+	var centerline := Vector3(82.55, 52.85, 1360.15)
+	var forward := (span.global_basis * Vector3(-0.714, 0, -1)).normalized()
+	var right := forward.cross(Vector3.UP)
+	var oblique := forward.rotated(Vector3.UP, deg_to_rad(15))
+	player.position = span.to_global(centerline) - right * 1.25
+	_check(player.camera.guide_forward(oblique, 0.016).dot(right) > 0, "Guide inward from the outer rail")
+	player.position = span.to_global(centerline) + right * 2.25
+	_check(player.camera.guide_forward(oblique, 0.016) == oblique, "Do not steer across the road railing")
 	var walks := get_nodes_in_group(&"elevated_walk")
 	_check(walks.size() == 2, "Both bridge sidewalks have paths")
 	for walk: Path3D in walks:

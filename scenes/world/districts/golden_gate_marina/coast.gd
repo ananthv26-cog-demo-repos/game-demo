@@ -63,23 +63,16 @@ func _bridge_walks(span: Node3D) -> void:
 				Vector2(300, 70.33), Vector2(500, 67.65), Vector2(700, 64.02),
 				Vector2(900, 59.51), Vector2(1100, 54.18)]:
 			points.append(Vector3(x, sample.y, sample.x))
-		var approach := [
-			Vector3(-7.84, 54.18, 1119.63), Vector3(-5.27, 54.18, 1155.21),
-			Vector3(-3.54, 54.18, 1173.92), Vector3(-0.35, 54.18, 1192.78),
-			Vector3(3.9, 54.18, 1211.44), Vector3(9.03, 54.18, 1230.13),
-			Vector3(15.44, 54.17, 1248.89), Vector3(23.22, 54.15, 1267.88),
-			Vector3(33.49, 54.1, 1286.91), Vector3(70.19, 53.43, 1341.82),
-			Vector3(109.98, 52.3, 1396.58), Vector3(137.42, 52.3, 1433.06),
-		] if side < 0 else [
-			Vector3(14.58, 54.18, 1116.6), Vector3(17.3, 54.18, 1153.48),
-			Vector3(18.9, 54.18, 1170.99), Vector3(21.85, 54.18, 1188.37),
-			Vector3(25.85, 54.18, 1205.93), Vector3(30.66, 54.18, 1223.47),
-			Vector3(36.62, 54.17, 1240.94), Vector3(43.66, 54.15, 1258.18),
-			Vector3(52.96, 54.1, 1275.38), Vector3(88.94, 53.43, 1329.15),
-			Vector3(100.99, 52.85, 1347.05),
-			Vector3(128.14, 52.3, 1383.09), Vector3(155.2, 52.3, 1419.07),
-		]
-		points.append_array(approach)
+		# Match every deck cross-section up to the pavement. Skipping a bend
+		# puts the path up to 0.8 m closer to the inner railing.
+		var approach := preload("bridge_traffic.gd").APPROACH
+		for i in approach.size() - 1:
+			var center: Vector3 = approach[i]
+			if center.z > 1430:
+				break
+			var previous: Vector3 = approach[i - 1] if i else Vector3(0, 54, 1100)
+			var outward := Vector3.UP.cross(approach[i + 1] - previous).normalized()
+			points.append(center + outward * x + Vector3.UP * 0.18)
 		# Keep the outer rail on the same side of each route.
 		if side < 0:
 			points.reverse()
