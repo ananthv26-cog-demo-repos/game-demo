@@ -112,6 +112,7 @@ static func rebuild(mesh: Mesh) -> void:
 	for surface in mesh.get_surface_count():
 		var data := RenderingServer.mesh_get_surface(mesh.get_rid(), surface)
 		data.erase("lods")
+		data.erase("blend_shape_data")
 		RenderingServer.free_rid(RenderingServer.mesh_create_from_surfaces([data]))
 
 
