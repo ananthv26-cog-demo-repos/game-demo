@@ -597,6 +597,54 @@ func _test_parking() -> void:
 		await physics_frame
 		await physics_frame
 		_check(parking.get_child_count() == 0 and space.intersect_ray(ray).is_empty(), "distant parking unloaded")
+	await _test_curb_restrictions(parking, tires)
+
+
+func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
+	const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+	const COLUMBUS := Vector2(-1365.14, -638.78)
+	const FRONTAGE := Rect2(31.5, 8, 48, 18)
+	const HYDE := Vector2(-2134.09, -457.76)
+	const MISSION := Vector2(-2144, 3277)
+	for focus in [COLUMBUS, HYDE, MISSION]:
+		world.focus = focus
+		await process_frame
+		await process_frame
+		var nearby := 0
+		var runs := Vector3i.ZERO
+		for tile: StaticBody3D in parking.get_children():
+			for id in tile.get_shape_owners():
+				var pose := tile.shape_owner_get_transform(id)
+				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
+				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
+				var p := Vector2(base.origin.x, base.origin.z)
+				if p.distance_to(focus) > (85 if focus == COLUMBUS else 48):
+					continue
+				nearby += 1
+				if focus == COLUMBUS:
+					var delta := p - COLUMBUS
+					var local := Vector2(delta.dot(Streets.EAST), -delta.dot(Streets.HYDE))
+					_check(not FRONTAGE.grow(2.75).has_point(local), "east lot and ramp clear")
+					_check(p.distance_to(Vector2(-1337, -643)) >= 9, "Union EV approach clear")
+				elif focus == MISSION:
+					var local := (p - Vector2(-2145.884, 3264.677)).rotated(0.082)
+					_check(not Rect2(7.5, 6, 11, 3).has_point(local), "red curb opposite Colibrí clear")
+					_check(p.distance_to(Vector2(-2153, 3279)) >= 9, "Mission EV approach clear")
+				else:
+					var offset := (p - Streets.TOP).dot(Streets.EAST)
+					if absf(offset) > 6:
+						continue
+					var along := (p - HYDE).dot(Streets.HYDE)
+					var run := roundi(along / 19)
+					_check(absf(absf(offset) - 4.45) < 0.05, "aligned with Hyde cable-car deck")
+					_check(absf(along - run * 19) < 4.5, "clear of Hyde crossings and red curbs")
+					_check((offset > 0) == (run == 0), "opposite the side street")
+					_check_tires(tires[shape], base)
+					if absi(run) <= 1:
+						runs[run + 1] += 1
+		_check(nearby > 0, "parking streamed near %s" % focus)
+		if focus == HYDE:
+			_check(runs.x >= 1 and runs.y >= 1 and runs.z >= 1, "all three continuous curbs occupied")
 
 
 func _test_terrain(data: CityData) -> void:
