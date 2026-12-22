@@ -7,6 +7,7 @@ const CELL := 256
 const CLOCK_TOWER := Vector2(101.145, -106.867)
 const FERRY_HALL := Vector2(115.313, -118.991)
 const MARKET := Vector2(46, -70)
+const MARKET_SIXTH := Vector2(-1360.01, 1367.78)
 const BAY_WALK := Vector2(-4321.45, 168.29)
 const DISTRICTS := preload("res://scenes/world/districts.json")
 
@@ -29,8 +30,11 @@ func _init() -> void:
 		districts.append(entry)
 	_heights = _unpack()
 	_cut_station_wells()
+	preload("districts/golden_gate_marina/tidal_basin.gd").restore(_heights, FRAME, STEP, SIDE)
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
+	if not osm:
+		_grade_block(Vector2(-2177.25, -716.55), Vector2(-2194.49, -819.92))
 	for route in network.transit:
 		transit.append(_path(route))
 	for line in network.roads:
@@ -48,6 +52,28 @@ func _init() -> void:
 		_file.get_32()
 		var length := _file.get_32()
 		_file.seek(_file.get_position() + length)
+
+
+# The Hyde park embankment bleeds into the surveyed road at 4 m resolution.
+# Preserve the climb, with a 2% crown and a blend into both junctions and lots.
+func _grade_block(start: Vector2, end: Vector2) -> void:
+	var axis := start.direction_to(end)
+	var length := start.distance_to(end)
+	var first := Vector2i(((start.min(end) - FRAME.position - Vector2.ONE * 16) / STEP).floor())
+	var last := Vector2i(((start.max(end) - FRAME.position + Vector2.ONE * 16) / STEP).ceil())
+	var grades: Dictionary[int, int] = {}
+	for z in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var delta := FRAME.position + Vector2(x, z) * STEP - start
+			var along := delta.dot(axis)
+			var lateral := absf(delta.cross(axis))
+			var weight := smoothstep(0, 11, minf(along, length - along)) * (1 - smoothstep(9, 16, lateral))
+			if weight > 0:
+				var bed := height_at(start + along * axis) - 0.02 * lateral
+				grades[2 * (x + z * SIDE)] = roundi(100 * lerpf(sample(x, z), bed, weight))
+	# Sample the original centerline before writing any grid point.
+	for offset in grades:
+		_heights.encode_s16(offset, grades[offset])
 
 
 func _cut_station_wells() -> void:
@@ -128,6 +154,12 @@ func district_at(xz: Vector2) -> Dictionary:
 		if Geometry2D.is_point_in_polygon(xz, district.boundary):
 			return district
 	return {}
+
+
+## Project the shared carriageway nodes onto Market from Steuart. The split at 1,562 m has no side street.
+static func market_junctions() -> Vector3:
+	var axis := MARKET_SIXTH.normalized()
+	return Vector3(axis.dot(Vector2(-1165.27, 1171.17)), axis.dot(Vector2(-1242.76, 1249.73)), MARKET_SIXTH.length())
 
 
 static func distance_to(xz: Vector2, boundary: PackedVector2Array) -> float:

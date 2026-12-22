@@ -2,12 +2,10 @@ extends Node3D
 
 const MODEL := preload("res://assets/models/drones/police_searchlight_drone.glb")
 const MOTOR := preload("res://scenes/audio/patrol_sound.tscn")
-const FINISH := preload("res://shaders/police_running_lights.gdshader")
+const Lights := preload("drone_lights.gd")
 const TURN := 2.8
 const FlightPath := preload("flight_path.gd")
 const RESPONSE_SPEED := 9.0
-# Centre of the under-nose hinge in the original mesh's coordinates.
-const PIVOT := Vector3(-0.505, -0.29, 0)
 
 var a: Vector2
 var b: Vector2
@@ -26,7 +24,7 @@ var _goal := Vector3.ZERO
 var _replan := 0.0
 var _slot := 0
 var _rejoin := 0.0
-var _paint := ShaderMaterial.new()
+var _lights: Lights
 var _phase := 0.0
 var _distance := 0.0
 var _speed := 4.7
@@ -73,30 +71,11 @@ func _ready() -> void:
 	model.scale *= 1.65
 	add_child(model)
 	var hull := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var maps := hull.get_active_material(0) as StandardMaterial3D
-	_paint.shader = FINISH
-	_paint.set_shader_parameter("paint", maps.albedo_texture)
-	_paint.set_shader_parameter("bump", maps.normal_texture)
-	_paint.set_shader_parameter("metal_rough", maps.metallic_texture)
-	_paint.set_shader_parameter("phase", _phase)
-	_paint.set_shader_parameter("pivot", PIVOT)
-	hull.material_override = _paint
-	hull.extra_cull_margin = 0.4
 	hull.visibility_range_end = 190.0
 	hull.visibility_range_end_margin = 30.0
 	hull.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	beam = model.find_children("*", "SpotLight3D", true, false)[0]
-	beam.light_color = Color("cce6ff")
-	beam.light_energy = 42.0
-	beam.light_volumetric_fog_energy = 14.0
-	beam.spot_range = 23.0
-	beam.spot_angle = 13.0
-	beam.spot_angle_attenuation = 1.2
-	beam.shadow_enabled = true
-	beam.distance_fade_enabled = true
-	beam.distance_fade_begin = 85.0
-	beam.distance_fade_shadow = 32.0
-	beam.distance_fade_length = 18.0
+	_lights = Lights.new(model, _phase)
+	beam = _lights.beam
 	motor = MOTOR.instantiate()
 	add_child(motor)
 	siren = AudioStreamPlayer3D.new()
@@ -191,7 +170,7 @@ func _respond(delta: float) -> void:
 	basis = Basis.from_euler(Vector3(-0.018 * _speed, yaw, _bank))
 	var forward := -global_basis.z
 	var scan := global_position + forward * 5.0 + Vector3.DOWN * 9.0
-	_aim(scan if returning else target, forward)
+	_aim(scan if returning else target)
 	if returning and global_position == _goal:
 		_trail.pop_back()
 		if _trail.is_empty():
@@ -226,13 +205,10 @@ func _physics_process(delta: float) -> void:
 		_rejoin -= delta
 	var sweep := heading.orthogonal() * sin(_phase * 1.24) * 4.5
 	var scan := _point(5.0) + sweep
-	_aim(Vector3(scan.x, _world.ground_height(scan), scan.y), forward)
+	_aim(Vector3(scan.x, _world.ground_height(scan), scan.y))
 	_distance = fposmod(_distance + _speed * delta, route.get_baked_length())
 
 
-func _aim(point: Vector3, forward: Vector3) -> void:
-	var aim := PIVOT.direction_to(beam.get_parent_node_3d().to_local(point))
-	_paint.set_shader_parameter("gimbal", Basis(Quaternion(Vector3.LEFT, aim)))
-	beam.position = PIVOT + aim * 0.34
-	beam.look_at(point, forward)
+func _aim(point: Vector3) -> void:
+	_lights.aim_at(point)
 	motor.pitch_scale = 0.88 + _speed * 0.023 + absf(_bank) * 0.16

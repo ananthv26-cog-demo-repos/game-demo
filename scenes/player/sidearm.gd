@@ -77,7 +77,7 @@ func holster() -> void:
 	$Overlay.hide()
 	hide()
 	player.rig.show()
-	camera.pitch = clampf(camera.pitch, -68, 22)
+	camera.set_follow_pitch(camera.pitch)
 	camera.fov = camera.base_fov
 
 
