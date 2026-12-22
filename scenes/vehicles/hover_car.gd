@@ -44,7 +44,8 @@ func _physics_process(_delta: float) -> void:
 		if _use:
 			_getting_out = true
 		if _getting_out:
-			throttle = 0
+			# Keep the pedal direction so holding the brake cannot engage reverse.
+			_stopping = true
 			boost = false
 			brake = true
 			if linear_velocity.length() < 0.75:

@@ -464,7 +464,7 @@ func _doors() -> void:
 	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
-	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
+	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 8))
 	await _press_f()
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
@@ -474,18 +474,24 @@ func _doors() -> void:
 	_check_driver(car, rig)
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
-	var other_wall := _road(Transform3D(Basis.IDENTITY, Vector3(1.6, 1, 12)), Vector3(0.2, 2, 2))
+	var other_wall := _road(Transform3D(Basis.IDENTITY, Vector3(1.6, 1, 12)), Vector3(0.2, 2, 8))
 	var bench := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 9.2)), Vector3(7, 0.5, 0.2))
-	var rail := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 14.4)), Vector3(7, 0.5, 0.2))
+	var rail := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 14.4)), Vector3(7, 0.5, 0.1))
 	await physics_frame
 	var landing: Vector3 = car._exit_point()
 	_check(not landing.is_finite() or (landing.z > 9.2 and landing.z < 14.4),
 		"Emergency exit must not cross a low barrier")
+	Input.action_press("vehicle_brake")
+	await _press_f()
+	for i in 10:
+		await physics_frame
+	_check(car.driver == player and car.brake and car.linear_velocity.length() < 0.2,
+		"Blocked F does not turn a held brake into reverse")
+	Input.action_release("vehicle_brake")
 	bench.free()
 	rail.free()
 	await _press_f()
-	_check(not car.driver and absf(player.position.z - 12) > 1.43,
-		"Clear both 2 m barriers with room for the player capsule: %s" % player.position)
+	_check(not car.driver and absf(player.position.z - 12) > 2.5, "Exit at a free end with both doors blocked")
 	other_wall.free()
 	wall.free()
 	car.free()
