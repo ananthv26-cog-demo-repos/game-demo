@@ -14,7 +14,7 @@ const PLAZAS := [
 ]
 const SHORE := [
 	Vector2(-6574, -1627), Vector2(-6558, -1434), Vector2(-6526, -1368),
-	Vector2(-5640, -1342), Vector2(-5200, -1315), Vector2(-4800, -1367),
+	Vector2(-5640, -1342), Vector2(-5260, -1120), Vector2(-5200, -1315), Vector2(-4800, -1367),
 	Vector2(-4550, -1250), Vector2(-4390, -1284),
 	Vector2(-2610, -1560), Vector2(-2210, -1887), Vector2(-1608, -1670), Vector2(-1100, -1520),
 	Vector2(108, -281), Vector2(201, -178), Vector2(287, -13), Vector2(470, 274)

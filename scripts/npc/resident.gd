@@ -3,11 +3,12 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const Voice := preload("res://scripts/npc/voice.gd")
+const CityDialogue := preload("res://scripts/npc/city_dialogue.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
-enum State { ROUTINE, TALK, LISTEN, WARN, FLEE, RECOVER, FIGHT, DOWN }
+enum State { ROUTINE, TALK, LISTEN, WARN, FLEE, RECOVER, FIGHT, DOWN, SOCIAL }
 
 var role: String
 var temperament: String
@@ -28,8 +29,16 @@ var _focus := false
 var _returning := false
 var _pause := 0.0
 var _walk_speed := 0.0
+var _passing := preload("res://scripts/npc/passing.gd").new()
 var _until := 0.0
 var _source: Vector3
+var _listener: Node3D
+var _speaking := false
+var _social_rest := 0.0
+var exchanged := false
+var _away := false
+var _close_time := 0.0
+var _asked_for_room := false
 var _shove := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
 var _limp := 0.0
@@ -42,12 +51,16 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
+	var recordings: Dictionary
 	if profile[4] is Dictionary:
-		voice = Voice.new(profile[4])
-		add_child(voice)
-		_lines = voice.recordings.keys()
+		recordings = profile[4]
+		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
+		recordings = CityDialogue.resident(profile[0], _lines[0])
+	if not recordings.is_empty():
+		voice = Voice.new(recordings)
+		add_child(voice)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -88,6 +101,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Keep a reply above the speaker when a different prompt takes the panel.
+	if state == State.TALK and panel:
+		_caption.visible = not panel.visible and voice.stream != null
 	if not _caption.visible:
 		return
 	var lens := get_viewport().get_camera_3d()
@@ -103,7 +119,7 @@ func _process(_delta: float) -> void:
 	var bounds := _caption.get_aabb().size
 	var corner := anchor + (lens.global_basis.x * bounds.x + lens.global_basis.y * bounds.y) * 0.5
 	var margin := (lens.unproject_position(corner) - center).abs() + Vector2.ONE * 10
-	var visible_reply := state == State.TALK and frame.intersects(Rect2(center - margin, margin * 2))
+	var visible_reply := speaking() and frame.intersects(Rect2(center - margin, margin * 2))
 	if (not visible_reply and not frame.has_point(center)) or margin.x * 2 > frame.size.x or margin.y * 2 > frame.size.y:
 		_caption.transparency = 1.0
 		return
@@ -147,19 +163,20 @@ func can_witness(at: Vector3) -> bool:
 
 
 func can_talk(player: Node3D) -> bool:
-	return state in [State.ROUTINE, State.TALK, State.RECOVER] and is_visible_in_tree() \
+	return state in [State.ROUTINE, State.TALK, State.RECOVER, State.SOCIAL] and is_visible_in_tree() \
 		and global_position.distance_to(player.global_position) <= 2.6 and _clear(player.global_position)
 
 
 func prompt(active: bool) -> void:
 	_focus = active
-	if panel and state in [State.ROUTINE, State.TALK]:
-		if state == State.ROUTINE:
+	var available := state == State.ROUTINE or (state == State.SOCIAL and not _speaking)
+	if panel and (available or state == State.TALK):
+		if available:
 			subtitle.text = "E  ·  Talk to " + str(name)
 			_caption.hide()
 		panel.visible = active
 		return
-	if state == State.ROUTINE:
+	if available:
 		_caption.text = "E  ·  Talk to " + str(name)
 		_caption.visible = active
 
@@ -168,6 +185,8 @@ func interact(player: Node3D) -> String:
 	if not can_talk(player):
 		return ""
 	_source = player.global_position
+	_listener = player
+	_away = false
 	var id := player.get_instance_id()
 	var line: String = _lines[1 if memory.has(id) else 0]
 	if memory.get(id, "") == "violent":
@@ -182,6 +201,77 @@ func interact(player: Node3D) -> String:
 		memory[id] = "met"
 	_say(State.TALK, line, 3.6)
 	return line
+
+
+func speaking() -> bool:
+	return state == State.TALK or (state == State.SOCIAL and _speaking)
+
+
+func social_anchor() -> Node3D:
+	if role in ["friend", "regular"] and get_parent().is_in_group(&"interior_room"):
+		return get_parent()
+	return null
+
+
+func available_for_chat(player: Node3D) -> bool:
+	return state == State.ROUTINE and _social_rest <= 0 and is_visible_in_tree() \
+		and memory.get(player.get_instance_id(), "") not in ["theft", "violent"]
+
+
+func track_visit(player: Node3D) -> void:
+	var distance := global_position.distance_to(player.global_position)
+	if distance > 10.0:
+		exchanged = false
+	if distance > 6.0 and memory.get(player.get_instance_id()) == "met":
+		_away = true
+	if distance > 1.5:
+		_asked_for_room = false
+	if not _focus:
+		_close_time = 0.0
+
+
+func acknowledge(player: Node3D, elapsed: float) -> bool:
+	if not available_for_chat(player):
+		_close_time = 0.0
+		return false
+	if global_position.distance_to(player.global_position) < 0.85 and not _asked_for_room:
+		_close_time += elapsed
+		if _close_time > (0.6 if temperament in ["wary", "restless"] else 1.1):
+			_asked_for_room = true
+			_away = false
+			_social_rest = 12.0
+			address(player, "Give me a little room, please.", 2.4)
+			return true
+	else:
+		_close_time = 0.0
+		if _away and can_witness(player.global_position):
+			_away = false
+			_social_rest = 10.0
+			address(player, "Oh, hey again!", 1.6)
+			return true
+	return false
+
+
+func address(person: Node3D, line: String, duration: float, hold := 0.0) -> float:
+	_listener = person
+	_source = person.global_position
+	_speaking = not line.is_empty()
+	_say(State.SOCIAL, line, duration)
+	prompt(_focus)
+	var length := _until
+	_until += hold
+	return length
+
+
+func end_chat() -> void:
+	if state != State.SOCIAL:
+		return
+	if voice:
+		voice.silence()
+	state = State.ROUTINE
+	_listener = null
+	_heading = _facing
+	prompt(_focus)
 
 
 func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null) -> void:
@@ -300,6 +390,7 @@ func on_defeated() -> void:
 	if voice:
 		voice.stop()
 		panel.hide()
+	_visual.contacts.hide()
 	_visual.relax()
 	_caption.hide()
 	collision_layer = 0
@@ -318,7 +409,7 @@ func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
 	if voice:
-		_until = maxf(seconds, voice.say(line))
+		_until = maxf(seconds, voice.say(line, mode == State.TALK))
 	_caption.text = "%s: %s" % [name, line]
 	if panel:
 		panel.visible = mode == State.TALK
@@ -328,6 +419,15 @@ func _say(mode: State, line: String, seconds: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_social_rest = maxf(0.0, _social_rest - delta)
+	if state == State.TALK:
+		_social_rest = 6.0
+	if state in [State.TALK, State.SOCIAL] and is_instance_valid(_listener):
+		var pos := _listener.global_position
+		if pos.distance_squared_to(global_position) < 16 and absf(pos.y - global_position.y) < 1.8:
+			_source = pos
+		elif state == State.SOCIAL:
+			end_chat()
 	_stagger = maxf(0, _stagger - delta)
 	if _limp > 0:
 		_limp = maxf(0, _limp - delta)
@@ -342,7 +442,10 @@ func _physics_process(delta: float) -> void:
 			_recover()
 		elif state in [State.TALK, State.RECOVER]:
 			state = State.ROUTINE
+			_listener = null
 			prompt(_focus)
+		elif state == State.SOCIAL:
+			end_chat()
 	var motion := Vector3.ZERO
 	if state == State.ROUTINE:
 		motion = _routine(delta)
@@ -387,6 +490,7 @@ func _physics_process(delta: float) -> void:
 	if not normal.is_equal_approx(up):
 		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
 	_visual.floor_normal = up
+	_visual.passing_glance = _passing.glance if state == State.ROUTINE else 0.0
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
@@ -397,7 +501,7 @@ func _blocked() -> void:
 
 
 func _animate(delta: float, speed: float) -> void:
-	_visual.animate(delta, speed, state == State.TALK, state == State.WARN)
+	_visual.animate(delta, speed, speaking(), state == State.WARN)
 
 
 func _routine(delta: float) -> Vector3:
@@ -417,9 +521,12 @@ func _routine(delta: float) -> Vector3:
 	return _approach(offset, 1.65 if temperament == "restless" else 1.05)
 
 
-func _approach(offset: Vector3, pace: float) -> Vector3:
+func _approach(offset: Vector3, pace: float, allow_passing := true) -> Vector3:
 	var braking_speed := sqrt(2.0 * 4.0 * maxf(0.0, offset.length() - 0.14))
-	return offset.normalized() * minf(pace, braking_speed)
+	var speed := minf(pace, braking_speed)
+	if not allow_passing:
+		return offset.normalized() * speed
+	return _passing.steer(self, offset, speed) * speed
 
 
 func _face(offset: Vector3) -> void:

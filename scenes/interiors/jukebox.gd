@@ -1,6 +1,6 @@
 extends Node3D
 
-signal encore(stream: AudioStream, bpm: float)
+signal encore_changed(active: bool)
 
 const FOG := {"title": "Fog Bank", "bpm": 84, "color": "4bd8dc", "clip": preload("res://assets/audio/fog_bank.ogg")}
 const HOUSE := {"title": "After Hours", "bpm": 120, "color": "ff745a", "clip": preload("res://assets/audio/rooftop.ogg")}
@@ -17,6 +17,8 @@ var _hint := Label3D.new()
 var _music := AudioStreamPlayer3D.new()
 var _previous := AudioStreamPlayer3D.new()
 var _service := AudioStreamPlayer3D.new()
+var _voices: Array[AudioStreamPlayer3D] = []
+var _duck_db := 0.0
 var _mix := 0.0
 var _fade := 0.0
 var _side := 0
@@ -64,6 +66,8 @@ func host(memory: Dictionary) -> void:
 		var regular := get_parent().get_node_or_null(id)
 		if regular:
 			regular.conversation = _chat
+			if regular.voice:
+				_voices.append(regular.voice)
 	_cue(_memory.get("side", 0))
 	if DisplayServer.get_name() != "headless":
 		_service.play()
@@ -132,8 +136,8 @@ func _cue(side: int) -> void:
 	_music.volume_db = -80
 	_fade = 0
 	_music.stream = record.clip
-	if luna and side == 2:
-		encore.emit(_music.stream, XAN.bpm)
+	if luna:
+		encore_changed.emit(side == 2)
 	if DisplayServer.get_name() != "headless":
 		_music.play()
 
@@ -143,12 +147,22 @@ func _process(delta: float) -> void:
 		return
 	_mix = move_toward(_mix, 1.0 if is_visible_in_tree() else 0.0, delta * 2.5)
 	_fade = move_toward(_fade, 1.0, delta * 2.5)
+	var speaking := false
+	for voice in _voices:
+		if is_instance_valid(voice) and voice.playing:
+			speaking = true
+			break
+	_duck_db = move_toward(_duck_db, -9.0 if speaking else 0.0, delta * (110 if speaking else 18))
+	# Near the jukebox, positional gain can otherwise undo the volume change.
+	_music.max_db = -4 + _duck_db
+	_previous.max_db = -4 + _duck_db
+	_service.max_db = -4 + _duck_db
 	if _previous.playing:
-		_previous.volume_db = linear_to_db(maxf(0.0001, _mix * (1.0 - _fade) * 0.56))
+		_previous.volume_db = linear_to_db(maxf(0.0001, _mix * (1.0 - _fade) * 0.56)) + _duck_db
 		if _fade == 1.0:
 			_previous.stop()
-	_music.volume_db = linear_to_db(maxf(0.0001, _mix * _fade * 0.56))
-	_service.volume_db = linear_to_db(maxf(0.0001, _mix * 0.68))
+	_music.volume_db = linear_to_db(maxf(0.0001, _mix * _fade * 0.56)) + _duck_db
+	_service.volume_db = linear_to_db(maxf(0.0001, _mix * 0.68)) + _duck_db
 	if _mix == 0:
 		return
 	var time := _music.get_playback_position()

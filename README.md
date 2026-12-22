@@ -8,16 +8,19 @@ opens the counter menu at the center of the bar. Buy a cold brew, drink it,
 or confirm a theft. **I** opens the wardrobe. Headlands Supply is next door.
 Purchases and cash persist. Residents remember encounters for this session.
 
-Hold **↑** to walk forward and turn with the mouse. **↓** backs up and **←/→**
+Hold **↑** to walk forward. **↓** backs up and **←/→**
 move sideways. **WASD** also works. **Shift** sprints, **Space** jumps and
 **Ctrl/C** crouches. **J** or left click punches at close range. Watch the
 upper-right search timer and break drone sightlines to avoid a fine.
 **M** opens the city map and pauses play. **V** changes the camera,
 **B** looks back, **Esc** releases the mouse and click recaptures it.
+Hold the **left mouse button** and drag to look around. Moving the pointer
+alone leaves the view steady unless you're aiming with the right button.
 
 Cross the plaza toward the bay. Use **F** at a parked EV's side door.
-Drive with the **arrow keys** or **WASD**, hold **↓** or **S** to stop (**Space** handbrakes) and press **F** on clear ground
-to get out. Follow the trail north to the beach and swim to a marked launch.
+Drive with the **arrow keys** or **WASD**, hold **↓** or **S** to stop (**Space** handbrakes).
+Press **F** once to brake and get out. If overturned, press **R** when stopped to
+flip upright, or **F** to climb out. Follow the trail north to the beach and swim to a marked launch.
 **F** boards, **↑/↓** or **W/S** throttle, **←/→** or **A/D** steer, **Shift** boosts and **Space**
 brakes. Stop and press **F** to dock or swim. No mission is required.
 
