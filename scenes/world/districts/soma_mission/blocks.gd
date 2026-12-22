@@ -27,6 +27,21 @@ static func material() -> ShaderMaterial:
 	return mat
 
 
+func build_cell(data: CityData, lots: Array) -> void:
+	build(data, lots)
+	# The pedestrian court beside Óptica has no street centerline.
+	const COURT := Rect2(-2355, 2467, 56, 31)
+	for frontage in frontages:
+		if not COURT.intersects(frontage.bounds):
+			continue
+		if frontage.key in ["201006.0001085".hash(), "201006.0001119".hash()]:
+			frontage.courtyard = COURT
+			var grade := -INF
+			for point in frontage.ring:
+				grade = maxf(grade, data.height_at(point))
+			frontage.court_upper = grade + 3.5
+
+
 func build(data: CityData, lots: Array) -> void:
 	for lot in lots:
 		var outline := _street_level(lot.id, lot.rings[0])
@@ -62,7 +77,7 @@ func build(data: CityData, lots: Array) -> void:
 
 ## Everything that can be prepared away from the main thread.
 func bake(data: CityData, lots: Array) -> void:
-	build(data, lots)
+	build_cell(data, lots)
 	if vertices.is_empty():
 		return
 	mesh = _array_mesh()
