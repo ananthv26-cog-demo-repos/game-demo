@@ -127,6 +127,7 @@ func _joint(rig: Skeleton3D, joint: String) -> Vector3:
 
 func _check_walk(player: CharacterBody3D) -> void:
 	var start := player.position
+	var grass := preload("res://scenes/world/grass_steps.gd").new()
 	player.position.z = 12
 	Input.action_press("move_forward")
 	await _frames(15)
@@ -138,9 +139,14 @@ func _check_walk(player: CharacterBody3D) -> void:
 		var forward := [false, false]
 		var behind := [false, false]
 		var plants := [0, 0]
+		var pressed := [false, false]
 		var previous := [_joint(rig, "LeftFoot"), _joint(rig, "RightFoot")]
 		for tick in Engine.physics_ticks_per_second:
 			await physics_frame
+			grass.advance(player, 1.0 / Engine.physics_ticks_per_second)
+			for slot in 4:
+				if grass.steps[slot].w >= 0.99:
+					pressed[slot % 2] = true
 			for i in 2:
 				var side := "Left" if i == 0 else "Right"
 				var foot := _joint(rig, side + "Foot")
@@ -157,6 +163,16 @@ func _check_walk(player: CharacterBody3D) -> void:
 		_check(widest < 0.36 and not forward.has(false) and not behind.has(false),
 			outfit + " wrists stay near the hips and swing opposite the legs")
 		_check(mini(plants[0], plants[1]) >= 12, outfit + " both feet plant without skating")
+		_check(not pressed.has(false), outfit + " each sole presses the grass")
+	var last := grass.steps
+	grass.advance(null, 0.25)
+	_check(last != grass.steps and grass.steps != Projection.ZERO, "Grass rebounds gradually")
+	grass.advance(null, 1.5)
+	_check(grass.steps == Projection.ZERO, "Released grass recovers fully")
+	player.set_meta(&"active_vehicle", player)
+	grass.advance(player, 0.1)
+	_check(grass.steps == Projection.ZERO, "Driving doesn't stamp footsteps")
+	player.remove_meta(&"active_vehicle")
 	await _check_turn(player)
 	player.rotation.y = 0
 	await _check_stops(player)
