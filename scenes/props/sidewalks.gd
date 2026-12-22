@@ -3,6 +3,13 @@ extends Node3D
 
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CrossingLight := preload("crossing_light.gd")
+const StreetTrees := preload("street_tree.gd")
+# Trunk center at shoulder height in each local mesh, before scale and yaw.
+const CROWNS := [&"Spreading", &"Vase", &"Windswept", &"Compact"]
+const TRUNKS := {
+	&"Spreading": Vector3(-0.15, 1.5, 0.16), &"Vase": Vector3(-0.13, 1.5, -0.07),
+	&"Windswept": Vector3(-0.04, 1.5, -0.11), &"Compact": Vector3(-0.08, 1.5, -0.05),
+}
 const POLK := Vector2(-2379.98, -147.56)
 # Set back from the pedestrian landings and Broadway signal masts.
 # The southeast corner is too tight against the shop for a second pole.
@@ -11,7 +18,7 @@ const CELL := 80
 const RECORD := 13
 enum { TREE, LAMP, HYDRANT, RACK, BENCH, DOCK, BINS, PLANTER, SHADE }
 const MODELS := [
-	preload("res://assets/models/props/street_tree.glb"),
+	null, # StreetTrees supplies the four curb profiles.
 	preload("res://assets/models/props/coastal_wayfinder_lamp.glb"),
 	preload("res://assets/models/props/smart_fire_hydrant.glb"),
 	preload("res://assets/models/props/neighborhood_newsrack.glb"),
@@ -37,6 +44,7 @@ var _meshes: Array[Mesh] = []
 var _local: Array[Transform3D] = []
 var _boxes: Array[BoxShape3D] = []
 var _grate := CylinderMesh.new()
+var _trees := StreetTrees.new()
 @onready var world := get_parent()
 
 
@@ -55,15 +63,20 @@ func _ready() -> void:
 		var key := Vector2i(header.decode_s16(0), header.decode_s16(2))
 		_offsets[key] = _archive.get_position() - 2
 		_archive.seek(_archive.get_position() + RECORD * header.decode_u16(4))
+	_meshes.resize(MODELS.size())
+	_local.resize(MODELS.size())
 	for i in MODELS.size():
-		var prop := (MODELS[i] as PackedScene).instantiate() as Node3D
-		var part := prop.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-		_meshes.append(part.mesh)
-		_local.append(prop.transform * part.transform)
-		prop.free()
 		var box := BoxShape3D.new()
 		box.size = SIZES[i]
 		_boxes.append(box)
+		if i == TREE:
+			_local[i] = Transform3D.IDENTITY
+			continue
+		var prop := (MODELS[i] as PackedScene).instantiate() as Node3D
+		var part := prop.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		_meshes[i] = part.mesh
+		_local[i] = prop.transform * part.transform
+		prop.free()
 
 
 func _process(_delta: float) -> void:
@@ -109,7 +122,8 @@ func _install(cell: Vector2i) -> void:
 		at.origin.y -= 0.025
 		if kind != TREE:
 			_solid(tile, at, _boxes[kind])
-		var mesh := _mesh(tile, kind)
+		var profile: StringName = CROWNS[posmod(hash(p), CROWNS.size())] if kind == TREE else &""
+		var mesh := _mesh(tile, kind, profile)
 		if kind == TREE:
 			var grate := MeshInstance3D.new()
 			grate.mesh = _grate
@@ -119,9 +133,8 @@ func _install(cell: Vector2i) -> void:
 			tile.add_child(grate)
 			var variation := sin(p.x + p.y)
 			at.basis = at.basis.rotated(Vector3.UP, variation * 0.48)
-			# The trunk center at 1.5 m in the unscaled model leans 20 cm in both axes.
 			var trunk := at
-			trunk.basis *= Basis(Quaternion(Vector3.UP, Vector3(0.2, 1.5, 0.21).normalized()))
+			trunk.basis *= Basis(Quaternion(Vector3.UP, TRUNKS[profile].normalized()))
 			_solid(tile, trunk, _boxes[TREE])
 			at.basis = at.basis.scaled(Vector3.ONE * (1.15 + variation * 0.18))
 			mesh.lod_bias = 0.13
@@ -144,9 +157,10 @@ func _install(cell: Vector2i) -> void:
 	add_child(tile)
 
 
-func _mesh(tile: StaticBody3D, kind: int) -> MeshInstance3D:
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = _meshes[kind]
+func _mesh(tile: StaticBody3D, kind: int, profile: StringName = &"") -> MeshInstance3D:
+	var mesh := _trees.create(profile) if kind == TREE else MeshInstance3D.new()
+	if kind != TREE:
+		mesh.mesh = _meshes[kind]
 	mesh.lod_bias = 0.18
 	mesh.visibility_range_end = 110 if kind <= LAMP else 62
 	mesh.visibility_range_end_margin = 7
