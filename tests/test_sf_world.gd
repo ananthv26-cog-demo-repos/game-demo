@@ -880,6 +880,57 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_traffic_handoff()
+
+
+func _test_traffic_handoff() -> void:
+	var car := Traffic.Driver.new()
+	root.add_child(car)
+	car.setup(1, Color.WHITE)
+	car.collision_mask = 0
+	car.path = Curve2D.new()
+	car.path.add_point(Vector2(600, -2200))
+	car.path.add_point(Vector2(900, -2200))
+	car.place(world)
+	car.speed = 10.0
+	var delta := 1.0 / 60.0
+	var travel := car.speed * delta
+	var phase := car.get_instance_id() % 3
+	var focus := car.xz() + Vector2(72.2, 0)
+	for tick in 3:
+		_traffic_step(car, focus, delta, (phase + tick + 1) % 3)
+	_check(car.xz().distance_to(focus) < 72 and car._model.position.length() > travel,
+		"approaching traffic has a visual offset at the cutoff")
+	var before := car._model.global_position
+	_traffic_step(car, focus, delta, (phase + 1) % 3)
+	_check(car._model.global_position.distance_to(before) <= travel * 1.25,
+		"approaching traffic does not snap to the body at the cutoff")
+	for tick in 18:
+		_traffic_step(car, focus, delta, (phase + tick + 2) % 3)
+	_check(car._model.transform.is_equal_approx(car._model_local), "nearby traffic settles at the body pose")
+
+	focus = car.xz() - Vector2(71.95, 0)
+	_traffic_step(car, focus, delta, (phase + 2) % 3)
+	_check(car.xz().distance_to(focus) > 72, "departing traffic crosses the cutoff")
+	before = car._model.global_position
+	car.step(world, delta, car.speed, true, phase)
+	_check(car._model.global_position.is_equal_approx(before),
+		"departing traffic starts interpolation at its visible pose")
+	car._process(delta)
+	_check(car._model.global_position.distance_to(before) <= travel * 1.25,
+		"departing traffic does not jump on its first distant frame")
+	car.free()
+
+
+func _traffic_step(car: Traffic.Driver, focus: Vector2, delta: float, phase: int) -> void:
+	var distance_sq := car.xz().distance_squared_to(focus)
+	car.update_detail(distance_sq)
+	car.step(world, delta, car.speed, distance_sq > Traffic.COARSE_RANGE_SQ, phase)
+	if car.is_processing():
+		car._process(delta)
+	var handoff := car.get("_handoff") as Tween
+	if handoff and handoff.is_running():
+		handoff.custom_step(delta)
 
 
 func _test_market_boulevard() -> void:
