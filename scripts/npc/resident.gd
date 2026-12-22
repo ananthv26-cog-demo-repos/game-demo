@@ -269,7 +269,8 @@ func _physics_process(delta: float) -> void:
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
 	move_and_slide()
-	if is_on_wall() and state == State.ROUTINE:
+	# Resting contact with a stopped bumper must not restart the turn-around pause.
+	if state == State.ROUTINE and is_on_wall() and motion.dot(get_wall_normal()) < 0.0:
 		_blocked()
 	var travel := get_real_velocity()
 	_animate(delta, Vector2(travel.x, travel.z).length())
