@@ -34,6 +34,7 @@ func _run() -> void:
 	_road(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 80)))
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
 	_rounded_lane()
+	_headlights()
 	await _doors()
 	await _impact_recovery()
 	var dry: Dictionary = await _measure(false)
@@ -49,6 +50,39 @@ func _run() -> void:
 		OS.delay_msec(120)
 		await process_frame
 	quit(int(failed))
+
+
+func _headlights() -> void:
+	var clock := preload("res://scenes/world/city_clock.gd").new()
+	clock.add_to_group(&"city_clock")
+	root.add_child(clock)
+	clock.set_time(4, 22 * 60)
+	var car := CAR.instantiate()
+	var left := car.get_node("Rig/Left") as SpotLight3D
+	var right := car.get_node("Rig/Right") as SpotLight3D
+	var day := _beam(left)
+	root.add_child(car)
+	var night := _beam(left)
+	for lamp: SpotLight3D in [left, right]:
+		_check(lamp.spot_range >= 35 and lamp.spot_attenuation < 0.5,
+			"EV spawned at night carries both beams down the lane")
+		_check(lamp.rotation.x < day.x and lamp.light_volumetric_fog_energy < day.w,
+			"Longer beams dip and scatter less in fog")
+	clock.set_time(4, 6 * 60)
+	_check(left.spot_attenuation > night.z and left.spot_attenuation < day.z,
+		"Headlights fade through dawn")
+	clock.set_time(4, 12 * 60)
+	_check(_beam(left).is_equal_approx(day) and _beam(right).is_equal_approx(day),
+		"Noon restores the scene's daylight beams")
+	clock.set_time(4, 22 * 60)
+	_check(_beam(left).is_equal_approx(night) and _beam(right).is_equal_approx(night),
+		"Night beams return without drift")
+	car.free()
+	clock.free()
+
+
+func _beam(lamp: SpotLight3D) -> Vector4:
+	return Vector4(lamp.rotation.x, lamp.spot_range, lamp.spot_attenuation, lamp.light_volumetric_fog_energy)
 
 
 # Drive the actual surveyed triangles as well as the synthetic crest fixtures.

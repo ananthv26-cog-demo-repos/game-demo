@@ -1,5 +1,6 @@
 extends Node3D
 
+const CityClock := preload("res://scenes/world/city_clock.gd")
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const SCALE := Vector3(0.91, 1.08, 1.08)
 const FOOTPRINT := Vector3(3.3, 0.24, 5.6)
@@ -10,6 +11,12 @@ static var brake_index: int
 static var contact_mask: ImageTexture
 
 @onready var car := get_parent() as RigidBody3D
+@onready var clock := get_tree().get_first_node_in_group(&"city_clock") as CityClock
+@onready var _day_pitch: float = $Left.rotation.x
+@onready var _day_range: float = $Left.spot_range
+@onready var _day_fog: float = $Left.light_volumetric_fog_energy
+@onready var _day_falloff: float = $Left.spot_attenuation
+var _night := -1.0
 var hubs: Array[MeshInstance3D] = []
 var spray: Array[CPUParticles3D] = []
 var brake_light: StandardMaterial3D
@@ -49,6 +56,9 @@ static func _append(mesh: ArrayMesh, arrays: Array, mat: Material) -> void:
 
 
 func _ready() -> void:
+	if clock:
+		clock.minute_changed.connect(_update_headlights)
+		_update_headlights(clock.weekday, clock.minute)
 	if not body_mesh:
 		_split_model()
 	var shell := MeshInstance3D.new()
@@ -71,6 +81,20 @@ func _ready() -> void:
 	patch.normal_fade = 0.6
 	add_child(patch)
 	_process(0)
+
+
+func _update_headlights(_day: int, _minute: int) -> void:
+	var night := clock.night_fraction()
+	if is_equal_approx(night, _night):
+		return
+	_night = night
+	# Carry light farther along the asphalt without raising peak energy. Dip the
+	# cones and reduce fog scatter as the distance exponent falls.
+	for lamp: SpotLight3D in [$Left, $Right]:
+		lamp.spot_attenuation = lerpf(_day_falloff, 0.2, night)
+		lamp.spot_range = lerpf(_day_range, 40.0, night)
+		lamp.rotation.x = lerpf(_day_pitch, -0.235, night)
+		lamp.light_volumetric_fog_energy = _day_fog * pow(0.08, night)
 
 
 func _contact_mask() -> ImageTexture:
