@@ -203,6 +203,7 @@ func _check_cast(world: Node3D) -> void:
 			label + "feet at origin and life size")
 		_check(_separate_feet(body.mesh), label + "no triangles joining the lower legs")
 		_check_face(rig, body, label)
+		_check_hands(rig, body.mesh, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
 		for speed in [1.05, 3.8]:
@@ -276,6 +277,31 @@ func _separate_feet(mesh: Mesh) -> bool:
 		if a.y < 0.4 and (a.x * faces[i + 1].x < 0 or a.x * faces[i + 2].x < 0):
 			return false
 	return not faces.is_empty()
+
+
+func _check_hands(rig: Skeleton3D, mesh: Mesh, label: String) -> void:
+	# In the bind pose the arms extend along X, palms down. There are no
+	# articulated fingers, so check the surface rather than the end bone.
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bounds := mesh.get_aabb()
+	for side in ["Left", "Right"]:
+		var hand := rig.find_bone("mixamorig_" + side + "Hand")
+		var wrist := rig.get_bone_global_rest(hand).origin
+		var end_x := bounds.end.x if side == "Left" else bounds.position.x
+		var palm := 0.0
+		var tips := 0.0
+		var palm_count := 0
+		var tip_count := 0
+		for vertex in vertices:
+			var reach := inverse_lerp(wrist.x, end_x, vertex.x)
+			if reach > 0.94:
+				tips += vertex.y
+				tip_count += 1
+			elif reach > 0.45 and reach < 0.6 and absf(vertex.z - wrist.z) < 0.04:
+				palm += vertex.y
+				palm_count += 1
+		_check(tip_count > 0 and palm_count > 0 and palm / palm_count - tips / tip_count > 0.03,
+			label + side + " fingertips curl toward the palm")
 
 
 func _check_player_faces() -> void:
