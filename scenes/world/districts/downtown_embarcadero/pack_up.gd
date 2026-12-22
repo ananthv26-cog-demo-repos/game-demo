@@ -26,13 +26,13 @@ func close(focus: Vector2) -> void:
 	for label: MeshInstance3D in parent.find_children("*", "MeshInstance3D", true, false):
 		if not label.mesh is QuadMesh:
 			continue
-		var roll := label.create_tween().set_parallel()
+		var roll := label.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_parallel()
 		roll.tween_property(label, "scale:y", 0.001, 0.65).set_delay(delay * 0.18)
 		roll.tween_property(label, "position:y", label.mesh.size.y / 2, 0.65).as_relative().set_delay(delay * 0.18)
 	for lamp_node in frame.find_children("*", "OmniLight3D", false, false):
 		lamp_node.create_tween().tween_property(lamp_node, "light_energy", 0.0, 1.8).set_delay(delay)
 
-	var fold := parent.create_tween().set_trans(Tween.TRANS_SINE)
+	var fold := parent.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE)
 	fold.tween_interval(delay)
 	fold.tween_callback(_release.bind(counter))
 	fold.tween_property(counter, "scale:y", 0.45, 1.6)

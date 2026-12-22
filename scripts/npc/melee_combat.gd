@@ -35,7 +35,7 @@ class Opponent:
 			pose.kill()
 			visual.transform = rest
 		rest = visual.transform
-		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+		pose = visual.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 		if health == 0:
 			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			pose.tween_property(visual, "rotation:x", PI / 2, 0.44)
