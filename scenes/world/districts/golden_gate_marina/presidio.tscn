@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/presidio.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/interiors/shop.tscn" id="2"]
@@ -14,6 +14,9 @@
 [ext_resource type="Texture2D" path="res://assets/textures/presidio/sand_arm.jpg" id="12"]
 [ext_resource type="Texture2D" path="res://assets/city/cover.png" id="13"]
 [ext_resource type="Shader" path="res://scenes/world/districts/golden_gate_marina/rolling_fog.gdshader" id="14"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/diff.jpg" id="18"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/nor_gl.png" id="19"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete/arm.jpg" id="20"]
 
 [sub_resource type="ShaderMaterial" id="Soil"]
 shader = ExtResource("6")
@@ -24,6 +27,9 @@ shader_parameter/sand = ExtResource("10")
 shader_parameter/sand_n = ExtResource("11")
 shader_parameter/sand_arm = ExtResource("12")
 shader_parameter/cover = ExtResource("13")
+shader_parameter/concrete = ExtResource("18")
+shader_parameter/concrete_n = ExtResource("19")
+shader_parameter/concrete_arm = ExtResource("20")
 
 [sub_resource type="ShaderMaterial" id="Mist"]
 shader = ExtResource("14")

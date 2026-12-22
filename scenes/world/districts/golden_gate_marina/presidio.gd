@@ -23,6 +23,8 @@ func build() -> void:
 	_ground()
 	_plant()
 	_plaza()
+	_wharf()
+	_dunes()
 	$Shop.room_loaded.connect(_staff.bind(CLERK))
 	$Office.room_loaded.connect(_staff.bind(GUIDE))
 	$Launches.docks[0].name = "WestBeach"
@@ -100,24 +102,25 @@ static func trail_x(z: float) -> float:
 func _ground() -> void:
 	# Match the city's 4 m triangle diagonal. Only the new intertidal shelf needs collision.
 	var patch := PlaneMesh.new()
-	patch.size = Vector2(448, 672)
-	patch.subdivide_width = 111
-	patch.subdivide_depth = 167
+	patch.size = Vector2(624, 848)
+	patch.subdivide_width = 155
+	patch.subdivide_depth = 211
 	var arrays := patch.get_mesh_arrays()
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var beach := PackedVector3Array()
 	for i in points.size():
-		var p := points[i] + Vector3(-6500, 0, -1112)
+		var p := points[i] + Vector3(-6588, 0, -1200)
 		p.y = world.ground_height(Vector2(p.x, p.z)) + 0.024
 		var offset := Vector2(p.x + 6544, p.z + 1372)
 		var bank := -0.42 + (offset.y - offset.x) * 0.12 - 0.007 * pow(offset.x + offset.y, 2)
 		points[i] = Vector3(p.x, maxf(minf(bank, -0.46), p.y) if offset.length() < 40 else p.y, p.z)
 		uv[i] = Vector2(p.x - trail_x(p.z), p.z)
-	for i in range(113, points.size() - 113):
-		if i % 113 != 0 and i % 113 != 112:
-			normals[i] = (points[i + 113] - points[i - 113]).cross(points[i + 1] - points[i - 1]).normalized()
+	var stride := patch.subdivide_width + 2
+	for i in range(stride, points.size() - stride):
+		if i % stride != 0 and i % stride != stride - 1:
+			normals[i] = (points[i + stride] - points[i - stride]).cross(points[i + 1] - points[i - 1]).normalized()
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for i in range(0, indices.size(), 3):
 		if points[indices[i]].distance_squared_to(Vector3(-6544, 0, -1372)) < 39 * 39:
@@ -138,7 +141,21 @@ func _ground() -> void:
 	add_child(floor_mesh)
 
 
+func _wild_oats() -> Mesh:
+	var oats: Mesh = meshes["Oats"].duplicate()
+	var source := oats.surface_get_material(0) as StandardMaterial3D
+	var material := ShaderMaterial.new()
+	material.shader = preload("wild_oats.gdshader")
+	material.set_shader_parameter("blades", source.albedo_texture)
+	material.set_shader_parameter("blade_normal", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	material.set_shader_parameter("meadow", soil.get_shader_parameter("meadow"))
+	oats.surface_set_material(0, material)
+	return oats
+
+
 func _plant() -> void:
+	meshes["Oats"] = _wild_oats()
 	var road: Curve2D
 	if not world.data.osm:
 		road = preload("res://scenes/world/crissy_drive.gd").approach(world)
@@ -179,8 +196,17 @@ func _plant() -> void:
 
 
 func _plaza() -> void:
-	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18))
-	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20)
+	var paving := ShaderMaterial.new()
+	paving.shader = preload("promenade.gdshader")
+	paving.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
+	paving.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
+	paving.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
+	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18), 0, 0, paving)
+	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20, paving)
+	var terrace := preload("breakwater.gd").new()
+	terrace.name = "Terrace"
+	$Bar.add_child(terrace)
+	terrace.plant(self)
 	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
 		Vector3(-6548, 1.07, -1291.8), 0, Vector3(-6548, 9.5, -1283.5), Vector3(-6532, 9.5, -1283.5)))
 	for building in [$Shop, $Bar, $Office]:
@@ -194,3 +220,46 @@ func _plaza() -> void:
 		furnishing(BENCH, p, PI, Vector3(1.9, 0.84, 0.59))
 		furnishing(LAMP, p + Vector3.LEFT * 2, PI, Vector3(0.3, 5, 0.3))
 		furnishing(BINS, p + Vector3.RIGHT * 1.85, PI, Vector3(1.3, 1.2, 0.44))
+
+
+func _wharf() -> void:
+	var kit := preload("res://assets/models/props/torpedo_wharf.glb").instantiate()
+	for part in kit.get_children():
+		var mesh: Mesh = part.mesh.duplicate()
+		mesh.surface_set_material(0, preload("coastal_timber.tres"))
+		meshes[String(part.name)] = mesh
+	kit.free()
+	# 6 m bays, with a wider fishing platform running across the end.
+	var yaw := 1.026
+	var frame := Transform3D(Basis(Vector3.UP, yaw), Vector3(-6694, 0.45, -1515))
+	solid(frame * Vector3(51, -0.17, 0), Vector3(102, 0.34, 6), yaw)
+	solid(frame * Vector3(108, -0.17, 27), Vector3(12, 0.34, 60), yaw)
+	for x in range(3, 102, 6):
+		place("Wharf", frame * Vector3(x, 0, 0), yaw)
+		for side in [-1, 1]:
+			solid(frame * Vector3(x, -3.4, side * 3.11), Vector3(0.44, 7.6, 0.44), yaw)
+	for z in range(0, 60, 6):
+		place("Mouth" if z == 0 else "Head", frame * Vector3(108, 0, z), yaw - PI / 2)
+		for x in [101.89, 114.11]:
+			if z != 0 or x > 108:
+				solid(frame * Vector3(x, -3.4, z), Vector3(0.44, 7.6, 0.44), yaw)
+	for side in [-1, 1]:
+		solid(frame * Vector3(51, 0.53, side * 2.81), Vector3(102, 1.06, 0.16), yaw)
+		var end := Vector3(108, 0, 27 + 29.81 * side)
+		place("Guard", frame * end, yaw)
+		solid(frame * (end + Vector3.UP * 0.53), Vector3(12, 1.06, 0.16), yaw)
+	solid(frame * Vector3(113.81, 0.53, 27), Vector3(0.16, 1.06, 60), yaw)
+	solid(frame * Vector3(102.19, 0.53, 30), Vector3(0.16, 1.06, 54), yaw)
+
+
+func _dunes() -> void:
+	for i in 5100:
+		var x := rng.randf_range(-6810, -6590)
+		var z := rng.randf_range(-1544, -1440)
+		var p := site(x, z)
+		if p.y < -0.24 or p.y > 2 or absf(z + 1447 - (x + 6615) * 0.82) < 2.6:
+			continue
+		var patch := sin(x * 0.4 - z * 0.23) + cos(z * 0.31 + x * 0.18)
+		if patch > 0.32:
+			var size := rng.randf_range(0.37, 0.76) + patch * 0.21
+			place("BeachRye", p, rng.randf_range(-0.91, 0.91), size, 58)

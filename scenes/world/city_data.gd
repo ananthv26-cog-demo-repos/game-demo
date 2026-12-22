@@ -7,6 +7,8 @@ const CELL := 256
 const CLOCK_TOWER := Vector2(101.145, -106.867)
 const FERRY_HALL := Vector2(115.313, -118.991)
 const MARKET := Vector2(46, -70)
+const MARKET_SIXTH := Vector2(-1360.01, 1367.78)
+const BAY_WALK := Vector2(-4321.45, 168.29)
 const DISTRICTS := preload("res://scenes/world/districts.json")
 
 var districts: Array[Dictionary] = []
@@ -27,6 +29,8 @@ func _init() -> void:
 		entry.color = Color(row.color)
 		districts.append(entry)
 	_heights = _unpack()
+	_cut_station_wells()
+	preload("districts/golden_gate_marina/tidal_basin.gd").restore(_heights, FRAME, STEP, SIDE)
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
 	if not osm:
@@ -84,6 +88,18 @@ func _grade_block(start: Vector2, end: Vector2) -> void:
 	# Sample the original centerline before writing any grid point.
 	for offset in grades:
 		_heights.encode_s16(offset, grades[offset])
+
+
+func _cut_station_wells() -> void:
+	# Lower only the grid samples under the two 16th St aprons. Allow for the
+	# 4 m terrain triangles sloping back up under the edges of each landing.
+	const SUBGRADE_CM := 50
+	for corner in [Vector2(-2156, 3248), Vector2(-2200, 3300)]:
+		var start := Vector2i((corner - FRAME.position) / STEP)
+		for row in 3:
+			for column in 2:
+				var index := start.x + column + (start.y + row) * SIDE
+				_heights.encode_s16(2 * index, SUBGRADE_CM)
 
 
 func _unpack() -> PackedByteArray:
@@ -152,6 +168,12 @@ func district_at(xz: Vector2) -> Dictionary:
 		if Geometry2D.is_point_in_polygon(xz, district.boundary):
 			return district
 	return {}
+
+
+## Project the shared carriageway nodes onto Market from Steuart. The split at 1,562 m has no side street.
+static func market_junctions() -> Vector3:
+	var axis := MARKET_SIXTH.normalized()
+	return Vector3(axis.dot(Vector2(-1165.27, 1171.17)), axis.dot(Vector2(-1242.76, 1249.73)), MARKET_SIXTH.length())
 
 
 static func distance_to(xz: Vector2, boundary: PackedVector2Array) -> float:

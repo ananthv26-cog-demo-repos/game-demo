@@ -118,7 +118,10 @@ func _physics_process(delta: float) -> void:
 	if _scan > 0:
 		return
 	_scan = 0.12
-	var next := _nearest(_player())
+	_focus(_nearest(_player()))
+
+
+func _focus(next: Node3D) -> void:
 	if is_instance_valid(_focused) and next != _focused:
 		_focused.prompt(false)
 	_focused = next
@@ -138,6 +141,9 @@ func _player() -> Node3D:
 func _nearest(player: Node3D) -> Node3D:
 	if not player:
 		return null
+	for prompt in get_tree().get_nodes_in_group(&"exclusive_interact_prompt"):
+		if prompt.is_visible_in_tree():
+			return null
 	var best: Node3D
 	var distance := 2.6
 	for counter in get_tree().get_nodes_in_group(&"shop_counter"):
@@ -149,6 +155,13 @@ func _nearest(player: Node3D) -> Node3D:
 	for staff in get_tree().get_nodes_in_group(&"counter_staff"):
 		if staff is Local and player.global_position.distance_to(staff.global_position) < distance and staff.can_talk(player):
 			return staff
+	for fixture: Node3D in get_tree().get_nodes_in_group(&"street_activity"):
+		var gap := player.global_position.distance_to(fixture.global_position)
+		if gap < distance and fixture.can_interact(player):
+			distance = gap
+			best = fixture
+	if best:
+		return best
 	for npc in get_tree().get_nodes_in_group(&"npc"):
 		if npc is Local:
 			var d := player.global_position.distance_to(npc.global_position)
@@ -167,6 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact"):
 		var player := _player()
 		var target := _nearest(player)
+		_focus(target)
 		if target:
 			target.interact(player)
 			get_viewport().set_input_as_handled()

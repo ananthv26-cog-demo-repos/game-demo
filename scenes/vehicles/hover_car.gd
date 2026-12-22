@@ -28,6 +28,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if is_instance_valid(driver):
 		driver.global_position = global_position
+		if _occupant:
+			_occupant.steering_grip.steer(steering_angle)
 		_controls()
 		if _use and linear_velocity.length() < 0.75 and global_basis.y.y > 0.7:
 			for side in [-1.0, 1.0]:
@@ -57,8 +59,26 @@ func can_enter(player: CharacterBody3D) -> bool:
 	var at := to_local(player.global_position)
 	if absf(at.x) < 1.0 or Vector3(absf(at.x), at.y, at.z).distance_to(Vector3(1.08, 0, 0)) > 1.28:
 		return false
+	if freeze and _embedded_in_traffic():
+		return false
 	var side := signf(at.x)
 	return _landing(side, player).is_finite() and _clear(player.global_position, side, player)
+
+
+func _embedded_in_traffic() -> bool:
+	# Deep overlap can push the chassis down through the road when Jolt wakes it.
+	# Allow resting bumper contact, but not a vehicle parked inside another one.
+	const CONTACT_SLOP := 0.05
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = $Body.shape
+	query.transform = $Body.global_transform
+	query.collision_mask = 4 | 8
+	query.exclude = [get_rid()]
+	var points := get_world_3d().direct_space_state.collide_shape(query)
+	for i in range(0, points.size(), 2):
+		if points[i].distance_to(points[i + 1]) > CONTACT_SLOP:
+			return true
+	return false
 
 
 func _clear(feet: Vector3, side: float, player: CharacterBody3D) -> bool:
@@ -104,10 +124,10 @@ func _enter(player: CharacterBody3D) -> void:
 		_occupant = PlayerRig.new()
 		_occupant.name = "Occupant"
 		_occupant.outfit_id = rig.outfit_id
-		_occupant.scale = Vector3.ONE * 0.96
 		add_child(_occupant)
 		# The Apex has a central driving position ahead of both passenger seats.
-		_occupant.sit_at_wheel(Vector3(0, 0.38, -0.51))
+		_occupant.sit_at_wheel(Vector3(0, 0.46, -0.52), steering_angle)
+		_occupant.reset_physics_interpolation()
 	freeze = false
 	sleeping = false
 	$Chase.follow()

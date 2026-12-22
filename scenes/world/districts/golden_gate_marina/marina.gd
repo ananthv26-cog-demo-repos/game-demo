@@ -15,7 +15,8 @@ func build() -> void:
 	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
 		site(pickup.x, pickup.z), GRID, site(first.x, first.z) + Vector3.UP * 13,
 		site(second.x, second.z) + Vector3.UP * 13))
-	place("Boulevard", ORIGIN, GRID)
+	if world.data.osm:
+		place("Boulevard", ORIGIN, GRID)
 	var streets: Array[int] = [-146, 0, 149, 295]
 	for i in streets.size():
 		var post := ORIGIN + east * (streets[i] + 7) + south * 10
@@ -35,7 +36,7 @@ func build() -> void:
 			var style := rng.randi_range(0, 8)
 			while previous >= 0 and elevations.MARINA[style] == elevations.MARINA[previous]:
 				style = (style + 1) % 9
-			place("Flat%d" % style, door, PI + GRID)
+			place("Flat%d" % style, door, PI + GRID, 1.0, 1650)
 			previous = style
 			var height := 9.8 + 0.27 * (style % 3)
 			solid(door + south * 6 + Vector3.UP * (height * 0.5 - 1), Vector3(10, height + 2, 12), GRID)
