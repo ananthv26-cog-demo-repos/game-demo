@@ -60,7 +60,8 @@ func at(p: Vector2, lift := 0.0) -> Vector3:
 	return Vector3(p.x, data.height_at(p) + lift, p.y)
 
 
-func road_arrays(curve: Curve2D, brick := false, cable := false) -> Array:
+func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
+	var edges: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
@@ -120,9 +121,14 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Array:
 				var k := i * stride + j
 				for index in [k - stride - 1, k - 1, k, k - stride - 1, k, k - stride]:
 					surface.add_index(index)
+			if brick and absf(x) == 3:
+				edges[int(x > 0)].append(point + Vector3.UP * lift)
 	surface.generate_normals()
 	surface.generate_tangents()
-	return surface.commit_to_arrays()
+	var road_data := {"deck": surface.commit_to_arrays()}
+	if brick:
+		road_data["curbs"] = _curb_arrays(edges, (length - start) / steps)
+	return road_data
 
 
 func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
@@ -141,15 +147,76 @@ func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
 	return mat
 
 
-func road_install(parent: Node3D, arrays: Array, brick := false, cable := false) -> void:
+func road_install(parent: Node3D, road_data: Dictionary, brick := false, cable := false) -> void:
 	var road_mesh := MeshInstance3D.new()
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, road_data["deck"])
 	road_mesh.mesh = mesh
 	road_mesh.material_override = _road_material(brick, cable)
 	parent.add_child(road_mesh)
 	if brick:
 		road_mesh.create_trimesh_collision()
+		_install_curbs(parent, road_data["curbs"])
+
+
+# Keep the tires on the raised deck. Without a lip, the chassis can balance
+# on the vertical brick return with the suspension hanging over the garden.
+func _curb_arrays(edges: Array[PackedVector3Array], step: float) -> Array:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var last := edges[0].size() - 1
+	var inset := floori(10.0 / step)
+	for side in 2:
+		# End the left taper before the downhill straight. A car backing
+		# around the first bend can otherwise ride up it nose first.
+		var first := floori(8.5 / step) if side == 0 else 0
+		var previous := PackedVector3Array()
+		for i in range(first, last - inset + 1):
+			var edge := edges[side][i]
+			var across := edge - edges[1 - side][i]
+			var run := mini(i - first, last - inset - i) * step
+			var taper := smoothstep(0, 3, run)
+			# A broad cap on the uphill side supports both front tires if
+			# the nose is already over the edge, without lowering the face.
+			var width := 0.2
+			if side == 0:
+				width = lerpf(1.4, width, smoothstep(16, 24, i * step))
+			var outer := Vector3(across.x, 0, across.z).normalized() * width * taper
+			var top := edge + Vector3.UP * 0.36 * taper
+			var row := PackedVector3Array([edge, top, top + outer, edge + outer - Vector3.UP * 1.4])
+			if side == 0:
+				row.reverse()
+			if not previous.is_empty():
+				for j in 3:
+					if row[j] != row[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j])
+						surface.add_vertex(row[j + 1])
+					if previous[j] != previous[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j + 1])
+						surface.add_vertex(previous[j + 1])
+			previous = row
+	surface.generate_normals()
+	surface.index()
+	return surface.commit_to_arrays()
+
+
+func _install_curbs(parent: Node3D, arrays: Array) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var curb := MeshInstance3D.new()
+	curb.name = "RetainingCurbs"
+	curb.mesh = mesh
+	var concrete := ORMMaterial3D.new()
+	concrete.uv1_triplanar = true
+	concrete.albedo_texture = preload("res://assets/textures/concrete/diff.jpg")
+	concrete.normal_enabled = true
+	concrete.normal_texture = preload("res://assets/textures/concrete/nor_gl.png")
+	concrete.orm_texture = preload("res://assets/textures/concrete/arm.jpg")
+	curb.material_override = concrete
+	parent.add_child(curb)
+	curb.create_trimesh_collision()
 
 
 func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> void:
