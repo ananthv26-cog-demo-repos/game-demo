@@ -3,6 +3,8 @@ extends RefCounted
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
 const Streets := preload("streets.gd")
+# Lane offset 1.85 m + half coupe 1.025 m + pedestrian space.
+const SETBACK := 4.65
 const COIT := Vector2(-981, -875)
 const SQUARE := Vector2(-1337, -643.4)
 const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
@@ -12,6 +14,8 @@ var finish := Faces.material()
 var frontages: Array[Faces.Lot] = []
 var material := ShaderMaterial.new()
 var street: Streets
+var lanes: Array = []
+var _corridors: Dictionary[Vector2i, Array] = {}
 
 
 func _init(roads: Streets) -> void:
@@ -39,7 +43,71 @@ func reserved(p: Vector2) -> bool:
 		or p.distance_to(COIT) < 23)
 
 
+static func _bounds(points: PackedVector2Array) -> Rect2:
+	var area := Rect2(points[0], Vector2.ZERO)
+	for point in points:
+		area = area.expand(point)
+	return area
+
+
+# Run once on the block worker. A corridor can cross several centroid tiles.
+func _index_lanes() -> void:
+	var region := Rect2()
+	for district in street.data.districts:
+		if district.id == "north_beach_russian_hill":
+			region = _bounds(district.boundary).grow(Streets.CityData.CELL)
+	var seen := {}
+	for exits in lanes:
+		for lane: PackedVector2Array in exits:
+			if seen.has(lane) or not region.intersects(_bounds(lane), true):
+				continue
+			var reverse := lane.duplicate()
+			reverse.reverse()
+			seen[reverse] = true
+			for shape in Geometry2D.offset_polyline(lane, SETBACK, Geometry2D.JOIN_MITER, Geometry2D.END_SQUARE):
+				var bounds := _bounds(shape)
+				for cell in Streets.CityData._cells(bounds):
+					if not _corridors.has(cell):
+						_corridors[cell] = []
+					_corridors[cell].append([bounds, shape])
+	lanes = []
+
+
+static func _area(ring: PackedVector2Array) -> float:
+	var twice_area := 0.0
+	for i in range(2, ring.size()):
+		twice_area += (ring[i - 1] - ring[0]).cross(ring[i] - ring[0])
+	return absf(twice_area) * 0.5
+
+
+func _setback(ring: PackedVector2Array, bounds: Rect2) -> PackedVector2Array:
+	for cell in Streets.CityData._cells(bounds):
+		for road in _corridors.get(cell, []):
+			if not bounds.intersects(road[0]) or Geometry2D.intersect_polygons(ring, road[1]).is_empty():
+				continue
+			var fitted := _clip(ring, road[1])
+			# On a very shallow parcel narrow the verge, not the traffic lane.
+			if _area(fitted) < 14.0:
+				var narrow := Geometry2D.offset_polygon(road[1], -1.0, Geometry2D.JOIN_MITER)
+				if narrow.size() == 1:
+					fitted = _clip(ring, narrow[0])
+			if not fitted.is_empty():
+				ring = fitted
+	return ring
+
+
+# Keep one building, not disconnected slivers of a projecting bay.
+static func _clip(ring: PackedVector2Array, road: PackedVector2Array) -> PackedVector2Array:
+	var largest := PackedVector2Array()
+	for part in Geometry2D.clip_polygons(ring, road):
+		if _area(part) > _area(largest) and not Geometry2D.triangulate_polygon(part).is_empty():
+			largest = part
+	return largest
+
+
 func build(records: Array[Dictionary]) -> Array:
+	if not lanes.is_empty():
+		_index_lanes()
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	frontages = []
@@ -59,10 +127,8 @@ func build(records: Array[Dictionary]) -> Array:
 		var p := bounds.get_center()
 		if street.data.district_at(p).get("id") != "north_beach_russian_hill":
 			continue
-		var base := street.data.height_at(p)
-		if base < -1.0:
+		if street.data.height_at(p) < -1.0:
 			continue
-		var grades := _wall_grades(ring, base)
 		var seed_value := absi(hash(record.id))
 		var hill := p.x < -1720
 		var large := bounds.get_area() > 420
@@ -81,6 +147,9 @@ func build(records: Array[Dictionary]) -> Array:
 			style = Style.SHOPHOUSE
 		if p.y > -360 and bounds.get_area() > 550:
 			floors += 3 + seed_value % 7
+		ring = _setback(ring, bounds)
+		bounds = _bounds(ring)
+		var grades := _wall_grades(ring, street.data.height_at(bounds.get_center()))
 		if ring[0].is_equal_approx(ring[-1]):
 			ring.resize(ring.size() - 1)
 		if Geometry2D.is_polygon_clockwise(ring):

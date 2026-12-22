@@ -54,6 +54,9 @@ func _ready() -> void:
 		return
 	streets = Streets.new(world.data)
 	blocks = Blocks.new(streets)
+	var traffic := world.get_node_or_null("StreetTraffic")
+	if traffic:
+		blocks.lanes = traffic.exits.values()
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
