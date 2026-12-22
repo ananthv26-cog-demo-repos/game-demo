@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const Voice := preload("res://scripts/npc/voice.gd")
+const CityDialogue := preload("res://scripts/npc/city_dialogue.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -50,12 +51,16 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
+	var recordings: Dictionary
 	if profile[4] is Dictionary:
-		voice = Voice.new(profile[4])
-		add_child(voice)
-		_lines = voice.recordings.keys()
+		recordings = profile[4]
+		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
+		recordings = CityDialogue.resident(profile[0], _lines[0])
+	if not recordings.is_empty():
+		voice = Voice.new(recordings)
+		add_child(voice)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -96,6 +101,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# Keep a reply above the speaker when a different prompt takes the panel.
+	if state == State.TALK and panel:
+		_caption.visible = not panel.visible and voice.stream != null
 	if not _caption.visible:
 		return
 	var lens := get_viewport().get_camera_3d()
@@ -401,7 +409,7 @@ func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
 	if voice:
-		_until = maxf(seconds, voice.say(line))
+		_until = maxf(seconds, voice.say(line, mode == State.TALK))
 	_caption.text = "%s: %s" % [name, line]
 	if panel:
 		panel.visible = mode == State.TALK
