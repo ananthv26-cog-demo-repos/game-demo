@@ -165,7 +165,10 @@ func _walk(walker: CharacterBody3D, direction: Vector3) -> void:
 
 func _test_elevations(district: Node3D) -> void:
 	var shapes := {}
+	var baked: Array = district._homes.shells.values()
 	for house in district.get_node("_lombard").get_children():
+		if house.scene_file_path.get_file() in ["painted_bays.glb", "terrace_cafe.glb"]:
+			_check(house.get_child(0).mesh in baked, "Lombard homes are built off the main thread")
 		if not house.scene_file_path.ends_with("painted_bays.glb"):
 			continue
 		var facade := house.get_child(0) as MeshInstance3D

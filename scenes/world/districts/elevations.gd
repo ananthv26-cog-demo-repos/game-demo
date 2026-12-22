@@ -12,6 +12,8 @@ const HILL := [Style.ORIEL, Style.ITALIANATE, Style.ORIGINAL, Style.EDWARDIAN,
 const MARINA := [Style.DECO, Style.MISSION, Style.ORIGINAL, Style.ORIEL, Style.SOLAR,
 	Style.ORIGINAL, Style.EDWARDIAN, Style.ORIGINAL, Style.DECO]
 
+# Reading a constant array from two threads at once is unsafe, so each builder has a copy.
+var _hill := HILL.duplicate()
 var _cache := {}
 var _kits := {}
 var _parts: Dictionary[String, Array] = {}
@@ -47,7 +49,7 @@ func adopt(other: RefCounted) -> void:
 
 
 func hill(source: Mesh, parcel: int) -> Mesh:
-	return _build(source, HILL[posmod(parcel, HILL.size())], false)
+	return _build(source, _hill[posmod(parcel, _hill.size())], false)
 
 
 func marina(source: Mesh, parcel: int) -> Mesh:
