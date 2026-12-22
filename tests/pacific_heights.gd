@@ -4,7 +4,6 @@ const WORLD := preload("res://scenes/world/sf_world.tscn")
 const PLAYER := preload("res://scenes/player/player.tscn")
 const WALK := preload("res://scenes/world/city_data.gd").BAY_WALK
 const PATH := "Districts/golden_gate_marina/PacificHeights"
-const MIN_WALK_SPEED := 1.3 # m/s, lower bound in player_test.gd
 
 var failures := 0
 
@@ -114,10 +113,9 @@ func _check_marina_ramp(world: Node, slope: Node3D) -> void:
 
 func _walk(player: CharacterBody3D, lot: Node3D, goal: Vector3) -> void:
 	var target := lot.to_global(goal)
-	var distance := player.position.distance_to(target)
-	var max_ticks := ceili(distance / MIN_WALK_SPEED * Engine.physics_ticks_per_second)
 	Input.action_press("move_forward")
-	for i in max_ticks:
+	# Allow the 11 m terrace leg at walking speed (1.65 m/s) plus acceleration.
+	for i in 9 * Engine.physics_ticks_per_second:
 		var offset := target - player.position
 		if offset.length() < 0.3:
 			break

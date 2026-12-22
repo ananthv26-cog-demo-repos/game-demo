@@ -13,6 +13,7 @@ uniform sampler2D businesses : source_color, repeat_disable, filter_linear_mipma
 uniform sampler2D shop_walls : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D chair : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D signs : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform float sign_energy = 1.0;
 instance uniform float night = 0.0;
 varying flat int kind;
 varying flat float phase;
@@ -108,7 +109,7 @@ void fragment() {
 		vec2 label = vec2(p.x, (float(kind-32) + 1.0-p.y)/32.0);
 		vec3 letters = texture(signs,label).rgb;
 		base = letters * (0.73+surface*0.65);
-		EMISSION = letters * (0.055 + night*0.37);
+		EMISSION = letters * (0.055 + night*0.37) * sign_energy;
 		shine = 0.32;
 	} else if (kind >= 16) {
 		// One continuous interior across a shop's mullions and transom.
