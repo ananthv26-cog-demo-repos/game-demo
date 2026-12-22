@@ -173,14 +173,11 @@ func _controls() -> void:
 	throttle = Input.get_axis("vehicle_brake", "vehicle_accelerate")
 	var direction := signf(throttle)
 	var speed := -global_basis.z.dot(linear_velocity)
-	# An impact can take off much more speed in one tick than tire braking.
-	# Let the held pedal drive away, without reversing at ordinary stops.
-	if _stopping and speed * direction >= -0.6 and (speed - _last_speed) * direction > 0.45 \
-			and get_contact_count() > 0:
-		_stopping = false
-	_last_speed = speed
 	# A rebound can reverse velocity without the driver asking to stop.
-	if direction != previous_direction:
+	# An impact can take off much more speed in one tick than tire braking.
+	var hit := _stopping and (speed - _last_speed) * direction > 0.45 and get_contact_count() > 0
+	_last_speed = speed
+	if direction != previous_direction or hit:
 		_stopping = speed * direction < -0.6
 	brake = _stopping or (is_zero_approx(throttle) and absf(speed) < 0.65)
 	handbrake = Input.is_action_pressed("vehicle_handbrake")
