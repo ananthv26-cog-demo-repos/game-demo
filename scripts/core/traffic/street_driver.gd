@@ -13,6 +13,9 @@ const DETAIL_RANGE := 50.0
 const TREAD_DEPTH := 0.006
 const SECTORS := 32
 const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
+const SHADOW_RANGE_SQ := 60.0 * 60.0
+const DETAIL_RANGE_SQ := 72.0 * 72.0
+const HANDOFF_SECONDS := 0.2
 static var tread_cache: Dictionary[int, Array] = {}
 
 var junction: Vector2
@@ -41,16 +44,29 @@ var strips: Array[World.CityData.AsphaltStrip] = []
 var detailed := false
 var strip_count := 0
 var model_scale := Vector3.ONE
+var _model_local: Transform3D
+var _meshes: Array[MeshInstance3D] = []
+var _apex := false
+var _shadows := true
+var _detail := true
+var _pending_step := 0.0
+var _visual_from: Transform3D
+var _visual_left := 0.0
+var _visual_duration := 0.0
+var _handoff: Tween
 
 
 func setup(kind: int, paint: Color) -> void:
 	var tram := kind == 2
+	_apex = kind == 1
 	model = MODELS[kind].instantiate()
 	add_child(model)
-	if kind == 1:
+	if _apex:
 		model_scale = Vector3(0.9, 1.05, 1)
 	model.scale = model_scale
+	set_process(false)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		_meshes.append(mesh)
 		mesh.visibility_range_end = 225
 		mesh.visibility_range_end_margin = 35
 		mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -79,6 +95,7 @@ func setup(kind: int, paint: Color) -> void:
 		patch.distance_fade_begin = DETAIL_RANGE
 		patch.distance_fade_length = 12
 		model.add_child(patch)
+	_model_local = model.transform
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = [Vector3(1.89, 1.32, 4.2), Vector3(2.05, 1.14, 4.8), Vector3(2.6, 3.6, 8.4)][kind]
@@ -143,6 +160,59 @@ func _setup_treads(kind: int) -> void:
 
 func xz() -> Vector2:
 	return Vector2(position.x, position.z)
+
+
+func update_detail(distance_sq: float) -> void:
+	var shadows := distance_sq <= SHADOW_RANGE_SQ
+	var detail := distance_sq <= DETAIL_RANGE_SQ
+	if detail == _detail and shadows == _shadows:
+		return
+	_detail = detail
+	_shadows = shadows
+	for mesh in _meshes:
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.lod_bias = 0.5 if detail else (0.18 if _apex else 0.28)
+
+
+func step(world: World, delta: float, target: float, coarse: bool, phase: int) -> void:
+	_pending_step += delta
+	if coarse and phase != get_instance_id() % 3:
+		return
+	var settle := not coarse and (is_processing() or _pending_step > delta)
+	var previous := transform if settle else Transform3D.IDENTITY
+	var old_model := model.transform
+	if coarse:
+		if _handoff:
+			_handoff.kill()
+			_handoff = null
+		_visual_from = transform * model.transform * _model_local.affine_inverse()
+	model.transform = _model_local
+	advance(world, _pending_step, target)
+	_model_local = model.transform
+	if coarse:
+		_visual_duration = _pending_step
+		_visual_left = _visual_duration
+		model.transform = transform.affine_inverse() * _visual_from * _model_local
+		set_process(true)
+	elif settle:
+		# Keep any catch-up from skipped ticks in the visual offset, not the first frame.
+		var next := previous.interpolate_with(transform, delta / _pending_step)
+		model.transform = transform.affine_inverse() * next * old_model
+		set_process(false)
+		_handoff = create_tween()
+		_handoff.tween_property(model, "transform", _model_local, HANDOFF_SECONDS)
+	_pending_step = 0.0
+
+
+func _process(delta: float) -> void:
+	# Smooth only the model. The body stays at the last collision-tested pose.
+	_visual_left = maxf(0.0, _visual_left - delta)
+	if _visual_left == 0.0:
+		model.transform = _model_local
+		set_process(false)
+		return
+	var visual := transform.interpolate_with(_visual_from, _visual_left / _visual_duration)
+	model.transform = transform.affine_inverse() * visual * _model_local
 
 
 func place(world: World) -> void:

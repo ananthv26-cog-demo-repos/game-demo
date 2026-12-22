@@ -823,15 +823,28 @@ func _test_traffic() -> void:
 	var crossed := false
 	var stopped := false
 	var closest_stop := INF
+	var far_skipped := false
+	var far_shadows := false
+	var near_shadows := false
 	for i in 360:
 		await physics_frame
 		for car in stream.cars:
+			var gap := car.xz().distance_to(world.focus)
+			if gap > 80:
+				far_shadows = far_shadows or car._meshes.all(func(mesh):
+					return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and mesh.lod_bias < 0.5)
+				if car.stop_line - car.distance > 25:
+					far_skipped = far_skipped or car._pending_step > 0
+			elif gap < 55:
+				near_shadows = near_shadows or car._meshes.all(func(mesh):
+					return mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and mesh.lod_bias == 0.5)
 			if starts.has(car) and starts[car] != car.junction:
 				crossed = true
 			if car.speed < 0.1 and car.stop_line > car.distance and stream.reservations.get(car.junction, car) != car:
 				stopped = true
 				closest_stop = minf(closest_stop, car.xz().distance_to(car.junction))
 	_check(crossed and stopped, "drivers clear junctions and yield to crossing traffic")
+	_check(near_shadows and far_shadows and far_skipped, "distant cars use cheaper visuals and staggered movement")
 	_check(closest_stop - 2.4 > 11.18, "front bumper stays behind the crosswalk stop bar")
 	world.focus = Vector2(-2194.49, -819.92) # Hyde & Lombard
 	for i in 3:
@@ -867,6 +880,57 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_traffic_handoff()
+
+
+func _test_traffic_handoff() -> void:
+	var car := Traffic.Driver.new()
+	root.add_child(car)
+	car.setup(1, Color.WHITE)
+	car.collision_mask = 0
+	car.path = Curve2D.new()
+	car.path.add_point(Vector2(600, -2200))
+	car.path.add_point(Vector2(900, -2200))
+	car.place(world)
+	car.speed = 10.0
+	var delta := 1.0 / 60.0
+	var travel := car.speed * delta
+	var phase := car.get_instance_id() % 3
+	var focus := car.xz() + Vector2(72.2, 0)
+	for tick in 3:
+		_traffic_step(car, focus, delta, (phase + tick + 1) % 3)
+	_check(car.xz().distance_to(focus) < 72 and car.model.position.length() > travel,
+		"approaching traffic has a visual offset at the cutoff")
+	var before := car.model.global_position
+	_traffic_step(car, focus, delta, (phase + 1) % 3)
+	_check(car.model.global_position.distance_to(before) <= travel * 1.25,
+		"approaching traffic does not snap to the body at the cutoff")
+	for tick in 18:
+		_traffic_step(car, focus, delta, (phase + tick + 2) % 3)
+	_check(car.model.transform.is_equal_approx(car._model_local), "nearby traffic settles at the body pose")
+
+	focus = car.xz() - Vector2(71.95, 0)
+	_traffic_step(car, focus, delta, (phase + 2) % 3)
+	_check(car.xz().distance_to(focus) > 72, "departing traffic crosses the cutoff")
+	before = car.model.global_position
+	car.step(world, delta, car.speed, true, phase)
+	_check(car.model.global_position.is_equal_approx(before),
+		"departing traffic starts interpolation at its visible pose")
+	car._process(delta)
+	_check(car.model.global_position.distance_to(before) <= travel * 1.25,
+		"departing traffic does not jump on its first distant frame")
+	car.free()
+
+
+func _traffic_step(car: Traffic.Driver, focus: Vector2, delta: float, phase: int) -> void:
+	var distance_sq := car.xz().distance_squared_to(focus)
+	car.update_detail(distance_sq)
+	car.step(world, delta, car.speed, distance_sq > Traffic.COARSE_RANGE_SQ, phase)
+	if car.is_processing():
+		car._process(delta)
+	var handoff := car.get("_handoff") as Tween
+	if handoff and handoff.is_running():
+		handoff.custom_step(delta)
 
 
 func _test_market_boulevard() -> void:

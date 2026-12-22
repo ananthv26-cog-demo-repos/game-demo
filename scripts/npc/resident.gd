@@ -15,6 +15,7 @@ var temperament: String
 var home: Vector3
 var destination: Vector3
 var state := State.ROUTINE
+var motion_step_delta := 0.0
 var memory := {}
 var conversation: Callable
 var voice: Voice
@@ -433,6 +434,7 @@ func _physics_process(delta: float) -> void:
 		_limp = maxf(0, _limp - delta)
 		var weight := (0.5 - 0.5 * sin(_limp * 8.0)) * smoothstep(0, 0.5, _limp)
 		_visual.limp(_injured_side * weight * minf(1, velocity.length()))
+	motion_step_delta = delta
 	if state == State.FIGHT:
 		_visual.animate(delta, velocity.length(), false, true)
 		return
