@@ -61,6 +61,8 @@ func _ready() -> void:
 
 func _wash(_day: int, _minute: int) -> void:
 	var night: float = world.clock.night_fraction()
+	for finish in [steel, joinery]:
+		finish.set_shader_parameter("amber", 0.24 * night)
 	for light in uplights:
 		light.visible = night > 0.0
 		light.light_energy = 5.0 * night

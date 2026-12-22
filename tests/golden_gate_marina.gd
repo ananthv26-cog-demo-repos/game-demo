@@ -81,9 +81,13 @@ func _test_steel(span: Node3D) -> void:
 	var day: int = world.clock.weekday
 	var minute: int = world.clock.minute
 	world.clock.set_time(day, 22 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(finish.get_shader_parameter("amber") > 0, "Night grade covers both steel finishes")
 	for light: SpotLight3D in lights:
 		_check(light.visible and light.light_energy > 0, "Illuminate tower steel at night")
 	world.clock.set_time(day, 12 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(is_zero_approx(finish.get_shader_parameter("amber")), "Daytime paint stays ungraded")
 	for light: SpotLight3D in lights:
 		_check(not light.visible, "No tower lights in daytime")
 	world.clock.set_time(day, minute)
