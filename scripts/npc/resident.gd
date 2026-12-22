@@ -124,7 +124,60 @@ func _process(_delta: float) -> void:
 		_caption.transparency = 1.0
 		return
 	_caption.transparency = 0.0
-	_caption.global_position = lens.project_position(center.clamp(margin, frame.size - margin), depth)
+	center = center.clamp(margin, frame.size - margin)
+	if visible_reply:
+		center = _clear_heads(lens, center, margin, depth)
+	_caption.global_position = lens.project_position(center, depth)
+
+
+func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float) -> Vector2:
+	var blocked: Array[Rect2] = []
+	var above := center
+	var frame := get_viewport().get_visible_rect()
+	var half_width := lens.global_basis.x * 0.32
+	for person in get_tree().get_nodes_in_group(&"npc"):
+		if person == self:
+			continue
+		var pose := person.get_node_or_null("Visual") as Pose
+		if not pose or not pose.is_visible_in_tree():
+			continue
+		var bottom := pose.global_position
+		var top := bottom + Vector3.UP * (pose.height + 0.1)
+		var start := -lens.to_local(bottom).z
+		var end := -lens.to_local(top).z
+		if maxf(start, end) <= lens.near or minf(start, end) >= depth:
+			continue
+		# Clip the upright segment, not the whole walker, when the camera is tilted.
+		if start != end:
+			var span := top - bottom
+			top = bottom + span * inverse_lerp(start, end, clampf(end, lens.near, depth))
+			bottom += span * inverse_lerp(start, end, clampf(start, lens.near, depth))
+		var area := Rect2(lens.unproject_position(top - half_width), Vector2.ZERO)
+		area = area.expand(lens.unproject_position(top + half_width))
+		area = area.expand(lens.unproject_position(bottom - half_width))
+		area = area.expand(lens.unproject_position(bottom + half_width))
+		if not frame.intersects(area):
+			continue
+		# Expand each silhouette by the caption half-size so we can test just its center.
+		area = area.grow_individual(margin.x, margin.y, margin.x, margin.y)
+		blocked.append(area)
+		if area.has_point(center):
+			above.y = minf(above.y, area.position.y - 1)
+	if above.y >= margin.y and not blocked.any(func(area): return area.has_point(above)):
+		return above
+	# At the top edge, take the closest free space beside a passerby.
+	var best := Vector2(center.x, margin.y)
+	var nearest := INF
+	var limit := frame.size.x - margin.x
+	for area in blocked:
+		for x: float in [area.position.x - 1, area.end.x]:
+			if x < margin.x or x > limit or absf(x - center.x) >= nearest:
+				continue
+			var side := Vector2(x, center.y)
+			if not blocked.any(func(other): return other.has_point(side)):
+				nearest = absf(x - center.x)
+				best = side
+	return best
 
 
 func _setup_subtitles() -> void:

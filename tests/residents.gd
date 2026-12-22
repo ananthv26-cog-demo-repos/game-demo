@@ -155,6 +155,55 @@ func _ticks(count: int) -> void:
 		await physics_frame
 
 
+func _check_foreground(world: Node3D, speaker: Local) -> void:
+	var lens := Camera3D.new()
+	world.add_child(lens)
+	lens.make_current()
+	var anchor := speaker.global_position + Vector3.UP * (speaker._visual.height + 0.3)
+	lens.global_position = anchor + Vector3(0, -1, 6)
+	var passer := Local.new()
+	passer.configure(Crowd.STREET[2])
+	world.add_child(passer)
+	var edge := anchor + Vector3.RIGHT * speaker._caption.get_aabb().size.x * 0.4
+	var head := lens.global_position.lerp(edge, 0.5)
+	passer.global_position = head - Vector3.UP * (passer._visual.height - 0.12)
+	speaker._process(0)
+	var bottom := speaker._caption.global_position - Vector3.UP * speaker._caption.get_aabb().size.y * 0.5
+	_check(lens.unproject_position(bottom).y < lens.unproject_position(head + Vector3.UP * 0.12).y,
+		"full reply clears the nearer walker's head")
+	passer.position.x += 3.0
+	speaker._process(0)
+	_check(speaker._caption.global_position.is_equal_approx(anchor), "caption returns after passerby leaves")
+	var screen := root.get_visible_rect()
+	var top := Vector2(screen.size.x * 0.5, 4)
+	passer.global_position = lens.project_position(top, 2) - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	var label := lens.unproject_position(speaker._caption.global_position)
+	var half_width := speaker._caption.get_aabb().size.x * 0.5
+	var side := lens.unproject_position(speaker._caption.global_position + Vector3.RIGHT * half_width)
+	var shoulder := lens.unproject_position(passer.global_position + Vector3.RIGHT * 0.3)
+	_check(absf(label.x - top.x) > shoulder.x - top.x + side.x - label.x and screen.has_point(side),
+		"reply moves beside a nearer walker when no space remains above")
+	lens.rotation_degrees.x = 30
+	lens.near = 1.2
+	lens.global_position = anchor + lens.global_basis.z * 6
+	head = lens.project_position(screen.get_center(), 1.6)
+	passer.global_position = head - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	_check(lens.is_position_behind(passer.global_position) and not lens.is_position_behind(head)
+		and lens.unproject_position(speaker._caption.global_position).y < screen.get_center().y,
+		"visible head clears the reply even with feet behind the near plane")
+	lens.rotation_degrees.x = -30
+	lens.near = 0.05
+	lens.global_position = anchor + lens.global_basis.z * 6
+	passer.global_position = lens.to_global(Vector3(2, -1, -0.65))
+	speaker._process(0)
+	_check(speaker._caption.global_position.is_equal_approx(anchor),
+		"offscreen walker with a clipped head leaves the reply in place")
+	passer.free()
+	lens.free()
+
+
 func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	var portal := Node3D.new()
 	portal.position.x = -20
@@ -178,6 +227,7 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	await _ticks(160)
 	_check(pair[1].speaking() and "give me a minute" in pair[1]._caption.text
 			and not pair[0].speaking(), "friends take turns")
+	_check_foreground(world, pair[1])
 	await _ticks(170)
 	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
 			"both resume routines without looping")
