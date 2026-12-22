@@ -7,6 +7,8 @@ const Presets := preload("res://scripts/core/environment_presets.gd")
 const STEPS := {
 	&"paving": [preload("res://assets/audio/foley/paving0.wav"), preload("res://assets/audio/foley/paving1.wav"),
 		preload("res://assets/audio/foley/paving2.wav"), preload("res://assets/audio/foley/paving3.wav")],
+	&"sole": [preload("res://assets/audio/foley/sole0.wav"), preload("res://assets/audio/foley/sole1.wav"),
+		preload("res://assets/audio/foley/sole2.wav"), preload("res://assets/audio/foley/sole3.wav")],
 	&"grass": [preload("res://assets/audio/foley/grass0.wav"), preload("res://assets/audio/foley/grass1.wav"),
 		preload("res://assets/audio/foley/grass2.wav")],
 	&"wood": [preload("res://assets/audio/foley/wood0.wav"), preload("res://assets/audio/foley/wood1.wav"),
@@ -43,7 +45,7 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 	# Let the previous toe-off decay in place even as the actor runs past.
 	var source: AudioStreamPlayer3D = _voices.pop_front()
 	_voices.append(source)
-	var bank: Array = STEPS[kind]
+	var bank: Array = STEPS[&"sole" if not local and kind == &"paving" else kind]
 	_last = (_last + _rng.randi_range(1, bank.size() - 1)) % bank.size() if bank.size() > 1 else 0
 	source.stream = bank[_last]
 	source.global_position = point

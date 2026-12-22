@@ -18,12 +18,6 @@ def road(name, body, tread):
     tire = noise(t.size, body, body * 1.9) + 0.5 * noise(t.size, body * 3.1, body * 3.7)
     tire *= 1 + 0.12 * noise(t.size, 0.6, 5)
     tire += 0.41 * noise(t.size, 330, 830) + 0.27 * noise(t.size, tread, tread * 1.4)
-    # Paired, unequal impacts as both axles cross a seam at cruise.
-    u = clock(0.13)
-    for at in (0.77, 2.9, 6.2):
-        for delay in (0, 0.27):
-            tap = noise(u.size, 95, 410) + 0.36 * noise(u.size, 800, 2100)
-            add(tire, at + delay, rng.uniform(1, 2) * tap * np.exp(-u * 36))
     loop(name, tire)
 
 

@@ -24,7 +24,9 @@ are not redistributed in full. The mixed recordings are licensed under
     by EminYILDIRIM, CC BY 3.0.
 
 The paving, grass, wood, metal and wade sets use filtered, pitch-shifted
-shoe layers with varied heel-to-toe delays. Plunge and stroke mix the water
+shoe layers with varied heel-to-toe delays. The pedestrian sole set filters the
+paving recordings to 380–3650 Hz, fades the heel attack over 56 ms and layers
+short copies of the sole scuff. Plunge and stroke mix the water
 clips with synthesized spray and droplets. Latch and crush combine the metal
 and wood clips with noise envelopes; crush also uses gravel.
 Arrival, pay and alarm are original synthesized tones.
