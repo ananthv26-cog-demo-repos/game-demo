@@ -7,8 +7,12 @@ var punch_time := 0.0
 var grip_suit := false
 var skeleton: Skeleton3D
 var _model: Node3D
+var _body: MeshInstance3D
+var _relax: int
 var _phase := 0.0
 var _walk := 0.0
+var _support := 1.0
+var _stepping := false
 var _cycle: WalkCycle
 var _breath := 0.0
 var _swim := 0.0
@@ -43,7 +47,10 @@ func set_outfit(id: String) -> bool:
 		add_child(next)
 		move_child(next, 0)
 		skeleton = next.find_children("*", "Skeleton3D")[0]
+		_body = skeleton.find_children("*", "MeshInstance3D")[0]
+		_relax = _body.find_blend_shape_by_name("Relax")
 		_cycle = WalkCycle.new(skeleton)
+		_stepping = false
 		_bind.clear()
 		for i in skeleton.get_bone_count():
 			var key := skeleton.get_bone_name(i).trim_prefix("mixamorig_")
@@ -62,6 +69,11 @@ func _turn(key: String, angles: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
 
 
+func _hands(amount: float) -> void:
+	if _relax >= 0:
+		_body.set_blend_shape_value(_relax, amount)
+
+
 func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded: bool) -> void:
 	if not skeleton:
 		return
@@ -71,7 +83,12 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	_breath = wrapf(_breath + delta * 1.7, 0, TAU)
 	var on_foot := grounded and not (swimming or crouch)
 	var weight := smoothstep(0.0, 0.9, speed) * (1.0 - smoothstep(1.9, 4.5, speed))
-	_walk = move_toward(_walk, weight if on_foot else 0.0, delta * 8)
+	var stopping := on_foot and speed < 0.9
+	if stopping and _stepping:
+		_support = _cycle.finish_step(skeleton)
+	_stepping = on_foot and not stopping
+	_walk = move_toward(_walk, weight if on_foot else 0.0, delta * (4 if stopping else 8))
+	var walk := smoothstep(0, 1, _walk)
 	if on_foot:
 		var stride := lerpf(WalkCycle.STRIDE, 3.65, smoothstep(1.9, 7.5, speed))
 		_phase += delta * speed * TAU / stride
@@ -86,11 +103,16 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	var run_height := -0.014 if grip_suit else 0.008
 	bob = lerpf(bob, run_height - 0.043 * cos(_phase * 2 + 0.45), run)
 	_model.position.y = bob - 0.51 * _duck + stroke * 0.18
-	_turn("Hips", Vector3(60 * stroke, sin(_phase) * 6 * gait, 0))
-	_turn("Spine", Vector3(10 * gait + 24 * _duck + sin(_breath) * 0.8, -sin(_phase) * 12 * gait, 0))
-	_turn("Head", Vector3(-48 * stroke - 12 * _duck, 0, 0))
 	var punch := sin(PI * punch_time / 0.35)
-	var idle := (1.0 - smoothstep(0, 0.9, speed)) * float(on_foot)
+	var upright := float(on_foot) * (1.0 - maxf(_duck, _swim))
+	var idle := upright * (1.0 - smoothstep(0.9, 3.8, speed))
+	var lean := _support * idle
+	var breath := sin(_breath)
+	_hands(upright * (1.0 - punch) * (1.0 - 0.72 * run) * (1.0 - 0.22 * walk))
+	_turn("Hips", Vector3(60 * stroke, sin(_phase) * 6 * gait + 6 * lean, 3 * lean))
+	_turn("Spine", Vector3(10 * gait + 24 * _duck + breath * 0.8 + 2 * idle,
+		-sin(_phase) * 12 * gait - 10 * lean, -(5.5 + breath * 0.5) * lean))
+	_turn("Head", Vector3(-48 * stroke - 12 * _duck - 2 * idle, 4 * lean, 2 * lean))
 	for side: int in [1, -1]:
 		var prefix := "Left" if side == 1 else "Right"
 		var swing := side * sin(_phase) * gait
@@ -109,30 +131,38 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 		_turn(prefix + "UpLeg", Vector3(lerpf(thigh, swing * 15, stroke), 0, -side * adduction))
 		_turn(prefix + "Leg", Vector3(knee, 0, 0))
 		_turn(prefix + "Foot", Vector3(ankle, 0, 0))
-		var relax := idle * (1.0 - reach)
-		var arm := lerpf(6 + side * 3 + 24 * gait + 42 * swing, -90, reach)
+		var relax := idle * (1.0 - walk) * (1.0 - reach)
+		var loaded := side * _support
+		var arm := lerpf(6 + side * 3 + 24 * gait + 42 * swing - 7 * walk, -90, reach)
 		var drive := run * (1 - reach)
 		arm += drive * (-10 + 9 * swing)
-		arm += (5 + 1.5 * sin(_breath)) * relax
+		arm = lerpf(arm, 8 - 3 * loaded + 1.5 * breath, relax)
 		arm = lerpf(arm, -90 + side * sin(_phase) * 80, stroke)
 		var spread := (69 if grip_suit else 62) - 27 * airborne - 32 * _swim - 20 * stroke * side * cos(_phase)
+		spread += (1.5 - loaded) * relax
 		var drop := Quaternion(Vector3.BACK, deg_to_rad(-side * spread))
 		var turn := Quaternion(Vector3.RIGHT, deg_to_rad(arm)) * drop
 		_turn(prefix + "Arm", turn.get_euler() * 180 / PI)
-		var bend_arm := -(15 + 62 * gait - 9 * swing + idle * (8 - 2 * side)) * (1 - reach)
+		var bend_arm := -(15 + 62 * gait - 9 * swing) * (1 - reach)
+		bend_arm = lerpf(bend_arm, -26 - 6 * loaded, relax)
 		bend_arm -= 18 * drive
 		# Bend about the elbow after lowering the arm from its bind pose.
 		var elbow := Quaternion(drop.inverse() * Vector3.RIGHT, deg_to_rad(bend_arm))
-		elbow *= Quaternion(Vector3.BACK, deg_to_rad(-side * (20 + drive * (3 - 4 * swing))))
+		var tuck := 20 + drive * (9 - 7 * swing)
+		if grip_suit:
+			tuck -= 7 * relax
+		elbow *= Quaternion(Vector3.BACK, deg_to_rad(-side * tuck))
 		_turn(prefix + "ForeArm", elbow.get_euler() * 180 / PI)
-		_turn(prefix + "Hand", Vector3(0, -side * (7 * relax - 15 * drive), -side * (10 - 9 * relax)))
-	if _walk > 0:
-		_cycle.blend(skeleton, _phase, _walk, punch)
-		_model.position.y *= 1.0 - _walk
+		var roll := (24 + 3 * loaded) * relax + 11 * walk * (1 - reach) + 12 * drive
+		_turn(prefix + "Hand", Vector3(roll, side * (9 * relax + 8 * drive), -side * (10 - 13 * relax)))
+	_cycle.blend(skeleton, _phase, walk, punch, lean * (1.0 - walk), breath)
+	_model.position.y *= 1.0 - walk
 
 
 func climb(travel: Vector3, mantle: float) -> void:
+	_stepping = false
 	_walk = 0
+	_hands(0)
 	skeleton.reset_bone_poses()
 	var stride := travel.length() * (-1 if travel.y < 0 else 1)
 	var previous := cos(_phase)
@@ -177,6 +207,9 @@ func latch() -> void:
 
 
 func hang(delta: float, speed: float) -> void:
+	_stepping = false
+	_hands(0)
+	skeleton.reset_bone_poses()
 	_phase += delta * 4.2
 	_model.position.y = 0
 	_turn("Hips", Vector3(0, 0, sin(_phase) * 3))
