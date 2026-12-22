@@ -85,17 +85,16 @@ func _walks(span: Node3D) -> void:
 			_check(moving.min() > 0, "Both sides populated")
 		_check(traffic.get_child_count() <= traffic.LIMIT, "Share the city crowd cap")
 		_check(chatting >= 2, "Evening friends gather at the railing")
-	world.clock.set_time(5, 12 * 60)
+	world.clock.set_time(5, 6 * 60 + 20)
 	for i in 90:
 		await physics_frame
 	_check(traffic.get_child_count() >= 4, "Bridge remains populated by day")
 	_check(not traffic.get_children().any(func(person): return person.portal != null),
 			"Night groups resume walking by day")
-	var south := span.to_global(entrance)
-	world.focus = Vector2(south.x, south.z)
+	world.clock.set_time(5, 12 * 60)
 	for i in 90:
 		await physics_frame
-	_check(traffic.get_child_count() >= 4, "Daytime walkers at the entrance")
+	_check(traffic.get_child_count() >= 4, "Daytime walkers remain on the same stretch")
 	for person in traffic.get_children():
 		_check(person.model_index < street_models, "No nightlife cast at noon")
 

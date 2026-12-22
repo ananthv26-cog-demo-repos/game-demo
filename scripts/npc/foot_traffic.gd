@@ -91,11 +91,15 @@ func _plan(focus: Vector2) -> void:
 		if distance > RANGE + 28 or p.y < -8 or (person.portal and not person.portal.get_ref()):
 			_remove(id)
 			continue
-		if not night and person.portal and person.portal.get_ref() is Path3D:
-			# Let the friends walk away at dawn instead of despawning in view.
-			person.portal = null
-			person._chat = false
-			person.path.reverse()
+		if not night and person.role == "night_visitor":
+			# Leave the railing at dawn, then retire the group before the daytime shift.
+			if world.clock.daylight_fraction() > 0 and person.state == Walker.State.ROUTINE:
+				_remove(id)
+				continue
+			if person.portal:
+				person.portal = null
+				person._chat = false
+				person.path.reverse()
 		person.check_pavement()
 		person.pose_interval = 0.0 if distance < 22 else 0.06 if distance < 50 else 0.11
 		if distance > farthest:
@@ -219,9 +223,11 @@ func _spawn(slot: Dictionary) -> void:
 		index = (index + 1) % NAMES.size()
 	var voice: String = ["steady", "restless", "bold", "wary"][id % 4]
 	var line: Array = GREETINGS[-1 if person.portal else id % (GREETINGS.size() - 1)]
+	var role := "local"
 	if slot.pool == CastPool.NIGHT:
+		role = "night_visitor"
 		line = NIGHT_GREETINGS[id % NIGHT_GREETINGS.size()]
-	person.configure([NAMES[index], "local", voice, _models[person.model_index][3]] + line)
+	person.configure([NAMES[index], role, voice, _models[person.model_index][3]] + line)
 	if slot.wide and (id >> 8) % 8 == 0:
 		person.add_to_group(&"dog_walker")
 	add_child(person)
