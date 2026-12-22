@@ -7,6 +7,7 @@ const ICE := Color("#9ef5ff")
 const MISSION := Color("#ffae63")
 const PIN := Color("#bda7ff")
 const StreetRoute := preload("res://scenes/ui/street_route.gd")
+const CAR := Color("#7affcc")
 
 var origin := Vector2.ZERO
 var meters := 160.0
@@ -16,6 +17,7 @@ var goal := Vector2.INF
 var waypoint := Vector2.INF
 var activity := ""
 var route: StreetRoute
+var car := Vector2.INF
 
 var _world: Node
 var _area := Rect2()
@@ -67,17 +69,17 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 	queue_redraw()
 
 
-func _bay_occupied(center: Vector2, axis: Vector2, car: RigidBody3D) -> bool:
+func _bay_occupied(center: Vector2, axis: Vector2, vehicle: RigidBody3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
 	# Baked curb cars are world bodies. Probe above the sloping road.
 	box.size = Vector3(2.3, 0.9, 6.0)
 	query.shape = box
 	query.collision_mask = 1 | 4 | 8
-	query.exclude = [car.get_rid()]
+	query.exclude = [vehicle.get_rid()]
 	query.transform = Transform3D(Basis(Vector3.UP, -Vector2.UP.angle_to(axis)),
 			Vector3(center.x, _world.ground_height(center) + 0.95, center.y))
-	return not car.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	return not vehicle.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func project(point: Vector2) -> Vector2:
@@ -135,6 +137,11 @@ func _draw() -> void:
 	_marker(goal, MISSION)
 	if activity.is_empty() or (route and not route.driving and route.final_leg and not route.arrived):
 		_marker(waypoint, PIN)
+	if car.is_finite():
+		var offset := marker_offset(project(car))
+		draw_set_transform(CENTER + offset)
+		draw_circle(Vector2.ZERO, 14, INK, true, -1, true)
+		draw_car(self, Vector2.ZERO)
 	draw_set_transform(CENTER, heading)
 	var arrow := PackedVector2Array([Vector2(0, -14), Vector2(10, 10), Vector2(0, 6), Vector2(-10, 10), Vector2(0, -14)])
 	draw_polyline(arrow, INK, 5, true)
@@ -158,6 +165,18 @@ func _draw_route() -> void:
 		var dir := lines[-2].direction_to(tip)
 		var base := tip - dir * 10
 		draw_polyline([base + dir.orthogonal() * 7, tip, base - dir.orthogonal() * 7], Color.WHITE, 4, true)
+
+
+static func draw_car(canvas: Control, at: Vector2) -> void:
+	for side in [-1, 1]:
+		canvas.draw_rect(Rect2(at + Vector2(side * 7 - 2, 4), Vector2(4, 4)), CAR)
+	canvas.draw_rect(Rect2(at + Vector2(-10, -1), Vector2(20, 6)), CAR)
+	var roof := PackedVector2Array()
+	for p in [Vector2(-8, 0), Vector2(-5, -6), Vector2(5, -6), Vector2(8, 0)]:
+		roof.append(at + p)
+	canvas.draw_polyline(roof, CAR, 2, true)
+	for side in [-1, 1]:
+		canvas.draw_circle(at + Vector2(side * 6, 2), 1.5, INK)
 
 
 func _draw_bezel() -> void:

@@ -16,6 +16,7 @@ var level := 0
 var status := ""
 var objective := ""
 var cargo_hint := ""
+var car_marker := Vector3.INF
 var holstered_ammo := -1
 
 
@@ -39,6 +40,9 @@ func _process(delta: float) -> void:
 	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
 	driving_hint = vehicle.driving_hint() if riding and vehicle.has_method("driving_hint") else ""
 	map.track(world, vehicle if riding else player, riding, delta)
+	var cars := world.get_node_or_null("StreetCars") if world and not riding else null
+	car_marker = cars.marker if cars else Vector3.INF
+	map.car = Vector2(car_marker.x, car_marker.z)
 	district = world.district_name_at(map.origin) if world else ""
 	var combat := get_tree().get_first_node_in_group(&"melee_combat")
 	health = clampi(combat.player_health, 0, 100) if combat else -1
@@ -66,7 +70,13 @@ func _format_distance(distance: float) -> String:
 	return "%.1f km" % (distance / 1000.0) if distance >= 1000.0 else "%d m" % roundi(distance)
 
 
-func _guidance(at: Vector2) -> void:
+func _guidance_panel() -> Rect2:
+	return Rect2(328, size.y - 209, 322, 80)
+
+
+func _guidance() -> void:
+	var panel := _guidance_panel()
+	var at := panel.position
 	var route := map.route
 	var title := map.activity
 	var cue := "Return to street"
@@ -106,7 +116,7 @@ func _guidance(at: Vector2) -> void:
 			elif driving:
 				cue = "Stop in " + _format_distance(route.remaining)
 	var accent := Minimap.ICE if route and route.arrived else Minimap.PIN
-	draw_rect(Rect2(at, Vector2(322, 80)), DARK)
+	draw_rect(panel, DARK)
 	draw_rect(Rect2(at, Vector2(4, 80)), accent)
 	var offset := 18 if arrow.is_zero_approx() else 70
 	_text(at + Vector2(offset, 29), title, 18, accent, 312 - offset)
@@ -119,7 +129,45 @@ func _guidance(at: Vector2) -> void:
 		draw_polyline([center - wing, tip, center + wing], accent, 5, true)
 
 
+func _locator_position(target: Vector2, edge: Rect2) -> Vector2:
+	var point := target.clamp(edge.position, edge.end)
+	# Leave room for the distance label and arrow above the map.
+	var reserved := map.get_rect().grow(70.0)
+	if not map.activity.is_empty() and _guidance_panel().grow(70.0).has_point(point):
+		point.y = _guidance_panel().position.y - 70.0
+	if reserved.has_point(point):
+		point.y = reserved.position.y
+	return point
+
+
+func _draw_locator() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or not car_marker.is_finite() or map.origin.distance_to(map.car) < 2.5:
+		return
+	var target := car_marker + Vector3.UP * 2.2
+	var local := camera.to_local(target)
+	var edge := Rect2(Vector2(90, 125), size - Vector2(180, 275))
+	var point := camera.unproject_position(target) if local.z < -0.1 else Vector2.INF
+	var arrow := Vector2.DOWN
+	if not point.is_finite():
+		var side := 1 if local.x >= 0 else -1
+		point = Vector2(edge.end.x if side > 0 else edge.position.x, size.y * 0.48)
+		arrow = Vector2.RIGHT * side
+	else:
+		var clamped := _locator_position(point, edge)
+		if clamped != point:
+			arrow = clamped.direction_to(point)
+		point = clamped
+	draw_rect(Rect2(point - Vector2(53, 19), Vector2(106, 38)), DARK)
+	Minimap.draw_car(self, point - Vector2(33, 0))
+	_text(point + Vector2(-13, 7), _distance(map.car), 20, WHITE, 66)
+	var tip := point + arrow * (32 + 34 * absf(arrow.x))
+	var wing := arrow.orthogonal() * 7
+	draw_colored_polygon([tip, tip - arrow * 10 + wing, tip - arrow * 10 - wing], Minimap.CAR)
+
+
 func _draw() -> void:
+	_draw_locator()
 	if not cargo_hint.is_empty():
 		var font := get_theme_font("font", "LocationTitle")
 		var width := font.get_string_size(cargo_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
@@ -157,7 +205,7 @@ func _draw() -> void:
 		_text(panel.position + Vector2(223, 33), rounds, 17, WHITE, 150, "LocationCaption")
 		_text(panel.position + Vector2(22, 69), "Hold right-click to draw & aim", 21, WHITE, 355)
 	if not map.activity.is_empty():
-		_guidance(at + Vector2(269, -153))
+		_guidance()
 	elif map.waypoint.is_finite():
 		_text(at + Vector2(275, -119), "PIN", 16, Minimap.PIN, 120, "LocationCaption")
 		_text(at + Vector2(275, -91), _distance(map.waypoint), 24, WHITE, 160)

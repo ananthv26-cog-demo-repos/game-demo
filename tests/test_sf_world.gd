@@ -1113,6 +1113,118 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+	_test_parallel_routes(stream)
+	_test_junction_queue(stream)
+	_test_exit_crosswalk(stream)
+
+
+func _test_exit_crosswalk(stream: Traffic) -> void:
+	_check(not stream.curb_clear(Vector2(-926.515, -250.5027)), "diagonal sidewalk ends in traffic")
+	_check(stream.curb_clear(Vector2(-1285.45, -660.36)), "Union crossing has a safe waiting area")
+	var walker := Traffic.Walker.new()
+	walker.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
+	world.get_node("FootTraffic").add_child(walker)
+	var car := Traffic.Driver.new()
+	car.path = Curve2D.new()
+	car.path.add_point(Vector2(7, 1.85))
+	walker.position = Vector3(9, 0, -2)
+	walker.velocity = Vector3(0, 0, 1.3)
+	_check(stream._crossing_occupied(car), "anticipate walker approaching far lane")
+	walker.collision_layer = 0
+	_check(not stream._crossing_occupied(car), "inactive walker does not block the exit")
+	walker.collision_layer = 8
+	walker.velocity = -walker.velocity
+	_check(not stream._crossing_occupied(car), "allow car when walker moves away")
+	walker.position = Vector3(9, 0, 4)
+	walker.velocity = Vector3.ZERO
+	walker._waiting = true
+	_check(not stream._crossing_occupied(car), "skewed curb: avoid reciprocal waiting")
+	walker._waiting = false
+	_check(stream._crossing_occupied(car), "yield as soon as the walker commits")
+	walker.free()
+	car.free()
+
+
+func _test_parallel_routes(stream: Traffic) -> void:
+	var lane := PackedVector2Array([Vector2(-486.98, 1316.3), Vector2(-439.04, 1363.83)])
+	_check(stream._forced_exit(lane) == Vector2(-355.02, 1362.09),
+			"parallel lanes still feed a single downstream queue")
+	var car := Traffic.Driver.new()
+	var previous_seed := stream.rng.seed
+	var state := stream.rng.state
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	var expected := car.next_lane
+	car.next_lane = lane
+	stream.cars.append(car)
+	stream.rng.seed = 3
+	stream._route(car, lane, 0)
+	_check(car.next_lane == expected, "an active car does not count its own provisional route")
+	stream.rng.seed = previous_seed
+	stream.rng.state = state
+	stream.cars.clear()
+	car.free()
+
+
+func _test_junction_queue(stream: Traffic) -> void:
+	var straight := 0
+	for lane: PackedVector2Array in stream.exits[Vector2(-91.45, 369.73)]:
+		if lane[-1] == Vector2(44.77, 504.94):
+			straight += 1
+	_check(straight == 1, "redundant survey point does not split a queue into two lanes")
+	var bend := Vector2(-2208.62, 2836.03)
+	var fork := Vector2(-2207.26, 2717.74)
+	var approach := PackedVector2Array([Vector2(-2203.64, 2921.63), bend])
+	_check(stream._forced_exit(approach) == fork, "exclude U-turns when looking past the bend")
+	_check(stream._forced_exit(PackedVector2Array([bend, fork])) == Vector2.INF,
+			"fork with alternate exits is not a forced route")
+	var leader := Traffic.Driver.new()
+	var follower := Traffic.Driver.new()
+	var cross := Traffic.Driver.new()
+	var downstream := Traffic.Driver.new()
+	stream.cars.assign([follower, leader, cross, downstream])
+	for car in stream.cars:
+		car.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.ZERO])
+		car.junction = Vector2.ZERO
+		car.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT * 30])
+		car.yield_at = 30
+		car.distance = 30
+	follower.distance -= 6
+	follower.waited = 10
+	leader.waited = 5
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
+	cross.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.DOWN * 50])
+	downstream.incoming_lane = leader.next_lane
+	downstream.junction = leader.next_lane[-1]
+	downstream.next_lane = PackedVector2Array([downstream.junction, Vector2.RIGHT * 80])
+	_check(stream._traffic_load(downstream.junction) == 3, "count current and committed approaches")
+	downstream.distance = 4
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == cross, "blocked exit lets cross traffic through")
+	stream._release(cross)
+	# A longer road between the same endpoints is not ahead on this lane.
+	cross.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.UP * 80, Vector2.ZERO])
+	cross.distance = 75
+	cross.yield_at = 150
+	downstream.distance = 16
+	_check(stream._clear_exit(leader), "parallel road does not block the stop line")
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
+	cross.distance = 30
+	cross.yield_at = 30
+	leader.distance -= 1
+	stream._admit(1.0 / 60.0)
+	_check(stream.reservations.get(Vector2.ZERO) == leader, "oldest lane head wins, not follower or nearest")
+	_check(stream._busy(leader.next_lane), "no replenishment into a stopped queue")
+	downstream.yield_at = 10
+	downstream.distance = 5
+	downstream.speed = 5
+	_check(not stream._clear_exit(leader), "moving car can still fill a short block")
+	stream.reservations[downstream.junction] = downstream
+	_check(stream._clear_exit(leader), "follow once the short block is draining")
+	for car in stream.cars:
+		stream._release(car)
+		car.free()
+	stream.cars.clear()
 
 
 func _test_market_boulevard() -> void:
