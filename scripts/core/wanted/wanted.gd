@@ -5,10 +5,12 @@ signal busted(fine: int)
 signal dispatch_requested(at: Vector3)
 
 const Drone := preload("res://scripts/core/wanted/patrol_drone.gd")
+const AirPatrols := preload("drone_patrols.gd")
 const HEAT := {&"theft": 1, &"vehicle_theft": 2, &"assault": 1, &"killing": 3}
 const LOCK_TIME := 4.0
 
 var patrols: Array[Drone] = []
+var air: AirPatrols
 var level := 0
 var last_seen := Vector3.ZERO
 var search := 0.0
@@ -32,6 +34,8 @@ func suspect() -> Node3D:
 
 
 func _witness(at: Vector3) -> bool:
+	if air and air.witnessed(at):
+		return true
 	for drone in patrols:
 		if drone.sees(at):
 			return true
@@ -46,17 +50,25 @@ func report_crime(kind: StringName, at: Vector3, witnessed := false) -> void:
 		return
 	last_seen = at
 	notice = 0.0
-	patrols.sort_custom(func(a: Drone, b: Drone) -> bool:
-		return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
-	if patrols.is_empty() or patrols[0].global_position.distance_to(at) > 35.0:
-		dispatch_requested.emit(at)
-	_set_level(mini(3, level + HEAT[kind]))
+	var next := mini(3, level + HEAT[kind])
+	if air:
+		air.dispatch(at, next)
+	else:
+		patrols.sort_custom(func(a: Drone, b: Drone) -> bool:
+			return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+		if patrols.is_empty() or patrols[0].global_position.distance_to(at) > 35.0:
+			dispatch_requested.emit(at)
+	_set_level(next)
 	search = 4.0 + 2 * level
 
 
 func _set_level(value: int) -> void:
 	if value != level:
 		level = value
+		if level == 0:
+			tracked = false
+			if air:
+				air.recall()
 		level_changed.emit(level)
 
 
@@ -75,13 +87,17 @@ func _physics_process(delta: float) -> void:
 	var target := suspect()
 	tracked = false
 	var close := false
-	for i in mini(level, patrols.size()):
-		var drone := patrols[i]
+	var units: Array = air.responders if air else patrols
+	for i in mini(level, units.size()):
+		var drone: Node3D = units[i]
 		if target and drone.sees(target.global_position):
 			last_seen = target.global_position
 			tracked = true
 			if drone.global_position.distance_to(last_seen) < 10:
 				close = true
+	if air:
+		for unit in air.responders:
+			unit.target = last_seen
 	for i in patrols.size():
 		var flank := Vector3.RIGHT * 4 * i
 		patrols[i].fly(delta, level if i < level else 0, last_seen, flank)

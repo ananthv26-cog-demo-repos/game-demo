@@ -33,6 +33,7 @@ func _run() -> void:
 	_test_clock()
 	_test_map()
 	_test_drone_patrols()
+	_test_police_response()
 	_test_air_patrol()
 	await _test_streaming()
 	if not world.data.osm:
@@ -233,6 +234,84 @@ func _test_drone_patrols() -> void:
 				"no part of a baked patrol loop enters the enclave")
 	_check(loops > 0, "routine patrols continue outside Pacific Heights")
 	world.focus = origin
+
+
+func _test_police_response() -> void:
+	const Director := preload("res://scripts/core/traffic/street_director.gd")
+	const Patrols := preload("res://scripts/core/wanted/drone_patrols.gd")
+	const STEP := 1.0 / 60
+	var air: Patrols = world.get_node("DronePatrols")
+	var director := Director.new()
+	root.add_child(director)
+	var heat := director.wanted
+	var player := Node3D.new()
+	player.add_to_group("player")
+	root.add_child(player)
+	var origin := world.focus
+	for focus: Vector2 in [Vector2(-1337, -643), Vector2(-2153, 3279)]:
+		world.focus = focus
+		air._physics_process(STEP)
+		var local := air.get_child(0) as Patrols.Unit
+		var location := local.position
+		var incident := Vector2(location.x, location.z) + local.a.direction_to(local.b) * 12
+		player.position = Vector3(incident.x, world.ground_height(incident), incident.y)
+		var cross_street := local.a.direction_to(local.b).orthogonal() * 65
+		var across := location + Vector3(cross_street.x, 0, cross_street.y)
+		_check(not local._path.clear(world, location, across), "reject shortcut across surveyed block")
+		var count := air.get_child_count()
+		heat.report_crime(&"assault", player.position)
+		_check(air.responders == [local] and air.get_child_count() == count and not director.backup,
+			"street witness takes the call without spawning a replacement")
+		for tick in 60:
+			heat._physics_process(STEP)
+			local._physics_process(STEP)
+		_check(heat.tracked and local.position.distance_to(player.position) < 10, "witness closes in")
+		var seen := heat.last_seen
+		player.position += Vector3.RIGHT * 100
+		for tick in 370:
+			heat._physics_process(STEP)
+			local._physics_process(STEP)
+		_check(heat.level == 0 and heat.last_seen == seen and local.returning and not heat.tracked,
+			"losing sight searches the last known point then recalls the witness")
+		player.position = seen
+		heat.report_crime(&"assault", seen)
+		heat.report_crime(&"vehicle_theft", seen, true)
+		var units := air.responders.duplicate()
+		_check(units.size() == 3 and units.front() == local, "re-task returning unit and add backup")
+		world.focus += Vector2(300, 300)
+		air._physics_process(STEP)
+		world.focus = focus
+		var continuous := true
+		var clear := true
+		var busted := -1
+		var travelled := {}
+		for tick in 1800:
+			heat._physics_process(STEP)
+			if heat.notice > 0 and busted < 0:
+				busted = tick
+			for unit: Patrols.Unit in units:
+				var previous := unit.global_position
+				unit._physics_process(STEP)
+				var p := unit.global_position
+				var moved := p.distance_to(previous)
+				continuous = continuous and unit.is_inside_tree() and moved < 0.17
+				if tick % 12 == 0:
+					clear = clear and unit._path.clear(world, p, p)
+				if busted >= 0 and tick >= busted + 900:
+					travelled[unit] = travelled.get(unit, 0.0) + moved
+			if busted >= 0 and tick >= busted + 1200:
+				break
+		_check(busted >= 0 and busted < 600 and heat.fine == 225 and air.responders.is_empty(),
+			"bust recalls all units and charges the expected fine")
+		_check(continuous and clear, "continuous clear flight through pursuit and recovery")
+		for unit: Patrols.Unit in units:
+			var p := Vector2(unit.position.x, unit.position.z)
+			_check(not unit.returning and not unit.target.is_finite() and not unit.siren.playing
+				and unit.route.get_closest_point(p).distance_to(p) < 0.01 and travelled.get(unit, 0) > 12,
+				"same unit still moving on its own patrol loop 20 seconds after arrest")
+	world.focus = origin
+	director.free()
+	player.free()
 
 
 func _test_skyline() -> void:
