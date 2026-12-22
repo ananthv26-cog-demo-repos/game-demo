@@ -126,9 +126,9 @@ func _active_world(camera: Camera3D) -> WorldEnvironment:
 	if scene != null:
 		if scene is WorldEnvironment:
 			return scene
-		var matches := scene.find_children("*", "WorldEnvironment", true, false)
-		if not matches.is_empty():
-			return matches[0] as WorldEnvironment
+		for world: WorldEnvironment in scene.find_children("*", "WorldEnvironment", true, false):
+			if world.environment != null:
+				return world
 	return null
 
 

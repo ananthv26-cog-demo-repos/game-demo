@@ -43,6 +43,22 @@ func furnish(kind: String, venue: String, loft: bool) -> void:
 	finish()
 
 
+func passage(venue: String) -> void:
+	accent = ACCENTS.shop
+	_counter("shop", venue, 1.92)
+	_display(-0.95, -1.32)
+	part("art/contours", Vector3(0, 2.64, -8.69), Vector3(6.45, 1.52, 1), "ffffff", "quad")
+	for i in 21:
+		part(OAK, Vector3((i-10) * 0.41, 3.52, -4.46), Vector3(0.12, 0.16, 8.85))
+	for x in [-2.2, 0, 2.2]:
+		_pendant(x, -6.2)
+		_light(Vector3(x, 2.3, -6.2), "ffbd89", 2.1, 4)
+	_plant(Vector3(3.51, 0, -1.02))
+	_plant(Vector3(-3.51, 0, -1.02))
+	_light(Vector3(0, 2.7, -1.8), accent, 2.5, 5)
+	finish()
+
+
 func _architecture(kind: String, service: bool, loft: bool) -> void:
 	var gallery_y := 2.58 if service else 2.05
 	var height := 1.52 if service else 2.42
@@ -125,11 +141,11 @@ func _marker(label: String, pos: Vector3) -> Marker3D:
 	return marker
 
 
-func _counter(kind: String, venue: String) -> void:
+func _counter(kind: String, venue: String, register_x := 0.0) -> void:
 	var staff := _marker("Staff", Vector3(0, 0, -7.3))
 	staff.rotation.y = PI
 	if kind != "lobby":
-		var counter := _marker("Counter", Vector3(0, 0, -5))
+		var counter := _marker("Counter", Vector3(register_x, 0, -5))
 		counter.add_to_group("shop_counter")
 		counter.set_meta("shop_type", "bar" if kind == "bar" else "gear")
 		counter.set_meta("shop_name", venue)
@@ -169,18 +185,18 @@ func _stock(bar: bool) -> void:
 				part(METAL, Vector3(x, y + 0.16, -8.09), Vector3(0.18, 0.07, 0.02), BRASS)
 
 
-func _display(x: float) -> void:
-	solid(METAL, Vector3(x, 0.35, -3.55), Vector3(1.52, 0.7, 1.65), INK)
-	part(OAK, Vector3(x, 0.74, -3.55), Vector3(1.6, 0.1, 1.7))
+func _display(x: float, z := -3.55) -> void:
+	solid(METAL, Vector3(x, 0.35, z), Vector3(1.52, 0.7, 1.65), INK)
+	part(OAK, Vector3(x, 0.74, z), Vector3(1.6, 0.1, 1.7))
 	for i in 3:
-		var p := Vector3(x + 0.48 * (i - 1), 1.12, -3.34)
+		var p := Vector3(x + 0.48 * (i - 1), 1.12, z + 0.21)
 		var color: String = ["e57934", "428789", "c9b680"][i]
 		part(HIDE, p, Vector3(0.49, 0.75, 0.42), color, "oval")
 		part(HIDE, p + Vector3(0, -0.09, 0.14), Vector3(0.4, 0.38, 0.22), INK, "oval")
 		for dx in [-0.1, 0.1]:
 			part(METAL, p + Vector3(dx, -0.05, 0.225), Vector3(0.045, 0.26, 0.044), BRASS)
 		part(LIGHT, p + Vector3(0, -0.08, 0.25), Vector3(0.071, 0.03, 0.02), accent)
-	block(Vector3(x, 1.05, -3.4), Vector3(1.45, 0.7, 0.72))
+	block(Vector3(x, 1.05, z + 0.15), Vector3(1.45, 0.7, 0.72))
 
 
 func _bottle(p: Vector3, variant: int) -> void:

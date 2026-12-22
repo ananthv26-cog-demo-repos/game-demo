@@ -51,7 +51,7 @@ func _rotate(sk: Skeleton3D, bone: int, axis: Vector3, degrees: float) -> void:
 	sk.set_bone_pose_rotation(bone, (sk.get_bone_pose_rotation(bone) * turn).normalized())
 
 
-func blend(target: Skeleton3D, phase: float, weight: float, punch: float) -> void:
+func _sample_walk(target: Skeleton3D, phase: float, weight: float, punch: float) -> void:
 	var sample := phase / TAU * _rotations.size()
 	var frame := floori(sample)
 	var next := (frame + 1) % _rotations.size()
@@ -65,7 +65,7 @@ func blend(target: Skeleton3D, phase: float, weight: float, punch: float) -> voi
 		rotation = rotation.slerp(_rotations[next][bone], t)
 		var amount := weight
 		if bone in _left_arm or bone in _right_arm:
-			amount *= 0.8
+			amount *= 0.74
 			if bone in _right_arm:
 				amount *= 1.0 - punch
 		target.set_bone_pose_rotation(bone, target.get_bone_pose_rotation(bone).slerp(rotation, amount))
@@ -80,11 +80,48 @@ func blend(target: Skeleton3D, phase: float, weight: float, punch: float) -> voi
 	if weight >= 0.95 and not support.anchor.is_finite():
 		support.anchor = target.to_global(support.goal)
 		support.heading = target.global_basis
+
+
+# The sprint can brake before it fully blends into the walk. Use actual
+# ankle positions, not the earlier sprint phase, to finish the last step.
+func finish_step(target: Skeleton3D) -> float:
+	var left := target.get_bone_global_pose(_legs[0].foot).origin
+	var right := target.get_bone_global_pose(_legs[1].foot).origin
+	var index := 0 if left.y < right.y else 1
+	var planted := _legs[index]
+	var moving := _legs[1 - index]
+	var contact := left if index == 0 else right
+	var lead := planted.side * (1.0 if left.z > right.z else -1.0)
+	planted.stance.x = planted.side * clampf(planted.side * contact.x, 0.1, 0.18)
+	planted.stance.z = lead * clampf(lead * contact.z, 0.02, 0.30)
+	moving.stance.x = moving.side * 0.148
+	moving.stance.z = -lead * 0.10
+	return planted.side
+
+
+func blend(target: Skeleton3D, phase: float, weight: float, punch: float, lean: float, breath: float) -> void:
+	if weight > 0:
+		_sample_walk(target, phase, weight, punch)
+	else:
+		for leg in _legs:
+			leg.anchor = Vector3.INF
+		if lean == 0:
+			return
+	var pelvis := target.get_bone_pose_position(_hips)
+	pelvis.x += lean * (0.048 + breath * 0.005)
+	pelvis.y -= absf(lean) * 0.019
+	target.set_bone_pose_position(_hips, pelvis)
+	# Carry the same knee solution through the stop. Both soles stay fixed
+	# during the idle weight shift instead of following the hips sideways.
+	var plant := weight + absf(lean)
+	if lean != 0:
+		for leg in _legs:
+			leg.settle(target, signf(lean), absf(lean) / plant)
 	# Keep both ankles within reach without locking the leading knee straight.
 	var drop := maxf(0, maxf(_legs[0].hip_drop(target), _legs[1].hip_drop(target)))
-	target.set_bone_pose_position(_hips, target.get_bone_pose_position(_hips) - Vector3.UP * drop * weight)
+	target.set_bone_pose_position(_hips, pelvis - Vector3.UP * drop * plant)
 	for leg in _legs:
-		leg.solve(target, weight)
+		leg.solve(target, plant)
 
 
 # The clip faces +Z in skeleton space. A planted shoe must not orbit the
@@ -100,13 +137,24 @@ class Leg:
 	var anchor := Vector3.INF
 	var heading: Basis
 	var goal: Vector3
+	var stance: Vector3
 	var orientation: Basis
+
+	func settle(sk: Skeleton3D, loaded: float, amount: float) -> void:
+		var rest := sk.get_bone_global_rest(foot)
+		goal = goal.lerp(stance, amount)
+		if loaded != side:
+			goal.y += 0.055 * sin(PI * amount)
+		var turnout := 0.09 if loaded == side else 0.21
+		orientation = orientation.slerp(Basis(Vector3.UP, side * turnout) * rest.basis, amount)
 
 	func _init(sk: Skeleton3D, name: String) -> void:
 		side = 1.0 if name == "Left" else -1.0
 		thigh = sk.find_bone("mixamorig_" + name + "UpLeg")
 		knee = sk.find_bone("mixamorig_" + name + "Leg")
 		foot = sk.find_bone("mixamorig_" + name + "Foot")
+		var rest := sk.get_bone_global_rest(foot).origin
+		stance = Vector3(side * 0.148, rest.y, rest.z - side * 0.087)
 		upper = sk.get_bone_rest(knee).origin.length()
 		lower = sk.get_bone_rest(foot).origin.length()
 
@@ -119,11 +167,11 @@ class Leg:
 		var rest := sk.get_bone_global_rest(foot)
 		goal = Vector3(side * 0.105, rest.origin.y, reach)
 		var pivot := Basis.IDENTITY
-		if swing > 0.5 or weight < 0.95:
+		if swing > 0.5:
 			anchor = Vector3.INF
 		elif anchor.is_finite():
 			var planted := sk.to_local(anchor)
-			var hold := 1.0 - smoothstep(0.0, 0.5, swing)
+			var hold := (1.0 - smoothstep(0.0, 0.5, swing)) * smoothstep(0.0, 0.95, weight)
 			goal.x = lerpf(goal.x, side * clampf(side * planted.x, -0.13, 0.36), hold)
 			goal.z = lerpf(goal.z, clampf(planted.z, -0.41, 0.34), hold)
 			pivot = pivot.slerp(sk.global_basis.inverse() * heading, hold)
