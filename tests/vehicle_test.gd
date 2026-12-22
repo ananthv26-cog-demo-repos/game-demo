@@ -483,6 +483,9 @@ func _traffic_theft() -> void:
 		var victim := get_first_node_in_group("npc") as CharacterBody3D
 		_check(victim and victim.state == victim.State.FLEE and wanted.level == 2, "Displaced driver flees and reports theft")
 		if victim:
+			victim.state = victim.State.RECOVER
+			player.position = victim.position + Vector3.LEFT
+			_check(victim.interact(player) == "I saw you take that. Put it back.", "Driver remembers the thief")
 			victim.free()
 		await _press_f()
 		wanted.level = 0

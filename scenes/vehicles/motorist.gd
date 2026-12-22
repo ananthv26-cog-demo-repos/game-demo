@@ -36,7 +36,8 @@ func _ready() -> void:
 
 func displace(player: CharacterBody3D, car: Node3D, feet: Vector3) -> void:
 	var owner := Resident.new()
-	owner.configure([profile[0], "driver", "wary", profile[1], "I need to call my insurance."])
+	owner.configure([profile[0], "driver", "wary", profile[1],
+		"I need to call my insurance.", "I'm still waiting for a ride."])
 	owner.position = car.get_parent().to_local(feet)
 	car.get_parent().add_child(owner, true)
 	owner.reset_physics_interpolation()
