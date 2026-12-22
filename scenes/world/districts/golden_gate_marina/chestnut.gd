@@ -61,7 +61,8 @@ func dress(data: City, lot: Lot) -> void:
 					# Index in street order rather than repeating a random tenant next door.
 					var along := grid.x if absf(axis.x) > 0.7 else grid.y
 					var slot := posmod(floori(along / 7.5) * 5 + (3 if facing.x + facing.y > 0 else 0), 16)
-					if (motel or cross) and width > 7 and key % 4 == 0:
+					# Keep Chestnut's tenant sequence through the Fillmore overlap.
+					if not shop and (motel or cross) and width > 7 and key % 4 == 0:
 						slot = 9 if motel else 10
 					_shop(width, slope, key, slot, accent)
 				else:
