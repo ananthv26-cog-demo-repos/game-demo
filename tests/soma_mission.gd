@@ -299,10 +299,11 @@ func test_florece(site: Node3D) -> void:
 	walker.position = site.to_global(Vector3(18.15,0.15,-12.95))
 	await frames(24)
 	check(stop.can_interact(walker) and mural.keys[1].hint.visible,"Closer MI wins even during boarding")
-	walker.position = site.to_global(Vector3(20.3,0.15,-11))
+	# Use the inside of the bench so passing foot traffic cannot get closer than Bo.
+	walker.position = site.to_global(Vector3(17.7,0.15,-11))
 	await frames(24)
 	stop.phase = 4.0
-	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.35))
+	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(17.7,-10.35))
 	await frames(12)
 	await interact()
 	check(not stop.can_interact(walker) and nearby.memory.has(walker.get_instance_id()),"Talk while waiting for the shuttle")

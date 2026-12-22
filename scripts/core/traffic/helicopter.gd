@@ -34,7 +34,7 @@ func _ready() -> void:
 	hide()
 	add_child(_model)
 	_sound.stream = preload("res://assets/audio/kestrel.ogg")
-	_sound.unit_size = 72.0
+	_sound.unit_size = 36.0
 	_sound.max_distance = 625.0
 	_sound.max_db = -5.0
 	_sound.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_IDLE_STEP

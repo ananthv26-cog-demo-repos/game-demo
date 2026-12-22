@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scenes/player/player.gd" id="1"]
 [ext_resource type="Script" path="res://scenes/player/rig.gd" id="2"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd" id="5"]
 [ext_resource type="Shader" path="res://shaders/lookdev_camera_blur.gdshader" id="6"]
 [ext_resource type="PackedScene" path="res://scenes/player/sidearm.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://assets/models/props/arc_12_holstered.glb" id="8"]
 
 [sub_resource type="CapsuleShape3D" id="Body"]
 resource_local_to_scene = true
@@ -33,6 +34,7 @@ shape = SubResource("Body")
 
 [node name="Rig" type="Node3D" parent="."]
 script = ExtResource("2")
+holstered_sidearm = ExtResource("8")
 
 [node name="PhantomCamera3D" type="Node3D" parent="." node_paths=PackedStringArray("follow_target")]
 position = Vector3(0, 2.13, 4.02)

@@ -33,6 +33,9 @@ var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var approach: Vector2
+var waited := 0.0
+var on_broadway: bool
 var model: Node3D
 var axles: Vector3
 var tread: Array[PackedVector3Array]
@@ -107,11 +110,7 @@ func setup(kind: int, paint: Color) -> void:
 		light.distance_fade_begin = 36
 		light.distance_fade_length = 18
 		add_child(light)
-	sound = AudioStreamPlayer3D.new()
-	sound.stream = preload("res://assets/audio/traction.wav")
-	sound.max_distance = 45
-	sound.unit_size = 4
-	sound.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+	sound = preload("res://scripts/audio/pass_by.gd").new(kind)
 	add_child(sound)
 
 
@@ -253,12 +252,6 @@ func advance(world: World, delta: float, target: float) -> void:
 	else:
 		brake.light_energy = 5.0 if slowing else 0.65
 	speed = move_toward(speed, target, delta * (7.5 if target < speed else 2.6))
-	sound.pitch_scale = 0.6 + speed * 0.06
-	sound.volume_db = -15.0 + speed
-	if DisplayServer.get_name() != "headless":
-		var audible := xz().distance_to(world.focus) < 46
-		if audible != sound.playing:
-			sound.playing = audible
 	if speed <= 0.0:
 		if strip_count != world.data.asphalt_strips.size() or (
 				not detailed and xz().distance_squared_to(world.focus) < DETAIL_RANGE * DETAIL_RANGE):
