@@ -23,6 +23,7 @@ const SHAPED_BLOCKS := [
 	[Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89)],
 	[Vector2(-3608.7, -1276.89), Vector2(-3445.21, -1150.48)],
 	[Vector2(-3445.21, -1150.48), Vector2(-3295.03, -1168.73)],
+	[Vector2(-3295.03, -1168.73), Vector2(-3275.32, -1062.9)],
 ]
 
 var world: World
@@ -221,7 +222,10 @@ func _yield_offset(car: Driver, incoming: Vector2, origin: Vector2) -> float:
 	# block continues around the corner. Use the painted chord at arrival.
 	if origin == Vector2(-3648.84, -1310.76) and car.junction == Vector2(-3768.6, -1299.26):
 		origin = Vector2(-3608.7, -1276.89)
-	elif origin == Vector2(-3275.32, -1062.9) and car.junction == Vector2(-3445.21, -1150.48):
+	elif [origin, car.junction] in [
+		[Vector2(-3275.32, -1062.9), Vector2(-3445.21, -1150.48)],
+		[Vector2(-3445.21, -1150.48), Vector2(-3275.32, -1062.9)],
+	]:
 		origin = Vector2(-3295.03, -1168.73)
 	var shaped := [origin, car.junction] in SHAPED_BLOCKS or [car.junction, origin] in SHAPED_BLOCKS
 	var chord := origin.direction_to(car.junction)

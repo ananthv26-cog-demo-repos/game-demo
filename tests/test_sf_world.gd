@@ -239,7 +239,8 @@ func _test_marina() -> void:
 		Vector2(-4100, -1237), Vector2(-4100, -1251), Vector2(-3890, -1272),
 		Vector2(-3890, -1286), Vector2(-3683, -1306), Vector2(-3683, -1318),
 		Vector2(-3648, -1298), Vector2(-3550, -1222), Vector2(-3550, -1237),
-		Vector2(-3380, -1156),
+		Vector2(-3380, -1156), Vector2(-3321.5, -1164.5),
+		Vector2(-3291.31, -1160.21), Vector2(-3283.3, -1111.5), Vector2(-3277.1, -1073.4),
 	]:
 		var road := _street_at(point)
 		_check(not road.is_empty() and road.interiors == 1 and road.edge < -2.5,
@@ -250,6 +251,12 @@ func _test_marina() -> void:
 		_check(not west.is_empty() and not east.is_empty() and absf(west.edge - east.edge) < 0.03,
 				"Marina tile seam at %s" % seam)
 	_check(_keeps_mask(Vector2(-3900, -1360)), "keep harbor access loop open")
+	var laguna := Vector2(-3295.03, -1168.73)
+	var north_point := Vector2(-3275.32, -1062.9)
+	for side: int in [-1, 1]:
+		var curb := Vector2(-3283.315, -1111.555) + laguna.direction_to(north_point).orthogonal() * (6.05 * side)
+		var road := _street_at(curb)
+		_check(not road.is_empty() and absf(road.edge) < 0.12, "Laguna curb through first block")
 	var center := Vector2(-3991.8, -1261.91)
 	var axis := center.direction_to(Vector2(-3768.6, -1299.26))
 	for side in [-1, 1]:
@@ -558,6 +565,7 @@ func _test_stop_offsets(stream: Traffic) -> void:
 		[Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89), Vector2(-3768.6, -1299.26)],
 		[Vector2(-3648.84, -1310.76), Vector2(-3768.6, -1299.26), Vector2(-3608.7, -1276.89)],
 		[Vector2(-3275.32, -1062.9), Vector2(-3445.21, -1150.48), Vector2(-3295.03, -1168.73)],
+		[Vector2(-3445.21, -1150.48), Vector2(-3275.32, -1062.9), Vector2(-3295.03, -1168.73)],
 	]:
 		var clear := false
 		for approach: PackedVector2Array in stream.exits[route[0]]:

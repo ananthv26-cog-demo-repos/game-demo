@@ -50,6 +50,10 @@ func _run() -> void:
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	world.free()
+	if DisplayServer.get_name() == "headless":
+		# The mixer releases playing streams in real time, not at fixed simulation FPS.
+		OS.delay_msec(120)
+		await process_frame
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
 
@@ -199,6 +203,11 @@ func _check_waterfront(marina: Node) -> void:
 	if not wheel:
 		return
 	var green := wheel.get_parent()
+	var sign := green.get_node_or_null("Laguna") as MeshInstance3D
+	var driver := Vector3(-3354, 5.7, -1159)
+	_check(sign != null and sign.basis.z.dot(sign.position.direction_to(driver)) > 0.98
+			and sign.visibility_range_end > driver.distance_to(sign.position),
+			"Laguna chevrons face eastbound traffic before the bend")
 	var approach := Vector3(-3994.0, 1.0, -1273.5)
 	var end := wheel.position + Vector3(0.7, 0.8, 4.0)
 	var space := wheel.get_world_3d().direct_space_state

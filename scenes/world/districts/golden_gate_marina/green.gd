@@ -4,6 +4,7 @@ const FILLMORE := Vector2(-4186.2, -1228.47)
 const GRID := 0.165
 const EAST := Vector2(cos(GRID), -sin(GRID))
 const NORTH := Vector2(-sin(GRID), -cos(GRID))
+const LAGUNA := Vector2(-3295.03, -1168.73)
 const ART := preload("res://assets/models/landmarks/marina_green.glb")
 
 var rotor := MeshInstance3D.new()
@@ -117,7 +118,7 @@ func _boulevard() -> void:
 	# Follow the diagonal and then the short, two-way block to Fort Mason.
 	var bend := Vector2(-3608.7, -1276.89)
 	var turn := Vector2(-3445.21, -1150.48)
-	for leg in [[bend, turn], [turn, Vector2(-3295.03, -1168.73)]]:
+	for leg in [[bend, turn], [turn, LAGUNA]]:
 		var axis: Vector2 = leg[0].direction_to(leg[1])
 		for i in range(22, int(leg[0].distance_to(leg[1])) - 12, 16):
 			var p: Vector2 = leg[0] + axis * i + axis.orthogonal() * 14
@@ -127,6 +128,23 @@ func _boulevard() -> void:
 				_lamp(site(p.x, p.y), PI / 2 - axis.angle())
 			p += axis.orthogonal() * rng.randf_range(3, 5)
 			_tree(site(p.x, p.y), rng.randf_range(0.7, 1.07))
+	# Face the oncoming driver across the outside of the right-angle turn.
+	var corner := LAGUNA + EAST * 10.8
+	var base := site(corner.x, corner.y)
+	var yaw := GRID - PI / 2
+	var marker := MeshInstance3D.new()
+	marker.name = "Laguna"
+	marker.mesh = meshes.Laguna
+	marker.position = base
+	marker.rotation.y = yaw
+	marker.visibility_range_end = 210
+	add_child(marker)
+	for side in [-1, 1]:
+		solid(base - Vector3(NORTH.x, 0, NORTH.y) * (1.6 * side) + Vector3.UP * 1.5,
+				Vector3(0.16, 3.0, 0.16), yaw)
+	for distance: int in [19, 49, 79]:
+		var p := LAGUNA - NORTH * distance + EAST * 10.6
+		_lamp(site(p.x, p.y), yaw)
 
 
 func _bay_trail() -> void:
