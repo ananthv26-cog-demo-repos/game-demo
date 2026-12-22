@@ -40,7 +40,11 @@ func _curl(mesh: Mesh, rig: Skeleton3D) -> ArrayMesh:
 		var pivot := wrist.lerp(tip, 0.45)
 		pivot.y -= RADIUS
 		pivots.append(pivot)
-	var curled := mesh.get_aabb().size.x < fingertip_span
+	# Relaxed blend shapes can extend beyond the curled base mesh.
+	var span := 0.0
+	for vertex in vertices:
+		span = maxf(span, absf(vertex.x))
+	var curled := 2 * span < fingertip_span
 	for i in vertices.size():
 		var v := vertices[i]
 		var pivot := pivots[int(v.x > 0)]

@@ -53,7 +53,7 @@ func run() -> void:
 		while not world.has_node("Districts/soma_mission/"+view[1]):
 			await process_frame
 		var district := world.get_node("Districts/soma_mission")
-		while not district._pending.is_empty() or district._job != -1:
+		while not district._pending.is_empty() or district._job != -1 or not district._steps.is_empty():
 			await process_frame
 		var site := district.get_node(view[1]) as Node3D
 		camera.global_position = site.to_global(view[2])
