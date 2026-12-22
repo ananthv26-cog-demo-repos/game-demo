@@ -131,6 +131,7 @@ func _admit_queues(delta: float) -> void:
 func _init(city: World) -> void:
 	world = city
 	name = "StreetTraffic"
+	add_to_group(&"road_traffic")
 	rng.seed = 2084
 	for junction: Vector2 in [Lights.POLK, Lights.COLUMBUS]:
 		var lights := Lights.new()
@@ -276,7 +277,7 @@ func _physics_process(delta: float) -> void:
 			target = minf(target, sqrt(10.0 * maxf(0, to_exit)))
 		if to_stop < BRAKING_DISTANCE and not crossings.is_empty():
 			target = minf(target, _crossing_speed(car, crossings))
-		car.advance(world, delta, 0.0 if car.held_at_door else target)
+		car.advance(world, delta, target)
 		if car.departure != Vector2.INF and car.distance >= car.clear_at:
 			reservations.erase(car.departure)
 			car.departure = Vector2.INF

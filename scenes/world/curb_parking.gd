@@ -61,6 +61,8 @@ class Row extends MultiMeshInstance3D:
 
 
 func _ready() -> void:
+	# Bridge traffic uses the same hatchback body even without curb placements.
+	_load_models()
 	if _data.osm:
 		set_process(false)
 		return
@@ -69,6 +71,9 @@ func _ready() -> void:
 		var cell := Vector2i(_bytes.decode_s16(cursor), _bytes.decode_s16(cursor + 2))
 		_index[cell] = cursor + 4
 		cursor += 6 + _bytes.decode_u16(cursor + 4) * STRIDE
+
+
+func _load_models() -> void:
 	for scene: PackedScene in MODELS:
 		var car := scene.instantiate() as Node3D
 		var part := car.get_node_or_null("Coachwork") as MeshInstance3D

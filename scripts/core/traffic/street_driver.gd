@@ -48,6 +48,8 @@ var model_scale := Vector3.ONE
 var model_id: int
 var finish: Color
 var held_at_door := false
+var _crossing_wait := 0.0
+var _obstacle := KinematicCollision3D.new()
 
 
 static func build_model(kind: int, paint: Color) -> Node3D:
@@ -253,8 +255,14 @@ func advance(world: World, delta: float, target: float) -> void:
 	else:
 		var road := xz() + Vector2(probe.x, probe.z)
 		probe.y = world.ground_height(road) + 0.035 - position.y
-	var blocked := test_move(global_transform, probe)
-	if blocked:
+	var blocked := test_move(global_transform, probe, _obstacle)
+	_crossing_wait = maxf(0, _crossing_wait - delta)
+	if blocked and speed <= 0.1 and visuals:
+		var pedestrian := _obstacle.get_collider() as CharacterBody3D
+		if pedestrian and pedestrian.is_in_group(&"player"):
+			# Give the person who stopped us time to walk around to a door.
+			_crossing_wait = 5.0
+	if blocked or held_at_door or _crossing_wait > 0:
 		target = 0
 	var slowing := target < speed or speed < 0.1
 	if visuals:

@@ -41,7 +41,8 @@ func _run() -> void:
 	await _doors()
 	await _rollover()
 	await _curb_theft()
-	await _traffic_theft()
+	await _traffic_theft(false)
+	await _traffic_theft(true)
 	await _impact_recovery()
 	await _road_weather()
 	await _arrow_controls()
@@ -1219,8 +1220,9 @@ class Block extends Node3D:
 	var focus := Vector2(-2387, -200)
 
 
-func _traffic_theft() -> void:
+func _traffic_theft(osm: bool) -> void:
 	var block := Block.new()
+	block.data.osm = osm
 	root.add_child(block)
 	var parking := preload("res://scenes/world/curb_parking.gd").new()
 	parking.name = "CurbParking"

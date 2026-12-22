@@ -63,6 +63,8 @@ func _run() -> void:
 	await _laguna()
 	if span:
 		await _bridge_traffic(span)
+		await _stop_and_take(span, 0, Vector3(110, 52, 1370))
+		await _stop_and_take(span, 1, Vector3(0, 72, 0))
 	world.free()
 	await _bay_walk_atlas()
 	if DisplayServer.get_name() == "headless":
@@ -342,6 +344,66 @@ func _bridge_traffic(span: Node3D) -> void:
 				for i in ceili((remaining / lead.cruise + 0.5) * Engine.physics_ticks_per_second):
 					await physics_frame
 				_check(not is_instance_valid(lead), "Southbound traffic clears the terrain join")
+
+
+func _stop_and_take(span: Node3D, lane_index: int, site: Vector3) -> void:
+	var traffic := span.get_node("BridgeTraffic")
+	var lane: Curve3D = traffic.lanes[lane_index]
+	var at := lane.get_closest_offset(span.to_global(site))
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	player.position = lane.sample_baked(at) + Vector3.UP * 0.15
+	root.add_child(player)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	root.add_child(wanted)
+	var cars := world.get_node("StreetCars")
+	var driver: CharacterBody3D
+	for tick in 420:
+		await physics_frame
+		for car in traffic.cars:
+			if car.elevated_path != lane:
+				continue
+			var ahead: float = (at - car.distance) * car.direction
+			if ahead > 0 and ahead < 40 and car.speed > 8:
+				driver = car
+		if driver and driver.speed == 0 and driver.global_position.distance_to(player.position) < 5:
+			break
+	_check(driver and driver.speed == 0, "Moving driver stops for the player at %s" % site)
+	if driver and driver.speed == 0:
+		var coach := driver.find_child("Coachwork", true, false)
+		var door := driver.to_global(Vector3(1.8 if lane_index else -1.8, 0, 0))
+		var corner := door - driver.global_basis.z * 3.5
+		for goal: Vector3 in [corner, door]:
+			Input.action_press("move_forward")
+			for tick in 160:
+				var delta: Vector3 = goal - player.position
+				if Vector2(delta.x, delta.z).length() < 0.2:
+					break
+				player.camera.yaw = atan2(-delta.x, -delta.z)
+				await physics_frame
+			Input.action_release("move_forward")
+		for tick in 310:
+			await physics_frame
+		_check(driver.held_at_door and cars._preview and cars._preview.prompt.visible
+			and cars.marker == driver.global_position, "Wait through the walk and show the occupied door")
+		var use := InputEventAction.new()
+		use.action = &"enter_exit_vehicle"
+		use.pressed = true
+		Input.parse_input_event(use)
+		await physics_frame
+		use.pressed = false
+		Input.parse_input_event(use)
+		await physics_frame
+		var stolen := wanted.suspect() as RigidBody3D
+		_check(stolen and stolen.is_ancestor_of(coach) and not is_instance_valid(driver)
+			and wanted.level == 2, "Take the same bridge car, remove traffic source and report theft")
+		if stolen:
+			Input.action_press("vehicle_accelerate")
+			for tick in 75:
+				await physics_frame
+			Input.action_release("vehicle_accelerate")
+			_check(stolen.linear_velocity.length() > 2, "Drive away on the deck")
+	player.free()
+	wanted.free()
 
 
 func _test_flats(marina: Node) -> void:
