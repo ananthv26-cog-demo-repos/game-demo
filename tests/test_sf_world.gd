@@ -392,6 +392,14 @@ func _test_route(atlas: Control) -> void:
 	_check(route.arrived and route.course.is_zero_approx(), "arrival stops turn cues")
 	route.update(Vector2(500, -1500), pin, false, Vector2.RIGHT, 0.1)
 	_check(route.path.is_empty() and route.remaining == INF and not route.arrived, "no shortcut over water")
+	route.path = [Vector2(-2800.98, 2983.66), Vector2(-2795.19, 3053.51), Vector2(-2787.14, 3058.81),
+			Vector2(-2794.14, 3066.2), Vector2(-2788.13, 3138.63)]
+	route._find_turns()
+	_check(route._turns.is_empty(), "no turn at either end or apex of a split island")
+	route.path = [Vector2(0, 70), Vector2.ZERO, Vector2(21, 0), Vector2(21, -70)]
+	route._find_turns()
+	_check(route._turns.get(Vector2.ZERO, 0) > 0 and route._turns.get(Vector2(21, 0), 0) < 0,
+			"preserve both turns crossing between offset northbound streets")
 	click.button_index = MOUSE_BUTTON_RIGHT
 	root.push_input(click, true)
 	route.update(start, world.waypoint, false, Streets.EAST, 0.1)

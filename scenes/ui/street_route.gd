@@ -222,17 +222,25 @@ func _find_turns() -> void:
 	# Classify once, before trimming the approach. Across a split junction
 	# compare the streets entering and leaving it, not the island's zigzag.
 	_turns.clear()
+	var through := 0
 	for i in range(1, path.size() - 1):
 		var incoming := path[i - 1].direction_to(path[i])
 		var outgoing := path[i].direction_to(path[i + 1])
-		var angle := incoming.angle_to(outgoing)
-		if absf(angle) <= deg_to_rad(42):
+		if i <= through:
 			continue
-		if i >= 2 and path[i - 1].distance_to(path[i]) < 30:
-			incoming = path[i - 2].direction_to(path[i - 1])
-		if i + 2 < path.size() and path[i + 1].distance_to(path[i]) < 30:
-			outgoing = path[i + 1].direction_to(path[i + 2])
-		if absf(incoming.angle_to(outgoing)) > deg_to_rad(35):
+		# A pair of short links around an island rejoins our line.
+		# A short cross street to a parallel road does not.
+		if i + 3 < path.size():
+			var first := path[i + 1] - path[i]
+			var second := path[i + 2] - path[i + 1]
+			var leaving := path[i + 2].direction_to(path[i + 3])
+			if first.length() < 30 and second.length() < 30 and incoming.dot(first) > 0 \
+					and incoming.dot(second) > 0 and absf(incoming.cross(first + second)) < CURB \
+					and absf(incoming.angle_to(leaving)) < deg_to_rad(35):
+				through = i + 2
+				continue
+		var angle := incoming.angle_to(outgoing)
+		if absf(angle) > deg_to_rad(42):
 			_turns[path[i]] = angle
 
 
