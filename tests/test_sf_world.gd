@@ -471,6 +471,24 @@ func _test_traffic() -> void:
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
 	_test_junction_queue(stream)
+	_test_exit_crosswalk(stream)
+
+
+func _test_exit_crosswalk(stream: Traffic) -> void:
+	_check(not stream.curb_clear(Vector2(-926.515, -250.5027)), "diagonal sidewalk ends in traffic")
+	_check(stream.curb_clear(Vector2(-1285.45, -660.36)), "Union crossing has a safe waiting area")
+	var walker := CharacterBody3D.new()
+	world.get_node("FootTraffic").add_child(walker)
+	var car := Traffic.Driver.new()
+	car.path = Curve2D.new()
+	car.path.add_point(Vector2(7, 1.85))
+	walker.position = Vector3(9, 0, -3)
+	walker.velocity = Vector3(0, 0, 1.3)
+	_check(stream._crossing_occupied(car), "anticipate walker approaching far lane")
+	walker.velocity = -walker.velocity
+	_check(not stream._crossing_occupied(car), "allow car when walker moves away")
+	walker.free()
+	car.free()
 
 
 func _test_junction_queue(stream: Traffic) -> void:

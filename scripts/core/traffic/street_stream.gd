@@ -94,6 +94,24 @@ func _clear_exit(car: Driver) -> bool:
 	return true
 
 
+# Look through the turn: a bumper probe alone sees an approaching
+# pedestrian too late to stop short of the far crosswalk.
+func _crossing_occupied(car: Driver) -> bool:
+	var foot := world.get_node_or_null("FootTraffic")
+	if not foot or not car.path:
+		return false
+	var exit := car.path.get_point_position(car.path.point_count - 1)
+	exit += car.junction.direction_to(exit) * 2.0
+	for person in foot.get_children():
+		var here := Vector2(person.position.x, person.position.z)
+		if here.distance_squared_to(exit) > 64:
+			continue
+		var ahead := here + Vector2(person.velocity.x, person.velocity.z) * 3.0
+		if exit.distance_squared_to(Geometry2D.get_closest_point_to_segment(exit, here, ahead)) < 6.25:
+			return true
+	return false
+
+
 func _admit(delta: float) -> void:
 	# Accumulate approach time even when the exit is blocked, but never hold the box.
 	var leaders: Dictionary[Vector2, Driver] = {}
@@ -102,7 +120,7 @@ func _admit(delta: float) -> void:
 		if gap >= BRAKING_DISTANCE:
 			continue
 		car.waited += delta
-		if reservations.has(car.junction) or not _clear_exit(car):
+		if reservations.has(car.junction) or not _clear_exit(car) or _crossing_occupied(car):
 			continue
 		var first: Driver = leaders.get(car.junction)
 		if not first or car.waited > first.waited or (car.waited == first.waited
@@ -210,6 +228,19 @@ func _busy(lane: PackedVector2Array) -> bool:
 			if count >= 3 or (car.incoming_lane == lane and car.speed < QUEUE_SPEED):
 				return true
 	return false
+
+
+# A diagonal junction can put a crosswalk's waiting area in another street.
+func curb_clear(point: Vector2) -> bool:
+	var cell := Vector2i((point / CELL).floor())
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for lane: PackedVector2Array in cells.get(cell + Vector2i(x, z), []):
+				for i in range(1, lane.size()):
+					var nearest := Geometry2D.get_closest_point_to_segment(point, lane[i - 1], lane[i])
+					if point.distance_squared_to(nearest) < STOP_HALF_WIDTH * STOP_HALF_WIDTH:
+						return false
+	return true
 
 
 func _clear(p: Vector2) -> bool:
