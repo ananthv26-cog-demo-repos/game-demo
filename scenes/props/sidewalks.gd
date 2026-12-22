@@ -2,6 +2,11 @@ extends Node3D
 ## The world owns focus, including while driving. Stream a ring ahead of visibility.
 
 const Fitout := preload("res://scenes/interiors/fitout.gd")
+const CrossingLight := preload("crossing_light.gd")
+const POLK := Vector2(-2379.98, -147.56)
+# Set back from the pedestrian landings and Broadway signal masts.
+# The southeast corner is too tight against the shop for a second pole.
+const POLK_POLES := [Vector2(-8.5, -8.5), Vector2(-6.25, 10.5), Vector2(5.25, -10.75)]
 const CELL := 80
 const RECORD := 13
 enum { TREE, LAMP, HYDRANT, RACK, BENCH, DOCK, BINS, PLANTER, SHADE }
@@ -104,9 +109,7 @@ func _install(cell: Vector2i) -> void:
 		at.origin.y -= 0.025
 		if kind != TREE:
 			_solid(tile, at, _boxes[kind])
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = _meshes[kind]
-		mesh.lod_bias = 0.18
+		var mesh := _mesh(tile, kind)
 		if kind == TREE:
 			var grate := MeshInstance3D.new()
 			grate.mesh = _grate
@@ -127,7 +130,7 @@ func _install(cell: Vector2i) -> void:
 			at.basis = at.basis.rotated(Vector3.UP, PI / 2)
 			at = at.translated_local(Vector3.LEFT * 0.31)
 			var light := OmniLight3D.new()
-			light.position = at * Vector3(-0.83, 4.85, 0)
+			light.position = at * CrossingLight.HEAD
 			light.light_color = Color("ffe2b3")
 			light.light_energy = 1.9
 			light.omni_range = 9
@@ -136,10 +139,31 @@ func _install(cell: Vector2i) -> void:
 			light.distance_fade_length = 12
 			tile.add_child(light)
 		mesh.transform = at * _local[kind]
-		mesh.visibility_range_end = 110 if kind <= LAMP else 62
-		mesh.visibility_range_end_margin = 7
-		tile.add_child(mesh)
+	if cell == Vector2i((POLK / CELL).floor()):
+		_polk_lamps(tile)
 	add_child(tile)
+
+
+func _mesh(tile: StaticBody3D, kind: int) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _meshes[kind]
+	mesh.lod_bias = 0.18
+	mesh.visibility_range_end = 110 if kind <= LAMP else 62
+	mesh.visibility_range_end_margin = 7
+	tile.add_child(mesh)
+	return mesh
+
+
+func _polk_lamps(tile: StaticBody3D) -> void:
+	var center := Vector3(POLK.x, world.ground_height(POLK), POLK.y)
+	for offset: Vector2 in POLK_POLES:
+		var p := POLK + offset
+		var foot := Vector3(p.x, world.ground_height(p) - 0.025, p.y)
+		var pole := Transform3D(Basis(Vector3.UP, -offset.angle()), foot)
+		_solid(tile, pole, _boxes[LAMP])
+		var fixture := pole.translated_local(Vector3.LEFT * 0.31)
+		_mesh(tile, LAMP).transform = fixture * _local[LAMP]
+		tile.add_child(CrossingLight.new(world.clock, fixture, center))
 
 
 func _grade(p: Vector2) -> Basis:

@@ -7,6 +7,7 @@ const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
 const StreetTrees := preload("res://scenes/props/street_tree.gd")
+const CrossingLight := preload("res://scenes/props/crossing_light.gd")
 const TOP := Streets.TOP
 const EAST := Streets.EAST
 const NORTH := Streets.HYDE
@@ -414,7 +415,9 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-			_model(parent, LAMP, p, YAW + side * PI / 2)
+			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+			if i == -1 or i == 0:
+				parent.add_child(CrossingLight.new(world.clock, fixture.transform, streets.at(TOP)))
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 
