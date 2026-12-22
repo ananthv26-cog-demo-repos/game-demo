@@ -115,7 +115,31 @@ func _process(_delta: float) -> void:
 		_caption.transparency = 1.0
 		return
 	_caption.transparency = 0.0
-	_caption.global_position = lens.project_position(center.clamp(margin, frame.size - margin), depth)
+	center = center.clamp(margin, frame.size - margin)
+	if visible_reply:
+		center.y = _clear_heads(lens, center, margin, depth)
+	_caption.global_position = lens.project_position(center, depth)
+
+
+func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float) -> float:
+	var y := center.y
+	for person in get_tree().get_nodes_in_group(&"npc"):
+		if person == self:
+			continue
+		var pose := person.get_node_or_null("Visual") as Pose
+		if not pose or not pose.is_visible_in_tree():
+			continue
+		var top := pose.global_position + Vector3.UP * (pose.height + 0.1)
+		var distance := -lens.to_local(top).z
+		if distance <= lens.near or distance >= depth:
+			continue
+		var head := lens.unproject_position(top)
+		var radius := lens.unproject_position(top + lens.global_basis.x * 0.32).x - head.x
+		if absf(head.x - center.x) > radius + margin.x:
+			continue
+		if lens.unproject_position(pose.global_position).y > y - margin.y:
+			y = minf(y, head.y - margin.y)
+	return maxf(y, margin.y)
 
 
 func _setup_subtitles() -> void:
