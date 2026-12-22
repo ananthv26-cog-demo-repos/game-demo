@@ -3,6 +3,7 @@ extends Node3D
 
 const Walker := preload("pedestrian.gd")
 const Cast := preload("crowd.gd")
+enum CastPool { ALL, STREET, NIGHT }
 const LIMIT := 36
 const RANGE := 125.0
 const RAIL_GROUP_SPACING := 91.0
@@ -19,6 +20,10 @@ const GREETINGS := [
 	["I can hear the foghorns from my apartment.", "You hear them too?"],
 	["The wind off the bay cuts right through this jacket.", "Stay warm."],
 	["Just catching up with a friend.", "See you around."],
+]
+const NIGHT_GREETINGS := [
+	["We come here after closing to watch the ships.", "Still watching the lights?"],
+	["The last band just wrapped. We're walking home.", "See you at the next show."],
 ]
 
 var _cells: Dictionary
@@ -135,7 +140,7 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 				var path := PackedVector2Array([a, b])
 				if sign_z > 0:
 					path.reverse()
-				_offer(focus, hash(pos), path, pos, height, weakref(walk))
+				_offer(focus, hash(pos), path, pos, height, weakref(walk), false, CastPool.NIGHT)
 			meters += RAIL_GROUP_SPACING
 
 
@@ -159,11 +164,12 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
 			path.reverse()
 		var fraction := (i + 0.25 + (id % 51) / 100.0) / count
 		var height := INF if grade == Vector2.INF else lerpf(grade.x, grade.y, fraction)
-		_offer(focus, id, path, a.lerp(b, fraction) + offset, height, null, wide)
+		var pool := CastPool.ALL if grade == Vector2.INF else CastPool.STREET
+		_offer(focus, id, path, a.lerp(b, fraction) + offset, height, null, wide, pool)
 
 
 func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
-		height := INF, portal: WeakRef = null, wide := false) -> void:
+		height := INF, portal: WeakRef = null, wide := false, pool := CastPool.ALL) -> void:
 	var distance := focus.distance_to(start)
 	if _active.has(id) or distance > RANGE or distance < 1.4:
 		return
@@ -172,7 +178,7 @@ func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
 		if height < -1.0:
 			return
 	_queue.append({"distance": distance, "id": id, "path": path, "start": start,
-			"height": height, "portal": portal, "wide": wide})
+			"height": height, "portal": portal, "wide": wide, "pool": pool})
 
 
 func _spawn(slot: Dictionary) -> void:
@@ -208,11 +214,13 @@ func _spawn(slot: Dictionary) -> void:
 		person.model_index = _memory[id][1]
 		index = _memory[id][2]
 	else:
-		person.model_index = _choose_model(pos, id)
+		person.model_index = _choose_model(pos, id, slot.pool)
 	while has_node(NAMES[index]):
 		index = (index + 1) % NAMES.size()
 	var voice: String = ["steady", "restless", "bold", "wary"][id % 4]
 	var line: Array = GREETINGS[-1 if person.portal else id % (GREETINGS.size() - 1)]
+	if slot.pool == CastPool.NIGHT:
+		line = NIGHT_GREETINGS[id % NIGHT_GREETINGS.size()]
 	person.configure([NAMES[index], "local", voice, _models[person.model_index][3]] + line)
 	if slot.wide and (id >> 8) % 8 == 0:
 		person.add_to_group(&"dog_walker")
@@ -221,7 +229,7 @@ func _spawn(slot: Dictionary) -> void:
 	_active[id] = person
 
 
-func _choose_model(pos: Vector3, id: int) -> int:
+func _choose_model(pos: Vector3, id: int, pool: CastPool) -> int:
 	# Keep the same face out of adjacent doorways and opposite crossing lanes.
 	var gaps: Array[float] = []
 	gaps.resize(_models.size())
@@ -229,8 +237,10 @@ func _choose_model(pos: Vector3, id: int) -> int:
 	for person: Walker in _active.values():
 		var i := person.model_index
 		gaps[i] = minf(gaps[i], pos.distance_to(person.global_position))
-	var choice := id % gaps.size()
-	for i in gaps.size():
+	var first := Cast.STREET.size() if pool == CastPool.NIGHT else 0
+	var end := Cast.STREET.size() if pool == CastPool.STREET else gaps.size()
+	var choice := first + id % (end - first)
+	for i in range(first, end):
 		if gaps[i] > gaps[choice]:
 			choice = i
 	return choice

@@ -58,6 +58,7 @@ func _run() -> void:
 
 
 func _walks(span: Node3D) -> void:
+	var street_models := preload("res://scripts/npc/crowd.gd").STREET.size()
 	var traffic := world.get_node("FootTraffic")
 	var entrance := Vector3(155.5, 52.4, 1420.8)
 	world.clock.set_time(4, 22 * 60)
@@ -75,7 +76,9 @@ func _walks(span: Node3D) -> void:
 			_check(absf(local.y - site.y) < 3, "Walk on the deck, not terrain below")
 			if person.portal:
 				chatting += 1
+				_check(person.model_index >= street_models, "Friends use the nightlife cast")
 			elif person.position.distance_to(person.home) > 0.5:
+				_check(person.model_index < street_models, "Walkers use the street cast")
 				moving[int(local.x > 0)] += 1
 		_check(moving[0] + moving[1] >= 4, "Walkers near %s" % site)
 		if site.x == 0:
@@ -88,6 +91,13 @@ func _walks(span: Node3D) -> void:
 	_check(traffic.get_child_count() >= 4, "Bridge remains populated by day")
 	_check(not traffic.get_children().any(func(person): return person.portal != null),
 			"Night groups resume walking by day")
+	var south := span.to_global(entrance)
+	world.focus = Vector2(south.x, south.z)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Daytime walkers at the entrance")
+	for person in traffic.get_children():
+		_check(person.model_index < street_models, "No nightlife cast at noon")
 
 
 func _test_grass(park: Node) -> void:
