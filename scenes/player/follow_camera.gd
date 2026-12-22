@@ -71,7 +71,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragging = true
 		_cancel_orbit()
 		yaw = wrapf(yaw - event.screen_relative.x * 0.003, -PI, PI)
-		pitch = clampf(pitch - event.screen_relative.y * 0.075, -55, 12)
+		set_follow_pitch(pitch - event.screen_relative.y * 0.075)
+
+
+func set_follow_pitch(degrees: float) -> void:
+	pitch = clampf(degrees, -55, 12)
 
 
 func camera_tuning() -> Dictionary:

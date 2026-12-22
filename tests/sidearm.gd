@@ -115,6 +115,17 @@ func _run() -> void:
 	await _ticks(3)
 	_check(player.rig.punch_time > 0 and gun.ammo == 12, "left click punches again")
 	await _ticks(32)
+	for vertical in [-900, 1800]:
+		_button(MOUSE_BUTTON_RIGHT, true)
+		_motion(Vector2(0, vertical))
+		_button(MOUSE_BUTTON_RIGHT, false)
+		var released_pitch: float = camera.pitch
+		_button(MOUSE_BUTTON_LEFT, true)
+		_motion(Vector2(50, 0), true)
+		_button(MOUSE_BUTTON_LEFT, false)
+		_check(camera.pitch == released_pitch, "horizontal drag keeps holstered pitch")
+	camera.pitch = -2.0
+	camera.yaw = 0
 	_button(MOUSE_BUTTON_RIGHT, true)
 	_button(MOUSE_BUTTON_LEFT, true)
 	await _ticks(3)
