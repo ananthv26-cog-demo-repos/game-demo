@@ -34,6 +34,7 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("alloy", preload("res://assets/textures/metal/metal.jpg"))
 	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
+	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	return mat
 
 

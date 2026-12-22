@@ -8,6 +8,7 @@ uniform sampler2D brick_normal : hint_normal;
 uniform sampler2D brick_arm;
 uniform sampler2D alloy;
 uniform sampler2D shops : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D rooms : source_color, filter_linear_mipmap_anisotropic;
 uniform float darkness = 0.0;
 
 varying vec2 metres;
@@ -113,15 +114,34 @@ void fragment() {
 		vec3 lamp = mix(vec3(1.0,0.49,0.19),vec3(0.51,0.78,1.0),office ? suite : 0.55*room);
 		vec3 glow = lamp * lit * detail * (0.14+0.49*darkness);
 		if (retail) {
-			// Two bays share one room. An odd stride visits all eight interiors before repeating.
-			float shop = floor(cell.x * 0.5);
+			// Each mill arch spans a shop; narrower windows share a storefront in pairs.
+			float bays = mill ? 1.0 : 2.0;
+			float shop = floor(cell.x / bays);
 			float stride = elevation < 0.5 ? 3.0 : 5.0;
 			float slot = mod(floor(elevation * 16.0) + shop * stride, 8.0);
 			vec2 origin = vec2(mod(slot, 2.0), floor(slot * 0.5));
-			vec2 display = vec2(1.0 - (mod(cell.x, 2.0) + inner.x) * 0.5, inner.y);
-			vec2 atlas = (origin + clamp(display, 0.025, 0.975)) / vec2(2.0, 4.0);
+			// Stop at the first wall instead of stretching the photo's edge.
+			vec2 entry = vec2((mod(cell.x, bays) + p.x) / bays, p.y);
+			vec2 ray = -eye * vec2(0.36 / bays, 0.36) / max(0.08, abs(dot(NORMAL, VIEW)));
+			vec2 travel = (0.5 - sign(ray) * (entry - 0.5)) / max(abs(ray), vec2(0.0001));
+			float depth = min(1.0, min(travel.x, travel.y));
+			vec2 hit = entry + ray * depth;
+			float lod = max(0.0, log2(length(VERTEX) * 0.26));
+			vec2 display = vec2(0.5 + (0.5 - hit.x) * bays * 0.5, hit.y);
+			// Light the return walls with a diffuse sample of the same shop.
+			vec2 image = depth < 1.0 ? mix(vec2(0.25), vec2(0.75), display) : mix(vec2(0.025), vec2(0.975), display);
+			vec2 atlas = (origin + image) / vec2(2.0, 4.0);
+			float level = depth < 1.0 ? 7.0 : min(lod, 5.0);
+			// Replace the lounge row with the gear store's shelves in the rooms atlas.
+			vec3 interior = origin.y == 1.0 ? textureLod(rooms, atlas + vec2(0.0, 0.25), level).rgb
+				: textureLod(shops, atlas, level).rgb;
+			if (depth < 1.0) {
+				vec2 wall = travel.x < travel.y ? vec2(depth * 0.36, hit.y) : vec2(hit.x * bays, depth * 0.36);
+				vec3 masonry = textureLod(brick, wall * 1.6, lod).rgb;
+				interior = (interior + vec3(0.13, 0.06, 0.025)) * (0.48 + 2.4 * masonry) * (0.56 + 0.44 * depth);
+			}
 			float open = smoothstep(0.19, 0.52, noise_at(vec2(id, shop + 139.0)));
-			glow = textureLod(shops, atlas, max(0.0, log2(length(VERTEX) * 0.26))).rgb
+			glow = interior
 				* (0.19 + darkness * mix(-0.13, 0.53, open)) * (0.48 + 0.52*reveal);
 		}
 		ALBEDO = mix(ALBEDO,vec3(0.026,0.067,0.095)*(0.4+detail),pane);
