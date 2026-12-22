@@ -61,6 +61,15 @@ func _distance(point: Vector2) -> String:
 	return "%.1f km" % (distance / 1000.0) if distance >= 1000.0 else "%d m" % roundi(distance)
 
 
+func _locator_position(target: Vector2, edge: Rect2) -> Vector2:
+	var point := target.clamp(edge.position, edge.end)
+	# Leave room for the distance label and arrow above the map.
+	var reserved := map.get_rect().grow(70.0)
+	if reserved.has_point(point):
+		point.y = reserved.position.y
+	return point
+
+
 func _draw_locator() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if not camera or not car_marker.is_finite() or map.origin.distance_to(map.car) < 2.5:
@@ -74,9 +83,10 @@ func _draw_locator() -> void:
 		var side := 1 if local.x >= 0 else -1
 		point = Vector2(edge.end.x if side > 0 else edge.position.x, size.y * 0.48)
 		arrow = Vector2.RIGHT * side
-	elif not edge.has_point(point):
-		var clamped := point.clamp(edge.position, edge.end)
-		arrow = clamped.direction_to(point)
+	else:
+		var clamped := _locator_position(point, edge)
+		if clamped != point:
+			arrow = clamped.direction_to(point)
 		point = clamped
 	draw_rect(Rect2(point - Vector2(53, 19), Vector2(106, 38)), DARK)
 	Minimap.draw_car(self, point - Vector2(33, 0))
