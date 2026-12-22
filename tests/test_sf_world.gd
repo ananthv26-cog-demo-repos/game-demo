@@ -37,6 +37,7 @@ func _run() -> void:
 	await _test_streaming()
 	if not world.data.osm:
 		await _test_traffic()
+		_check(await _test_downtown_clearance(), "Downtown clearance sweep completed")
 	var data := world.data
 	world.free()
 	await _test_terrain(data)
@@ -470,6 +471,72 @@ func _test_traffic() -> void:
 		await physics_frame
 	_check(stream.cars.is_empty() and not stream.tram and stream.reservations.is_empty(), "release at sea")
 	_test_stop_offsets(stream)
+
+
+func _test_downtown_clearance() -> bool:
+	world.focus = Vector2(-835, -138)
+	const DISTRICT := "downtown_embarcadero"
+	if not await _wait_for_district(DISTRICT):
+		return false
+	var district := world.get_node("Districts/" + DISTRICT)
+	var deadline := Time.get_ticks_msec() + 10000
+	for cell in [Vector2i(-4, -1), Vector2i(-3, -1), Vector2i(-3, -2)]:
+		while not district.blocks.tiles.has(cell) and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_check(district.blocks.tiles.has(cell), "streamed Downtown lots at %s" % cell)
+	await physics_frame
+	await physics_frame
+	var stream: Traffic = world.get_node("StreetTraffic")
+	stream.rng.seed = 2084
+	var ev := preload("res://scenes/vehicles/hover_car.tscn").instantiate()
+	root.add_child(ev)
+	var body: CollisionShape3D = ev.get_node("Body")
+	var driver := Traffic.Driver.new()
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = body.shape
+	query.collision_mask = 1 # Only static world geometry, not stopped traffic.
+	var space := world.get_world_3d().direct_space_state
+	for pair in [
+		[Vector2(-862.45, -135.35), Vector2(-821.76, -170.51)],
+		[Vector2(-867.12, -163.07), Vector2(-821.76, -170.51)],
+		[Vector2(-891.97, -36.42), Vector2(-899.48, -88.2)],
+		[Vector2(-776.47, -238.18), Vector2(-680.85, -253.8)],
+		[Vector2(-680.85, -253.8), Vector2(-632.03, -261.78)],
+		[Vector2(-720.77, -218.46), Vector2(-704.66, -119.49)],
+		[Vector2(-771.67, -210.04), Vector2(-720.77, -218.46)],
+		[Vector2(-765.99, -361.73), Vector2(-774.99, -415.35)],
+		[Vector2(-718.64, -319.01), Vector2(-735.9, -421.73)],
+	]:
+		var found := false
+		for lane: PackedVector2Array in stream.exits.get(pair[0], []):
+			if lane[-1] != pair[1]:
+				continue
+			found = true
+			stream._route(driver, lane, 0.0)
+			var length := driver.path.get_baked_length()
+			for i in ceili(length * 4) + 1:
+				driver.distance = minf(i * 0.25, length)
+				driver.place(world)
+				query.transform = driver.transform * body.transform
+				if not space.intersect_shape(query, 1).is_empty():
+					_check(false, "EV blocked at %s on %s" % [driver.xz(), lane])
+					break
+		_check(found, "retained Downtown traffic lane %s" % [pair])
+	driver.free()
+	ev.free()
+	# Both sides must still have solid storefronts beyond the curb and sidewalk.
+	var corner := Vector2(-827.79, -141.38)
+	var axis := corner.direction_to(Vector2(-862.45, -135.35))
+	for along in [7.7, 19.0]:
+		var p: Vector2 = corner + axis * along
+		var start := Vector3(p.x, world.ground_height(p) + 1.2, p.y)
+		for side: int in [-1, 1]:
+			var end := start + Vector3(-axis.y, 0, axis.x) * (side * 10.0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+			_check(not hit.is_empty() and district.is_ancestor_of(hit.collider)
+					and start.distance_to(hit.position) >= 6.0,
+				"4 m half-road, 2 m sidewalk and solid facade from %s toward %s" % [start, end])
+	return true
 
 
 func _test_streaming() -> void:
