@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
+const Voice := preload("res://scripts/npc/voice.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -15,6 +16,9 @@ var destination: Vector3
 var state := State.ROUTINE
 var memory := {}
 var conversation: Callable
+var voice: Voice
+var panel: PanelContainer
+var subtitle: Label
 var _visual := Pose.new()
 var _caption := Label3D.new()
 var _lines: Array
@@ -23,6 +27,7 @@ var _heading: float
 var _focus := false
 var _returning := false
 var _pause := 0.0
+var _walk_speed := 0.0
 var _until := 0.0
 var _source: Vector3
 var _shove := Vector3.ZERO
@@ -37,7 +42,12 @@ func configure(profile: Array) -> void:
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
-	_lines = profile.slice(4)
+	if profile[4] is Dictionary:
+		voice = Voice.new(profile[4])
+		add_child(voice)
+		_lines = voice.recordings.keys()
+	else:
+		_lines = profile.slice(4)
 	_visual.name = "Visual"
 	_visual.dress(profile[3])
 	add_child(_visual)
@@ -70,9 +80,54 @@ func _ready() -> void:
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
 	add_child(_caption)
+	if voice:
+		_setup_subtitles()
 	if is_in_group(&"dog_walker"):
 		_visual.holding_leash = true
 		add_child(Dog.new(_visual, hash(home)))
+
+
+func _process(_delta: float) -> void:
+	if not _caption.visible:
+		return
+	var lens := get_viewport().get_camera_3d()
+	if not lens:
+		return
+	var anchor := global_position + Vector3.UP * (_visual.height + 0.3)
+	var depth := -lens.to_local(anchor).z
+	var frame := get_viewport().get_visible_rect()
+	if depth <= lens.near:
+		_caption.transparency = 1.0
+		return
+	var center := lens.unproject_position(anchor)
+	var bounds := _caption.get_aabb().size
+	var corner := anchor + (lens.global_basis.x * bounds.x + lens.global_basis.y * bounds.y) * 0.5
+	var margin := (lens.unproject_position(corner) - center).abs() + Vector2.ONE * 10
+	var visible_reply := state == State.TALK and frame.intersects(Rect2(center - margin, margin * 2))
+	if (not visible_reply and not frame.has_point(center)) or margin.x * 2 > frame.size.x or margin.y * 2 > frame.size.y:
+		_caption.transparency = 1.0
+		return
+	_caption.transparency = 0.0
+	_caption.global_position = lens.project_position(center.clamp(margin, frame.size - margin), depth)
+
+
+func _setup_subtitles() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	panel = PanelContainer.new()
+	layer.add_child(panel)
+	panel.theme = preload("res://themes/sf_cyberpunk_theme.tres")
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle = Label.new()
+	panel.add_child(subtitle)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size",32)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_top -= 175
+	panel.offset_bottom -= 175
+	panel.hide()
 
 
 func _clear(at: Vector3) -> bool:
@@ -98,6 +153,12 @@ func can_talk(player: Node3D) -> bool:
 
 func prompt(active: bool) -> void:
 	_focus = active
+	if panel and state in [State.ROUTINE, State.TALK]:
+		if state == State.ROUTINE:
+			subtitle.text = "E  ·  Talk to " + str(name)
+			_caption.hide()
+		panel.visible = active
+		return
 	if state == State.ROUTINE:
 		_caption.text = "E  ·  Talk to " + str(name)
 		_caption.visible = active
@@ -235,6 +296,11 @@ func end_fight() -> void:
 
 func on_defeated() -> void:
 	state = State.DOWN
+	memory[&"defeated"] = true
+	if voice:
+		voice.stop()
+		panel.hide()
+	_visual.contacts.hide()
 	_visual.relax()
 	_caption.hide()
 	collision_layer = 0
@@ -252,8 +318,14 @@ func _recover() -> void:
 func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
+	if voice:
+		_until = maxf(seconds, voice.say(line))
 	_caption.text = "%s: %s" % [name, line]
-	_caption.visible = not line.is_empty()
+	if panel:
+		panel.visible = mode == State.TALK
+		if panel.visible:
+			subtitle.text = _caption.text
+	_caption.visible = not line.is_empty() and not (panel and panel.visible)
 
 
 func _physics_process(delta: float) -> void:
@@ -290,9 +362,19 @@ func _physics_process(delta: float) -> void:
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN, 1)
 		if get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty():
 			motion = Vector3.ZERO
+	var yaw := global_rotation.y
+	global_rotation.y = rotate_toward(yaw, _heading, delta * 6.0)
+	_visual.turn_angle += absf(angle_difference(yaw, global_rotation.y))
+	if state == State.ROUTINE and not motion.is_zero_approx():
+		# Plant and pivot before walking back along the route.
+		var facing := -global_basis.z.dot(motion.normalized())
+		var desired := motion.length() * smoothstep(0.65, 1.0, facing)
+		_walk_speed = move_toward(_walk_speed, desired, delta * 5.5)
+		motion = motion.normalized() * _walk_speed
+	else:
+		_walk_speed = 0.0
 	motion += _shove
 	_shove = _shove.move_toward(Vector3.ZERO, 24.0 * delta)
-	global_rotation.y = rotate_toward(global_rotation.y, _heading, delta * 6.0)
 	velocity.x = motion.x
 	velocity.z = motion.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 9.81 * delta
@@ -301,11 +383,17 @@ func _physics_process(delta: float) -> void:
 	if state == State.ROUTINE and is_on_wall() and motion.dot(get_wall_normal()) < 0.0:
 		_blocked()
 	var travel := get_real_velocity()
+	var up := get_floor_normal() if is_on_floor() else Vector3.UP
+	var normal := _visual.floor_normal
+	if not normal.is_equal_approx(up):
+		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
+	_visual.floor_normal = up
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
 func _blocked() -> void:
 	_returning = not _returning
+	_face((home if _returning else destination) - global_position)
 	_pause = 0.8
 
 
@@ -327,7 +415,12 @@ func _routine(delta: float) -> Vector3:
 			_pause *= 0.4
 			_heading += _rng.randf_range(-1.1, 1.1)
 		return Vector3.ZERO
-	return offset.normalized() * (1.65 if temperament == "restless" else 1.05)
+	return _approach(offset, 1.65 if temperament == "restless" else 1.05)
+
+
+func _approach(offset: Vector3, pace: float) -> Vector3:
+	var braking_speed := sqrt(2.0 * 4.0 * maxf(0.0, offset.length() - 0.14))
+	return offset.normalized() * minf(pace, braking_speed)
 
 
 func _face(offset: Vector3) -> void:

@@ -33,9 +33,11 @@ func _run() -> void:
 		trace.store_line("rounded,wet,tick,x,z,speed,steer,yaw_rate,camera_yaw,front_N,rear_N,front_travel,slip,gap,FL,FR,RL,RR")
 	_road(Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 80)))
 	_road(Transform3D(HILL, HILL * Vector3(0, -0.2, -80)))
+	_visuals()
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
+	await _road_weather()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -51,12 +53,73 @@ func _run() -> void:
 	quit(int(failed))
 
 
+func _visuals() -> void:
+	var car = CAR.instantiate()
+	root.add_child(car)
+	var rig = car.get_node("Rig")
+	var rim: MeshInstance3D = rig.steering_wheel
+	var grip := Vector3(0.15, 0, 0)
+	var rest := rim.basis * grip
+	_check(rim.position.is_equal_approx(Vector3(0, 0.70, -1.005)), "Steering column centered on driver")
+	for angle: float in [-0.5, 0.0, 0.5]:
+		car.steering_angle = angle
+		rig._physics_process(0)
+		var expected := rest.rotated(Vector3(0, 0.39, 1).normalized(), angle)
+		_check((rim.basis * grip).is_equal_approx(expected), "Grip turns rigidly about the steering column")
+	car.free()
+	const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+	for kind in [0, 1]:
+		var first := Driver.new()
+		var second := Driver.new()
+		first.setup(kind, Color.RED)
+		second.setup(kind, Color.BLUE)
+		var parts := first.visuals
+		_check(parts.wheels[0].get_parent().has_node("Autopilot"), "Driverless traffic has a roof sensor")
+		var hill := Transform3D(HILL, Vector3.FORWARD)
+		parts.travel(Transform3D.IDENTITY, hill)
+		for wheel in parts.wheels:
+			_check(wheel.basis.x.is_equal_approx(Vector3.RIGHT) and not wheel.basis.is_equal_approx(Basis.IDENTITY),
+				"Straight rolling wheels on a grade")
+			_check_round_tire(wheel)
+		var bend := Transform3D(HILL * Basis(Vector3.UP, 0.08), Vector3.FORWARD * 2)
+		parts.travel(hill, bend)
+		_check(parts.wheels[0].basis.x.z < -0.1 and parts.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
+			"Only the front pair steers")
+		if kind == 1:
+			_check(parts.calipers[0].basis.y.is_equal_approx(Vector3.UP)
+				and parts.calipers[0].basis.x.is_equal_approx(parts.wheels[0].basis.x),
+				"Caliper steers without spinning")
+		parts.brake(true)
+		_check(parts.brake_light.emission_energy_multiplier > second.visuals.brake_light.emission_energy_multiplier,
+			"Brake light is independent of paint and other cars")
+		parts.brake(false)
+		_check(is_equal_approx(parts.brake_light.emission_energy_multiplier, second.visuals.brake_light.emission_energy_multiplier),
+			"Brake release restores the running light")
+		first.free()
+		second.free()
+
+
+func _check_round_tire(wheel: MeshInstance3D) -> void:
+	var tread := PackedVector3Array()
+	for surface in wheel.mesh.get_surface_count():
+		for vertex in wheel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if Vector2(vertex.y, vertex.z).length() > wheel.position.y - 0.01:
+				tread.append(vertex)
+	for step in 24:
+		var down := Vector3.DOWN.rotated(Vector3.RIGHT, step * TAU / 24)
+		var radius := 0.0
+		for vertex in tread:
+			radius = maxf(radius, down.dot(vertex))
+		_check(absf(radius - wheel.position.y) < 0.005, "Tread stays within 5 mm of ground through rotation")
+
+
 # Drive the actual surveyed triangles as well as the synthetic crest fixtures.
 func _survey_contact() -> void:
 	var data := preload("res://scenes/world/city_data.gd").new()
 	var terrain := preload("res://scenes/world/terrain.gd").new()
 	root.add_child(terrain)
 	var north := Vector2(-0.164, -0.986).normalized()
+	var east := north.orthogonal() * -1.0
 	var market := Vector2(-1, 1).normalized()
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
 	# peak travel (m), peak slip (m/s) and exit speed (m/s).
@@ -64,6 +127,11 @@ func _survey_contact() -> void:
 		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
 		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
 		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+		# Cross both zebra bands at Broadway/Polk and Chestnut/Fillmore.
+		[Vector2(-2399.41, -142.45), east, 0, 0.011, 0.466, 16.47],
+		[Vector2(-2374.87, -128.13), north, 0, 0.022, 0.454, 17.38],
+		[Vector2(-3679.77, -674.83), east, 0, 0.013, 0.456, 16.68],
+		[Vector2(-3652.6, -661.38), north, 0, 0.011, 0.453, 17.04],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]
@@ -170,6 +238,37 @@ func _crest(wet: bool, rounded: bool) -> float:
 	_check(absf(camera.rotation.y - car.rotation.y) < 0.03, "Camera catches up after correction")
 	car.free()
 	return minimum
+
+
+# The lab still reports its rainy default here, as it does when the city clock lights the road.
+func _road_weather() -> void:
+	const Presets := preload("res://scripts/core/environment_presets.gd")
+	var lab := root.get_node("TuningLab")
+	_check(lab.get_state().environment.preset == "sf_dusk_rain", "Lab preset stays rainy")
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	Presets.apply(sky, &"sf_midnight_neon")
+	root.add_child(sky)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 60)
+	car.freeze = false
+	root.add_child(car)
+	car.linear_velocity = Vector3(0, 0, -15)
+	for preset in [&"sf_midnight_neon", &"sf_dusk_rain", &"sf_golden_optimism"]:
+		Presets.apply(sky, preset)
+		lab.tuning_changed.emit(lab.get_state())
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var wet := float(preset == &"sf_dusk_rain")
+		_check(car.wetness == wet and Presets.road_wetness(sky.environment) == wet, "EV follows %s road" % preset)
+		_check(car.water.count(0.0) == (0 if wet else 4), "Tire water on %s road" % preset)
+	car.wetness = 1.0
+	await process_frame
+	await process_frame
+	_check(car.wetness == 1.0, "Pinned wetness holds until the road changes")
+	car.free()
+	sky.free()
 
 
 func _measure(wet: bool) -> Dictionary:
@@ -281,11 +380,16 @@ func _doors() -> void:
 	player.collision_layer = 2
 	player.position = Vector3(0, 0, 15)
 	root.add_child(player)
+	var rig := preload("res://scenes/player/rig.gd").new()
+	rig.name = "Rig"
+	player.add_child(rig)
 	var eye := Camera3D.new()
 	player.add_child(eye)
 	var car = CAR.instantiate()
 	car.position.z = 12
 	root.add_child(car)
+	_check(not car.get_node("Rig").visuals.wheels[0].get_parent().has_node("Autopilot"),
+		"Player coupe has no autonomous marker")
 	await physics_frame
 	await physics_frame
 	_check(not car.prompt.visible, "No prompt by bumper")
@@ -302,6 +406,7 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
@@ -309,7 +414,9 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
+	_check_driver(car, rig)
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
@@ -317,3 +424,59 @@ func _doors() -> void:
 	player.free()
 	witness.free()
 	wanted.free()
+
+
+func _check_driver(car: Node3D, rig: Node3D) -> void:
+	var outfit: String = rig.outfit_id
+	var driver := car.get_node_or_null("Occupant") as Node3D
+	if not driver or driver.outfit_id != outfit:
+		_check(false, "Missing seated driver in " + outfit)
+		return
+	var skeleton := driver.skeleton as Skeleton3D
+	var mesh: Mesh = skeleton.find_child("Mesh_0", true, false).mesh
+	_check(mesh != rig.skeleton.find_child("Mesh_0", true, false).mesh, "Private seated mesh")
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for side in ["Left", "Right"]:
+		var prefix := "mixamorig_" + str(side)
+		var foot := _joint(car, skeleton, prefix + "Foot")
+		var label := "%s %s" % [outfit, side]
+		_check(foot.z < -1.0 and foot.y < 0.25, label + " foot reaches forward into footwell")
+		var hand := skeleton.find_bone(prefix + "Hand")
+		var sign_x := 1 if side == "Left" else -1
+		var grip := Vector3(-sign_x * 0.137, 0.72, -1.014)
+		var center := Vector3(0, 0.70, -1.005)
+		var pivot := Vector3(0.804, 1.330, -0.033) if outfit == "casual" else Vector3(0.803, 1.390, -0.076)
+		pivot.x *= sign_x
+		var folded := 0
+		var pads := 0
+		var thumb := 0
+		var beyond := 0
+		for point in vertices:
+			var offset := point - pivot
+			var radius := Vector2(offset.x, offset.y + offset.z * 0.15).length()
+			if absf(offset.z) < 0.045 and offset.y < -0.008 and radius < 0.019:
+				pads += 1
+			var near_side := -sign_x * offset.x
+			# The upper face of the rim sits 17-19 mm toward the driver.
+			if near_side > 0.014 and near_side < 0.021 and offset.z > 0.054 \
+					and offset.y > -0.026 and offset.y < -0.008:
+				thumb += 1
+			if absf(offset.x) < 0.025 and offset.y < -0.018 and absf(offset.z) < 0.045:
+				folded += 1
+			if point.x * sign_x > 0.865:
+				beyond += 1
+		_check(folded > 10 and beyond == 0, label + " fingers curl back around the rim")
+		_check(pads > 15 and thumb >= 4, label + " finger pads and thumb tip reach the rim")
+		for angle: float in [-0.55, 0.55, 0.0]:
+			car.steering_angle = angle
+			car._physics_process(0)
+			var expected := center + (grip - center).rotated(Vector3(0, 0.39, 1).normalized(), angle)
+			var pose := skeleton.get_bone_global_pose(hand) * skeleton.get_bone_global_rest(hand).affine_inverse()
+			var actual := car.to_local(skeleton.to_global(pose * pivot))
+			_check(actual.distance_to(expected) < 0.002, label + " tracks wheel at " + str(angle))
+		print(label, " folded finger vertices ", folded, " foot ", foot)
+
+
+func _joint(car: Node3D, skeleton: Skeleton3D, bone: String) -> Vector3:
+	var at := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+	return car.to_local(skeleton.to_global(at))

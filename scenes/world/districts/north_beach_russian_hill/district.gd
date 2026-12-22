@@ -7,6 +7,7 @@ const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
 const StreetTrees := preload("res://scenes/props/street_tree.gd")
+const CrossingLight := preload("res://scenes/props/crossing_light.gd")
 const TOP := Streets.TOP
 const EAST := Streets.EAST
 const NORTH := Streets.HYDE
@@ -54,6 +55,9 @@ func _ready() -> void:
 		return
 	streets = Streets.new(world.data)
 	blocks = Blocks.new(streets)
+	var traffic := world.get_node_or_null("StreetTraffic")
+	if traffic:
+		blocks.lanes = traffic.exits.values()
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
@@ -92,6 +96,7 @@ func _process(_delta: float) -> void:
 			_square_requested = true
 			for path in SQUARE_SCENES:
 				ResourceLoader.load_threaded_request(path, "PackedScene")
+	_stream(TOP + EAST * 108 - NORTH * 56, _fog_court)
 	_stream(SQUARE, _square)
 	_stream(Blocks.COIT, _pioneer)
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
@@ -199,7 +204,7 @@ func _stream_async(p: Vector2, zone_name: String, baker: Callable, installer: Ca
 
 
 func _tree(parent: Node3D, point: Vector2, yaw := 0.0, size := 1.0, index := 0) -> MeshInstance3D:
-	var prop := trees.create(TREE_PROFILES[posmod(index, TREE_PROFILES.size())])
+	var prop := trees.create(TREE_PROFILES[posmod(index, TREE_PROFILES.size())], true)
 	prop.position = streets.at(point)
 	prop.rotation.y = yaw
 	prop.scale = Vector3.ONE * size
@@ -231,6 +236,12 @@ func _light(parent: Node3D, pos: Vector3, color: String, radius := 8.0) -> void:
 	parent.add_child(lamp)
 
 
+func _fog_court(parent: Node3D) -> void:
+	parent.position = Vector3(TOP.x, 0, TOP.y)
+	parent.rotation.y = EAST.angle() * -1
+	preload("fog_court.gd").new().build(parent, frontages)
+
+
 func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> void:
 	var b := t.basis
 	var o := t.origin
@@ -252,7 +263,7 @@ func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> v
 	buf[idx + 15] = c.a
 
 
-func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int, mat: Material) -> MultiMeshInstance3D:
+func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int, mat: Material, cast_shadow := true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -264,6 +275,8 @@ func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int
 	inst.multimesh = mm
 	inst.material_override = mat
 	inst.visibility_range_end = 150.0
+	if not cast_shadow:
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
 	return inst
 
@@ -336,6 +349,7 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 			_light(parent, streets.at(p - EAST * 6, 3.6), "ffca84")
 		_tree(parent, TOP + EAST * 9 + NORTH * side * 10, side, 2.42, 0 if side < 0 else 1)
 	streets.planting_install(parent, data["flower_beds"])
+	frontages.begin_house_batch(parent)
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
@@ -346,11 +360,12 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 			elif i % 4 == 0:
 				_model(parent, LAMP, tree, YAW)
 				_light(parent, streets.at(tree, 3.7), "ffce8f")
+	frontages.end_house_batch()
 	_install_mm(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat)
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 7
 	sphere.rings = 3
-	_install_mm(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat)
+	_install_mm(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat, false)
 
 
 func _bake_hyde(out: Dictionary) -> void:
@@ -414,7 +429,10 @@ func _install_hyde(parent: Node3D, data: Dictionary) -> void:
 	for side: int in [-1, 1]:
 		for i in range(-7, 8):
 			var p := TOP + EAST * side * 6.6 + NORTH * (i * 27 + 13)
-			_model(parent, LAMP, p, YAW + side * PI / 2)
+			var fixture := _model(parent, LAMP, p, YAW + side * PI / 2)
+			if i == -1 or i == 0:
+				var head := fixture.transform * CrossingLight.HEAD
+				parent.add_child(CrossingLight.new(world.clock, head, streets.at(TOP)))
 			_light(parent, streets.at(p, 3.5), "ffc775" if side > 0 else "72dfff")
 			_tree(parent, p + NORTH * 6, i, 1.41, i + (0 if side < 0 else 2))
 

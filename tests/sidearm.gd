@@ -147,6 +147,7 @@ func _run() -> void:
 		target.free()
 	await _slope_fall(bay, combat, false)
 	await _slope_fall(bay, combat, true)
+	await _slope_fall(bay, combat, false, true)
 	bay.queue_free()
 	await process_frame
 	await process_frame
@@ -154,7 +155,7 @@ func _run() -> void:
 	quit(int(failures > 0))
 
 
-func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
+func _slope_fall(bay: Node, combat: Node, transition: bool, blocked := false) -> void:
 	var ramp := StaticBody3D.new()
 	var slab := CollisionShape3D.new()
 	slab.shape = BoxShape3D.new()
@@ -163,6 +164,13 @@ func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 	ramp.position = Vector3(35 if transition else 25, 2, 0)
 	ramp.rotation.x = -atan(0.20 if transition else 0.18)
 	bay.add_child(ramp)
+	if blocked:
+		ramp.position.x = 45
+		var bench := CollisionShape3D.new()
+		bench.shape = BoxShape3D.new()
+		bench.shape.size = Vector3(2.4, 0.9, 0.4)
+		bench.position = Vector3(0, 0.55, 1.2)
+		ramp.add_child(bench)
 	if transition:
 		var edge := ramp.to_global(Vector3(0, 0.1, 0.6))
 		slab.position.z = -2.4
@@ -179,6 +187,8 @@ func _slope_fall(bay: Node, combat: Node, transition: bool) -> void:
 	await _ticks(55)
 	var visual := resident.get_node("Visual")
 	var along := Vector3.BACK if transition else ramp.global_basis.z
+	if blocked:
+		along = ramp.global_basis.x
 	_check(visual.global_basis.y.dot(along) > 0.999, "back follows upper surface")
 	var rig: Skeleton3D = visual._rig
 	for joint in ["Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]:

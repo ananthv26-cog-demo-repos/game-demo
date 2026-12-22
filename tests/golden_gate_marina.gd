@@ -54,6 +54,8 @@ func _run() -> void:
 	var palace := await _section("Palace")
 	if palace:
 		await _palace(palace)
+	await _fillmore()
+	await _laguna()
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
@@ -94,6 +96,84 @@ func _palace(site: Node3D) -> void:
 	_check(not harp.flock.visible, "Sky harp stops the flock")
 	player.queue_free()
 	await process_frame
+
+
+func _fillmore() -> void:
+	const CHESTNUT := Vector2(-3660.34, -679.94)
+	const LOMBARD := Vector2(-3639.64, -572.31)
+	world.focus = CHESTNUT
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	var deadline := Time.get_ticks_msec() + 30000
+	while blocks.is_processing() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(not blocks.is_processing(), "Finish Marina collision tiles")
+	var detail: MeshInstance3D
+	for tile in blocks.get_children():
+		var faces := tile.get_node_or_null("StreetFaces")
+		if faces and faces._center.distance_to(CHESTNUT) < 180:
+			detail = faces
+			break
+	while detail and not detail.mesh and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(detail != null and detail.mesh != null, "Stream street detail at Chestnut and Fillmore")
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var east := Vector2.RIGHT.rotated(-0.165)
+	var south := CHESTNUT.direction_to(LOMBARD)
+	for point: Vector2 in [CHESTNUT + south * 18, LOMBARD - south * 20]:
+		for side in [-1, 1]:
+			var lot: Vector2 = point + east * side * 25.0
+			var top := Vector3(lot.x, world.ground_height(lot) + 30, lot.y)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3.UP * 29, 1))
+			_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider), "Mapped lot at %s" % lot)
+	for i in 111:
+		var p := CHESTNUT.lerp(LOMBARD, i / 110.0)
+		var start := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var across := Vector3(east.x, 0, east.y) * 5.5
+		var ray := PhysicsRayQueryParameters3D.create(start - across, start + across, 1)
+		var hit := space.intersect_ray(ray)
+		_check(hit.is_empty() or not blocks.is_ancestor_of(hit.collider), "Open Fillmore at %s" % p)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var walk := CHESTNUT - east * 21 - east.orthogonal() * 7.25
+	player.position = Vector3(walk.x, world.ground_height(walk) + 0.1, walk.y)
+	root.add_child(player)
+	player.camera.yaw = atan2(east.x, east.y)
+	Input.action_press("move_forward")
+	# At 1.65 m/s the 12 m sidewalk walk takes just over seven seconds.
+	for i in 9 * Engine.physics_ticks_per_second:
+		await physics_frame
+	Input.action_release("move_forward")
+	var reached := Vector2(player.position.x, player.position.z)
+	_check((walk - reached).dot(east) > 12, "Walk past Chestnut storefronts")
+	player.free()
+	world.focus = CHESTNUT - east * 750
+	for i in 3:
+		await process_frame
+	_check(is_instance_valid(detail) and not detail.mesh, "Release facades independently of shells")
+
+
+func _laguna() -> void:
+	const HEIGHTS := {Vector2(-3275.455, -1179.48): 4.25, Vector2(-3285.53, -1198.08): 3.47}
+	const FORK := Vector2(-3285.1, -1175.6)
+	world.focus = FORK
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for p: Vector2 in HEIGHTS:
+		var base := Vector3(p.x, world.ground_height(p), p.y)
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 20, base, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider)
+			and absf(hit.position.y - base.y - HEIGHTS[p]) < 0.03, "Laguna park roof at %s" % p)
+	for p: Vector2 in [Vector2(-3289, -1173.2), Vector2(-3282.4, -1177.5), Vector2(-3285, -1194.5)]:
+		var a := Vector3(FORK.x, world.ground_height(FORK) + 1, FORK.y)
+		var b := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+		_check(hit.is_empty(), "Clear Laguna footpath to %s" % p)
 
 
 func _test_grass(park: Node) -> void:
@@ -192,6 +272,15 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+	var terrace := park.get_node("Bar/Terrace")
+	var closed_db: float = terrace.music.volume_db
+	var closed_light: float = terrace.spill.light_energy
+	var closed_filter: float = terrace.music.attenuation_filter_cutoff_hz
+	var space: PhysicsDirectSpaceState3D = park.get_world_3d().direct_space_state
+	for x in [-3.3, 0, 3.3]:
+		var from: Vector3 = terrace.to_global(Vector3(x, 1, .72))
+		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * .9, 1)
+		_check(space.intersect_ray(ray).is_empty() == (x == 0), "Solid planters and clear approach")
 	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
 	for building in hosts:
 		var door := park.get_node(building)
@@ -200,6 +289,10 @@ func _visit(park: Node) -> void:
 		for i in 32:
 			await physics_frame
 		_check(door.has_node("Room") and door.get_node("Room").visible, "Open " + building)
+		if building == "Bar":
+			_check(terrace.music.volume_db > closed_db and terrace.music.attenuation_filter_cutoff_hz > closed_filter,
+					"Open doors let the bar music through")
+			_check(terrace.spill.light_energy > closed_light, "Bar light reaches the pavement")
 		var host := door.get_node_or_null("Room/" + hosts[building])
 		_check(host != null, "Staff " + building)
 		if host:
@@ -209,6 +302,8 @@ func _visit(park: Node) -> void:
 				await physics_frame
 			await _toggle("interact")
 			_check(host.memory.has(player.get_instance_id()), "Talk to " + host.name)
+	_check(is_equal_approx(terrace.music.volume_db, closed_db) and is_equal_approx(terrace.spill.light_energy, closed_light),
+			"Music and light settle when the doors close")
 	var bay := park.get_node("Launches")
 	for boat in bay.boats:
 		player.position = boat.global_position + Vector3(-3, 0.86, 0)
