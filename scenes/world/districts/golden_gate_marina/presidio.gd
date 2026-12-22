@@ -194,7 +194,12 @@ func _plaza() -> void:
 	paving.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
 	paving.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	paving.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
-	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18), 0, 0, paving)
+	# Keep the plaza flush with the three 10 x 9 m oak floors, not underneath them.
+	slab(Vector3(-6548, 0.52, -1291), Vector3(48, 1.1, 6), 0, 0, paving)
+	slab(Vector3(-6548, 0.52, -1277.5), Vector3(48, 1.1, 3), 0, 0, paving)
+	for side in [-1, 1]:
+		slab(Vector3(-6548 + side * 8, 0.52, -1283.5), Vector3(6, 1.1, 9), 0, 0, paving)
+		slab(Vector3(-6548 + side * 22.5, 0.52, -1283.5), Vector3(3, 1.1, 9), 0, 0, paving)
 	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20, paving)
 	var terrace := preload("breakwater.gd").new()
 	terrace.name = "Terrace"
