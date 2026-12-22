@@ -29,8 +29,8 @@ func _available() -> bool:
 
 
 func _ready() -> void:
-	# Aim after Phantom writes the follow pose.
-	process_priority = $"../PhantomCameraHost".process_priority + 1
+	# Aim after Phantom, which raises its own priority to 300, writes the follow pose.
+	process_priority = 301
 
 
 func _unhandled_input(event: InputEvent) -> void:

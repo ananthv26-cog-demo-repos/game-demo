@@ -197,6 +197,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var exit := LANDING if stop == STREET else STREET
 	player.velocity = Vector3.ZERO
 	player.global_position = to_global(exit + Vector3.UP*0.06)
+	preload("res://scripts/core/drawn_pose.gd").reset(player)
 	_chime.position = exit + Vector3.UP
 	_chime.play()
 	get_viewport().set_input_as_handled()

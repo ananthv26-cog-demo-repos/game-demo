@@ -301,7 +301,7 @@ func _ride(body: Node3D, stop: Vector3) -> void:
 		return
 	body.velocity = Vector3.ZERO
 	body.global_position = to_global(stop + Vector3.UP*0.06)
-	body.reset_physics_interpolation()
+	preload("res://scripts/core/drawn_pose.gd").reset(body)
 
 
 func _physics_process(_delta: float) -> void:

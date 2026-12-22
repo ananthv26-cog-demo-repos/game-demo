@@ -182,6 +182,8 @@ func _check_doorway(preset: String) -> void:
 		_check(camera.global_rotation_degrees.x > 10.0, "can look up beside an open door")
 		camera.pitch = -11.0
 		player.position = Vector3(4.5, 0.02, -8.32)
+		preload("res://scripts/core/drawn_pose.gd").reset(player)  # as game teleports do
+		await _frames(2)
 		Input.action_press("camera_look_back")
 		await _frames(70)
 		Input.action_release("camera_look_back")
