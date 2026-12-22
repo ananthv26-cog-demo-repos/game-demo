@@ -1047,7 +1047,14 @@ func _test_streaming() -> void:
 func _test_mission_curbs(district: Node, cells: Array) -> void:
 	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
 	var expected := {}
-	for id in Blocks.FRONTAGES:
+	# Include the original obstructions even when lane clearance alone handles them.
+	for number in [
+		"0008473", "0006422", "0135206", "0022213", "0004749", "0009225", "0006040",
+		"0002424", "0018285", "0003323", "0014425", "0019459", "0022543", "0162887",
+		"0158189", "0147420", "0066786", "0011260", "0022223", "0003609", "0002556",
+		"0012984", "0006373", "0148096", "0011080", "0046534", "0097984",
+	]:
+		var id := "201006." + String(number)
 		expected[id.hash()] = id
 	var fronts := []
 	for cell in cells:
@@ -1057,6 +1064,18 @@ func _test_mission_curbs(district: Node, cells: Array) -> void:
 				fronts.append(lot)
 	_check(fronts.size() == expected.size(), "all Mission storefronts retained")
 	for lot: Blocks.Faces.Lot in fronts:
+		if lot.key == "201006.0008473".hash():
+			var faces := Blocks.Faces.new()
+			faces.add_lot(world.data, lot, false)
+			var mesh := faces.bake()
+			var signed_corner := false
+			if not mesh.is_empty():
+				for i in mesh[Mesh.ARRAY_VERTEX].size():
+					var kind := roundi(mesh[Mesh.ARRAY_COLOR][i].a * 255)
+					if kind == Blocks.Faces.LETTERS + 18 and mesh[Mesh.ARRAY_VERTEX][i].z > 3270:
+						signed_corner = true
+						break
+			_check(signed_corner, "Flor de Sal sign retained at the alley entrance")
 		var gap := INF
 		for i in lot.ring.size():
 			var a := lot.ring[i - 1]
