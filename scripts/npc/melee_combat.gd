@@ -43,11 +43,15 @@ class Opponent:
 			pose.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 			if zone == &"head":
 				pose.tween_property(visual, "rotation:x", 0.24, 0.065).as_relative()
+			var yaw := _landing_angle(npc)
+			var pivot_time := 0.0 if is_zero_approx(yaw) else 0.16
+			if pivot_time > 0:
+				pose.tween_property(visual, "rotation:y", yaw, pivot_time)
 			pose.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			var landing := Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.UP * 0.17)
+			var landing := Transform3D(Basis(Vector3.RIGHT, PI / 2).rotated(Vector3.UP, yaw), Vector3.UP * 0.17)
 			if visual.has_method(&"relax"):
-				landing = Fall.landing(actor, visual.height, visual.back_depth)
-			pose.tween_property(visual, "transform", landing, 0.44)
+				landing = Fall.landing(npc, visual.height, visual.back_depth, yaw)
+			pose.tween_property(visual, "transform", landing, 0.44 - pivot_time)
 			if visual.has_method(&"relax"):
 				pose.tween_callback(Fall.settle.bind(visual, visual._rig))
 		elif winding_up:
@@ -65,6 +69,27 @@ class Opponent:
 		else:
 			pose.tween_property(visual, "rotation:x", 0.22, 0.07).as_relative()
 			pose.tween_property(visual, "transform", rest, 0.42 if zone == &"torso" else 0.23)
+
+	# Prefer falling backwards, then pivot toward the nearest clear patch of floor.
+	func _landing_angle(npc: CharacterBody3D) -> float:
+		var space := npc.get_world_3d().direct_space_state
+		var footprint := BoxShape3D.new()
+		footprint.size = Vector3(0.72, 1.2, 1.8)
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = footprint
+		query.exclude = [npc.get_rid()]
+		query.collision_mask = OBSTACLES | 2
+		# Align the clearance box to the ground so the ramp itself isn't an obstacle.
+		var floor_hit := Fall._ground(npc, npc.global_position)
+		var normal: Vector3 = floor_hit.get("normal", Vector3.UP)
+		for step: int in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]:
+			var angle := step * PI / 6
+			var back := npc.global_basis.z.rotated(Vector3.UP, angle).slide(normal).normalized()
+			var center := npc.global_position + normal * 0.66 + back * 1.06
+			query.transform = Transform3D(Basis(normal.cross(back), normal, back), center)
+			if space.intersect_shape(query, 1).is_empty():
+				return angle
+		return 0.0
 
 var player_health := MAX_HEALTH
 var _player: CharacterBody3D

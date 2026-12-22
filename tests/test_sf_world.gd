@@ -25,6 +25,8 @@ func _run() -> void:
 	root.add_child(environment)
 	root.add_child(sun)
 	world = SF.instantiate()
+	if not world.data.osm:
+		await _test_chispa_approach()
 	root.add_child(world)
 	_test_lighting(environment, sun)
 	environment.free()
@@ -33,6 +35,7 @@ func _run() -> void:
 	_test_clock()
 	_test_map()
 	_test_drone_patrols()
+	_test_police_response()
 	_test_air_patrol()
 	await _test_streaming()
 	if not world.data.osm:
@@ -331,6 +334,121 @@ func _test_drone_patrols() -> void:
 	world.focus = origin
 
 
+func _test_police_response() -> void:
+	const Director := preload("res://scripts/core/traffic/street_director.gd")
+	const Patrols := preload("res://scripts/core/wanted/drone_patrols.gd")
+	const STEP := 1.0 / 60
+	var air: Patrols = world.get_node("DronePatrols")
+	var heat := world.get_node("Wanted") as Director.Wanted
+	_check(heat.air == air and get_nodes_in_group(&"wanted") == [heat],
+		"district visits have one crime listener linked to street drones")
+	var director := Director.new()
+	var player := Node3D.new()
+	player.add_to_group("player")
+	root.add_child(player)
+	var origin := world.focus
+	for focus: Vector2 in [Vector2(-1337, -643), Vector2(-2153, 3279)]:
+		world.focus = focus
+		air._physics_process(STEP)
+		var local := air.get_child(0) as Patrols.Unit
+		var location := local.position
+		var incident := Vector2(location.x, location.z) + local.a.direction_to(local.b) * 12
+		player.position = Vector3(incident.x, world.ground_height(incident), incident.y)
+		var cross_street := local.a.direction_to(local.b).orthogonal() * 65
+		var across := location + Vector3(cross_street.x, 0, cross_street.y)
+		_check(not local._path.clear(world, location, across), "reject shortcut across surveyed block")
+		var count := air.get_child_count()
+		call_group(&"wanted", &"report_crime", &"gunshot", player.position + Vector3.UP * 100)
+		_check(heat.level == 0 and air.responders.is_empty(), "unwitnessed shot ignored")
+		call_group(&"wanted", &"report_crime", &"gunshot", player.position)
+		_check(heat.level == 1 and air.responders == [local] and air.get_child_count() == count,
+			"one witnessed shot dispatches the street witness once without a replacement")
+		if not director.is_inside_tree():
+			root.add_child(director)
+			_check(director.wanted == heat and get_nodes_in_group(&"wanted") == [heat],
+				"free roam shares the district listener without losing active pursuit")
+		for tick in 60:
+			heat._physics_process(STEP)
+			local._physics_process(STEP)
+		_check(heat.tracked and local.position.distance_to(player.position) < 10, "witness closes in")
+		var seen := heat.last_seen
+		player.position += Vector3.RIGHT * 100
+		for tick in 370:
+			heat._physics_process(STEP)
+			local._physics_process(STEP)
+		_check(heat.level == 0 and heat.last_seen == seen and local.returning and not heat.tracked,
+			"losing sight searches the last known point then recalls the witness")
+		player.position = seen
+		heat.report_crime(&"assault", seen)
+		heat.report_crime(&"vehicle_theft", seen, true)
+		var units := air.responders.duplicate()
+		_check(units.size() == 3 and units.front() == local, "re-task returning unit and add backup")
+		world.focus += Vector2(300, 300)
+		air._physics_process(STEP)
+		world.focus = focus
+		var continuous := true
+		var clear := true
+		var normalized := true
+		var busted := -1
+		var travelled := {}
+		for tick in 1800:
+			heat._physics_process(STEP)
+			if heat.notice > 0 and busted < 0:
+				busted = tick
+			for unit: Patrols.Unit in units:
+				var previous := unit.global_position
+				unit._physics_process(STEP)
+				var p := unit.global_position
+				var moved := p.distance_to(previous)
+				continuous = continuous and unit.is_inside_tree() and moved < 0.17
+				normalized = normalized and absf(unit.basis.determinant() - 1.0) < 0.00001
+				if tick % 12 == 0:
+					clear = clear and unit._path.clear(world, p, p)
+				if busted >= 0 and tick >= busted + 900:
+					travelled[unit] = travelled.get(unit, 0.0) + moved
+			if busted >= 0 and tick >= busted + 1200:
+				break
+		_check(busted >= 0 and busted < 600 and heat.fine == 225 and air.responders.is_empty(),
+			"bust recalls all units and charges the expected fine")
+		_check(continuous and clear, "continuous clear flight through pursuit and recovery")
+		_check(normalized, "constant hull scale through turns and patrol rejoin")
+		for unit: Patrols.Unit in units:
+			var p := Vector2(unit.position.x, unit.position.z)
+			_check(not unit.returning and not unit.target.is_finite() and not unit.siren.playing
+				and unit.route.get_closest_point(p).distance_to(p) < 0.01 and travelled.get(unit, 0) > 12,
+				"same unit still moving on its own patrol loop 20 seconds after arrest")
+	# This short Mission block has no eligible long patrol runs in dispatch range.
+	var short_block := Vector2(-2753.965, 3367.81)
+	player.position = Vector3(short_block.x, world.ground_height(short_block), short_block.y)
+	heat.report_crime(&"assault", player.position, true)
+	_check(air.responders.size() == 1, "witnessed crime on a short block gets local backup")
+	for tick in 600:
+		heat._physics_process(STEP)
+		for unit in air.responders:
+			unit._physics_process(STEP)
+	_check(heat.level == 0 and heat.fine == 75, "short-block responder reaches the suspect")
+	# At Lombard the survey blocks the entire straight approach to the sidewalk.
+	player.position = Vector3(-2183.974, 82.33952, -809.5172)
+	heat.report_crime(&"gunshot", player.position, true)
+	_check(air.responders.size() == 1, "single dispatch for a witnessed Lombard shot")
+	var responder := air.responders.front() as Patrols.Unit
+	_check(not responder.can_reach(player.position), "direct approach is blocked at Lombard")
+	var safe := true
+	var captured := false
+	for tick in 900:
+		var before := responder.global_position
+		heat._physics_process(STEP)
+		responder._physics_process(STEP)
+		safe = safe and responder._path.clear(world, before, responder.global_position)
+		if heat.level == 0:
+			captured = heat.notice > 0 and heat.fine == 75
+			break
+	_check(captured and safe, "flank the corner for a stationary bust without clipping the block")
+	world.focus = origin
+	director.free()
+	player.free()
+
+
 func _test_skyline() -> void:
 	var towers := world.get_node("Supertalls")
 	var mist := world.get_node("MarketMist") as FogVolume
@@ -550,6 +668,53 @@ func _wait_for_district(id: String) -> bool:
 	return districts.has_node(id)
 
 
+func _test_chispa_approach() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const START := Vector2(-2243.64, 2411.68)
+	const END := Vector2(-2302.13, 2470.63)
+	# Use the actual cell shell before the ambient fleet streams in.
+	var blocks := Blocks.new()
+	blocks.build(world.data, world.data.footprints_in_cell(Vector2i(-9, 9)))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var stream := Traffic.new(world)
+	for kind in [0, 1]:
+		var pair: Array[Traffic.Driver] = []
+		for origin in [START, END]:
+			var destination := END if origin == START else START
+			for lane: PackedVector2Array in stream.exits[origin]:
+				if lane[-1] != destination:
+					continue
+				var car := Traffic.Driver.new()
+				stream._route(car, lane, 0)
+				car.setup(kind, Color.WHITE)
+				root.add_child(car)
+				car.place(world)
+				pair.append(car)
+		_check(pair.size() == 2, "both directions of the Chispa approach remain routed")
+		for tick in 720:
+			for car in pair:
+				if car.distance < car.stop_line:
+					car.advance(world, 1.0 / 60, 8.0)
+		for car in pair:
+			_check(car.distance >= car.stop_line, "opposing model %d clears Chispa: %s" % [kind, car.xz()])
+			car.free()
+	# Check all four frontages, including the opposing lane. The wall must
+	# remain solid beyond the 4 m half-road and 2 m of clear pavement.
+	var along := START.direction_to(END)
+	for station: float in [-20.0, -41.0, -61.0, 61.0]:
+		var center := START + along * absf(station)
+		var origin := Vector3(center.x, world.ground_height(center) + 1.0, center.y)
+		var normal := -along.orthogonal() * signf(station)
+		var ray := PhysicsRayQueryParameters3D.create(origin, origin + Vector3(normal.x, 0, normal.y) * 7, 1)
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		_check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 6.0,
+			"solid Chispa frontage behind sidewalk at signed station %s" % station)
+	stream.free()
+	shell.free()
+
+
 func _test_stop_offsets(stream: Traffic) -> void:
 	var car := Traffic.Driver.new()
 	# This bend east of Polk cuts inside the nominal setback by 5 mm.
@@ -753,6 +918,7 @@ func _test_streaming() -> void:
 	_test_skyline()
 	world.focus = Vector2(-2170, 3260)
 	_check(await _wait_for_district("soma_mission"), "stream south")
+	await _test_soma_blocks(districts.get_node("soma_mission"))
 	await process_frame
 	var bound := false
 	for tile in terrain.get_children():
@@ -765,6 +931,37 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+
+
+func _test_soma_blocks(district: Node3D) -> void:
+	var gradual := true
+	var deadline := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < deadline:
+		var before := {}
+		for cell in district._cells:
+			before[cell] = district._cells[cell].get_child_count()
+		await process_frame
+		for cell in district._cells:
+			var added: int = district._cells[cell].get_child_count() - before.get(cell, 0)
+			gradual = gradual and (district._distance(cell) < 2 or added <= 1)
+		if district._center != Vector2i.MAX and district._pending.is_empty() and district._job == -1 and district._steps.is_empty():
+			break
+	_check(gradual, "distant blocks add one piece per frame")
+	_check(district._cells.size() == 25, "every nearby block streams in")
+	var shells := 0
+	for cell in district._cells:
+		var solid := 0
+		var drawn := 0
+		for part in district._cells[cell].get_children():
+			if part is StaticBody3D:
+				var size: int = part.get_child(0).shape.get_faces().size()
+				_check(size <= district.Blocks.SHELL_INDICES, "small shell at %s" % cell)
+				solid += size
+				shells += 1
+			elif part is MeshInstance3D and part.name != &"StreetFaces":
+				drawn = part.mesh.surface_get_array_index_len(0)
+		_check(solid == drawn, "collision matches buildings at %s" % cell)
+	_check(shells > 0, "building shells")
 
 
 func _test_terrain(data: CityData) -> void:
