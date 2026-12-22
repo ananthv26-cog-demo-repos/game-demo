@@ -24,13 +24,12 @@ vec3 to_rgb(vec3 c) {
 // a few pixels, even after both velocities at p have settled to zero.
 bool receding_edge(ivec2 p, ivec2 size) {
 	const int radius = 4;
-	if (any(lessThan(p, ivec2(radius))) || any(greaterThanEqual(p, size - radius))) return false;
 	ivec2 dx = ivec2(radius, 0);
 	ivec2 dy = ivec2(0, radius);
-	return imageLoad(previous, p - dx).x * size.x >= 0.25 ||
-			imageLoad(previous, p + dx).x * size.x <= -0.25 ||
-			imageLoad(previous, p - dy).y * size.y >= 0.25 ||
-			imageLoad(previous, p + dy).y * size.y <= -0.25;
+	return (p.x >= radius && imageLoad(previous, p - dx).x * size.x >= 0.25) ||
+			(p.x < size.x - radius && imageLoad(previous, p + dx).x * size.x <= -0.25) ||
+			(p.y >= radius && imageLoad(previous, p - dy).y * size.y >= 0.25) ||
+			(p.y < size.y - radius && imageLoad(previous, p + dy).y * size.y <= -0.25);
 }
 
 void main() {
