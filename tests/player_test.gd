@@ -164,6 +164,11 @@ func _check_doorway(preset: String) -> void:
 	_check(lost == 0 and closest > 1.0, "%s framing: %d lost, %.2f m from head" % [preset, lost, closest])
 	_check(largest_step < 0.5, "%s doorway camera step %.2f m" % [preset, largest_step])
 	if preset == "follow":
+		player.position = Vector3(0.5, 0.02, -1.05)
+		camera.pitch = 12.0
+		await _frames(70)
+		_check(camera.global_rotation_degrees.x > 10.0, "can look up beside an open door")
+		camera.pitch = -11.0
 		player.position = Vector3(4.5, 0.02, -8.32)
 		Input.action_press("camera_look_back")
 		await _frames(70)

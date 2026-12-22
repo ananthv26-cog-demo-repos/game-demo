@@ -229,10 +229,12 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	var side := _wall_side * 0.95 * close
 	var ahead := 0.56 * close
 	var back := _clearance * cos(orbit.x) + ahead
-	var rise := lerpf(-_clearance * sin(orbit.x), 0.9, close)
+	var horizontal := Vector2(side, back).length()
+	var lift := 1.0 - smoothstep(deg_to_rad(-6), 0.0, orbit.x)
+	var rise := lerpf(-horizontal * tan(orbit.x), 0.9, close * lift)
 	phantom.follow_offset = _offset.lerp(Vector3.UP * _offset.y, close) - heading.z * ahead
 	phantom.spring_length = Vector3(side, rise, back).length()
-	orbit.x = -atan2(rise, Vector2(side, back).length())
+	orbit.x = -atan2(rise, horizontal)
 	orbit.y += atan2(side, back)
 	return orbit
 
