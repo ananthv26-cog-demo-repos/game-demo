@@ -1,4 +1,10 @@
-# Lookdev asset credits
+# Asset credits
+
+See [feature credits](credits/) for additional assets and license notices.
+Add new attributions there, not to this page. To read the complete set
+from the repository root: `cat assets/CREDITS.md assets/credits/*.md`.
+
+## Lookdev
 
 `textures/metal/finishes.png` is an original seamless Blender data bake
 (`tools/bake_finishes.py`): powder-coat roughness, automotive lacquer
