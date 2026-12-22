@@ -47,7 +47,11 @@ func _ready() -> void:
 			var tangent := centers[mini(i + 1, centers.size() - 1)] - centers[maxi(i - 1, 0)]
 			var outward := Vector3.UP.cross(tangent).normalized() * side
 			var center := centers[i]
-			lane.add_point(span.to_global(center + outward * 4.85))
+			var point := span.to_global(center + outward * 4.85)
+			if i == centers.size() - 1:
+				# The south apron sinks below the terrain where the two roads meet.
+				point.y = maxf(point.y, world.ground_height(Vector2(point.x, point.z)))
+			lane.add_point(point)
 			if i % 2 == 0 and center.z >= -1300 and center.z < 1430:
 				_lamp(span.to_global(center + outward * 9.4 + Vector3.UP * 9.65))
 		lanes.append(lane)

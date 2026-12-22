@@ -105,6 +105,17 @@ func _bridge_traffic(span: Node3D) -> void:
 				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
 			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
 		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
+		if site.z > 0:
+			var lead: Node3D
+			for car in traffic.cars:
+				if car.direction > 0 and (not lead or car.distance > lead.distance):
+					lead = car
+			_check(lead != null, "Southbound traffic reaches the exit")
+			if lead:
+				var remaining: float = lead.elevated_path.get_baked_length() - lead.distance
+				for i in ceili((remaining / lead.cruise + 0.5) * Engine.physics_ticks_per_second):
+					await physics_frame
+				_check(not is_instance_valid(lead), "Southbound traffic clears the terrain join")
 
 
 func _test_flats(marina: Node) -> void:
