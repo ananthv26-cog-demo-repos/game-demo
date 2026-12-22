@@ -9,11 +9,14 @@ const Presets := preload("res://scripts/core/environment_presets.gd")
 const Sidewalks := preload("res://scenes/props/sidewalks.gd")
 const LOAD_RADIUS := 640.0
 const RELEASE_RADIUS := 900.0
+const BRIDGE := Vector2(-7372, -2776)
+const OVERLOOK := Vector2(-7200, -1460)
 
 @export var target: Node3D
 @export var focus := Vector2.ZERO
 var data := CityData.new()
 var waypoint := Vector2.INF
+var _traveling := false
 var _active: Dictionary[String, Node3D] = {}
 var _loading: Dictionary[String, String] = {}
 @onready var clock: CityClock = $Clock
@@ -75,6 +78,8 @@ func _update_lighting(_day: int, _minute: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _traveling:
+		return
 	var player := target if is_instance_valid(target) else get_tree().get_first_node_in_group(&"player") as Node3D
 	var vehicle: Node3D
 	if is_instance_valid(player):
@@ -83,9 +88,80 @@ func _process(_delta: float) -> void:
 		focus = Vector2(pos.x, pos.z)
 	$Birds.observer = vehicle if is_instance_valid(vehicle) else player
 	$Birds.in_vehicle = is_instance_valid(vehicle)
+	_stream()
+
+
+func _stream() -> void:
 	$Terrain.stream(data, focus)
 	for district in data.districts:
 		_stream_district(district.id, CityData.distance_to(focus, district.boundary))
+
+
+func teleport_to_pin() -> String:
+	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
+	if not player or not player.has_method("set_controls_enabled"):
+		return "No player available"
+	if player.has_meta(&"active_vehicle"):
+		return "Exit your vehicle first"
+	if not player.controls_enabled or not player.is_visible_in_tree():
+		return "Return to walking first"
+	var destination := OVERLOOK if waypoint == BRIDGE else waypoint
+	if not CityData.FRAME.has_point(destination) or ground_height(destination) <= -1.5:
+		return "Choose a pin on land"
+
+	var origin := focus
+	_traveling = true
+	focus = destination
+	var landing := Vector3.INF
+	if await _prepare_landing() and is_instance_valid(player):
+		landing = load("res://scenes/world/atlas_landing.gd").find(data, player, destination)
+	if not landing.is_finite():
+		focus = origin
+		await _prepare_landing()
+		_traveling = false
+		return "No clear ground · Move pin"
+	_traveling = false
+	player.global_position = landing
+	player.set_controls_enabled(true)
+	player.camera.clear_effects()
+	focus = Vector2(landing.x, landing.z)
+	if focus.distance_to(waypoint) > 0.5:
+		var facing := focus - waypoint
+		player.rotation.y = atan2(facing.x, facing.y)
+		player.camera.yaw = player.rotation.y
+		player.camera.track(0.0, 0.0, false, false)
+	player.camera.phantom.teleport_position()
+	player.reset_physics_interpolation()
+	return ""
+
+
+func _prepare_landing() -> bool:
+	# The atlas pauses gameplay. Keep streaming collision around the pin before
+	# testing the capsule, without waking traffic or releasing the player.
+	var deadline := Time.get_ticks_msec() + 30000
+	var frames := 0
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+		_stream()
+		var ready := _loading.is_empty() and _active.has(data.district_at(focus).get("id", ""))
+		if not $Sidewalks.can_process():
+			$Sidewalks._process(0.0)
+		for district in _active.values():
+			if district.is_processing() and not district.can_process():
+				district._process(0.0)
+			if district.name == &"golden_gate_marina" and not district.pending.is_empty():
+				ready = false
+			if district.name == &"north_beach_russian_hill":
+				var area: Node = district.get_node_or_null("Neighborhood")
+				if not area:
+					ready = false
+				elif not area.can_process():
+					area._process(0.0)
+		frames = frames + 1 if ready else 0
+		if frames >= 12:
+			await get_tree().physics_frame
+			return true
+	return false
 
 
 func _stream_district(id: String, distance: float) -> void:

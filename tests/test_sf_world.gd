@@ -41,6 +41,7 @@ func _run() -> void:
 	if not world.data.osm:
 		await _test_traffic()
 		_check(await _test_downtown_clearance(), "Downtown clearance sweep completed")
+	await _test_teleport()
 	var data := world.data
 	world.free()
 	await _test_terrain(data)
@@ -599,6 +600,70 @@ func _press(action: StringName) -> void:
 	root.push_input(event)
 
 
+func _click_at(pixel: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = button
+	click.position = pixel
+	click.pressed = true
+	root.push_input(click, true)
+	click.pressed = false
+	root.push_input(click, true)
+
+
+func _test_teleport() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate() as CharacterBody3D
+	var start := Vector3(0, 0.1, 0)
+	player.position = start
+	root.add_child(player)
+	var layer := world.get_node("DistrictMap") as CanvasLayer
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer.visibility_changed.connect(func(): paused = layer.visible)
+	var atlas := layer.get_node("Atlas")
+	_press(&"toggle_minimap")
+	var travel: Vector2 = atlas._travel_button().get_center()
+	_click_at(atlas._project(Vector2(-5000, -3000)))
+	_click_at(travel)
+	_check(world.is_map_open() and player.position == start and not atlas._travel_error.is_empty(), "reject open water")
+	_click_at(travel, MOUSE_BUTTON_RIGHT)
+	_check(not world.waypoint.is_finite(), "right click clears pin")
+	_click_at(atlas._activity_row(0).get_center())
+	_check(world.pinned_activity() == "Chispa" and player.position == start, "pin alone never moves player")
+	player.set_meta(&"active_vehicle", self)
+	_click_at(travel)
+	_check(world.is_map_open() and player.position == start and "Exit" in atlas._travel_error, "exit before teleport")
+	player.remove_meta(&"active_vehicle")
+	player.velocity = Vector3(3, -10, 0)
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(not world.is_map_open() and not paused, "teleport closes map and resumes play")
+	_check(world.focus.distance_to(world.waypoint) < 10 and world.pinned_activity() == "Chispa", "arrive near activity")
+	_check(player.position.distance_to(Vector3(world.focus.x, world.ground_height(world.focus), world.focus.y)) < 1.5, "focus follows landing")
+	_check(player.velocity.length() < 2 and player.test_move(player.transform, Vector3.DOWN * 0.3), "grounded without stale velocity")
+	_press(&"toggle_minimap")
+	var pin := world.focus
+	var obstacle := StaticBody3D.new()
+	obstacle.collision_layer = 8
+	var body := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2, 2, 4)
+	body.shape = box
+	obstacle.add_child(body)
+	obstacle.position = player.position + Vector3.UP
+	root.add_child(obstacle)
+	atlas.center = pin
+	atlas.zoom = 6
+	_click_at(atlas._project(pin))
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(world.waypoint.distance_to(pin) < 0.1 and world.focus.distance_to(pin) > 1.3,
+			"ordinary map pin lands clear of traffic without moving pin")
+	obstacle.free()
+	paused = false
+	player.free()
+
+
 func _test_map() -> void:
 	_check(not world.is_map_open(), "closed by default")
 	_press(&"toggle_minimap")
@@ -607,20 +672,10 @@ func _test_map() -> void:
 	var p := CityData.CLOCK_TOWER
 	var pixel: Vector2 = atlas._project(p)
 	_check(atlas._unproject(pixel).distance_to(p) < 0.01, "projection roundtrip")
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = pixel
-	click.pressed = true
-	root.push_input(click, true)
-	click.pressed = false
-	root.push_input(click, true)
+	_click_at(pixel)
 	_check(world.waypoint == p, "click snaps to landmark")
 	world.clock.set_time(Clock.Day.SATURDAY, 540)
-	click.position = atlas._project(CityData.MARKET)
-	click.pressed = true
-	root.push_input(click, true)
-	click.pressed = false
-	root.push_input(click, true)
+	_click_at(atlas._project(CityData.MARKET))
 	_check(world.waypoint == CityData.MARKET, "Saturday market wins over nearby Ferry Building")
 	_check(world.pinned_activity().is_empty(), "ordinary landmark pins stay separate")
 	if not world.data.osm:
