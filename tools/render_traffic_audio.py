@@ -1,24 +1,30 @@
 """Synthesize mono pass-by layers offline. Same dependencies as render_street_audio."""
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
+from scipy.signal import butter, sosfilt
 
-from render_street_audio import TAU, add, clock, noise, rng, save
+from render_street_audio import RATE, TAU, add, clock, noise, save
 
 
-def loop(name, samples):
+def loop(name, samples, peak=0.56):
     n = len(clock(0.25))
     mix = np.linspace(0, np.pi / 2, n)
     samples[:n] = samples[:n] * np.sin(mix) + samples[-n:] * np.cos(mix)
-    save("traffic/" + name, np.tanh(samples[:-n] * 0.33), 0.56)
+    save("traffic/" + name, np.tanh(samples[:-n] * 0.33), peak)
 
 
 def road(name, body, tread):
     t = clock(7.25)
-    # Broad suspension resonances, tire cavity and tread on uneven asphalt.
-    tire = noise(t.size, body, body * 1.9) + 0.5 * noise(t.size, body * 3.1, body * 3.7)
-    tire *= 1 + 0.12 * noise(t.size, 0.6, 5)
-    tire += 0.41 * noise(t.size, 330, 830) + 0.27 * noise(t.size, tread, tread * 1.4)
-    loop(name, tire)
+    # Airborne tread noise at the curb, not suspension transmitted into the cabin.
+    tire = 0.35 * noise(t.size, body, body * 1.8) + 0.58 * noise(t.size, 410, 1050)
+    tire += 0.48 * noise(t.size, tread, tread * 2.4) + 0.21 * noise(t.size, 2300, 5600)
+    # Smooth short pressure bursts without flattening the slower road texture.
+    power = gaussian_filter1d(tire ** 2, RATE * 0.021, radius=round(RATE * 0.05))
+    tire /= np.sqrt(0.12 + power)
+    tire *= 1 + 0.045 * noise(t.size, 0.4, 2)
+    tire = sosfilt(butter(4, 255, "highpass", fs=RATE, output="sos"), tire)
+    loop(name, tire, peak=0.31)
 
 
 def wake():
@@ -41,7 +47,7 @@ def rail():
 
 
 if __name__ == "__main__":
-    road("hatch", 77, 1020)
-    road("coupe", 49, 805)
+    road("hatch", 340, 1120)
+    road("coupe", 255, 840)
     wake()
     rail()
