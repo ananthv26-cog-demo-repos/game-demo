@@ -160,7 +160,7 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 		height = 1.75
 	elif cargo.approaching:
 		length = maxf(length, 6.6)
-		height = 2.25
+		height = lerpf(height, 2.25, smoothstep(2.35, 6.6, _clearance))
 	elif get_parent().is_climbing():
 		height = 1.78
 	# Keep the spring arm on the same side during a swim handoff. A look-back
@@ -208,7 +208,7 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	var target := minf(length, limit)
 	if edge < 1.0:
 		target = minf(target, maxf(0.04, reach * edge - phantom.margin))
-	var speed := minf(5.4, distance * 1.55) if target < _clearance else 3.4
+	var speed := maxf(3.6, distance * 1.05) if target < _clearance else 3.4
 	_clearance = move_toward(_clearance, target, delta * speed)
 	var close := 1.0 - smoothstep(0.55, distance, _clearance)
 	if close <= 0:
@@ -219,8 +219,8 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	# side until the obstacle clears, even when the player reverses direction.
 	if _wall_side == 0.0:
 		_wall_side = -1.0 if get_parent().velocity.dot(heading.x) >= 0 else 1.0
-	var side := _wall_side * 1.45 * close
-	var ahead := 0.78 * close
+	var side := _wall_side * 0.95 * close
+	var ahead := 0.56 * close
 	var back := _clearance * cos(orbit.x) + ahead
 	var rise := lerpf(-_clearance * sin(orbit.x), 0.9, close)
 	phantom.follow_offset = _offset.lerp(Vector3.UP * _offset.y, close) - heading.z * ahead
