@@ -1,11 +1,15 @@
 extends Node3D
 
 const DISTRICT := "res://scenes/world/districts/golden_gate_marina/"
+# Parse the shared base once, before concurrent section loads extend it.
+const Cluster := preload("cluster.gd")
 const SECTIONS := {
 	"Span": ["res://assets/models/landmarks/golden_gate.glb", Rect2(-7600, -4096, 800, 2900), 4000],
 	"Presidio": [DISTRICT + "presidio.tscn", Rect2(-6840, -1580, 780, 940), 790],
-	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 790],
+	"Marina": [DISTRICT + "marina.tscn", Rect2(-4830, -1530, 1160, 760), 1050],
 	"Palace": [DISTRICT + "palace.tscn", Rect2(-4830, -1058, 255, 292), 720],
+	"CowHollow": [DISTRICT + "cow_hollow.tscn", Rect2(-5060, -1190, 2220, 1390), 320],
+	"PacificHeights": [DISTRICT + "pacific_heights.tscn", Rect2(-4415, 108, 151, 130), 440],
 }
 var pending := {}
 @onready var world := get_tree().get_first_node_in_group(&"sf_world")
@@ -35,11 +39,11 @@ func _process(_delta: float) -> void:
 					node.position = Vector3(-7372, 0, -2776)
 					node.rotation.y = 0.075
 				add_child(node)
-		elif distance <= rule[2]:
-			# The Palace sits inside Marina's streaming radius. Loading both
-			# scripts at once can race compilation of their shared cluster.gd.
-			if section == "Palace" and pending.has("Marina"):
-				continue
-			if ResourceLoader.load_threaded_request(path) != OK:
-				continue
+		elif distance <= rule[2] and ResourceLoader.load_threaded_request(path) == OK:
 			pending[section] = true
+
+
+func _exit_tree() -> void:
+	for section in pending:
+		ResourceLoader.load_threaded_get(SECTIONS[section][0])
+	pending.clear()
