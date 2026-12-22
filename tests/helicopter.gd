@@ -4,7 +4,6 @@ const SF := preload("res://scenes/world/sf_world.tscn")
 const Flight := preload("res://scripts/core/traffic/helicopter.gd")
 const HYDE := Vector2(-2194.49, -819.92)
 const AIRCRAFT_RADIUS := 11.0
-const TOWERS := ["Nautilus", "Narrows", "Tideglass"]
 var failures := 0
 
 
@@ -96,8 +95,8 @@ func _check_skyline(world: Node3D, heli: Flight) -> bool:
 
 	var towers := world.get_node("Supertalls")
 	var samples := PackedVector3Array()
-	for label in TOWERS:
-		var tower := towers.get_node(label) as Node3D
+	for tower: Node3D in towers.get_children():
+		var label := tower.name
 		var site := Vector2(tower.position.x, tower.position.z)
 		var clear_pass := site + Vector2.DOWN * 110
 		heli._center = clear_pass
@@ -120,8 +119,7 @@ func _check_skyline(world: Node3D, heli: Flight) -> bool:
 				for d in range(-int(Flight.HALF_RUN), int(Flight.HALF_RUN) + 1, 2):
 					heli._fly(d)
 					samples.append(heli.global_position)
-	for label in TOWERS:
-		var tower := towers.get_node(label) as Node3D
+	for tower: Node3D in towers.get_children():
 		var mesh := tower.get_child(0) as MeshInstance3D
 		var distance := _mesh_distance(mesh, samples)
 		# At 2 m spacing every point on the arc is within 1.06 m of a

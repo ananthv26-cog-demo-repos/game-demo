@@ -32,6 +32,9 @@ func _ready() -> void:
 	_build("Narrows", Vector2(-1094, 1165), -0.78, _narrows)
 	_build("Nautilus", Vector2(-719, 329), 0.15, _nautilus)
 	_build("Tideglass", Vector2(-93.6, 977.3), -0.78, _tideglass)
+	_build("Eclipse", Vector2(-1110.3, 815.6), -0.92, _eclipse)
+	_build("Meridian", Vector2(-505.5, -327.3), -1.43, _meridian)
+	_build("Relay", Vector2(-458.1, 1186.9), -0.61, _relay)
 
 
 func _time(_day: int, minute: int) -> void:
@@ -137,14 +140,101 @@ func _tideglass() -> void:
 			_spire(Vector3(x * 2.1, top + 6, z + 7), 46 - i * 8)
 
 
-func _deck(at: Vector3, w: float, d: float, h: float, light: Color, sides := 0) -> void:
+## An open solar observatory. Two arches carry a ring of occupied galleries.
+func _eclipse() -> void:
+	var sunset := Color("ff6123")
+	var hull: Array[PackedVector3Array] = [
+		_ring(Vector3.DOWN * 24, 14, 14), _ring(Vector3.UP * 54, 14, 14),
+		_ring(Vector3.UP * 164, 48, 35), _ring(Vector3.UP * 442, 40, 32),
+		_ring(Vector3.UP * 539, 24, 26), _ring(Vector3.UP * 604, 39, 19)
+	]
+	_loft(hull, Color("6f687b"), Finish.GLASS)
+	for i in 8:
+		_rib(hull, i, 2.3, COPPER)
+		if i % 2 == 1:
+			_rib(hull, i, 0.9, sunset, 2.2)
+	_deck(Vector3.UP * 168, 51, 38, 12, sunset)
+	_deck(Vector3.UP * 441, 46, 37, 8, sunset)
+	_deck(Vector3.UP * 581, 43, 24, 17, sunset)
+	for side in [-1, 1]:
+		var arc: Array[PackedVector3Array] = []
+		for i in 25:
+			var a := PI * i / 24
+			var center := Vector3(side * 61 * sin(a), 678 - 77 * cos(a), 0)
+			arc.append(_ring(center, 12 + 11 * pow(cos(a), 4), 15))
+		_loft(arc, Color("a47a5c"), Finish.GLASS)
+		for edge in [1, 2, 5, 6]:
+			_rib(arc, edge, 3.2, sunset, 1.0)
+		for y in [665, 683]:
+			_deck(Vector3(side * 61, y, 0), 16, 19, 6, EMBER)
+	_deck(Vector3.UP * 754, 30, 17, 8, sunset)
+	_spire(Vector3.UP * 763, 45)
+
+
+## A raked sail with swept-back cooling vanes and a turquoise navigation light.
+func _meridian() -> void:
+	var mint := Color("19ffd1")
+	var sail: Array[PackedVector3Array] = [
+		_ring(Vector3.DOWN * 24, 14, 14), _ring(Vector3.UP * 39, 14, 14),
+		_ring(Vector3(7, 189, 0), 42, 27), _ring(Vector3(14, 330, 0), 34, 25),
+		_ring(Vector3(29, 487, 0), 15, 17), _ring(Vector3(36, 558, 0), 6, 9)
+	]
+	_loft(sail, Color("337c90"), Finish.GLASS)
+	for corner in [0, 1, 2, 4, 5, 6]:
+		_rib(sail, corner, 2.2, SILVER)
+		_rib(sail, corner, 0.94, mint, 2.0)
+	for i in 3:
+		var top := 401 + i * 58
+		var vane: Array[PackedVector3Array] = [
+			_ring(Vector3(-22 + i * 14, 144, 0), 10, 29),
+			_ring(Vector3(-43 + i * 24, top - 97, 0), 10, 24),
+			_ring(Vector3(-61 + i * 29, top, 0), 1.5, 6)
+		]
+		_loft(vane, Color("4d7888"), Finish.GLASS)
+		for corner in [2, 5]:
+			_rib(vane, corner, 2.4, SILVER)
+			_rib(vane, corner, 1.4, mint, 2.2)
+	_deck(Vector3(2, 206, 0), 52, 32, 7, mint)
+	_deck(Vector3(34, 527, 0), 15, 15, 10, mint)
+	_spire(Vector3(36, 558, 0), 78)
+
+
+## Cantilevered districts share one central lift core and a rooftop transmitter.
+func _relay() -> void:
+	var orchid := Color("ec46ff")
+	_loft([_ring(Vector3.DOWN * 24, 22, 22), _ring(Vector3.UP * 534, 22, 22)],
+		Color("44436b"), Finish.GLASS)
+	for i in 6:
+		var y := 79.0 + i * 74.0
+		var side := 1 if i % 2 else -1
+		var x := side * (20.0 + 8.0 * sin(i * 1.4))
+		var pod: Array[PackedVector3Array] = [
+			_ring(Vector3(x * 0.4, y - 17, 0), 28, 23),
+			_ring(Vector3(x, y, 0), 40, 32),
+			_ring(Vector3(x, y + 47, 0), 40, 32),
+			_ring(Vector3(x * 0.8, y + 54, 0), 35, 29)
+		]
+		_loft(pod, Color("745982") if side > 0 else Color("556794"), Finish.GLASS)
+		_deck(Vector3(x, y + 36, 0), 42, 34, 7, orchid, 0, 2.6)
+		for corner in ([1, 6] if side > 0 else [2, 5]):
+			_rib(pod, corner, 2.1, STEEL)
+			_rib(pod, corner, 1.1, orchid, 2.0)
+	for i in 3:
+		var y := 502 + 15 * i
+		var r := 34 + 9 * i
+		_deck(Vector3.UP * y, r, r * 0.72, 9, orchid, 20, 4.8)
+	for i in range(-1, 2):
+		_spire(Vector3(i * 18, 542, 0), 69 if i == 0 else 34)
+
+
+func _deck(at: Vector3, w: float, d: float, h: float, light: Color, sides := 0, band := 1.2) -> void:
 	var lower := _ring(at, w, d, sides)
 	var upper := _ring(at + Vector3.UP * h, w, d, sides)
 	_loft([_ring(at - Vector3.UP * 6, w * 0.72, d * 0.72, sides), lower], STEEL, Finish.ALLOY, true)
 	_loft([lower, upper], Color("809ba8"), Finish.GLASS)
 	_loft([upper, _ring(at + Vector3.UP * (h + 1.6), w, d, sides)], SILVER, Finish.ALLOY, true)
 	_loft([_ring(at + Vector3.UP * 0.1, w + 0.25, d + 0.25, sides),
-		_ring(at + Vector3.UP * 1.3, w + 0.25, d + 0.25, sides)], light, Finish.STRIP)
+		_ring(at + Vector3.UP * (0.1 + band), w + 0.25, d + 0.25, sides)], light, Finish.STRIP)
 
 
 func _spire(at: Vector3, height: float) -> void:
