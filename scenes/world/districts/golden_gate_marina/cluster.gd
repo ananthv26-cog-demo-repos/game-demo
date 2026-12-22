@@ -71,11 +71,11 @@ func solid(at: Vector3, size: Vector3, yaw := 0.0, pitch := 0.0) -> CollisionSha
 	return shape
 
 
-func slab(at: Vector3, size: Vector3, yaw := 0.0, pitch := 0.0) -> void:
+func slab(at: Vector3, size: Vector3, yaw := 0.0, pitch := 0.0, material: Material = null) -> void:
 	var deck := MeshInstance3D.new()
 	deck.mesh = BoxMesh.new()
 	deck.mesh.size = size
-	deck.material_override = FINISH.finish(Color("b7a996"))
+	deck.material_override = material if material else FINISH.finish(Color("b7a996"))
 	solid(at, size, yaw, pitch).add_child(deck)
 
 
