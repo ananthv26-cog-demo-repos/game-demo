@@ -73,6 +73,8 @@ func _init_shrub_materials() -> void:
 	var mat := sample.surface_get_material(StreetTrees.LEAF_SURFACE) as StandardMaterial3D
 	if mat:
 		var leaves := mat.duplicate() as StandardMaterial3D
+		# Each shrub quad needs one leaf, not all four atlas rows.
+		leaves.uv1_scale = Vector3(1.0, 0.25, 1.0)
 		leaves.vertex_color_use_as_albedo = true
 		leaves.emission_enabled = false
 		_shrub_leaves_mat = leaves

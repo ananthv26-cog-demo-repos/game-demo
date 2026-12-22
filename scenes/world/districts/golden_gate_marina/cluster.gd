@@ -2,6 +2,7 @@ extends StaticBody3D
 
 const KIT := preload("res://assets/models/props/marina_kit.glb")
 const GROVE := preload("res://assets/models/props/presidio_grove.glb")
+const TreeMaterials := preload("res://scenes/props/tree_materials.gd")
 const BENCH := preload("res://assets/models/props/bay_transit_bench.glb")
 const LAMP := preload("res://assets/models/props/coastal_wayfinder_lamp.glb")
 const BINS := preload("res://assets/models/props/three_stream_recycling_station.glb")
@@ -21,6 +22,9 @@ func _ready() -> void:
 		for part in kit.get_children():
 			meshes[String(part.name)] = part.mesh
 		kit.free()
+	var canopy := TreeMaterials.new(meshes["Pine"], true)
+	for species in ["Pine", "Cypress"]:
+		meshes[species] = canopy.batched(meshes[species])
 	build()
 	if not lamps.is_empty():
 		world.clock.minute_changed.connect(_light_lamps)
@@ -34,6 +38,8 @@ func _ready() -> void:
 			batch.set_instance_transform(i, batches[key][i])
 		var field := MultiMeshInstance3D.new()
 		field.multimesh = batch
+		if key[0] in ["Pine", "Cypress"]:
+			field.extra_cull_margin = 0.22
 		field.visibility_range_end = key[1]
 		field.visibility_range_end_margin = 5
 		if key[1] < 60:
