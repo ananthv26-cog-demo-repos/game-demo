@@ -302,6 +302,10 @@ func _wharf() -> void:
 
 
 func _dunes() -> void:
+	# Keep the wharf kit for the pier, but root individual West Beach fans on the slope.
+	meshes["BeachRye"] = $Bar/Terrace.rye.tuft
+	var spread := RandomNumberGenerator.new()
+	spread.seed = 8466
 	for i in 5100:
 		var x := rng.randf_range(-6810, -6590)
 		var z := rng.randf_range(-1544, -1440)
@@ -310,5 +314,11 @@ func _dunes() -> void:
 			continue
 		var patch := sin(x * 0.4 - z * 0.23) + cos(z * 0.31 + x * 0.18)
 		if patch > 0.32:
-			var size := rng.randf_range(0.37, 0.76) + patch * 0.21
-			place("BeachRye", p, rng.randf_range(-0.91, 0.91), size, 58)
+			var size := rng.randf_range(.88, 1.28) + patch * .16
+			place("BeachRye", p, rng.randf_range(-0.91, 0.91), size, 61)
+			for fan in 10:
+				var radius := spread.randf()
+				var offset := Vector2.from_angle(spread.randf() * TAU) * radius * .71
+				var root := site(x + offset.x, z + offset.y)
+				if root.y >= -0.24 and absf(root.y - p.y) < .18:
+					place("BeachRye", root, spread.randf() * TAU, size * (1.04 - .47 * radius), 61)

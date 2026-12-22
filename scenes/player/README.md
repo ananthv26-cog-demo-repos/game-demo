@@ -25,8 +25,9 @@ hide the player, disable collisions and switch cameras; reverse on exit and call
 
 ## ARC-12 pulse sidearm
 
-Try the neighborhood with `godot --path . scenes/world/districts/north_beach_russian_hill/visit.tscn -- --square`.
-On foot, hold **right mouse** to aim in first person. Tap **left mouse** for a single pulse
+Start Free Roam with `godot --path .`. The ARC-12 starts loaded on your belt.
+On foot, click **left mouse** to punch or hold **right mouse** to draw and aim
+in first person. While aiming, tap **left mouse** for a single pulse
 or hold for sustained fire. **R** recharges the 12-shot cell; stay aimed until it finishes.
 An amber X confirms a hit on a resident. Cover stops the pulse. Residents may flee
 or report shots to patrols in scenes with a wanted system.
