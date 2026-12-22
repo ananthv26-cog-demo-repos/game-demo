@@ -40,6 +40,7 @@ func _build_shadow_proxy(source: Mesh) -> ArrayMesh:
 	cyl.radial_segments = 6
 	cyl.rings = 1
 	st.append_from(cyl, 0, Transform3D(Basis.IDENTITY, Vector3(0.0, cyl.height * 0.5, 0.0)))
+	st.deindex()
 	# Subsample real leaf triangles (~1 in 10) so distant shadows stay dappled without a solid sphere.
 	var tri_count := indices.size() / 3 if indices.size() > 0 else verts.size() / 3
 	var step := 10
