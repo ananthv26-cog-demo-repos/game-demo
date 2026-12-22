@@ -3,8 +3,8 @@ render_mode cull_disabled, diffuse_lambert_wrap, world_vertex_coords;
 
 #include "res://shaders/tree_wind.gdshaderinc"
 
-uniform sampler2D leaf_map : source_color, filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D leaf_map : source_color, filter_linear_mipmap;
+uniform sampler2D normal_map : hint_normal, filter_linear_mipmap;
 uniform sampler2D arm_map : filter_linear_mipmap;
 uniform float metallic_factor : hint_range(0.0, 1.0) = 0.0;
 uniform bool conifer = false;
