@@ -20,6 +20,9 @@ const FRONTAGES := [
 	[Vector2(-718.64, -319.01), Vector2(-735.9, -421.73), 4.0],
 ]
 const SIDEWALK := 2.25
+# This small freestanding footprint lies entirely inside the two-way street.
+# Shift it 15 m along the street normal into the open plaza instead of clipping it away.
+const PLAZA_OFFSETS := {"201006.0160392": Vector2(-2.415, -14.804)}
 
 var data: City
 var facade := ShaderMaterial.new()
@@ -107,6 +110,8 @@ func _tile(cell: Vector2i) -> StaticBody3D:
 			continue
 		var ring: PackedVector2Array = lot.rings[0]
 		ring.resize(ring.size() - 1)
+		if PLAZA_OFFSETS.has(lot.id):
+			ring = Transform2D(0.0, PLAZA_OFFSETS[lot.id]) * ring
 		var bounds := _bounds(ring)
 		var at := bounds.get_center()
 		if bounds.get_area() < 26 or data.district_at(at).get("id") != "downtown_embarcadero":
