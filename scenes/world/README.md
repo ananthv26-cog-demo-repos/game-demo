@@ -127,8 +127,12 @@ widens only the visual road mask under parked rows and writes `parking.sfdata`.
 Keep `streets.json` and `counts.json` in the external cache for repeat bakes.
 Little-endian 64 m cells (signed i16 X/Z, u16 count) contain 8-byte records:
 local u16 X/Z in mm, i16 yaw in 0.0001 radians, u8 model and u8 finish.
-Rows sit 4.42–4.49 m off-center. These are static world obstacles, not the
-player's drivable vehicles. Skip this second bake for OSM.
+Rows sit 4.42–4.49 m off-center. Skip this second bake for OSM.
+
+In free roam, stand by either clear front door and press **F** to steal a
+parked hatchback, sedan, SUV or van. A witness or patrol seeing the driver
+adds two wanted levels. Stop and press **F** to exit. The car stays where
+you leave it for the session; re-entering doesn't report a second theft.
 
 Regenerate after boundary edits. Cache the four original GeoTIFFs and four
 GeoJSONs outside the repo; live sources change. See [credits](../../assets/credits/sf_world.md).

@@ -37,6 +37,11 @@ func _run() -> void:
 		quit(1)
 		return
 	_check(hud.map.project(hud.map.origin) == Vector2.ZERO, "centered on player")
+	var edge := Rect2(Vector2(90, 125), hud.size - Vector2(180, 275))
+	var lower_left: Vector2 = hud._locator_position(Vector2(-100, hud.size.y + 1), edge)
+	_check(lower_left.y + 66 < hud.map.position.y, "offscreen car arrow clears the minimap")
+	var above: Vector2 = hud._locator_position(Vector2(hud.size.x / 2, -200), edge)
+	_check(above == Vector2(hud.size.x / 2, edge.position.y), "vertical car arrow stays centered")
 	_check(hud.map.project(hud.map.origin + Vector2.UP * 160) == Vector2.UP * Map.RADIUS, "north is -Z")
 	_check(hud.district == "Pacific & Hyde" and hud.health == 85 and hud.mph == -1, "on foot")
 	_check(hud.map.goal.is_finite() and not hud.objective.is_empty(), "mission")

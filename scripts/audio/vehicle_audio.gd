@@ -1,6 +1,6 @@
 extends Node3D
 
-# Child of the Jolt EV. REST, loads and water share FL, FR, RL, RR order.
+# Child of the Jolt EV. Contacts, loads and water share FL, FR, RL, RR order.
 const Cue := preload("res://scripts/audio/spatial_cue.gd")
 const SPRAY := preload("res://assets/audio/vehicle/spray.wav")
 const POOL_GAP_M := 2.5
@@ -23,7 +23,7 @@ func _ready() -> void:
 	car.max_contacts_reported = maxi(car.max_contacts_reported, 4)
 	if car.has_signal("door_used"):
 		car.connect("door_used", _door)
-	for point in car.REST:
+	for point in car.wheel_contacts:
 		spray.append(_voice("Spray%d" % spray.size(), SPRAY, point))
 
 
@@ -97,7 +97,7 @@ func _tires(velocity: Vector3, speed: float, moving: float, pace: float, delta: 
 			patch = maxf(patch, absf(velocity.z))
 		var strength := minf(patch, 5.0) * weight
 		slip = maxf(slip, strength)
-		center += car.REST[i] * strength
+		center += car.wheel_contacts[i] * strength
 		total += strength
 
 		var water: float = car.water[i]
@@ -128,7 +128,7 @@ func _pool_entry(depth: float, wheel: int, speed: float, delta: float) -> void:
 	if depth < 0.87:
 		return
 	if _clear_distance >= POOL_GAP_M and speed > 3.0 and not splash.playing:
-		splash.position = car.REST[wheel]
+		splash.position = car.wheel_contacts[wheel]
 		splash.volume_linear = 0.21 * smoothstep(2.0, 18.0, speed)
 		splash.max_db = splash.volume_db
 		splash.pitch_scale = 0.82 + minf(speed, 34.0) * 0.012
