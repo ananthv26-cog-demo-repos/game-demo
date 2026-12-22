@@ -62,6 +62,7 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
+	mat.set_shader_parameter("finish", preload("res://assets/textures/metal/finishes.png"))
 	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	mat.set_shader_parameter("businesses", preload("res://assets/textures/interiors/neighborhood.jpg"))
