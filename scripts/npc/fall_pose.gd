@@ -10,12 +10,12 @@ static func _ground(node: Node3D, point: Vector3) -> Dictionary:
 	return hit if hit and hit.normal.y > 0.72 else {}
 
 
-static func landing(actor: CharacterBody3D, height: float, depth: float) -> Transform3D:
-	var back := actor.global_basis.z
+static func landing(actor: CharacterBody3D, height: float, depth: float, yaw: float) -> Transform3D:
+	var back := actor.global_basis.z.rotated(Vector3.UP, yaw)
 	var hip := _ground(actor, actor.global_position + back * height * 0.54)
 	var head := _ground(actor, actor.global_position + back * height * 0.9)
 	if hip.is_empty():
-		return Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.UP * depth)
+		return Transform3D(Basis(Vector3.RIGHT, PI / 2).rotated(Vector3.UP, yaw), Vector3.UP * depth)
 	var normal: Vector3 = hip.normal
 	var along := back.slide(normal).normalized()
 	if head and absf(head.position.y - hip.position.y) < height * 0.18:

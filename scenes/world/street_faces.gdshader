@@ -9,14 +9,77 @@ uniform sampler2D brick_arm;
 uniform sampler2D steel;
 uniform sampler2D rooms : source_color, repeat_disable;
 uniform sampler2D shops : source_color, repeat_disable;
+uniform sampler2D businesses : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D shop_walls : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D chair : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D signs : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 instance uniform float night = 0.0;
 varying flat int kind;
 varying flat float phase;
+varying flat vec4 room;
 
 void vertex() {
 	kind = int(round(COLOR.a * 255.0));
+	room = CUSTOM0 * vec4(10., 5., 10., 255.) - vec4(0., 2., 0., 1.);
 	phase = fract(dot(VERTEX.xz - TANGENT.xz * UV.x, vec2(0.172,0.317)));
+}
+
+// Trace from the glass to the first wall, floor or ceiling. The aperture
+// spans the whole tenancy, including a door on either end of the display.
+vec3 shop_room(vec2 uv, vec2 ray) {
+	vec2 size = vec2(room.z, 2.98);
+	vec2 entry = clamp(uv + room.xy, vec2(0.001), size - 0.001);
+	vec2 travel = abs(step(vec2(0.),ray)*size - entry) / max(abs(ray),vec2(0.0001));
+	float slot = round(room.w);
+	bool barber = slot == 12.;
+	float depth = barber ? 2.35 : 1.65;
+	float z = min(depth,min(travel.x,travel.y));
+	vec2 hit = entry + ray*z;
+	bool floor_hit = z < depth && travel.y <= travel.x && ray.y < 0.;
+	vec3 inside;
+	if (z == depth) {
+		vec2 tile = vec2(mod(slot,4.),floor(slot/4.));
+		vec2 picture = vec2(hit.x/size.x,1.-hit.y/size.y);
+		// Crop the photographed returns and floor; these are separate planes.
+		picture = mix(vec2(0.105,0.04),vec2(0.895,0.895),picture);
+		inside = texture(businesses,(tile+picture)/4.).rgb;
+	} else if (travel.x < travel.y) {
+		vec2 wall = vec2(1.);
+		if (barber) { wall = vec2(0.); }
+		else if (slot == 1.) { wall = vec2(0.,1.); }
+		else if (slot == 2. || slot == 8. || slot == 10.) { wall = vec2(1.,0.); }
+		vec2 side = vec2(z/depth,1.-hit.y/size.y);
+		inside = texture(shop_walls,(wall+0.015+side*0.97)/2.).rgb;
+		inside *= 0.52 + 0.27 * sin(side.x*PI);
+	} else {
+		vec2 plane = vec2(hit.x,z);
+		inside = texture(paint,plane*0.4).rgb * (floor_hit ? vec3(0.26,0.17,0.11) : vec3(0.43,0.36,0.25));
+		inside *= mix(0.45,1.,smoothstep(0.,depth,z));
+	}
+	if (barber) {
+		// Two staggered hydraulic chairs in front of the mirror stations.
+		// Floor shadows stay attached to the bases as the angle changes.
+		if (floor_hit) {
+			vec2 squares = vec2(hit.x,z)*4.;
+			float check = mod(dot(floor(squares),vec2(1.)),2.);
+			float grout = max(abs(fract(squares.x)-0.5),abs(fract(squares.y)-0.5));
+			inside = mix(vec3(0.23,0.19,0.14),vec3(0.021,0.033,0.038),check);
+			inside *= 1. - 0.55*smoothstep(0.47,0.5,grout);
+		}
+		for (int i=0; i<2; i++) {
+			float offset = (i==0 ? 0.68 : 0.32)*size.x;
+			float seat_z = i==0 ? 1.31 : 1.02;
+			if (floor_hit) {
+				inside *= 0.2 + 0.8*smoothstep(0.28,0.65,length(vec2(hit.x-offset,z-seat_z)));
+			}
+			vec2 seat = (entry+ray*seat_z-vec2(offset,0.0))/vec2(1.1,1.45);
+			seat.x = 0.5 + (i==0 ? -seat.x : seat.x);
+			vec4 leather = texture(chair,vec2(seat.x,1.-seat.y));
+			float visible = step(seat_z,z)*step(0.,seat.y)*step(seat.y,1.);
+			inside = mix(inside,leather.rgb,leather.a*visible);
+		}
+	}
+	return inside;
 }
 
 float pane(vec2 offset, vec2 radius, float aa) {
@@ -55,6 +118,14 @@ void fragment() {
 		glass = smoothstep(0.03-aa,0.03+aa,bars)*smoothstep(0.07-aa,0.07+aa,min(edge.x,edge.y));
 		slot = mod(float(kind-16),8.0);
 		shine = 0.52;
+	} else if (kind == 12) {
+		float band = fract(UV.x / 0.65223 - UV.y * 2.55);
+		vec3 enamel = mix(vec3(0.72,0.025,0.011),vec3(0.012,0.14,0.57),step(0.5,band));
+		enamel = mix(enamel,vec3(0.95,0.86,0.68),step(0.5,fract(band*2.)));
+		float drum = smoothstep(0.115,0.125,edge.y);
+		base = mix(surface*1.5,enamel,drum);
+		EMISSION = enamel*drum*(0.32+night*0.83);
+		shine = 0.92 - drum*0.68;
 	} else if (kind >= 8) {
 		bool bay = kind == 9;
 		bool loft = kind == 10;
@@ -90,7 +161,13 @@ void fragment() {
 	} else if (kind == 2) {
 		shine = 0.55;
 	}
-	if (kind >= 6 && kind < 32) {
+	if (room.w > -0.5) {
+		float facing = max(dot(NORMAL,VIEW),0.001);
+		vec2 ray = -vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW))/facing;
+		vec3 inside = shop_room(UV,ray);
+		EMISSION = inside * glass * (0.68+night*0.57) * mix(0.4,1.,facing);
+		base = mix(base,vec3(0.009,0.017,0.022),glass);
+	} else if (kind >= 6 && kind < 32 && kind != 12) {
 		vec2 ray = vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW));
 		vec2 inset = clamp(0.5+(local-0.5)*0.79-ray*0.103,0.025,0.975);
 		vec2 atlas = (vec2(mod(slot,2.0),floor(slot*0.5))+vec2(inset.x,1.0-inset.y))/vec2(2.0,4.0);
