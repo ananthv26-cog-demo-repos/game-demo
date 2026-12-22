@@ -562,7 +562,12 @@ func _test_optica_court(terrain: Terrain, data: CityData) -> void:
 	var walk := JUNCTION + along * 8.5
 	terrain.stream(data, walk)
 	var blocks := Blocks.new()
-	blocks.build(data, data.footprints_in_cell(Vector2i(-10, 9)))
+	blocks.build_cell(data, data.footprints_in_cell(Vector2i(-10, 9)))
+	var wings := 0
+	for frontage in blocks.frontages:
+		if frontage.courtyard.has_area() and frontage.court_upper < frontage.top:
+			wings += 1
+	_check(wings == 2, "both Óptica wings have ground-floor court frontage")
 	var shell := blocks.shell(Blocks.material())
 	root.add_child(shell)
 	await physics_frame

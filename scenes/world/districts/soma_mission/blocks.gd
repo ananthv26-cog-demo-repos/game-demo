@@ -24,8 +24,8 @@ static func material() -> ShaderMaterial:
 	return mat
 
 
-func build(data: CityData, lots: Array) -> void:
-	_build_shells(data, lots)
+func build_cell(data: CityData, lots: Array) -> void:
+	build(data, lots)
 	# The pedestrian court beside Óptica has no street centerline.
 	const COURT := Rect2(-2355, 2467, 56, 31)
 	for frontage in frontages:
@@ -39,7 +39,7 @@ func build(data: CityData, lots: Array) -> void:
 			frontage.court_upper = grade + 3.5
 
 
-func _build_shells(data: CityData, lots: Array) -> void:
+func build(data: CityData, lots: Array) -> void:
 	for lot in lots:
 		var outline: PackedVector2Array = lot.rings[0]
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
