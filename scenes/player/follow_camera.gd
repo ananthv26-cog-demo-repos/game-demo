@@ -190,11 +190,15 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 
 
 func _near_interior() -> bool:
-	# Don't pull the lens outside to show a passing drone while crossing a threshold.
+	# The automatic door sensor extends onto the terrace. Keep cargo in view
+	# there, but start narrowing one walking stride before the threshold.
 	for portal in get_tree().get_nodes_in_group(&"enterable_interior"):
-		for area in [portal.get_node_or_null("Door"), portal.get_node_or_null("Inside")]:
-			if area is Area3D and area.overlaps_body(get_parent()):
-				return true
+		var inside := portal.get_node_or_null("Inside") as Area3D
+		if inside and inside.overlaps_body(get_parent()):
+			return true
+		var door := portal.get_node_or_null("Door") as Area3D
+		if door and door.overlaps_body(get_parent()) and portal.to_local(get_parent().global_position).z < 0.9:
+			return true
 	return false
 
 
