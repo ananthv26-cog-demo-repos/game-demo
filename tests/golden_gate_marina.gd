@@ -55,6 +55,8 @@ func _run() -> void:
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
 	await _fillmore()
 	await _laguna()
+	if span:
+		await _bridge_traffic(span)
 	world.free()
 	if DisplayServer.get_name() == "headless":
 		# The mixer releases playing streams in real time, not at fixed simulation FPS.
@@ -84,6 +86,9 @@ func _walks(span: Node3D) -> void:
 			if person.portal:
 				chatting += 1
 				_check(person.model_index >= street_models, "Friends use the nightlife cast")
+				_check(person.voice and person.voice.recordings.has_all(person._lines)
+					and person._lines[1] in ["Still watching the lights?", "See you at the next show."],
+					"Night visitors talk about the ships or the show")
 			elif person.position.distance_to(person.home) > 0.5:
 				_check(person.model_index < street_models, "Walkers use the street cast")
 				moving[int(local.x > 0)] += 1
@@ -216,6 +221,49 @@ func _test_grass(park: Node) -> void:
 	grove.free()
 
 
+func _bridge_traffic(span: Node3D) -> void:
+	var traffic := span.get_node("BridgeTraffic")
+	var space := span.get_world_3d().direct_space_state
+	for site: Vector3 in [Vector3(155, 52, 1420), Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		world.clock.set_time(4, 22 * 60)
+		for i in 30:
+			await physics_frame
+		var lit := 0
+		for lamp: OmniLight3D in traffic.lamps:
+			if lamp.visible and lamp.light_energy > 0 and lamp.global_position.distance_to(p) < 35:
+				lit += 1
+		_check(lit >= 2, "Light the deck at %s" % site)
+		for hour: int in [22, 12]:
+			world.clock.set_time(4, hour * 60)
+			var positions := {}
+			for car in traffic.cars:
+				positions[car] = car.global_position
+			for i in 30:
+				await physics_frame
+			var moving := [false, false]
+			for car in traffic.cars:
+				var at: Vector3 = car.global_position
+				if positions.has(car) and positions[car].distance_to(at) > 4:
+					moving[int(car.direction > 0)] = true
+				var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, at + Vector3.DOWN * 0.15, 1)
+				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
+			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
+		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
+		if site.z > 0:
+			var lead: Node3D
+			for car in traffic.cars:
+				if car.direction > 0 and (not lead or car.distance > lead.distance):
+					lead = car
+			_check(lead != null, "Southbound traffic reaches the exit")
+			if lead:
+				var remaining: float = lead.elevated_path.get_baked_length() - lead.distance
+				for i in ceili((remaining / lead.cruise + 0.5) * Engine.physics_ticks_per_second):
+					await physics_frame
+				_check(not is_instance_valid(lead), "Southbound traffic clears the terrain join")
+
+
 func _test_flats(marina: Node) -> void:
 	var kit := preload("res://assets/models/props/marina_kit.glb").instantiate()
 	var changed := 0
@@ -324,6 +372,7 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+		_check(resident.voice and resident.voice.recordings.has_all(resident._lines), "Trail dialogue " + resident.name)
 	var terrace := park.get_node("Bar/Terrace")
 	var closed_db: float = terrace.music.volume_db
 	var closed_light: float = terrace.spill.light_energy

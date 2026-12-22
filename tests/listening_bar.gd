@@ -63,11 +63,25 @@ func _visit(mission: bool, site: String) -> void:
 	await _face(-2, -3.3)
 	_press()
 	_check(deck._memory.get("introduced", false), "Jo introduces Mina")
+	var jo := bar.get_node("Room/Jo")
+	var clue := "luna" if mission else "blackout"
+	_check(jo.voice and jo.voice.stream and jo.voice.stream.resource_path.ends_with("jo_" + clue + ".ogg"),
+		"hear Jo's venue-specific clue")
+	jo.prompt(false)
+	jo._process(0)
+	_check(not jo.panel.visible and jo._caption.visible and jo._caption.text == jo.subtitle.text,
+		"Jo's clue stays overhead after the prompt moves away")
+	jo.prompt(true)
+	jo._process(0)
+	_check(jo.panel.visible and not jo._caption.visible, "refocusing Jo does not duplicate the clue")
 	await _ticks(110)
 	await _walk(-1.48, -4.47)
 	await _face(-0.98, -5.4)
 	_press()
 	_check(deck._next() == 2, "Mina cues side C")
+	var mina := bar.get_node("Room/Mina")
+	_check(mina.voice and mina.voice.stream and mina.voice.stream.resource_path.ends_with("mina_" + clue + ".ogg"),
+		"hear Mina's directions")
 	await _ticks(130)
 	await _walk(-1, -3.85)
 	await _walk(3.45, -4.39)

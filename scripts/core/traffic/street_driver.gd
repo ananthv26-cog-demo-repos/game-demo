@@ -16,6 +16,7 @@ var clear_at := 0.0
 var fork_approach := false
 var next_lane: PackedVector2Array
 var path: Curve2D
+var elevated_path: Curve3D
 var stop_line: float
 var yield_at: float
 var turning: bool
@@ -107,6 +108,13 @@ func xz() -> Vector2:
 
 
 func place(world: World) -> void:
+	if elevated_path:
+		var p := elevated_path.sample_baked(distance)
+		var before := elevated_path.sample_baked(maxf(0, distance - 1.45))
+		var after := elevated_path.sample_baked(minf(elevated_path.get_baked_length(), distance + 1.45))
+		basis = Basis.looking_at((after - before) * direction)
+		position = p + Vector3.UP * 0.035
+		return
 	var p := path.sample_baked(distance)
 	var before := path.sample_baked(maxf(0, distance - 1.45))
 	var after := path.sample_baked(minf(path.get_baked_length(), distance + 1.45))
@@ -122,8 +130,12 @@ func place(world: World) -> void:
 func advance(world: World, delta: float, target: float) -> void:
 	var forward := -basis.z
 	var probe := forward * (1.15 + speed * speed / 13.0)
-	var road := xz() + Vector2(probe.x, probe.z)
-	probe.y = world.ground_height(road) + 0.035 - position.y
+	if elevated_path:
+		var ahead := clampf(distance + direction * probe.length(), 0.0, elevated_path.get_baked_length())
+		probe = elevated_path.sample_baked(ahead) + Vector3.UP * 0.035 - position
+	else:
+		var road := xz() + Vector2(probe.x, probe.z)
+		probe.y = world.ground_height(road) + 0.035 - position.y
 	var blocked := test_move(global_transform, probe)
 	if blocked:
 		target = 0
