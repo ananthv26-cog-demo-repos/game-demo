@@ -136,7 +136,21 @@ func _ground() -> void:
 	add_child(floor_mesh)
 
 
+func _wild_oats() -> Mesh:
+	var oats: Mesh = meshes["Oats"].duplicate()
+	var source := oats.surface_get_material(0) as StandardMaterial3D
+	var material := ShaderMaterial.new()
+	material.shader = preload("wild_oats.gdshader")
+	material.set_shader_parameter("blades", source.albedo_texture)
+	material.set_shader_parameter("blade_normal", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	material.set_shader_parameter("meadow", soil.get_shader_parameter("meadow"))
+	oats.surface_set_material(0, material)
+	return oats
+
+
 func _plant() -> void:
+	meshes["Oats"] = _wild_oats()
 	var cover := preload("res://assets/city/cover.png").get_image()
 	for i in 14700:
 		var z := rng.randf_range(-1330, -811)
@@ -171,8 +185,17 @@ func _plant() -> void:
 
 
 func _plaza() -> void:
-	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18))
-	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20)
+	var paving := ShaderMaterial.new()
+	paving.shader = preload("promenade.gdshader")
+	paving.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
+	paving.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
+	paving.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
+	slab(Vector3(-6548, 0.52, -1285), Vector3(48, 1.1, 18), 0, 0, paving)
+	slab(Vector3(-6548, 0.32, -1296), Vector3(48, 0.68, 4.2), 0, -0.20, paving)
+	var terrace := preload("breakwater.gd").new()
+	terrace.name = "Terrace"
+	$Bar.add_child(terrace)
+	terrace.plant(self)
 	add_child(preload("res://scripts/core/traffic/cargo_drone.gd").new(
 		Vector3(-6548, 1.07, -1291.8), 0, Vector3(-6548, 9.5, -1283.5), Vector3(-6532, 9.5, -1283.5)))
 	for building in [$Shop, $Bar, $Office]:

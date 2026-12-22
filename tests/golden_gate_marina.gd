@@ -32,6 +32,7 @@ func _run() -> void:
 		await physics_frame
 		_crossing(span)
 	if park:
+		_test_grass(park)
 		await _visit(park)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
@@ -52,6 +53,24 @@ func _run() -> void:
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _test_grass(park: Node) -> void:
+	var grove := preload("res://assets/models/props/presidio_grove.glb").instantiate()
+	var oats: Mesh = park.meshes["Oats"]
+	_check(oats != grove.get_node("Oats").mesh, "Leave the shared grove mesh untouched")
+	var material := oats.surface_get_material(0) as ShaderMaterial
+	_check(material != null, "Wild oats have a ground-blending material")
+	if material:
+		for map in ["blades", "blade_normal", "arm", "meadow"]:
+			_check(material.get_shader_parameter(map) is Texture2D, "Wild oats bind " + map)
+	var fine_grass: Mesh = grove.get_node("Grass").mesh
+	var layers := {}
+	for field in park.get_children():
+		if field is MultiMeshInstance3D and field.multimesh.instance_count > 0:
+			layers[field.multimesh.mesh] = true
+	_check(layers.has(oats) and layers.has(fine_grass), "Keep both oat and fine grass batches")
+	grove.free()
 
 
 func _test_flats(marina: Node) -> void:
@@ -132,6 +151,15 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+	var terrace := park.get_node("Bar/Terrace")
+	var closed_db: float = terrace.music.volume_db
+	var closed_light: float = terrace.spill.light_energy
+	var closed_filter: float = terrace.music.attenuation_filter_cutoff_hz
+	var space: PhysicsDirectSpaceState3D = park.get_world_3d().direct_space_state
+	for x in [-3.3, 0, 3.3]:
+		var from: Vector3 = terrace.to_global(Vector3(x, 1, .72))
+		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * .9, 1)
+		_check(space.intersect_ray(ray).is_empty() == (x == 0), "Solid planters and clear approach")
 	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
 	for building in hosts:
 		var door := park.get_node(building)
@@ -140,6 +168,10 @@ func _visit(park: Node) -> void:
 		for i in 32:
 			await physics_frame
 		_check(door.has_node("Room") and door.get_node("Room").visible, "Open " + building)
+		if building == "Bar":
+			_check(terrace.music.volume_db > closed_db and terrace.music.attenuation_filter_cutoff_hz > closed_filter,
+					"Open doors let the bar music through")
+			_check(terrace.spill.light_energy > closed_light, "Bar light reaches the pavement")
 		var host := door.get_node_or_null("Room/" + hosts[building])
 		_check(host != null, "Staff " + building)
 		if host:
@@ -149,6 +181,8 @@ func _visit(park: Node) -> void:
 				await physics_frame
 			await _toggle("interact")
 			_check(host.memory.has(player.get_instance_id()), "Talk to " + host.name)
+	_check(is_equal_approx(terrace.music.volume_db, closed_db) and is_equal_approx(terrace.spill.light_energy, closed_light),
+			"Music and light settle when the doors close")
 	var bay := park.get_node("Launches")
 	for boat in bay.boats:
 		player.position = boat.global_position + Vector3(-3, 0.86, 0)

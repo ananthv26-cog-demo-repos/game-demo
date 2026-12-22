@@ -1,15 +1,41 @@
 # SF 2084 — Hyperrealistic Sci-Fi / Cyberpunk San Francisco in Godot 4
 
+### Free roam
+
+Run `godot --path .` with Godot 4.4.1. Start outside Breakwater at Crissy Field.
+Walk straight through the automatic doors. **E** talks to a nearby person or
+opens the counter menu at the center of the bar. Buy a cold brew, drink it,
+or confirm a theft. **I** opens the wardrobe. Headlands Supply is next door.
+Purchases and cash persist. Residents remember encounters for this session.
+
+**WASD** walks relative to the mouse, **Shift** sprints, **Space** jumps and
+**Ctrl/C** crouches. **J** or left click punches at close range. Watch the
+upper-right search timer and break drone sightlines to avoid a fine.
+**M** opens the city map and pauses play. **V** changes the camera,
+**B** looks back, **Esc** releases the mouse and click recaptures it.
+
+Cross the plaza toward the bay. Use **F** at a parked EV's side door.
+Drive with **WASD**, hold **S** to stop (**Space** handbrakes) and press **F** on clear ground
+to get out. Follow the trail north to the beach and swim to a marked launch.
+**F** boards, **W/S** throttle, **A/D** steer, **Shift** boosts and **Space**
+brakes. Stop and press **F** to dock or swim. No mission is required.
+
+Replay the route with an isolated save using `godot --path . --fixed-fps 60 --script res://tests/free_roam.gd`.
+It aims the camera and sends gameplay inputs, including stationary **B** in the EV.
+The full West Beach hike and swim are continuous; only normal vehicle boarding and exit change possession.
+Add `--write-movie /tmp/roam.avi` before `--script` for simulation-time footage,
+then optionally convert with `ffmpeg -i /tmp/roam.avi -c:v libx264 -pix_fmt yuv420p /tmp/roam.mp4`.
+
 ### Milestone 1: Street photo mode
 
-Run `godot --path .` with Godot 4.4.1. This is a lighting and camera test street:
+Run `godot --path . scenes/test/lookdev_sf_dusk.tscn`. This is a lighting and camera test street:
 the EV is parked, not drivable. There is no character or free roam in this scene.
 
 **V** cycles six views. Hold **W/S** to zoom, tap **A/D** for weather,
 **Space** for shake, **H** for a clean frame, **F9** for live camera readings,
 and **Esc** to reset the view. These controls are specific to the test scene.
 
-For remote tuning, launch a debug build with `godot --path . -- --tuning-lab`.
+For remote photo tuning, use `godot --path . scenes/test/lookdev_sf_dusk.tscn -- --tuning-lab`.
 F9 toggles the readout only; it never opens a network port. Run
 `python3 tools/tuning_lab_cli.py state` and `python3 tools/tuning_lab_cli.py capture shot.png`
 to record settings and a PNG. Capture reports the one-based rendered frame number.
@@ -41,6 +67,15 @@ Run `godot --path . scenes/world/atlas_preview.tscn` for the separate district a
 and base terrain. Click a district to zoom, drag to pan, scroll to zoom, click to
 pin, and right-click to clear. **M** toggles the map. This is the shared layer,
 not the populated free-roam scene. See the [district integration guide](scenes/world/README.md).
+
+### Pacific Heights
+
+Run `godot --path . scenes/world/districts/golden_gate_marina/bay_walk.tscn`
+for a walk along Broadway at golden hour. Append `-- --night` for the evening
+lamps. Follow the pergolas past the fountain to the public overlook, or
+walk through the estate gates and press **E** near a resident to talk.
+The gardens are open; the houses are private. The shared atlas marks the
+entrance as **Pacific Heights · Bay Walk**.
 
 ### Replay a visual regression
 

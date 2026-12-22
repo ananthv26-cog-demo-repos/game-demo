@@ -22,6 +22,20 @@ artwork with rasterized DejaVu lettering. The door slide in
 Run `python3 tools/fetch_cc0_assets.py` to fetch the first four sets.
 The asphalt and concrete ARM maps store metallic in their blue channel.
 
+## Neighborhood storefronts
+
+Original generated artwork in `textures/interiors/`: `neighborhood.jpg` follows
+the first 16 fascia rows in reading order. `shop_walls.jpg` supplies the
+returns (barber, brick, books, paneling); `barber_chair.png` is a keyed cutout.
+
+The first 16 rows of `textures/signs/fascias.png` are original shop graphics.
+Lettering was rasterized using Roboto (below) and the following
+[Google Fonts](https://github.com/google/fonts/tree/main/ofl) families under
+the [SIL Open Font License 1.1](https://openfontlicense.org/): Abril Fatface,
+Alfa Slab One, Bebas Neue, Black Ops One, Bungee, Courgette, DM Serif Display,
+Fugaz One, Italianno, Limelight, Lobster, Monoton, Pacifico and Yesteryear.
+No additional font files are shipped.
+
 ## City birds
 
 `models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
@@ -30,6 +44,12 @@ meshes with vertex-colored markings. The feather, normal and ARM maps under
 are original synthesized wingbeats and calls.
 
 ## Street audio
+
+Original lines in `audio/mission/` were performed with [ElevenLabs](https://elevenlabs.io/)
+Eleven v3 stock voices, edited and leveled for spatial playback as mono Ogg Vorbis.
+Teo (Harry), Lidia (Sarah), Alba (Jessica), Dev (River), Rue (Adam), Inez (Matilda),
+Cleo (Laura), Xan (Bella), Bea (Will), Jules (Alice), Mae (Eric), Paz (Lily),
+Ben (Chris), Kai (Liam), Lou (Bill), Vic (Roger).
 
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
@@ -56,7 +76,15 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 by Eric Chadwick (model and textures), © 2024 Darmstadt Graphics Group GmbH,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reoriented and
 batched the mesh, replaced the original branded plate and tire graphics,
-reworked materials and lighting, and added a rear light bar.
+reworked materials and lighting, and added a rear light bar. Further Blender
+edits split the wheels and calipers, straightened the front hubs, reshaped
+the canopy and rear quarters, and added original aero trim, vents, handles,
+lettering and registration plates.
+The civilian electric hatchback was also reworked in Blender with independent
+round wheels, reshaped roof and shoulders, sill trim, rails, plates and light
+guides. Both cars use heated rear glass, original embedded plate atlases
+and procedural trim maps. The traffic-only `models/vehicles/autopilot.glb`
+is an original Blender roof sensor with a rasterized DejaVu Sans Bold display.
 
 These [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Poly Haven
 models use adapted geometry and repacked PBR textures. The window atlases
