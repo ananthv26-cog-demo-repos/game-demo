@@ -6,7 +6,10 @@ const Streets := preload("streets.gd")
 # Lane offset 1.85 m + half coupe 1.025 m + pedestrian space.
 const SETBACK := 4.65
 const COIT := Vector2(-981, -875)
-const SQUARE := Vector2(-1337, -643.4)
+# Union runs east from the diagonal Columbus crossing. Leave room for the
+# back corner of the office as well as the sidewalk along Columbus.
+const SQUARE := Vector2(-1365.14, -638.78) + Streets.EAST * 46.5
+const FRONTAGE := Rect2(-15, 8, 48, 18) # East and south from SQUARE.
 const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
 enum Style { CLAPBOARD, ITALIANATE, LODGING, DECO, SOLAR, BAY, SHOPHOUSE }
 const PITCH := [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
@@ -39,7 +42,7 @@ func reserved(p: Vector2) -> bool:
 	if x > 0 and x < 147 and absf(z) < 31:
 		return true
 	local = p - SQUARE
-	return (absf(local.dot(Streets.EAST)) < 48 and absf(local.dot(Streets.HYDE) + 16) < 10
+	return (FRONTAGE.grow(1).has_point(Vector2(local.dot(Streets.EAST), -local.dot(Streets.HYDE)))
 		or p.distance_to(COIT) < 23)
 
 
