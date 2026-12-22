@@ -57,6 +57,7 @@ script = ExtResource("3")
 
 [node name="PhantomCameraHost" type="Node" parent="Camera"]
 script = ExtResource("5")
+interpolation_mode = 1
 
 [node name="Sidearm" parent="Camera" instance=ExtResource("7")]
 

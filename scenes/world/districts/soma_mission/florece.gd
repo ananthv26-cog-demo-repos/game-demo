@@ -91,6 +91,9 @@ func _ready() -> void:
 		mesh.material_override = projection
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.visibility_range_end = 160
+	# The bird is flown every rendered frame, not on the physics tick.
+	bird.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	_light.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(bird)
 	_light.omni_range = 6.0
 	_light.light_color = COLORS[0]

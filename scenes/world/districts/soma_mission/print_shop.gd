@@ -253,7 +253,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		pull.pitch_scale = 1.0+plate*0.04
 		if DisplayServer.get_name() != "headless":
 			pull.play()
-		var stroke := create_tween()
+		var stroke := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		stroke.tween_property(blade,"position:z",1.17,0.42)
 		stroke.tween_callback(_transfer)
 		stroke.tween_property(blade,"position:z",0.39,0.18)

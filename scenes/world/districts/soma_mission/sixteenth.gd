@@ -261,12 +261,15 @@ func _process(delta: float) -> void:
 		var seated := dancer.role == "lounger"
 		var dj := dancer.role == "DJ"
 		if dancer.state != Resident.State.ROUTINE or dancer.global_position.distance_to(dancer.home) > 0.2:
+			visual.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT
 			if visual.position != Vector3.ZERO:
 				visual.position = Vector3.ZERO
 				for side in ["Left","Right"]:
 					visual._turn(side+"UpLeg",Vector3.ZERO)
 					visual._turn(side+"Leg",Vector3.ZERO)
 			continue
+		# The dance is posed every rendered frame; walking away is stepped by physics.
+		visual.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 		var phase := beat*0.5 + i*1.7
 		var sway := sin(phase)
 		var bend := 0.18+0.14*sin(beat+i*0.3)
@@ -298,6 +301,7 @@ func _ride(body: Node3D, stop: Vector3) -> void:
 		return
 	body.velocity = Vector3.ZERO
 	body.global_position = to_global(stop + Vector3.UP*0.06)
+	preload("res://scripts/core/drawn_pose.gd").reset(body)
 
 
 func _physics_process(_delta: float) -> void:

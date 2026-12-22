@@ -29,6 +29,8 @@ var _elapsed: float
 
 
 func _ready() -> void:
+	# This moves every rendered frame, so it needs no smoothing between physics ticks.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	hide()
 	add_child(_model)
 	_sound.stream = preload("res://assets/audio/kestrel.ogg")

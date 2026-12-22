@@ -16,6 +16,8 @@ func _ready() -> void:
 	buffer.size = Vector2i(512, 288)
 	add_child(buffer)
 	mirror.cull_mask = REFLECTED
+	# Follows the camera every rendered frame, not on the physics tick.
+	mirror.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	mirror.far = 360
 	buffer.add_child(mirror)
 	var water := ShaderMaterial.new()

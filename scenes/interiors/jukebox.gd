@@ -26,6 +26,7 @@ var _side := 0
 
 func _ready() -> void:
 	add_to_group(&"room_activity")
+	_platter.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_platter)
 	preload("res://scenes/interiors/record_cabinet.gd").new(self).build(_platter)
 	_glow.position = Vector3(0, 1.85, 0.95)

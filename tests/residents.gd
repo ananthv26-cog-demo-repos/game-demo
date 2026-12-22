@@ -64,6 +64,7 @@ func _run() -> void:
 	world.add_child(unvoiced)
 	unvoiced._say(Local.State.TALK, "Hello.", 3.6)
 	var lens := Camera3D.new()
+	lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # like the game cameras
 	world.add_child(lens)
 	lens.make_current()
 	lens.global_position = june.voice.global_position + Vector3.FORWARD * 11.4
@@ -80,6 +81,7 @@ func _run() -> void:
 	unvoiced._process(0)
 	_check(unvoiced._caption.transparency == 0 and screen.has_point(lens.unproject_position(
 			unvoiced._caption.global_position)), "reply remains readable as speaker crosses edge")
+	_check(not unvoiced._caption.is_physics_interpolated(), "Captions placed every frame are not smoothed again")
 	unvoiced.free()
 	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))

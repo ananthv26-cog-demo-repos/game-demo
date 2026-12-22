@@ -1,6 +1,7 @@
 extends Node3D
 ## Each stop uses one local clock for the overhead car, countdown and boarding window.
 const Site := preload("site.gd")
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
 const STOPS := {"Sixteenth": Vector2(19,-11), "Dolores": Vector2(4,0)}
 const ARRIVE := 6.0
 const LEAVE := 19.0
@@ -30,6 +31,9 @@ func _ready() -> void:
 		else:
 			rue = site.person(["Rue","unhoused","restless",1,"Got a spot at the shelter by the park.",
 				"I can get there before check-in now."],site.ground(1.8,-3.5),Vector3(-2,0,-4))
+	# Both move every rendered frame, not on the physics tick.
+	shuttle.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	panel.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(shuttle)
 	shuttle.add_child(beam)
 	beam.rotation.x = -PI/2
@@ -128,7 +132,7 @@ func interact(player: Node3D) -> void:
 		site.city.set_meta("rue_at_park",true)
 	player.velocity = Vector3.ZERO
 	player.global_position = Vector3(xz.x,site.city.ground_height(xz)+0.23,xz.y)
-	player.reset_physics_interpolation()
+	DrawnPose.reset(player)
 	prompt(false)
 	var curtain := CanvasLayer.new()
 	player.add_child(curtain)

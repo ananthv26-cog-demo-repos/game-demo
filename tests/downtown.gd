@@ -166,8 +166,17 @@ func _check_packing(plaza: Node3D) -> void:
 	var people := packing.find_children("*", "CharacterBody3D", true, false)
 	_check(people.size() > 12, "The active pier crowd and orchard crew stay for teardown")
 	var starts := people.map(func(n): return n.global_position)
+	var stands := packing.find_children("Counter", "Node3D", true, false)
+	var off_tick := 0
+	Engine.physics_ticks_per_second = 30  # leaves rendered frames between ticks at a fixed 60 FPS
 	for i in 120:
+		var before := stands.map(func(n): return n.transform)
+		var tick := Engine.get_physics_frames()
 		await process_frame
+		if Engine.get_physics_frames() == tick and stands.map(func(n): return n.transform) != before:
+			off_tick += 1
+	Engine.physics_ticks_per_second = 60
+	_check(off_tick == 0, "Stalls fold on the physics tick, so interpolation can smooth them")
 	var moving := 0
 	for i in people.size():
 		if people[i].global_position.distance_to(starts[i]) > 0.6:

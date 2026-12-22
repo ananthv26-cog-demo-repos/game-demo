@@ -28,6 +28,11 @@ func is_available() -> bool:
 		and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"))
 
 
+func _ready() -> void:
+	# Aim after Phantom, which raises its own priority to 300, writes the follow pose.
+	process_priority = 301
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"aim_sidearm") and is_available():
 		aiming = true
@@ -81,9 +86,9 @@ func holster() -> void:
 	camera.fov = camera.base_fov
 
 
-func sight() -> Transform3D:
-	var eye: Vector3 = player.global_position + Vector3.UP * (player.capsule.shape.height - 0.17)
-	var angles := Vector3(deg_to_rad(camera.pitch + _recoil), camera.yaw, 0)
+func sight(recoil := _recoil) -> Transform3D:
+	var eye: Vector3 = player.get_global_transform_interpolated().origin + Vector3.UP * (player.capsule.shape.height - 0.17)
+	var angles := Vector3(deg_to_rad(camera.pitch + recoil), camera.yaw, 0)
 	return Transform3D(Basis.from_euler(angles), eye)
 
 
@@ -105,7 +110,15 @@ func _physics_process(delta: float) -> void:
 			_reload()
 		_tap = false
 	_recoil *= exp(-10.0 * delta)
+
+
+func _process(delta: float) -> void:
+	if not aiming:
+		return
 	_animate(delta)
+	# Shots use the tick's recoil; the drawn view keeps settling between ticks.
+	var since := Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second
+	camera.global_transform = sight(_recoil * exp(-10.0 * since))
 
 
 func _reload() -> void:

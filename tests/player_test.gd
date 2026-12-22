@@ -50,6 +50,7 @@ func _run() -> void:
 	await _check_walk(player)
 	_check(player._footfalls._voices.size() == 2, "walking reuses two spatial foot sources")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	_check(player.is_physics_interpolated() and not camera.is_physics_interpolated(), "Only the player is smoothed between ticks")
 	var opponent := CharacterBody3D.new()
 	bay.add_child(opponent)
 	opponent.global_position = player.global_position + Vector3.FORWARD
@@ -181,6 +182,8 @@ func _check_doorway(preset: String) -> void:
 		_check(camera.global_rotation_degrees.x > 10.0, "can look up beside an open door")
 		camera.pitch = -11.0
 		player.position = Vector3(4.5, 0.02, -8.32)
+		preload("res://scripts/core/drawn_pose.gd").reset(player)  # as game teleports do
+		await _frames(2)
 		Input.action_press("camera_look_back")
 		await _frames(70)
 		Input.action_release("camera_look_back")

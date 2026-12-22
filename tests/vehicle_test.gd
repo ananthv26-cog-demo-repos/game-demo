@@ -727,6 +727,17 @@ func _impact_recovery() -> void:
 	pilot.free()
 
 
+## Reads a body's drawn pose every frame, as the follow camera and minimap do.
+class PoseReader extends Node:
+	var body: Node3D
+	var worst := 0.0
+
+	func _process(_delta: float) -> void:
+		var shown := body.get_global_transform_interpolated().origin
+		if body.visible:
+			worst = maxf(worst, shown.distance_to(body.global_position))
+
+
 func _lombard_curbs() -> void:
 	var streets := Streets.new(Streets.CityData.new())
 	var terrain := preload("res://scenes/world/terrain.gd").new()
@@ -1160,13 +1171,23 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check(car.is_physics_interpolated() and not car.get_node("Chase").is_physics_interpolated(), "Only the car is smoothed between ticks")
 	var latch := car.get_node("VehicleAudio/Latch") as AudioStreamPlayer3D
 	_check(latch.position.x < 0, "entry latch on driver approach side")
 	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 8))
+	var reader := PoseReader.new()
+	reader.body = player
+	root.add_child(reader)
+	for i in 5:
+		await process_frame
 	await _press_f()
+	for i in 5:
+		await process_frame
+	_check(reader.worst < 0.05, "Drawn player starts at the exit door (off by %.2f m)" % reader.worst)
+	reader.free()
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")

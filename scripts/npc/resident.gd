@@ -92,6 +92,8 @@ func _ready() -> void:
 	_caption.width = 650
 	_caption.visibility_range_end = 14.0
 	_caption.hide()
+	# Placed every rendered frame, so it must not be smoothed again.
+	_caption.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_caption)
 	if voice:
 		_setup_subtitles()
@@ -109,7 +111,7 @@ func _process(_delta: float) -> void:
 	var lens := get_viewport().get_camera_3d()
 	if not lens:
 		return
-	var anchor := global_position + Vector3.UP * (_visual.height + 0.3)
+	var anchor := get_global_transform_interpolated().origin + Vector3.UP * (_visual.height + 0.3)
 	var depth := -lens.to_local(anchor).z
 	var frame := get_viewport().get_visible_rect()
 	if depth <= lens.near:

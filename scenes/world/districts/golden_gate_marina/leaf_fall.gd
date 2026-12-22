@@ -17,6 +17,8 @@ func set_material_from(foliage: StandardMaterial3D) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(.159, .071)
 	plane.material = leaf
+	# The leaves move every rendered frame, not on the physics tick.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	multimesh = MultiMesh.new()
 	multimesh.mesh = plane
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D

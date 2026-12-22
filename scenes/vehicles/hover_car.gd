@@ -3,6 +3,7 @@ extends "res://scenes/vehicles/ev_dynamics.gd"
 signal door_used(side: float, entering: bool)
 
 const PlayerRig := preload("res://scenes/player/rig.gd")
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
 
 @export var owned := false
 var driver: CharacterBody3D
@@ -98,7 +99,7 @@ func _right_car() -> bool:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	sleeping = false
-	reset_physics_interpolation()
+	DrawnPose.reset(self)
 	$Chase.follow()
 	return true
 
@@ -261,6 +262,7 @@ func _release(feet: Vector3, at_door := false) -> void:
 		driver.move_and_collide(Vector3.DOWN * 0.08)
 	driver.remove_meta("active_vehicle")
 	driver.show()
+	DrawnPose.reset(driver)
 	driver.set_controls_enabled(true)
 	if is_instance_valid(_return_camera) and _return_camera.is_inside_tree():
 		_return_camera.make_current()

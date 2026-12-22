@@ -45,6 +45,7 @@ func fit(body: CharacterBody3D, aerial: bool, paint := Color.WHITE) -> void:
 func crate(parent: Node3D, at: Vector3, strip: Material) -> Node3D:
 	var case := _group(parent, "Relay", Vector3.ZERO)
 	case.global_position = at
+	case.reset_physics_interpolation()
 	_cylinder(case, Vector3.UP * 0.36, 0.32, 0.72, dark_metal)
 	for height in [0.07, 0.63, 0.73]:
 		_cylinder(case, Vector3.UP * height, 0.34, 0.042, strip)

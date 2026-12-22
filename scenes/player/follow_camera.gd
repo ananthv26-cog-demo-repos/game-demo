@@ -17,8 +17,13 @@ var motion_blur := 0.2
 var base_fov := 60.0
 var trauma := 0.0
 var _time := 0.0
-var _last_angle := Vector3.INF
+var _last_angle := Vector2.INF
+var _smear := Vector2.ZERO
+var _speed := 0.0
+var _swimming := false
+var _crouched := false
 var _offset := Vector3(0, 1.35, 0)
+var _follow := _offset
 var _fight_time := 0.0
 var _fight_angle := 0.0
 var _orbit_bias := 0.0
@@ -32,7 +37,8 @@ var _wall_side := 0.0
 
 
 func _ready() -> void:
-	process_priority = $PhantomCameraHost.process_priority + 1
+	# Aim the phantom before its host copies it to this camera on the same frame.
+	process_priority = $PhantomCameraHost.process_priority - 1
 	_probe.collision_mask = phantom.collision_mask
 	_buffer.size = Vector3(2.28, 0.36, 0.36)
 
@@ -130,29 +136,42 @@ func clear_effects() -> void:
 	blur.hide()
 	_cancel_orbit()
 	trauma = 0.0
-	_last_angle = Vector3.INF
+	_last_angle = Vector2.INF
+	_smear = Vector2.ZERO
 
 
-func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
-	if $Sidearm.aiming:
+## Player state from the last physics tick. The view itself moves every rendered frame.
+func track(_delta: float, speed: float, swimming: bool, crouch: bool) -> void:
+	_speed = speed
+	_swimming = swimming
+	_crouched = crouch
+
+
+func _process(delta: float) -> void:
+	# The host restores inherited interpolation whenever its phantom changes.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	if current and get_parent().controls_enabled and not $Sidearm.aiming:
+		_aim(delta)
+	else:
 		clear_effects()
-		set_process(true)
-		return
-	if not current:
-		clear_effects()
-		return
+	# The phantom adds this to the player's tick position, so carry it to the displayed one.
+	var player := get_parent() as Node3D
+	phantom.follow_offset = _follow + player.get_global_transform_interpolated().origin - player.global_position
+
+
+func _aim(delta: float) -> void:
 	var blend := 1.0 - exp(-8 * delta)
-	var sprint := smoothstep(4.0, 7.5, speed)
+	var sprint := smoothstep(4.0, 7.5, _speed)
 	# Walk in the displayed direction without snapping back to the pre-fight heading.
 	_fight_time = maxf(0, _fight_time - delta)
-	if speed > 0.01 or swimming:
+	if _speed > 0.01 or _swimming:
 		_cancel_orbit()
 	var previous_bias := _orbit_bias
 	_orbit_bias = lerpf(_orbit_bias, _fight_angle if _fight_time > 0 else 0.0, blend)
 	yaw = wrapf(yaw + (_orbit_bias - previous_bias), -PI, PI)
 	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
 	var shoulder := 0.48 if mode == "shoulder" else 0.0
-	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
+	var height := 1.64 if _swimming else (0.97 if _crouched else 1.35)
 	var cargo = get_parent().cargo
 	var length := distance
 	if is_instance_valid(cargo.ride):
@@ -176,17 +195,17 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	_time += delta
 	trauma = move_toward(trauma, 0, delta * 2.3)
 	var noise := Vector3(sin(_time * 47), cos(_time * 41), sin(_time * 31))
-	var tilt := minf(-5, pitch) if swimming else pitch + 3 * sprint
+	var tilt := minf(-5, pitch) if _swimming else pitch + 3 * sprint
 	var orbit := Vector3(deg_to_rad(tilt), angle, 0) + noise * shake * trauma * trauma * 0.035
-	phantom.follow_offset = _offset
-	if not swimming and not get_parent().is_climbing() and not is_instance_valid(cargo.ride):
+	_follow = _offset
+	if not _swimming and not get_parent().is_climbing() and not is_instance_valid(cargo.ride):
 		orbit = _frame_near_walls(delta, orbit, length)
 	else:
 		_wall_side = 0.0
 		_clearance = length
 		phantom.spring_length = lerpf(phantom.spring_length, length, blend)
 	phantom.set_third_person_rotation(orbit)
-	set_process(true)
+	_blur(delta, Vector2(orbit.y, orbit.x))
 
 
 func _near_interior() -> bool:
@@ -206,10 +225,11 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var heading := Basis(Vector3.UP, orbit.y)
 	var direction := Basis.from_euler(orbit).z
-	var pivot: Vector3 = get_parent().global_position + Vector3.UP * _offset.y
+	var body: Vector3 = get_parent().get_global_transform_interpolated().origin
+	var pivot := body + Vector3.UP * _offset.y
 	# A change in requested distance (e.g. a passing cargo drone) isn't a collision.
 	var reach := maxf(length, _clearance)
-	_probe.transform = Transform3D(heading, get_parent().global_position + _offset)
+	_probe.transform = Transform3D(heading, body + _offset)
 	_probe.motion = direction * reach
 	_probe.shape = phantom.shape
 	var hit := space.cast_motion(_probe)[0]
@@ -245,29 +265,21 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 	var horizontal := Vector2(side, back).length()
 	var lift := 1.0 - smoothstep(deg_to_rad(-6), 0.0, orbit.x)
 	var rise := lerpf(-horizontal * tan(orbit.x), 0.9, close * lift)
-	phantom.follow_offset = _offset.lerp(Vector3.UP * _offset.y, close) - heading.z * ahead
+	_follow = _offset.lerp(Vector3.UP * _offset.y, close) - heading.z * ahead
 	phantom.spring_length = Vector3(side, rise, back).length()
 	orbit.x = -atan2(rise, horizontal)
 	orbit.y += atan2(side, back)
 	return orbit
 
 
-func _process(_delta: float) -> void:
-	# Aim follows mouse input on every draw, after Phantom writes the follow pose.
-	if $Sidearm.aiming:
-		global_transform = $Sidearm.sight()
-		return
-	# Sample once after the last physics tick. Repeated draws keep the same blur.
-	set_process(false)
-	if not current or not get_parent().controls_enabled:
-		clear_effects()
-		return
-	var angle := global_rotation
+func _blur(delta: float, angle: Vector2) -> void:
 	if not _last_angle.is_finite():
 		_last_angle = angle
-	var motion := Vector2(angle_difference(angle.y, _last_angle.y), angle.x - _last_angle.x)
+	var motion := Vector2(angle_difference(angle.x, _last_angle.x), angle.y - _last_angle.y)
 	_last_angle = angle
-	var smear := (motion * motion_blur / deg_to_rad(fov)).limit_length(0.055)
-	blur.visible = not smear.is_zero_approx()
+	# Expose for 1/60 s at any frame rate, and ride over frames between mouse reports.
+	var target := (motion / maxf(delta * 60.0, 0.001) * motion_blur / deg_to_rad(fov)).limit_length(0.055)
+	_smear = _smear.lerp(target, 1.0 - exp(-60.0 * delta))
+	blur.visible = _smear.length_squared() > 0.0000001
 	if blur.visible:
-		blur.material.set_shader_parameter("smear", smear)
+		blur.material.set_shader_parameter("smear", _smear)

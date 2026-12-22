@@ -16,6 +16,7 @@ func start(path: Curve3D, offset: float) -> void:
 	distance = offset
 	phase = offset
 	global_position = path.sample_baked(offset) + ALTITUDE
+	reset_physics_interpolation()
 	_lights = Lights.new(self, phase)
 	beam = _lights.beam
 	# Sight stays at the original mount, independent of the moving lamp.

@@ -6,6 +6,7 @@ signal player_health_changed(health: int)
 signal npc_health_changed(npc: CharacterBody3D, health: int)
 
 const Feedback := preload("res://scripts/npc/melee_feedback.gd")
+const DrawnPose := preload("res://scripts/core/drawn_pose.gd")
 const Shot := preload("res://scripts/npc/shot_impact.gd")
 const Fall := preload("res://scripts/npc/fall_pose.gd")
 const MAX_HEALTH := 100
@@ -40,9 +41,8 @@ class Opponent:
 			pose.kill()
 			visual.transform = rest
 		rest = visual.transform
-		pose = visual.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+		pose = visual.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 		if health == 0:
-			pose.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 			if zone == &"head":
 				pose.tween_property(visual, "rotation:x", 0.24, 0.065).as_relative()
 			var yaw := _landing_angle(npc)
@@ -148,6 +148,7 @@ func _physics_process(delta: float) -> void:
 		_respawn_time -= delta
 		if _respawn_time <= 0.0:
 			_player.global_transform = _spawn
+			DrawnPose.reset(_player)
 			_player.velocity = Vector3.ZERO
 			_player.set_controls_enabled(true)
 			_set_health(MAX_HEALTH)

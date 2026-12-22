@@ -196,6 +196,7 @@ func _wind_garden() -> void:
 	rotor.position = base
 	rotor.mesh = meshes.Rotor
 	rotor.visibility_range_end = 260
+	rotor.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF  # turned every rendered frame
 	add_child(rotor)
 	var chimes := AudioStreamPlayer3D.new()
 	chimes.stream = preload("res://assets/audio/tidewheel.ogg")
@@ -213,6 +214,7 @@ func _wind_garden() -> void:
 		sail.rotation.y = -1.8
 		sail.visibility_range_end = 440
 		add_child(sail)
+		sail.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 		sails.append(sail)
 		var line := MeshInstance3D.new()
 		var cord := CylinderMesh.new()

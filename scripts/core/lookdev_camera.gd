@@ -33,6 +33,8 @@ var _show_metrics := false
 
 
 func _ready() -> void:
+	# This moves every rendered frame, so it needs no smoothing between physics ticks.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	var options := {}
 	for arg in OS.get_cmdline_user_args():
 		var pair := arg.split("=", true, 1)

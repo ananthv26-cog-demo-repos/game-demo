@@ -11,6 +11,8 @@ var glow := FINISH.finish(Color("46e6f2"), true)
 
 
 func setup(meshes: Dictionary) -> void:
+	# The orrery and kites move every rendered frame, not on the physics tick.
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
 	sphere.mesh = meshes.Orrery
 	add_child(sphere)
 	flock.multimesh = MultiMesh.new()
