@@ -3,6 +3,7 @@ extends Node3D
 
 const Walker := preload("pedestrian.gd")
 const Cast := preload("crowd.gd")
+const Dialogue := preload("city_dialogue.gd")
 const LIMIT := 36
 const RANGE := 125.0
 const NAMES := ["Alex", "Ari", "Robin", "Sam", "Casey", "Quinn", "Kim", "Max",
@@ -169,7 +170,7 @@ func _spawn(slot: Dictionary) -> void:
 	elif slot.wide and (id >> 8) % 8 == 0:
 		topic = "dog"
 		person.add_to_group(&"dog_walker")
-	person.configure([NAMES[index], "local", temperament, model[3], Cast.Dialogue.walker(model[0], topic)])
+	person.configure([NAMES[index], "local", temperament, model[3], Dialogue.walker(model[0], topic)])
 	add_child(person)
 	person._pause = (id % 31) * 0.01
 	_active[id] = person

@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const Voice := preload("res://scripts/npc/voice.gd")
+const Dialogue := preload("res://scripts/npc/city_dialogue.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -37,16 +38,18 @@ var _injured_side := 1.0
 var _stagger := 0.0
 
 
-func configure(profile: Array, recordings: Dictionary = {}) -> void:
+func configure(profile: Array) -> void:
 	name = profile[0]
 	role = profile[1]
 	temperament = profile[2]
 	_rng.seed = name.hash()
+	var recordings: Dictionary
 	if profile[4] is Dictionary:
 		recordings = profile[4]
 		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
+		recordings = Dialogue.resident(profile[0], _lines[0])
 	if not recordings.is_empty():
 		voice = Voice.new(recordings)
 		add_child(voice)
@@ -321,9 +324,7 @@ func _say(mode: State, line: String, seconds: float) -> void:
 	state = mode
 	_until = seconds
 	if voice:
-		var duration := voice.say(line, mode == State.TALK)
-		if mode == State.TALK:
-			_until = maxf(seconds, duration)
+		_until = maxf(seconds, voice.say(line, mode == State.TALK))
 	_caption.text = "%s: %s" % [name, line]
 	if panel:
 		panel.visible = mode == State.TALK

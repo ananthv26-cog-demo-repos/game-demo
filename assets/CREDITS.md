@@ -55,6 +55,7 @@ City dialogue in `audio/city/` uses the same ElevenLabs v3 workflow. Street and
 venue voices: June (Sarah), Kit (River), Vera (Matilda), Dez (Liam), Lee (Eric),
 Sal (Brian), Mina (Jessica), Ren (Roger), Jo (Callum) and Val (Laura).
 Passersby keep their actor for sidewalk, doorway, dog-walking and reaction lines.
+The same ensemble also voices the Presidio trail, Broadway and Fog Court locals.
 
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 

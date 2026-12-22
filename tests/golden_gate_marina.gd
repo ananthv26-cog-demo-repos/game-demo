@@ -151,6 +151,7 @@ func _visit(park: Node) -> void:
 	_check(park.locals.size() == 3, "Three trail residents")
 	for resident in park.locals:
 		_check(resident.has_node("Visual") and resident.is_in_group("npc"), "Cast " + resident.name)
+		_check(resident.voice and resident.voice.recordings.has_all(resident._lines), "Trail dialogue " + resident.name)
 	var terrace := park.get_node("Bar/Terrace")
 	var closed_db: float = terrace.music.volume_db
 	var closed_light: float = terrace.spill.light_energy

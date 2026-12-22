@@ -54,7 +54,8 @@ func _run() -> void:
 	_check(june.voice.stream == preload("res://assets/audio/city/june_back.ogg") and june.panel.visible,
 		"second line and subtitle replace introduction")
 	var unvoiced := Local.new()
-	unvoiced.configure(Crowd.STREET[0])
+	unvoiced.configure(["June", "shopper", "steady", Crowd.STREET[0][3], "Hello.", "Bye."])
+	_check(not unvoiced.voice, "same name without matching script stays unvoiced")
 	unvoiced.position.x = 20
 	world.add_child(unvoiced)
 	unvoiced._say(Local.State.TALK, "Hello.", 3.6)

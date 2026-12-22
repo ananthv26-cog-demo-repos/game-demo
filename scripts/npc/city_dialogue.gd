@@ -351,6 +351,68 @@ const WALKERS := {
 }
 
 
+static var _neighbors := {
+	"Kai": {
+		"Launches are just past the beach, on the left.": preload("res://assets/audio/city/kai_first.ogg"),
+		"See the fog bank? Wind's picking up.": preload("res://assets/audio/city/kai_repeat.ogg"),
+	}.merged(CAST["Kit"]),
+	"Sage": {
+		"The trail south takes you up through the cypresses.": preload("res://assets/audio/city/sage_first.ogg"),
+		"Hear those gulls?": preload("res://assets/audio/city/sage_repeat.ogg"),
+	}.merged(CAST["June"]),
+	"Eli": {
+		"We saw porpoises under the bridge today!": preload("res://assets/audio/city/eli_first.ogg"),
+		"Still looking for that perfect shot.": preload("res://assets/audio/city/eli_repeat.ogg"),
+	}.merged(CAST["Lee"]),
+	"Val": {
+		"Headed up the trail? Take a layer.": preload("res://assets/audio/city/val_first.ogg"),
+		"Still need gear? Try the counter.": preload("res://assets/audio/city/val_repeat.ogg"),
+	}.merged(CAST["Val"]),
+	"Cal": {
+		"Watch the tide on West Beach.": preload("res://assets/audio/city/cal_first.ogg"),
+		"Keep an eye out for harbor seals.": preload("res://assets/audio/city/cal_repeat.ogg"),
+	}.merged(CAST["Dez"]),
+	"Ines": {
+		"I sold the fab for nine billion. They still won't let me change the shutters.": preload("res://assets/audio/city/ines_first.ogg"),
+		"My dad painted those. I wouldn't change them either.": preload("res://assets/audio/city/ines_repeat.ogg"),
+	}.merged(CAST["Mina"]),
+	"Hugo": {
+		"Every pane in that dormer came out of a school over in Oakland.": preload("res://assets/audio/city/hugo_first.ogg"),
+		"That little wave in the glass? That's how you tell.": preload("res://assets/audio/city/hugo_repeat.ogg"),
+	}.merged(CAST["Sal"]),
+	"Sol": {
+		"See that tower? My first server was up there. Nearly cooked the swifts.": preload("res://assets/audio/city/sol_first.ogg"),
+		"Now the swifts have it to themselves.": preload("res://assets/audio/city/sol_repeat.ogg"),
+	}.merged(CAST["Jo"]),
+	"Cam": {
+		"We bought the lot next door to keep the view open. Walk all the way out.": preload("res://assets/audio/city/cam_first.ogg"),
+		"Past the fountain. You can see the bay from the rail.": preload("res://assets/audio/city/cam_repeat.ogg"),
+	}.merged(CAST["Dez"]),
+	"Niko": {
+		"Our machines tend half the orchards in California. Here I prune by hand.": preload("res://assets/audio/city/niko_first.ogg"),
+		"Look at that camellia. Missed a whole branch.": preload("res://assets/audio/city/niko_repeat.ogg"),
+	}.merged(CAST["Ren"]),
+	"Ash": {
+		"That copper used to shine like a penny. Took eighty winters to go green.": preload("res://assets/audio/city/ash_first.ogg"),
+		"They offered to polish it. Imagine.": preload("res://assets/audio/city/ash_repeat.ogg"),
+	}.merged(CAST["Lee"]),
+	"Nell": {
+		"Chestnut? Through the back. Follow the green lights.": preload("res://assets/audio/city/nell_first.ogg"),
+		"No, you don’t have to buy anything.": preload("res://assets/audio/city/nell_repeat.ogg"),
+	}.merged(CAST["Mina"]),
+	"Syd": {
+		"Used to be forty steps up. Now I can roll a cart.": preload("res://assets/audio/city/syd_first.ogg"),
+		"Fog sails water the trees up there.": preload("res://assets/audio/city/syd_repeat.ogg"),
+	}.merged(CAST["Lee"]),
+}
+
+
+static func resident(who: String, greeting: String) -> Dictionary:
+	# A market shopper may share a name but not a script with a local.
+	var recordings: Dictionary = _neighbors.get(who, CAST.get(who, {}))
+	return recordings if recordings.has(greeting) else {}
+
+
 static func walker(actor: String, topic: String) -> Dictionary:
 	# The greeting and follow-up stay first, as in the Mission profiles.
 	return WALKERS[actor][topic].merged(CAST[actor])
