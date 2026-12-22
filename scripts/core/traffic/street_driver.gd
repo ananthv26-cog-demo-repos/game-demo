@@ -33,6 +33,9 @@ var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var approach: Vector2
+var waited := 0.0
+var on_broadway: bool
 var model: Node3D
 var axles: Vector3
 var tread: Array[PackedVector3Array]
