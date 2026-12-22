@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scenes/free_roam.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/world/sf_world.tscn" id="2"]
@@ -10,8 +10,7 @@
 [ext_resource type="Script" path="res://scripts/core/traffic/street_director.gd" id="8"]
 [ext_resource type="PackedScene" path="res://scenes/water/bay_travel.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://scenes/ui/play_hud.tscn" id="10"]
-[ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="11"]
-[ext_resource type="Texture2D" path="res://assets/city/chart.png" id="12"]
+[ext_resource type="PackedScene" path="res://scenes/ui/arrival.tscn" id="12"]
 
 [node name="FreeRoam" type="Node3D"]
 script = ExtResource("1")
@@ -46,26 +45,4 @@ script = ExtResource("7")
 
 [node name="PlayHUD" parent="." instance=ExtResource("10")]
 
-[node name="Arrival" type="CanvasLayer" parent="."]
-layer = 90
-
-[node name="Chart" type="TextureRect" parent="Arrival"]
-modulate = Color(0.32, 0.42, 0.55, 1)
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-texture = ExtResource("12")
-expand_mode = 1
-stretch_mode = 6
-
-[node name="Title" type="Label" parent="Arrival/Chart"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-theme = ExtResource("11")
-theme_type_variation = &"LocationTitle"
-theme_override_font_sizes/font_size = 46
-text = "CRISSY FIELD   /   SAN FRANCISCO"
-horizontal_alignment = 1
-vertical_alignment = 1
+[node name="Arrival" parent="." instance=ExtResource("12")]

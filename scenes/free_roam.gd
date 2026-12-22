@@ -1,6 +1,7 @@
 extends Node3D
 
 const EV := preload("res://scenes/vehicles/hover_car.tscn")
+const SPAWN_SECTION := "res://scenes/world/districts/golden_gate_marina/presidio.tscn"
 # X, Z and heading in radians. Keep both door landings clear of street furniture.
 const PARKING := {
 	"WestBeach": Vector3(-6555, -1301, -PI / 2),
@@ -11,14 +12,31 @@ const PARKING := {
 	"Mission": Vector3(-2153, 3279, 1.65),
 }
 
-@onready var player := $Player
-@onready var world := $SFWorld
-@onready var atlas := $SFWorld/DistrictMap
+var player: CharacterBody3D
+var world: Node3D
+var atlas: CanvasLayer
 var cars: Array[RigidBody3D] = []
+var launched := false
+var retrying := false
+## Children the launch screen detached, to enter the tree one per frame.
+var parts: Array[Node] = []
 
 
 func _ready() -> void:
+	get_viewport().disable_3d = true
+	PhysicsServer3D.set_active(false)
+	for i in parts.size():
+		var part := parts[i]
+		add_child(part)
+		part.owner = self
+		_report(50 + 10.0 * i / parts.size())
+		await preload("res://scenes/world/material_warmup.gd").settle(get_tree())
+	parts.clear()
+	player = $Player
+	world = $SFWorld
+	atlas = $SFWorld/DistrictMap
 	player.set_controls_enabled(false)
+	$SFWorld/DistrictMap/Atlas.set_process_input(false)
 	$Environment.set_meta(&"tuning_sun", $Sun)
 	get_node("/root/TuningLab").apply_tuning.call_deferred({
 		"camera": {"motion_blur": 0.05},
@@ -43,26 +61,67 @@ func _ready() -> void:
 		car.rotation.y = spot.z
 		add_child(car)
 		cars.append(car)
-	# The terrain streams first. Don't drop the player through the plaza before its slab arrives.
-	var deadline := Time.get_ticks_msec() + 90000
-	while not _plaza_loaded():
-		if Time.get_ticks_msec() > deadline:
-			push_error("Presidio plaza did not load. Starting on the base terrain.")
-			break
+		if launched:
+			await get_tree().process_frame
+	if not has_node("MaterialWarmup"):
+		var own := preload("res://scenes/world/material_warmup.gd").new()
+		own.name = "MaterialWarmup"
+		add_child(own)
+	var warmup := $MaterialWarmup
+	# Keep the section cached before the first draw. The coast streamer still owns its instance.
+	var section := load(SPAWN_SECTION) as PackedScene
+	while not warmup.done:
+		_report(70 + 20 * warmup.progress)
 		await get_tree().process_frame
+	_report(90)
+	await warmup.settle(get_tree())
+	# The last few are still compiling.
+	await get_tree().create_timer(1.0).timeout
+	get_viewport().disable_3d = false
+	# The first frames draw the plaza and its base pipelines behind the card.
+	for i in 8:
+		await get_tree().process_frame
+	await warmup.draw(func(part: float) -> void: _report(90 + 10 * part))
+	PhysicsServer3D.set_active(true)
+	# A cold draw can take over 30 seconds. Offer a retry, never spawn on the base terrain.
+	var retry_tick := Engine.get_physics_frames() + 30 * Engine.physics_ticks_per_second
+	while true:
+		await get_tree().physics_frame
+		if _plaza_loaded():
+			break
+		if not section or Engine.get_physics_frames() >= retry_tick:
+			$Arrival/Chart/Title.text = "WAITING FOR CRISSY FIELD\nPress Enter to retry"
+			if Input.is_action_just_pressed("ui_accept"):
+				retrying = true
+				get_tree().reload_current_scene.call_deferred()
+				return
 	if drivers:
 		drivers.set_physics_process(true)
+	$SFWorld/DistrictMap/Atlas.set_process_input(true)
 	player.set_controls_enabled(true)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	$Arrival.hide()
 	$Arrival.queue_free()
+	print("Free Roam ready: physics=%d process=%d elapsed_ms=%d spawn=%s Presidio floor, Bar, Shop, Office" % [
+		Engine.get_physics_frames(), Engine.get_process_frames(), Time.get_ticks_msec(), player.global_position])
+
+
+func _report(percent: float) -> void:
+	$Arrival/Chart/Progress.value = percent
 
 
 func _plaza_loaded() -> bool:
-	for door in get_tree().get_nodes_in_group(&"enterable_interior"):
-		if door.global_position.distance_to(player.global_position) < 10.0:
-			return true
-	return false
+	var plaza := world.get_node_or_null("Districts/golden_gate_marina/Presidio")
+	if not plaza or not plaza.is_node_ready():
+		return false
+	for id in ["Bar", "Shop", "Office"]:
+		var portal := plaza.get_node_or_null(id)
+		if not portal or not portal.is_in_group(&"enterable_interior") or not portal.has_signal("room_loaded"):
+			return false
+	var floor_hit := KinematicCollision3D.new()
+	return player.test_move(player.global_transform, Vector3.DOWN * 0.25, floor_hit) \
+		and floor_hit.get_collider() == plaza
 
 
 func _physics_process(_delta: float) -> void:
@@ -78,6 +137,8 @@ func _map_changed() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not atlas:
+		return
 	if event.is_action_pressed("pause") and not atlas.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif (event is InputEventMouseButton and event.pressed
@@ -87,6 +148,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
-	if atlas.visible:
+	if not retrying:
+		preload("res://scenes/world/material_warmup.gd").drain()
+	if atlas and atlas.visible:
 		get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

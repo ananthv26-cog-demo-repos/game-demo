@@ -14,16 +14,37 @@ func _initialize() -> void:
 func _run() -> void:
 	economy = root.get_node("Economy")
 	economy.save_path = "user://roam_%d.cfg" % OS.get_process_id()
-	game = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
-	root.add_child(game)
-	current_scene = game
+	# The launch screen adds the city a piece at a time. Hold its districts back as they arrive.
+	node_added.connect(_hold_districts)
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	while not current_scene or current_scene.name != &"FreeRoam" or not current_scene.parts.is_empty():
+		await process_frame
+	node_added.disconnect(_hold_districts)
+	game = current_scene
 	player = get_first_node_in_group("player")
 	if not player:
 		push_error("No player in the default scene")
 		quit(1)
 		return
-	while not player.controls_enabled:
-		await process_frame
+	var districts := game.world.get_node("Districts") as Node
+	await _ticks(12)
+	_tap("toggle_minimap")
+	_check(not paused and not player.controls_enabled and game.get_node("Arrival").visible,
+			"no map or control before the plaza streams")
+	districts.process_mode = Node.PROCESS_MODE_INHERIT
+	# Loading runs on worker threads, so bound it by real time rather than ticks.
+	var deadline := Time.get_ticks_msec() + 60000
+	while not player.controls_enabled and Time.get_ticks_msec() < deadline:
+		await physics_frame
+	if not _check(player.controls_enabled, "spawn becomes controllable"):
+		quit(1)
+		return
+	var plaza := districts.get_node("golden_gate_marina/Presidio")
+	var hit := KinematicCollision3D.new()
+	_check(player.test_move(player.global_transform, Vector3.DOWN * 0.25, hit)
+			and hit.get_collider() == plaza, "plaza floor at control handoff")
+	for door in ["Bar", "Shop", "Office"]:
+		_check(plaza.get_node(door).is_in_group(&"enterable_interior"), door + " available at spawn")
 	await _ticks(90)
 	_check(player.is_on_floor() and player.camera.current and game.get_node("StreetDirector").mission == null,
 			"on foot without a mission")
@@ -47,6 +68,11 @@ func _run() -> void:
 		DirAccess.remove_absolute(economy.save_path)
 	print("Free roam: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _hold_districts(node: Node) -> void:
+	if node.name == &"Districts" and node.get_parent().name == &"SFWorld":
+		node.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _bar() -> void:

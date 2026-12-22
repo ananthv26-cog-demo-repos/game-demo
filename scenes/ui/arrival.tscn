@@ -1,0 +1,42 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://themes/sf_cyberpunk_theme.tres" id="1"]
+[ext_resource type="Texture2D" path="res://assets/city/chart.png" id="2"]
+
+[node name="Arrival" type="CanvasLayer"]
+layer = 90
+
+[node name="Chart" type="TextureRect" parent="."]
+modulate = Color(0.32, 0.42, 0.55, 1)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Title" type="Label" parent="Chart"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1")
+theme_type_variation = &"LocationTitle"
+theme_override_font_sizes/font_size = 46
+text = "CRISSY FIELD   /   SAN FRANCISCO"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Progress" type="ProgressBar" parent="Chart"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = 56.0
+offset_right = 260.0
+offset_bottom = 64.0
+theme = ExtResource("1")
+show_percentage = false
