@@ -75,7 +75,7 @@ func shell(mat: Material) -> StaticBody3D:
 static func _set_back_south_frontage(plan: PackedVector2Array) -> void:
 	const START := Vector2(-2345.77, 2740.09)
 	const END := Vector2(-2361.5, 2548.9)
-	const SETBACK := 6.25 # 4 m half-road and 2.25 m of sidewalk.
+	const SETBACK := 5.85 + 2.25 # Baked parking curb plus sidewalk.
 	var normal := -START.direction_to(END).orthogonal()
 	var nearest := INF
 	for p in plan:
@@ -83,7 +83,7 @@ static func _set_back_south_frontage(plan: PackedVector2Array) -> void:
 	# Preserve the rear walls and taper the inset through the front bays.
 	for i in plan.size():
 		var depth := (plan[i] - START).dot(normal) - nearest
-		plan[i] += normal * maxf(0, SETBACK - nearest) * maxf(0, 1.0 - depth / 5.0)
+		plan[i] += normal * maxf(0, SETBACK - nearest) * maxf(0, 1.0 - depth / 7.0)
 
 
 func extrude(plan: PackedVector2Array, bottom: float, top: float, color: Color) -> void:

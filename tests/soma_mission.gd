@@ -234,9 +234,9 @@ func test_south_approach() -> void:
 	for station: int in [65,70,87,109,120,127,165]:
 		var center := START + along*station
 		var origin := Vector3(center.x,world.ground_height(center)+1,center.y)
-		var ray := PhysicsRayQueryParameters3D.create(origin,origin+Vector3(side.x,0,side.y)*7,1)
+		var ray := PhysicsRayQueryParameters3D.create(origin,origin+Vector3(side.x,0,side.y)*9,1)
 		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
-		check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 6.0,
+		check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 5.85+2.0,
 			"Solid south frontage beyond two meters of sidewalk at "+str(station))
 	stream.free()
 	shell.free()
