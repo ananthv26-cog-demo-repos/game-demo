@@ -170,6 +170,13 @@ func _check_foreground(world: Node3D, speaker: Local) -> void:
 	_check(lens.is_position_behind(passer.global_position) and not lens.is_position_behind(head)
 		and lens.unproject_position(speaker._caption.global_position).y < screen.get_center().y,
 		"visible head clears the reply even with feet behind the near plane")
+	lens.rotation_degrees.x = -30
+	lens.near = 0.05
+	lens.global_position = anchor + lens.global_basis.z * 6
+	passer.global_position = lens.to_global(Vector3(2, -1, -0.65))
+	speaker._process(0)
+	_check(speaker._caption.global_position.is_equal_approx(anchor),
+		"offscreen walker with a clipped head leaves the reply in place")
 	passer.free()
 	lens.free()
 

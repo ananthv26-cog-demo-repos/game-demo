@@ -124,6 +124,8 @@ func _process(_delta: float) -> void:
 func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float) -> Vector2:
 	var blocked: Array[Rect2] = []
 	var above := center
+	var frame := get_viewport().get_visible_rect()
+	var half_width := lens.global_basis.x * 0.32
 	for person in get_tree().get_nodes_in_group(&"npc"):
 		if person == self:
 			continue
@@ -141,12 +143,14 @@ func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float
 			var span := top - bottom
 			top = bottom + span * inverse_lerp(start, end, clampf(end, lens.near, depth))
 			bottom += span * inverse_lerp(start, end, clampf(start, lens.near, depth))
-		var head := lens.unproject_position(top)
-		var feet := lens.unproject_position(bottom)
-		var radius := lens.unproject_position(top + lens.global_basis.x * 0.32).x - head.x
+		var area := Rect2(lens.unproject_position(top - half_width), Vector2.ZERO)
+		area = area.expand(lens.unproject_position(top + half_width))
+		area = area.expand(lens.unproject_position(bottom - half_width))
+		area = area.expand(lens.unproject_position(bottom + half_width))
+		if not frame.intersects(area):
+			continue
 		# Expand each silhouette by the caption half-size so we can test just its center.
-		var pad := margin + Vector2(radius, 0)
-		var area := Rect2(head, feet - head).abs().grow_individual(pad.x, pad.y, pad.x, pad.y)
+		area = area.grow_individual(margin.x, margin.y, margin.x, margin.y)
 		blocked.append(area)
 		if area.has_point(center):
 			above.y = minf(above.y, area.position.y - 1)
@@ -155,7 +159,7 @@ func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float
 	# At the top edge, take the closest free space beside a passerby.
 	var best := Vector2(center.x, margin.y)
 	var nearest := INF
-	var limit := get_viewport().get_visible_rect().size.x - margin.x
+	var limit := frame.size.x - margin.x
 	for area in blocked:
 		for x: float in [area.position.x - 1, area.end.x]:
 			if x < margin.x or x > limit or absf(x - center.x) >= nearest:
