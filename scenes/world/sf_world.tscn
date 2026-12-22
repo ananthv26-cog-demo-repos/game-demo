@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/sf_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scenes/world/city_clock.gd" id="2_clock"]
@@ -20,6 +20,7 @@
 [ext_resource type="Script" path="res://scripts/core/wanted/air_patrol.gd" id="17_air"]
 [ext_resource type="Script" path="res://scenes/world/birds/city_birds.gd" id="16_birds"]
 [ext_resource type="Script" path="res://scripts/core/wanted/drone_patrols.gd" id="18_drones"]
+[ext_resource type="Script" path="res://scripts/core/wanted/wanted.gd" id="19_wanted"]
 
 [sub_resource type="ShaderMaterial" id="Ground"]
 shader = ExtResource("4_ground")
@@ -92,6 +93,10 @@ script = ExtResource("15_boards")
 
 [node name="DronePatrols" type="Node3D" parent="."]
 script = ExtResource("18_drones")
+
+[node name="Wanted" type="Node" parent="." node_paths=PackedStringArray("air")]
+script = ExtResource("19_wanted")
+air = NodePath("../DronePatrols")
 
 [node name="DistrictMap" type="CanvasLayer" parent="."]
 layer = 80

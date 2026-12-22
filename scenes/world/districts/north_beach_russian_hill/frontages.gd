@@ -7,6 +7,9 @@ const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
 var shells := {}
 var kits: Array[Mesh] = [] # Bays, cafe.
+var _house_batch: Fitout = null
+var _facade_batch_parent: Node3D = null
+var _facade_batch_groups := {}
 var elevations := preload("../elevations.gd").new()
 
 
@@ -31,6 +34,33 @@ func adopt(other: RefCounted) -> void:
 ## Builds the mesh `house` looks up for a home. Call on a fork.
 func bake_home(index: int) -> void:
 	_residential_shell(kits[1] if index % 4 == 0 else elevations.hill(kits[0], index))
+
+
+func begin_house_batch(parent: Node3D) -> void:
+	_house_batch = Fitout.new(parent)
+	_facade_batch_parent = parent
+	_facade_batch_groups.clear()
+
+
+func end_house_batch() -> void:
+	if not is_instance_valid(_facade_batch_parent):
+		_house_batch = null
+		_facade_batch_parent = null
+		_facade_batch_groups.clear()
+		return
+	if _house_batch:
+		_house_batch.finish()
+		_house_batch = null
+	if _facade_batch_parent:
+		for mat: Material in _facade_batch_groups:
+			var st: SurfaceTool = _facade_batch_groups[mat]
+			var mi := MeshInstance3D.new()
+			var mesh := st.commit()
+			mesh.surface_set_material(0, mat)
+			mi.mesh = mesh
+			_facade_batch_parent.add_child(mi)
+		_facade_batch_groups.clear()
+		_facade_batch_parent = null
 
 
 func _window(index: int, shop: bool) -> ShaderMaterial:
@@ -84,12 +114,51 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	for i in facade.mesh.get_surface_count():
 		var slot := facade.mesh.surface_get_material(i).resource_name
 		facade.set_surface_override_material(i, finishes[style][slot])
-	var cellar := Fitout.new(model)
-	if home:
-		_stoop(cellar, style)
-	cellar.part("concrete", Vector3(0, -2.25, -6), Vector3(8.97, 3.1, 11.98), "97847a")
-	cellar.block(Vector3(0, 5, -6), Vector3(8.99, 15 if index % 4 == 0 else 19, 12))
-	cellar.finish()
+	if _house_batch:
+		var xform := model.transform
+		var facade_xform := xform * facade.transform
+		var local_windows: ArrayMesh = null
+		for s in facade.mesh.get_surface_count():
+			var mat := facade.get_active_material(s)
+			if mat is ShaderMaterial:
+				if local_windows == null:
+					local_windows = ArrayMesh.new()
+				local_windows.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, facade.mesh.surface_get_arrays(s))
+				local_windows.surface_set_material(local_windows.get_surface_count() - 1, mat)
+				continue
+			if not _facade_batch_groups.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				_facade_batch_groups[mat] = st
+			_facade_batch_groups[mat].append_from(facade.mesh, s, facade_xform)
+		facade.visible = false
+		if local_windows != null:
+			var win_inst := MeshInstance3D.new()
+			win_inst.transform = facade.transform
+			win_inst.mesh = local_windows
+			model.add_child(win_inst)
+		var cellar := Fitout.new(model)
+		if home:
+			_stoop(cellar, style)
+		cellar.part("concrete", Vector3(0, -2.25, -6), Vector3(8.97, 3.1, 11.98), "97847a")
+		cellar.block(Vector3(0, 5, -6), Vector3(8.99, 15 if index % 4 == 0 else 19, 12))
+		for batch_key: String in cellar.batches:
+			if not _house_batch.batches.has(batch_key):
+				_house_batch.batches[batch_key] = []
+			var dst: Array = _house_batch.batches[batch_key]
+			for item in cellar.batches[batch_key]:
+				dst.append([xform * item[0], item[1]])
+		if cellar.solids.get_child_count():
+			model.add_child(cellar.solids)
+		else:
+			cellar.solids.free()
+	else:
+		var cellar := Fitout.new(model)
+		if home:
+			_stoop(cellar, style)
+		cellar.part("concrete", Vector3(0, -2.25, -6), Vector3(8.97, 3.1, 11.98), "97847a")
+		cellar.block(Vector3(0, 5, -6), Vector3(8.99, 15 if index % 4 == 0 else 19, 12))
+		cellar.finish()
 	parent.add_child(model)
 
 
