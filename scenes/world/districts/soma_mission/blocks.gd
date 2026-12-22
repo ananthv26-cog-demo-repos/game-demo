@@ -45,6 +45,9 @@ func build(data: CityData, lots: Array) -> void:
 			continue
 		if plan[-1].distance_to(plan[0]) < 0.5:
 			plan.resize(plan.size()-1)
+		if lot.id in ["201006.0057388", "201006.0106626", "201006.0048054", "201006.0166657",
+				"201006.0094329", "201006.0074531", "201006.0020137"]:
+			_set_back_south_frontage(plan)
 		var key: int = lot.id.hash()
 		var office := bounds.get_area() > 750 and bounds.position.y < 2900
 		var stories := 4 + key % 10 if office else 2 + key % 3
@@ -67,6 +70,20 @@ func shell(mat: Material) -> StaticBody3D:
 		collision.shape = mesh.mesh.create_trimesh_shape()
 		body.add_child(collision)
 	return body
+
+
+static func _set_back_south_frontage(plan: PackedVector2Array) -> void:
+	const START := Vector2(-2345.77, 2740.09)
+	const END := Vector2(-2361.5, 2548.9)
+	const SETBACK := 6.25 # 4 m half-road and 2.25 m of sidewalk.
+	var normal := -START.direction_to(END).orthogonal()
+	var nearest := INF
+	for p in plan:
+		nearest = minf(nearest, (p - START).dot(normal))
+	# Preserve the rear walls and taper the inset through the front bays.
+	for i in plan.size():
+		var depth := (plan[i] - START).dot(normal) - nearest
+		plan[i] += normal * maxf(0, SETBACK - nearest) * maxf(0, 1.0 - depth / 5.0)
 
 
 func extrude(plan: PackedVector2Array, bottom: float, top: float, color: Color) -> void:

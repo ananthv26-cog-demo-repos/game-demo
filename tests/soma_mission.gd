@@ -206,7 +206,45 @@ func test_spool(site: Node3D) -> void:
 		await walk_to(site,point)
 
 
+func test_south_approach() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
+	const START := Vector2(-2345.77,2740.09)
+	const END := Vector2(-2361.5,2548.9)
+	var blocks := Blocks.new()
+	blocks.build(world.data,world.data.footprints_in_cell(Vector2i(-10,10)))
+	var shell := blocks.shell(Blocks.material())
+	root.add_child(shell)
+	await physics_frame
+	var stream := Traffic.new(world)
+	for lane in [PackedVector2Array([START,END]),PackedVector2Array([END,START])]:
+		var car := Traffic.Driver.new()
+		stream._route(car,lane,0)
+		car.setup(1,Color.WHITE)
+		root.add_child(car)
+		car.place(world)
+		for tick in 1800:
+			if car.distance >= car.stop_line:
+				break
+			car.advance(world,1.0/60,10.0)
+		check(car.distance >= car.stop_line,"South approach coupe stopped at "+str(car.xz()))
+		car.free()
+	var along := START.direction_to(END)
+	var side := -along.orthogonal()
+	for station: int in [65,70,87,109,120,127,165]:
+		var center := START + along*station
+		var origin := Vector3(center.x,world.ground_height(center)+1,center.y)
+		var ray := PhysicsRayQueryParameters3D.create(origin,origin+Vector3(side.x,0,side.y)*7,1)
+		var hit := root.world_3d.direct_space_state.intersect_ray(ray)
+		check(hit.get("collider") == shell and origin.distance_to(hit.position) >= 6.0,
+			"Solid south frontage beyond two meters of sidewalk at "+str(station))
+	stream.free()
+	shell.free()
+
+
 func run() -> void:
+	if not world.data.osm and "walk" not in OS.get_cmdline_user_args():
+		await test_south_approach()
 	var spool := "walk" in OS.get_cmdline_user_args() and "spool" in OS.get_cmdline_user_args()
 	world.focus = SITES.Spool[0] if spool else SITES.Sixteenth[0]
 	root.add_child(world)
