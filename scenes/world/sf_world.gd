@@ -24,6 +24,7 @@ var _loading: Dictionary[String, String] = {}
 @onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
 var _twilight: Environment
 var _light_weights := Vector3.INF
+var _grass := preload("grass_steps.gd").new()
 
 
 func _ready() -> void:
@@ -77,10 +78,15 @@ func _update_lighting(_day: int, _minute: int) -> void:
 		Presets.twilight(_twilight, _sun, weights.x, weights.y, weights.z)
 
 
-func _process(_delta: float) -> void:
+func _exit_tree() -> void:
+	_grass.clear()
+
+
+func _process(delta: float) -> void:
 	if _traveling:
 		return
 	var player := target if is_instance_valid(target) else get_tree().get_first_node_in_group(&"player") as Node3D
+	_grass.advance(player, delta)
 	var vehicle: Node3D
 	if is_instance_valid(player):
 		vehicle = player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null

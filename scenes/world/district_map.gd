@@ -78,7 +78,7 @@ func _row(i: int) -> Rect2:
 
 
 func _activity_row(i: int) -> Rect2:
-	return Rect2(38, 662 + i * 90, PANEL - 76, 80)
+	return Rect2(38, 653 + i * 68, PANEL - 76, 62)
 
 
 func _travel_button() -> Rect2:
@@ -309,9 +309,9 @@ func _draw_sidebar() -> void:
 		var hovered: bool = _hover == world.data.districts.size() + i
 		draw_rect(box, Color(AMBER, 0.2 if pinned or hovered else 0.08))
 		draw_line(box.position, box.position + Vector2(0, box.size.y), AMBER, 4)
-		_marker(box.position + Vector2(28, 38), AMBER, 12 if pinned else 6)
-		_text(box.position + Vector2(53, 32), activity.get_meta("title"), 22)
-		_text(box.position + Vector2(53, 61), activity.get_meta("detail"), 18, AMBER)
+		_marker(box.position + Vector2(28, 31), AMBER, 12 if pinned else 6)
+		_text(box.position + Vector2(53, 26), activity.get_meta("title"), 22)
+		_text(box.position + Vector2(53, 51), activity.get_meta("detail"), 18, AMBER)
 	var y := size.y - 198
 	var clock: Node = world.clock
 	_text(Vector2(44, y), "%s   %02d:%02d" % [DAYS[clock.weekday], clock.minute / 60, clock.minute % 60], 22, CYAN)

@@ -20,21 +20,28 @@ const GUIDE := ["Cal", "guide", "steady", "Dez", "Watch the tide on West Beach."
 var locals: Array[Node] = []
 
 
+func _understory(mesh: Mesh) -> ShaderMaterial:
+	var source: StandardMaterial3D = mesh.surface_get_material(0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("bracken.gdshader")
+	material.set_shader_parameter("leaves", source.albedo_texture)
+	material.set_shader_parameter("relief", source.normal_texture)
+	material.set_shader_parameter("arm", source.roughness_texture)
+	return material
+
+
 func _ready() -> void:
 	super()
-	# The grove shares the fern atlas with tree crowns; don't relight the trees.
-	var source: StandardMaterial3D = meshes["Bracken"].surface_get_material(0)
-	var fern := ShaderMaterial.new()
-	fern.shader = preload("bracken.gdshader")
-	fern.set_shader_parameter("leaves", source.albedo_texture)
-	fern.set_shader_parameter("relief", source.normal_texture)
-	fern.set_shader_parameter("arm", source.roughness_texture)
+	var fern := _understory(meshes["Bracken"])
+	var grass := _understory(meshes["Grass"])
 	var plants := [meshes["Grass"], meshes["Oats"], meshes["Bracken"], meshes["Scrub"]]
 	for field in get_children():
 		if field is MultiMeshInstance3D and field.multimesh.mesh in plants:
 			field.layers |= UNDERSTORY
 			if field.multimesh.mesh == meshes["Bracken"]:
 				field.material_override = fern
+			elif field.multimesh.mesh == meshes["Grass"]:
+				field.material_override = grass
 	# Soft sky bounce under the cypresses, not a second sun on the city or fog.
 	var bounce := DirectionalLight3D.new()
 	bounce.name = "UnderstoryBounce"
@@ -70,7 +77,8 @@ func build() -> void:
 	for boat in $Launches.boats:
 		boat.get_node("Locator").visibility_range_end = 38
 	for z in [-864, -1024, -1144, -1244, -1320]:
-		var p := site(trail_x(z) + 3.6, z)
+		# At the crossing put the trail sign beyond the west sidewalk.
+		var p := site(trail_x(z) + (-11.0 if z == -1144 else 3.6), z)
 		place("Guide2" if z == -1320 else "Guide0", p)
 		solid(p + Vector3.UP * 1.24, Vector3(2.4, 2.5, 0.24))
 	place("Guide1", site(-6579, -1298), PI)
@@ -192,6 +200,9 @@ func _wild_oats() -> Mesh:
 
 func _plant() -> void:
 	meshes["Oats"] = _wild_oats()
+	var road: Curve2D
+	if not world.data.osm:
+		road = preload("res://scenes/world/crissy_drive.gd").approach(world)
 	var cover := preload("res://assets/city/cover.png").get_image()
 	for i in 14700:
 		var z := rng.randf_range(-1330, -811)
@@ -199,7 +210,10 @@ func _plant() -> void:
 		var offset := rng.randf_range(-1, 1)
 		offset *= 150 if i < 860 else 11
 		var p := site(x + offset, z)
-		if p.y < -0.1 or (p.z < -1268 and p.x > -6574 and p.x < -6520):
+		var point := Vector2(p.x, p.z)
+		if p.y < -0.1 or Rect2(-6598, -1316, 98, 58).has_point(point):
+			continue
+		if road and road.get_closest_point(point).distance_squared_to(point) < 9 * 9:
 			continue
 		if cover.get_pixel(int((p.x + 8192) / 2), int((p.z + 4096) / 2)).r > 0.14:
 			continue

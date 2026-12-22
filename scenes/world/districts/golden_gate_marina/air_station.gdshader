@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shaders/grass_steps.gdshaderinc"
 uniform sampler2D timber : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D grain : hint_normal;
 uniform sampler2D rough;
@@ -18,6 +19,7 @@ void vertex() {
 		vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
 		float gust = sin(dot(p.xz,vec2(.61,.33))-TIME*2.)+.4*sin(p.z*4.-TIME*3.7);
 		VERTEX.xz += max(VERTEX.y,0.)*VERTEX.y*.077*gust*vec2(1.,.36);
+		VERTEX = bend_grass(VERTEX, MODEL_MATRIX, .36);
 	}
 }
 

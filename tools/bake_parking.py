@@ -23,7 +23,7 @@ CITY = Path(__file__).resolve().parents[1] / "assets/city"
 UTM = Transformer.from_crs(4326, 26910, always_xy=True)
 CELL = 64
 # Keep the six free-roam EVs and their door landings clear.
-RESERVED = [(-6555, -1301), (-6521, -1237), (-4463.78, -1176.34),
+RESERVED = [(-6555, -1301), (-6505.2, -1285), (-4463.78, -1176.34),
             (-1337.82, -647.90), (-64, 73), (-2153.51, 3272.79)]
 # The ground shader paints the first 16 m red. Allow half a van plus jitter.
 SETBACK = 19.0
@@ -150,11 +150,11 @@ def bake(cache):
             if park(p, forward, rng):
                 # Extend narrow asphalt masks under both wheels, not the Jolt heightfield.
                 draw.line([tuple(q + (8192, 4096)) for q in points], 255, 13)
-    # West Beach has no surveyed curb in front of Breakwater. Back into the
-    # flat east pull-in, leaving the promenade, foot patrol and west EV exit open.
+    # The Breakwater access loop runs through the old east pull-in.
+    # Park parallel to the north curb, facing the westbound lane.
     rng = random.Random("WestBeach")
-    for x, vehicle in [(-6536, (0, 0)), (-6532, (1, 3))]:
-        if not park(np.array([x, -1305]), (0, 1), rng, vehicle=vehicle):
+    for x, vehicle in [(-6551, (0, 0)), (-6540, (1, 3))]:
+        if not park(np.array([x, -1310.8]), (-1, 0), rng, vehicle=vehicle):
             raise ValueError("West Beach pull-in obstructed")
     draw.rectangle([(x + 8192, z + 4096) for x, z in [(-6540, -1309), (-6529, -1299)]], 255)
 
