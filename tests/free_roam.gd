@@ -41,7 +41,9 @@ func _run() -> void:
 		await _bay()
 	if not failed:
 		_check_lighting()
-		_check_marina_parking()
+		_check_parking("Marina", Vector2(-4488.77, -1180.31), Vector2(-4342.2, -1204.78))
+		_check_parking("UnionStreet", Vector2(-1275.72, -653.72), Vector2(-1365.14, -638.78))
+		_check_parking("Mission", Vector2(-2088.45, 3271.94), Vector2(-2173.89, 3278.97))
 	paused = false
 	game.queue_free()
 	await process_frame
@@ -52,22 +54,27 @@ func _run() -> void:
 	quit(int(failed))
 
 
-func _check_marina_parking() -> void:
+func _check_parking(id: String, start: Vector2, end: Vector2) -> void:
 	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
 	var stream: Traffic = game.get_node("SFWorld/StreetTraffic")
-	var parked: Vector3 = game.get_node("Marina").position
-	var spot := Vector2(parked.x, parked.z)
-	for lane: PackedVector2Array in stream.exits[Vector2(-4488.77, -1180.31)]:
-		if lane[-1] != Vector2(-4342.2, -1204.78):
+	var car := game.get_node(id) as RigidBody3D
+	var spot := Vector2(car.position.x, car.position.z)
+	var direction := start.direction_to(end)
+	var along := direction.dot(spot - start)
+	# Allow a half-car beyond the 16 m red curbs at both ends.
+	_check(along >= 19 and start.distance_to(end) - along >= 19, id + " outside red curbs")
+	_check(direction.dot(-Vector2(car.basis.z.x, car.basis.z.z)) > 0.999, id + " faces traffic flow")
+	for lane: PackedVector2Array in stream.exits[start]:
+		if lane[-1] != end:
 			continue
 		var driver := Traffic.Driver.new()
 		stream._route(driver, lane, 0)
-		var clearance := spot.distance_to(driver.path.get_closest_point(spot))
+		var clearance := direction.cross(spot - driver.path.get_closest_point(spot))
 		driver.free()
 		# Both coupes need 2.1 m combined half-width, plus a passing gap.
-		_check(clearance > 2.6 and clearance < 4.0, "Marina EV beside eastbound traffic")
+		_check(clearance > 2.6 and clearance < 3.0, id + " beside the right lane")
 		return
-	_check(false, "Marina Boulevard eastbound lane present")
+	_check(false, id + " traffic lane present")
 
 
 func _check_lighting() -> void:
