@@ -1,7 +1,8 @@
 # Third-person shoreline test
 
 Run `godot --path . scenes/player/bay_test.tscn -- --tuning-lab`. The main photo scene is unchanged.
-WASD moves relative to the mouse orbit. Shift sprints or swims faster, Ctrl/C crouches,
+WASD moves relative to the view. Hold the left mouse button and drag to turn the camera.
+Shift sprints or swims faster, Ctrl/C crouches,
 Space jumps. V cycles follow, shoulder and wide. Hold B to look back. Esc releases the cursor;
 click to recapture in this test scene.
 

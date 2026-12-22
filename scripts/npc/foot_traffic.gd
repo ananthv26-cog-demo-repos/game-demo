@@ -3,8 +3,10 @@ extends Node3D
 
 const Walker := preload("pedestrian.gd")
 const Cast := preload("crowd.gd")
+enum CastPool { ALL, STREET, NIGHT }
 const LIMIT := 36
 const RANGE := 125.0
+const RAIL_GROUP_SPACING := 91.0
 const NAMES := ["Alex", "Ari", "Robin", "Sam", "Casey", "Quinn", "Kim", "Max",
 	"Sky", "Jay", "Ray", "Val", "Jules", "Lou", "Kai", "Rio", "Sydney", "Sid",
 	"Dev", "Cam", "Andi", "Noel", "Sammy", "Fin", "Bo", "Em", "Kitty", "Charlie",
@@ -18,6 +20,10 @@ const GREETINGS := [
 	["I can hear the foghorns from my apartment.", "You hear them too?"],
 	["The wind off the bay cuts right through this jacket.", "Stay warm."],
 	["Just catching up with a friend.", "See you around."],
+]
+const NIGHT_GREETINGS := [
+	["We come here after closing to watch the ships.", "Still watching the lights?"],
+	["The last band just wrapped. We're walking home.", "See you at the next show."],
 ]
 
 var _cells: Dictionary
@@ -63,11 +69,15 @@ func _plan(focus: Vector2) -> void:
 				var b := Vector2(row[2], row[3])
 				if Geometry2D.get_closest_point_to_segment(focus, a, b).distance_to(focus) <= RANGE:
 					_block(focus, a, b, int(row[4]), row[5])
+	var night: bool = world.clock.night_fraction() >= 0.5
+	for walk: Path3D in get_tree().get_nodes_in_group(&"elevated_walk"):
+		_elevated_walk(focus, walk, night)
 	for portal in get_tree().get_nodes_in_group(&"enterable_interior"):
 		if not portal is Node3D or not portal.is_visible_in_tree():
 			continue
 		for sign_x in [-1, 1]:
-			var pos: Vector3 = portal.to_global(Vector3(2.85 + 0.58 * sign_x, 0, 1.45))
+			# Leave room for the storefront planters and each friend's clearance capsule.
+			var pos: Vector3 = portal.to_global(Vector3(2.85 + 0.58 * sign_x, 0, 1.85))
 			var front: Vector3 = portal.global_basis.x * -sign_x + portal.global_basis.z * 0.18
 			var start := Vector2(pos.x, pos.z)
 			_offer(focus, hash(start), PackedVector2Array([start, start + Vector2(front.x, front.z)]),
@@ -82,6 +92,14 @@ func _plan(focus: Vector2) -> void:
 		if distance > RANGE + 28 or p.y < -8 or (person.portal and not person.portal.get_ref()):
 			_remove(id)
 			continue
+		if not night and person.role == "night_visitor":
+			# Leave the railing at dawn, then retire the group before the daytime shift.
+			if world.clock.daylight_fraction() > 0 and person.state == Walker.State.ROUTINE:
+				_remove(id)
+				continue
+			if person.portal:
+				person.portal = null
+				person.path.reverse()
 		person.check_pavement()
 		person.pose_interval = 0.0 if distance < 22 else 0.06 if distance < 50 else 0.11
 		if distance > farthest:
@@ -99,7 +117,39 @@ func _remove(id: int) -> void:
 	_active.erase(id)
 
 
-func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool) -> void:
+func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
+	var distance := 0.0
+	for i in range(walk.curve.point_count - 1, 0, -1):
+		var start := walk.to_global(walk.curve.get_point_position(i - 1))
+		var end := walk.to_global(walk.curve.get_point_position(i))
+		var a := Vector2(start.x, start.z)
+		var b := Vector2(end.x, end.z)
+		var length := a.distance_to(b)
+		var meters := fposmod(7.0 - distance, RAIL_GROUP_SPACING)
+		distance += length
+		if Geometry2D.get_closest_point_to_segment(focus, a, b).distance_to(focus) > RANGE:
+			continue
+		var along := a.direction_to(b)
+		var rail := along.orthogonal()
+		var grade := Vector2(start.y, end.y)
+		_block(focus, a - rail * 0.34, b - rail * 0.34, 22, false, grade)
+		# After dark, friends stop at the outer railing, clear of both walking lanes.
+		if not night:
+			continue
+		while meters < length:
+			var middle := b - along * meters + rail * 1.04
+			var height := lerpf(end.y, start.y, meters / length)
+			for sign_z: int in [-1, 1]:
+				var pos := middle + along * (sign_z * 0.65)
+				var path := PackedVector2Array([a, b])
+				if sign_z > 0:
+					path.reverse()
+				_offer(focus, hash(pos), path, pos, height, weakref(walk), false, CastPool.NIGHT)
+			meters += RAIL_GROUP_SPACING
+
+
+func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
+		grade := Vector2.INF) -> void:
 	if spacing == 0:
 		var leg := (b - a).orthogonal().normalized() * -9
 		var path := PackedVector2Array([a + leg, a, b, b + leg])
@@ -117,11 +167,13 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool) ->
 		if not forwards:
 			path.reverse()
 		var fraction := (i + 0.25 + (id % 51) / 100.0) / count
-		_offer(focus, id, path, a.lerp(b, fraction) + offset, INF, null, wide)
+		var height := INF if grade == Vector2.INF else lerpf(grade.x, grade.y, fraction)
+		var pool := CastPool.ALL if grade == Vector2.INF else CastPool.STREET
+		_offer(focus, id, path, a.lerp(b, fraction) + offset, height, null, wide, pool)
 
 
 func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
-		height := INF, portal: WeakRef = null, wide := false) -> void:
+		height := INF, portal: WeakRef = null, wide := false, pool := CastPool.ALL) -> void:
 	var distance := focus.distance_to(start)
 	if _active.has(id) or distance > RANGE or distance < 1.4:
 		return
@@ -130,7 +182,7 @@ func _offer(focus: Vector2, id: int, path: PackedVector2Array, start: Vector2,
 		if height < -1.0:
 			return
 	_queue.append({"distance": distance, "id": id, "path": path, "start": start,
-			"height": height, "portal": portal, "wide": wide})
+			"height": height, "portal": portal, "wide": wide, "pool": pool})
 
 
 func _spawn(slot: Dictionary) -> void:
@@ -166,12 +218,16 @@ func _spawn(slot: Dictionary) -> void:
 		person.model_index = _memory[id][1]
 		index = _memory[id][2]
 	else:
-		person.model_index = _choose_model(pos, id)
+		person.model_index = _choose_model(pos, id, slot.pool)
 	while has_node(NAMES[index]):
 		index = (index + 1) % NAMES.size()
 	var voice: String = ["steady", "restless", "bold", "wary"][id % 4]
 	var line: Array = GREETINGS[-1 if person.portal else id % (GREETINGS.size() - 1)]
-	person.configure([NAMES[index], "local", voice, _models[person.model_index][3]] + line)
+	var role := "local"
+	if slot.pool == CastPool.NIGHT:
+		role = "night_visitor"
+		line = NIGHT_GREETINGS[id % NIGHT_GREETINGS.size()]
+	person.configure([NAMES[index], role, voice, _models[person.model_index][3]] + line)
 	if slot.wide and (id >> 8) % 8 == 0:
 		person.add_to_group(&"dog_walker")
 	add_child(person)
@@ -179,7 +235,7 @@ func _spawn(slot: Dictionary) -> void:
 	_active[id] = person
 
 
-func _choose_model(pos: Vector3, id: int) -> int:
+func _choose_model(pos: Vector3, id: int, pool: CastPool) -> int:
 	# Keep the same face out of adjacent doorways and opposite crossing lanes.
 	var gaps: Array[float] = []
 	gaps.resize(_models.size())
@@ -187,8 +243,10 @@ func _choose_model(pos: Vector3, id: int) -> int:
 	for person: Walker in _active.values():
 		var i := person.model_index
 		gaps[i] = minf(gaps[i], pos.distance_to(person.global_position))
-	var choice := id % gaps.size()
-	for i in gaps.size():
+	var first := Cast.STREET.size() if pool == CastPool.NIGHT else 0
+	var end := Cast.STREET.size() if pool == CastPool.STREET else gaps.size()
+	var choice := first + id % (end - first)
+	for i in range(first, end):
 		if gaps[i] > gaps[choice]:
 			choice = i
 	return choice
