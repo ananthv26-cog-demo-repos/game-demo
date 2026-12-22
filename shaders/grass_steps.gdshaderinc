@@ -12,11 +12,11 @@ vec3 grass_pressure(vec3 p, float reach) {
 			continue;
 		}
 		vec4 axis = grass_axes[i];
-		vec2 local = vec2(dot(d.xz, axis.xy), dot(d.xz, axis.zw));
-		vec2 uv = local / (vec2(.255, .155) + reach);
+		vec2 shoe = vec2(dot(d.xz, axis.xy), dot(d.xz, axis.zw));
+		vec2 uv = shoe / (vec2(.255, .155) + reach);
 		float pressure = smoothstep(0., 1., sole.w) * (1. - smoothstep(.14, 1., dot(uv, uv)));
 		if (pressure > result.z) {
-			vec2 push = axis.xy * .18 + axis.zw * local.y;
+			vec2 push = axis.xy * .18 + axis.zw * shoe.y;
 			result = vec3(normalize(push), pressure);
 		}
 	}

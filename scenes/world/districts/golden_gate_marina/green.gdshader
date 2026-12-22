@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/grass_steps.gdshaderinc"
 
 uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_n : hint_normal;
@@ -6,6 +7,11 @@ uniform sampler2D meadow_arm;
 uniform sampler2D sand : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D sand_n : hint_normal;
 uniform sampler2D sand_arm;
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz;
+}
 
 // The two boulevard crossings flare to different widths. Follow the surveyed
 // north curb rather than leaving a straight strip of ground behind the ramps.
@@ -54,6 +60,7 @@ void fragment() {
 	}
 	ALBEDO = mix(grass, fines, trail) * (0.68 + 1.4 * grain);
 	NORMAL_MAP = mix(texture(meadow_n, turf).rgb, texture(sand_n, st).rgb, trail);
+	press_turf(world, 1. - trail, ALBEDO, NORMAL_MAP);
 	vec3 arm = mix(texture(meadow_arm, turf).rgb, texture(sand_arm, st).rgb, trail);
 	AO = arm.r;
 	ROUGHNESS = arm.g;
