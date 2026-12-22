@@ -807,6 +807,9 @@ func _test_stop_offsets(stream: Traffic) -> void:
 
 
 func _test_traffic() -> void:
+	for kind in 2:
+		_test_tires(kind, Vector2(-2175.438, 3282.698), Vector2(0.082, 0.997))
+		_test_tires(kind, Vector2(-2160.242, 3275.991), Vector2(-0.997, 0.082))
 	world.focus = Vector2(-2379.98, -147.56) # Polk & Broadway
 	await physics_frame
 	await physics_frame
@@ -835,9 +838,18 @@ func _test_traffic() -> void:
 	var tilted := false
 	for car in stream.cars:
 		_check(car.collision_layer == 8 and car.xz().distance_to(world.focus) < 245, "local NPC")
-		_check(absf(car.position.y - world.ground_height(car.xz())) < 0.05, "wheel contact on grade")
+		_check(absf(car.position.y - world.ground_height(car.xz()) - 0.035) < 0.001, "collider datum on grade")
 		tilted = tilted or absf(car.basis.z.y) > 0.08
 	_check(tilted, "drivers pitch with the hill")
+	_check(await _wait_for_district("north_beach_russian_hill/Neighborhood/_hyde"), "Hyde deck loaded")
+	_check(await _wait_for_district("north_beach_russian_hill/Neighborhood/_lombard"), "Lombard deck loaded")
+	var hill := Vector2(-2203.418, -863.347)
+	_check(world.data.pavement_height(hill) > world.ground_height(hill) + 0.04, "raised asphalt at Hyde")
+	_test_hyde_deck(hill)
+	for kind in 2:
+		_test_tires(kind, hill, Vector2(0.163578, 0.98653))
+		_test_tires(kind, Vector2(-2208.11, -815.839), Vector2(0.987, -0.16))
+		_test_tires(kind, Vector2(-2193.46, -802.97), Vector2(0.164, 0.986))
 	world.focus = Vector2(-2281.14, 447.33) # California & Polk
 	for i in 3:
 		await physics_frame
@@ -901,6 +913,79 @@ func _test_market_boulevard() -> void:
 					and coverage.call(paint, junction + side * 12, across) == 0
 					and coverage.call(paint, junction + side * 14, across) == 0,
 					"no raised geometry over asphalt crossing at %s, offset %s" % [junction, across])
+
+
+func _test_hyde_deck(hill: Vector2) -> void:
+	var zone := world.get_node("Districts/north_beach_russian_hill/Neighborhood/_hyde")
+	var samples := 0
+	for road in zone.get_children():
+		if not road is MeshInstance3D or not road.material_override is ShaderMaterial:
+			continue
+		if not road.material_override.get_shader_parameter("cable"):
+			continue
+		for vertex: Vector3 in road.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var point := Vector2(vertex.x, vertex.z)
+			if point.distance_to(hill) < 3:
+				_check(absf(world.data.pavement_height(point) - vertex.y) < 0.001, "Hyde mesh vertex height")
+				samples += 1
+	_check(samples > 0, "sampled the installed Hyde cable deck")
+
+
+func _test_tires(kind: int, center: Vector2, heading: Vector2) -> void:
+	var focus := world.focus
+	world.focus = center
+	var car := Traffic.Driver.new()
+	car.setup(kind, Color.WHITE)
+	world.add_child(car)
+	car.path = Curve2D.new()
+	car.path.add_point(center - heading * 12)
+	car.path.add_point(center + heading * 12)
+	car.distance = car.path.get_baked_length() * 0.5
+	car.place(world)
+	var tread: Array[PackedVector3Array] = []
+	for node in car.visuals.wheels:
+		var wheel := node as MeshInstance3D
+		var vertices := PackedVector3Array()
+		for s in wheel.mesh.get_surface_count():
+			vertices.append_array(wheel.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+		tread.append(vertices)
+	for travel in [0.0, 0.61, 2.38]:
+		for i in 4:
+			car.visuals.pose(i, 0, 0, car.wheel_heights[i])
+		car.distance = 12 + travel
+		car.place(world)
+		_check_tread_gaps(car, tread, kind, center, travel, false)
+		var previous := car.transform
+		previous.origin += previous.basis.z * 0.5
+		previous.basis = previous.basis * Basis(Vector3.UP, 0.09 if travel < 1 else -0.09)
+		car.visuals.travel(previous, car.transform)
+		var rolled := car.visuals.wheels[0].basis
+		car._fit_model(world)
+		_check(absf(rolled.z.y) > 0.1 and car.visuals.wheels[0].basis.is_equal_approx(rolled),
+			"tread fit retains wheel spin")
+		for i in 4:
+			var caliper := car.visuals.calipers[i]
+			if caliper:
+				_check(is_equal_approx(caliper.position.y, car.visuals.wheels[i].position.y)
+					and caliper.basis.y.is_equal_approx(Vector3.UP), "caliper follows height without rolling")
+		_check(absf(car.visuals.wheels[0].basis.x.z) > 0.1 and
+			car.visuals.wheels[2].basis.x.is_equal_approx(Vector3.RIGHT),
+			"tread fit retains front-only steering")
+		_check_tread_gaps(car, tread, kind, center, travel, true)
+	car.free()
+	world.focus = focus
+
+
+func _check_tread_gaps(car: Traffic.Driver, tread: Array[PackedVector3Array], kind: int,
+		center: Vector2, travel: float, steered: bool) -> void:
+	for i in 4:
+		var gap := INF
+		var pose := car.visuals.wheels[i].global_transform
+		for p in tread[i]:
+			var q := pose * p
+			gap = minf(gap, q.y - world.data.pavement_height(Vector2(q.x, q.z)))
+		_check(absf(gap) < 0.001, "model %d at %s + %.2f m, steered=%s, wheel %d: tire gap %.4f m"
+			% [kind, center, travel, steered, i, gap])
 
 
 func _test_downtown_clearance() -> bool:

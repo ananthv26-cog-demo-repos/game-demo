@@ -246,6 +246,8 @@ func _bridge_traffic(span: Node3D) -> void:
 					moving[int(car.direction > 0)] = true
 				var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.1, at + Vector3.DOWN * 0.15, 1)
 				_check(not space.intersect_ray(ray).is_empty(), "Car follows deck at %s" % at)
+				var deck: Vector3 = car.elevated_path.sample_baked(car.distance)
+				_check(car.model.global_position.distance_to(deck) < 0.005, "Car model stays on bridge deck")
 			_check(moving.all(func(ok): return ok), "Two-way traffic at %s at %d:00" % [site, hour])
 		_check(not traffic.lamps.front().visible, "Daylight turns off bridge lamps")
 		if site.z > 0:

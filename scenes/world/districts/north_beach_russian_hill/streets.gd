@@ -5,7 +5,7 @@ const TOP := Vector2(-2194.49, -819.92)
 const BASE := Vector2(-2049.57, -843.73)
 const HYDE := Vector2(-0.163578, -0.98653)
 const EAST := Vector2(-HYDE.y, HYDE.x)
-const ASPHALT_HALF_WIDTH := 5.65
+const ASPHALT_HALF_WIDTH := CityData.ASPHALT_HALF_WIDTH
 const ASPHALT_DIFF := preload("res://assets/textures/asphalt/diff.jpg")
 const ASPHALT_NOR := preload("res://assets/textures/asphalt/nor_gl.png")
 const ASPHALT_ARM := preload("res://assets/textures/asphalt/arm.jpg")
@@ -77,6 +77,8 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 	var steps := ceili((length - start) / (0.55 if brick else 2.0))
 	var width := 4
 	var stride := 2 * width + 1
+	# Save the regular grid before SurfaceTool reorders vertices for normals.
+	var heights := PackedFloat32Array()
 	for i in steps + 1:
 		var s := lerpf(start, length, float(i) / steps)
 		var entry := s - start
@@ -110,13 +112,15 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 				if abs(x) == 4:
 					point.y -= 1.4
 			surface.set_uv(Vector2(x, s))
-			var lift := 0.025 if brick else lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(x)))
+			var lift := 0.025 if brick else CityData.asphalt_lift(x)
 			if brick:
 				# The asphalt uses terrain collision. Keep the anti-flicker offset
 				# visual only at the joint, then blend into the raised deck.
 				var bias := lift * (1.0 - smoothstep(0, 4, entry))
 				surface.set_uv2(Vector2(bias, 0))
 				lift -= bias
+			else:
+				heights.append(point.y + lift)
 			surface.add_vertex(point + Vector3.UP * lift)
 			if i > 0 and j > 0:
 				var k := i * stride + j
@@ -129,6 +133,8 @@ func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
 	var road_data := {"deck": surface.commit_to_arrays()}
 	if brick:
 		road_data["curbs"] = _curb_arrays(edges, (length - start) / steps)
+	elif curve.point_count == 2:
+		road_data["strip"] = CityData.AsphaltStrip.new(curve.get_point_position(0), curve.get_point_position(1), stride, heights)
 	return road_data
 
 
@@ -168,6 +174,10 @@ func road_install(parent: Node3D, road_data: Dictionary, brick := false, cable :
 	if brick:
 		road_mesh.create_trimesh_collision()
 		_install_curbs(parent, road_data["curbs"])
+	elif road_data.has("strip"):
+		var strip: CityData.AsphaltStrip = road_data["strip"]
+		data.asphalt_strips.append(strip)
+		road_mesh.tree_exiting.connect(func(): data.asphalt_strips.erase(strip))
 
 
 # Keep the tires on the raised deck. Without a lip, the chassis can balance
