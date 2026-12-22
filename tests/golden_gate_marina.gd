@@ -31,6 +31,7 @@ func _run() -> void:
 	if span:
 		await physics_frame
 		_crossing(span)
+		_test_steel(span)
 		await _walk_onto_bridge()
 	if park:
 		_test_grass(park)
@@ -330,6 +331,32 @@ func _street_faces(mesh: Mesh) -> PackedVector3Array:
 		if maxf(faces[i].y, maxf(faces[i + 1].y, faces[i + 2].y)) < 3.2:
 			result.append_array(faces.slice(i, i + 3))
 	return result
+
+
+func _test_steel(span: Node3D) -> void:
+	var towers := span.find_children("Fasteners", "MeshInstance3D", true, false)
+	_check(towers.size() == 4, "Both faces of both towers have close hardware")
+	for part: MeshInstance3D in towers:
+		var frame := part.get_parent().get_node("Girders") as MeshInstance3D
+		_check(part.material_override is ShaderMaterial and part.material_override == frame.material_override,
+				"Shared steel finish on hardware and girders")
+		_check(part.visibility_range_end > 0 and part.visibility_range_end < frame.visibility_range_end,
+				"Drop fine joinery before the tower silhouette")
+	var lights: Array = span.get("uplights")
+	_check(lights.size() >= 8, "Tower uplights present")
+	var day: int = world.clock.weekday
+	var minute: int = world.clock.minute
+	world.clock.set_time(day, 22 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(finish.get_shader_parameter("night") > 0, "Night grade covers both steel finishes")
+	for light: SpotLight3D in lights:
+		_check(light.visible and light.light_energy > 0, "Illuminate tower steel at night")
+	world.clock.set_time(day, 12 * 60)
+	for finish: ShaderMaterial in [span.get("steel"), span.get("joinery")]:
+		_check(is_zero_approx(finish.get_shader_parameter("night")), "Daytime paint stays ungraded")
+	for light: SpotLight3D in lights:
+		_check(not light.visible, "No tower lights in daytime")
+	world.clock.set_time(day, minute)
 
 
 func _crossing(span: Node3D) -> void:
