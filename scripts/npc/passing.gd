@@ -8,6 +8,7 @@ var _nearby := PhysicsShapeQueryParameters3D.new()
 var _next_scan := 0
 var _desired := 0.0
 var _side := 0.0
+var _target := RID()
 var _waiting := false
 var _curb := Plane()
 var glance := 0.0
@@ -47,6 +48,7 @@ func steer(body: CharacterBody3D, offset: Vector3, speed: float) -> Vector3:
 	var tick := Engine.get_physics_frames()
 	if tick >= _next_scan:
 		if tick > _next_scan:
+			_target = RID()
 			_side = 0.0
 			glance = 0.0
 		_waiting = false
@@ -85,6 +87,7 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		closest = ahead
 		target = other.get_rid()
 	if not target.is_valid():
+		_target = RID()
 		return 0.0
 	# Sweep the actual body above the pavement, ignoring only the person we're passing.
 	var sweep := PhysicsShapeQueryParameters3D.new()
@@ -94,10 +97,11 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	sweep.transform.origin.y += 0.35
 	sweep.collision_mask = body.collision_mask
 	sweep.exclude = [body.get_rid(), target]
-	# Keep right head-on, but commit to the open side once we've started.
+	# Commit to a side for one person, not the next person in the crowd.
 	var preferred := -1.0 if across > 0.08 else 1.0
-	if absf(_side) > 0.05:
-		preferred = signf(_side)
+	if target == _target and absf(_desired) > 0.05:
+		preferred = signf(_desired)
+	_target = target
 	for side: float in [preferred, -preferred]:
 		# Let the approaching walker take the open lane rather than both moving into it.
 		if oncoming and side != preferred:
