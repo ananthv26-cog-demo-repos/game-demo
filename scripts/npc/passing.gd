@@ -113,8 +113,14 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 			var tangent := asin(minf(1.0, SPACE / distance_to_person))
 			angle = side * minf(1.45, tangent + atan2(absf(across), closest))
 		var step := forward * minf(closest, 1.0) + right * clampf(shift, -0.55, 0.55)
-		if _clear(space, origin, step, sweep):
-			return angle
+		if not _clear(space, origin, step, sweep):
+			continue
+		# A tight turn can cut across a corner inside the wider lane probe.
+		if absf(angle) > forward.angle_to(step):
+			var turn := forward * cos(angle) + right * sin(angle)
+			if not _clear(space, origin, turn * step.length(), sweep):
+				continue
+		return angle
 	# Approach the gap before yielding so a narrow stretch can open up.
 	_waiting = closest < 1.95 and absf(across) < (0.65 if oncoming else 0.78)
 	return 0.0

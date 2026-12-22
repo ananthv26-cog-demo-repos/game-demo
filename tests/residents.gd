@@ -255,6 +255,12 @@ func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
 	wall.free()
 	# An off-center player still leaves room inland, but requires a tighter turn.
 	player.position.z = -0.45
+	var corner := _box(world, walker.position + Vector3(0.85, 1, -1), Vector3(0.3, 2, 0.2))
+	var held := walker.position
+	for tick in 25:
+		await physics_frame
+	_check(walker.position.distance_to(held) < 0.01, "tight turn checks the projecting wall corner")
+	corner.free()
 	var inside := false
 	for tick in 290:
 		await physics_frame
