@@ -2,6 +2,7 @@ extends Node3D
 
 const CityData := preload("res://scenes/world/city_data.gd")
 const Blocks := preload("blocks.gd")
+const Fronts := preload("mission_fronts.gd")
 const SITES := {
 	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
 	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
@@ -39,8 +40,15 @@ func _process(_delta: float) -> void:
 	var focus: Vector2 = world.focus
 	var center := Vector2i((focus / CityData.CELL).floor())
 	if center != _center:
+		var jumped := _distance(center) > 1
 		_center = center
 		_pending.clear()
+		# A teleport drops the old area at once; driving frees it one block per frame.
+		if jumped:
+			for key in _cells.keys():
+				_retire_cell()
+			if not _cells.has(_working):
+				_steps.clear()
 		for x in range(-2,3):
 			for y in range(-2,3):
 				var cell := center + Vector2i(x,y)
@@ -81,6 +89,8 @@ func _stream_cell() -> void:
 			_cells[_working] = block
 			add_child(block)
 			_steps = _builder.steps(block, _working, facade, finish)
+			if _working == Fronts.CELL:
+				_steps.append(func(): block.add_child(Fronts.new(world, SITES.Sixteenth)))
 		if _distance(_working) > 1:
 			return
 	if not _steps.is_empty():
@@ -95,6 +105,8 @@ func _stream_cell() -> void:
 	_working = _pending.pop_back()
 	# CityData shares a file cursor: only the main thread may read the index.
 	var lots: Array = world.data.footprints_in_cell(_working)
+	if _working == Fronts.CELL:
+		lots = lots.filter(func(lot): return lot.id not in Fronts.LOTS)
 	_builder = Blocks.new()
 	_job = WorkerThreadPool.add_task(_builder.bake.bind(world.data, lots))
 
