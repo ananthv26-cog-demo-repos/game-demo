@@ -325,7 +325,7 @@ func _test_route(atlas: Control) -> void:
 	_check(world.pinned_activity() == "Chispa", "activity row selects a named destination")
 	var pin := world.waypoint
 	var start := Streets.TOP - Streets.EAST * 15
-	var route := Route.new(world.get_node("StreetTraffic").exits)
+	var route := Route.new(world.get_node("StreetTraffic").exits, world.data)
 	route.update(start, pin, false, Streets.EAST, 0.1)
 	_check(route.remaining > start.distance_to(pin) and route.remaining < 5000, "walk distance follows streets")
 	route.update(start, pin, true, Streets.EAST, 0.1)
@@ -351,6 +351,24 @@ func _test_route(atlas: Control) -> void:
 	var south := Vector2(-east.y, east.x)
 	var stop := mission + east * 24.5
 	_check(route.path[-1].distance_to(stop) < 0.1, "driving endpoint stays clear of the red curb")
+	route.update(Vector2(-2079.2, 3255), pin, false, Vector2.UP, 0.1)
+	_check(route.remaining < 110 and route.course.y > 0.9 and route.turn_distance < 17
+			and route.path.has(Vector2(-2088.45, 3271.94)), "walk back to 16th via its short crossing")
+	route.update(Vector2(-2077.95, 3271.07), pin, false, -east, 0.1)
+	_check(route.course.dot(-east) > 0.99 and route.remaining < 92, "straight west to Chispa")
+	var steady := true
+	for z in range(2650, 2770):
+		route.update(Vector2(-2226 + (z - 2650) * 0.08, z), pin, true, south, 0.1)
+		steady = steady and route.course.dot(south) > 0.7 and route.turn_distance > 450 \
+				and route.remaining < 680 and route.rerouted == 0
+	_check(steady, "stay south through the split SoMa junction without a left/right reversal")
+	for z in range(3240, 3286):
+		route.update(Vector2(-2180.8 + (z - 3279) * 0.08, z), pin, true, south, 0.1)
+		steady = steady and route.remaining < 70 and not route.path.is_empty() \
+				and route.course.dot(south) > -0.1 and route.turn <= 0
+	_check(steady, "keep the left onto 16th from the outer edge of Mission")
+	route.update(mission + east * 6 + south * 4, pin, true, east, 0.1)
+	_check(route.course.dot(east) > 0.99 and route.remaining < 20, "continue to the curb rather than U-turn")
 	route.update(Vector2(-2149.657, 3286.083), pin, true, -east, 0.1)
 	_check(not route.final_leg and route.remaining == INF, "no exit prompt on the Luna sidewalk")
 	route.update(mission + east * 15 + south * 4.65, pin, true, east, 0.1)

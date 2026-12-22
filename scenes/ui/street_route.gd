@@ -4,6 +4,7 @@ extends RefCounted
 
 const SIDEWALK := 13.0
 const CURB := 6.5
+const CityData := preload("res://scenes/world/city_data.gd")
 # The marked curb is red for the first 16 m (ground.gdshader). Leave
 # room for the full EV and a few metres of stopping error either way.
 const STOP_MARGIN := 19.0
@@ -32,11 +33,12 @@ var _car := AStar2D.new()
 var _walk := AStar2D.new()
 var _ids: Dictionary[Vector2, int] = {}
 var _segments: Array[PackedVector2Array] = []
+var _turns: Dictionary[Vector2, float] = {}
 var _last_search := Vector2.INF
 var _end := PackedVector2Array()
 
 
-func _init(exits: Dictionary) -> void:
+func _init(exits: Dictionary, city: CityData) -> void:
 	for lanes: Array in exits.values():
 		for lane: PackedVector2Array in lanes:
 			for i in range(1, lane.size()):
@@ -48,6 +50,23 @@ func _init(exits: Dictionary) -> void:
 				if not _walk.are_points_connected(a, b):
 					_walk.connect_points(a, b)
 					_segments.append(PackedVector2Array([lane[i - 1], lane[i]]))
+	# Traffic omits short links to fit NPC turn radii. Pedestrians can
+	# still cross those surveyed gaps between two known surface streets.
+	for road in city.roads_in(CityData.FRAME):
+		if road.size() != 2 or not _ids.has(road[0]) or not _ids.has(road[1]):
+			continue
+		var a := _ids[road[0]]
+		var b := _ids[road[1]]
+		var length := road[0].distance_to(road[1])
+		if length > 23 or a == b or _walk.are_points_connected(a, b):
+			continue
+		var dry := true
+		for step in range(0, ceili(length), 2):
+			if city.height_at(road[0].move_toward(road[1], step)) <= -2:
+				dry = false
+				break
+		if dry:
+			_walk.connect_points(a, b)
 
 
 func _id(point: Vector2) -> int:
@@ -59,11 +78,15 @@ func _id(point: Vector2) -> int:
 	return _ids[point]
 
 
-func _nearest(point: Vector2, best: float) -> PackedVector2Array:
+func _nearest(point: Vector2, best: float, heading := Vector2.ZERO) -> PackedVector2Array:
 	var result := PackedVector2Array()
 	for edge in _segments:
 		var p := Geometry2D.get_closest_point_to_segment(point, edge[0], edge[1])
 		var distance := point.distance_to(p)
+		if not heading.is_zero_approx() and distance < best:
+			# Do not snap to crossing traffic while entering an intersection.
+			var alignment := absf(heading.dot(edge[0].direction_to(edge[1])))
+			distance += (1.0 - alignment) * 9.0
 		if distance < best:
 			best = distance
 			result = [edge[0], edge[1], p]
@@ -71,7 +94,7 @@ func _nearest(point: Vector2, best: float) -> PackedVector2Array:
 
 
 func _plan(origin: Vector2, forward: Vector2) -> PackedVector2Array:
-	var start := _nearest(origin, CURB if driving else SIDEWALK)
+	var start := _nearest(origin, SIDEWALK if not driving else 9.0, forward if driving else Vector2.ZERO)
 	var end := _end
 	if start.is_empty() or end.is_empty():
 		return []
@@ -169,29 +192,25 @@ func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: f
 			course = origin.direction_to(pin)
 		return
 	if changed or (path.is_empty() and origin.distance_to(_last_search) > 2.0) or (
-			not path.is_empty() and not _advance(origin)):
+			not path.is_empty() and not _advance(origin, forward)):
 		if not changed and _last_search.is_finite():
 			rerouted = 3.0
 		_last_search = origin
 		path = _plan(origin, forward)
+		_find_turns()
 		if not path.is_empty():
-			_advance(origin)
+			_advance(origin, forward)
 	if path.is_empty():
 		remaining = INF
 		return
 	remaining = 0.0
 	for i in range(1, path.size()):
-		var direction := path[i - 1].direction_to(path[i])
-		if i == 1:
-			course = direction
+		if turn == 0 and remaining < 28:
+			course = path[0].direction_to(path[i - 1].move_toward(path[i], 28 - remaining))
 		remaining += path[i - 1].distance_to(path[i])
-		if turn == 0 and i + 1 < path.size():
-			var angle := direction.angle_to(path[i].direction_to(path[i + 1]))
-			# Split carriageways jog around islands. Keep the polyline but
-			# don't announce every short deflection as a side street.
-			if absf(angle) > deg_to_rad(42) and _is_turn(i):
-				turn = angle
-				turn_distance = remaining
+		if turn == 0 and _turns.has(path[i]):
+			turn = _turns[path[i]]
+			turn_distance = remaining
 	if not car:
 		remaining += path[-1].distance_to(pin)
 		if course.is_zero_approx():
@@ -199,26 +218,39 @@ func update(origin: Vector2, pin: Vector2, car: bool, forward: Vector2, delta: f
 			remaining = origin.distance_to(pin)
 
 
-func _is_turn(i: int) -> bool:
-	var before := i - 1
-	var after := i + 1
-	while before > 0 and path[before].distance_to(path[i]) < 22:
-		before -= 1
-	while after < path.size() - 1 and path[after].distance_to(path[i]) < 22:
-		after += 1
-	var incoming := path[before].direction_to(path[i])
-	return absf(incoming.angle_to(path[i].direction_to(path[after]))) > deg_to_rad(35)
+func _find_turns() -> void:
+	# Classify once, before trimming the approach. Across a split junction
+	# compare the streets entering and leaving it, not the island's zigzag.
+	_turns.clear()
+	for i in range(1, path.size() - 1):
+		var incoming := path[i - 1].direction_to(path[i])
+		var outgoing := path[i].direction_to(path[i + 1])
+		var angle := incoming.angle_to(outgoing)
+		if absf(angle) <= deg_to_rad(42):
+			continue
+		if i >= 2 and path[i - 1].distance_to(path[i]) < 30:
+			incoming = path[i - 2].direction_to(path[i - 1])
+		if i + 2 < path.size() and path[i + 1].distance_to(path[i]) < 30:
+			outgoing = path[i + 1].direction_to(path[i + 2])
+		if absf(incoming.angle_to(outgoing)) > deg_to_rad(35):
+			_turns[path[i]] = angle
 
 
 ## Trim only the local prefix so passing a parallel street never skips a block.
-func _advance(origin: Vector2) -> bool:
-	var best := CURB if driving else SIDEWALK
+func _advance(origin: Vector2, forward: Vector2) -> bool:
+	var best := SIDEWALK
 	var first := -1
 	var closest := Vector2.ZERO
 	var distance := 0.0
 	for i in range(1, path.size()):
 		var p := Geometry2D.get_closest_point_to_segment(origin, path[i - 1], path[i])
-		if origin.distance_to(p) < best:
+		var offset := origin.distance_to(p)
+		var axis := path[i - 1].direction_to(path[i])
+		# Allow lateral drift through wide junctions, but still reroute
+		# past the far curb of a missed turn.
+		var alongside := axis.dot(forward) > 0.5 and axis.dot(origin - path[i]) < CURB
+		var entering := axis.dot(origin - path[i - 1]) < 0 and absf(axis.cross(origin - p)) < CURB
+		if offset < best and (not driving or offset < CURB or alongside or entering):
 			best = origin.distance_to(p)
 			first = i - 1
 			closest = p

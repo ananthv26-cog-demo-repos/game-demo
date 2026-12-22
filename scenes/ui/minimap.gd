@@ -37,7 +37,7 @@ func track(world: Node, actor: Node3D, driving: bool, delta: float) -> void:
 		waypoint = pin
 		activity = world.pinned_activity() if world and world.has_method("pinned_activity") else ""
 		if not activity.is_empty() and not route and world.has_node("StreetTraffic"):
-			route = StreetRoute.new(world.get_node("StreetTraffic").exits)
+			route = StreetRoute.new(world.get_node("StreetTraffic").exits, world.data)
 	var radius := 300.0 if driving else 160.0
 	if route:
 		var on_land: bool = actor is RigidBody3D if driving else not (actor.has_method("is_swimming") and actor.is_swimming())
