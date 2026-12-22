@@ -14,7 +14,7 @@ const ROAD_HALF_WIDTH := 6.05
 const START := 0
 const END := 1
 
-enum Curb { NONE, PULL_OVER, ALIGN, BRAKE, EXIT }
+enum Curb { NONE, PULL_OVER, EASE_LEFT, ALIGN, BRAKE, EXIT }
 
 var path := PackedVector2Array()
 var destination := Vector2.INF
@@ -132,9 +132,11 @@ func _approach_curb(origin: Vector2, forward: Vector2, speed: float) -> void:
 	# Project the EV's box onto the road normal. A nose over the curb
 	# isn't a parking space, even if the vehicle centre is on asphalt.
 	var half_width := 1.07 * axis.dot(forward) + 2.63 * absf(axis.cross(forward))
-	if across < 4.35:
+	if across < 3.36 + 1.07:
 		curb = Curb.PULL_OVER
-	elif across + half_width > ROAD_HALF_WIDTH:
+	elif across > ROAD_HALF_WIDTH - 1.07:
+		curb = Curb.EASE_LEFT
+	elif across + half_width > ROAD_HALF_WIDTH or across - half_width < 3.36:
 		curb = Curb.ALIGN
 	elif along <= STOP_WINDOW:
 		curb = Curb.EXIT if speed < 0.75 else Curb.BRAKE

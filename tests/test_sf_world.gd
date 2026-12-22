@@ -361,6 +361,8 @@ func _test_route(atlas: Control) -> void:
 	_check(not route.final_leg, "no exit parked against traffic")
 	route.update(stop + south * 4.65, pin, true, east.rotated(0.3), 0.1)
 	_check(not route.final_leg, "no exit prompt with the nose across the curb")
+	route.update(stop + south * 5.2, pin, true, east, 0.1)
+	_check(route.curb == Route.Curb.EASE_LEFT, "move away from the curb when parallel but too far right")
 	route.update(stop + south * 4.65, pin, true, east, 0.1, 3.0)
 	_check(route.curb == Route.Curb.BRAKE and not route.final_leg, "brake before offering F")
 	for sign in [-1.0, 1.0]:
