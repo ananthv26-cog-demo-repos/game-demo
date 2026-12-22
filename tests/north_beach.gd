@@ -156,10 +156,49 @@ func _test_court(district: Node3D) -> void:
 	await process_frame
 
 
+func _test_columbus() -> void:
+	# Keep these survey points independent of the plaza's placement.
+	var junction := Vector2(-1365.14, -638.78)
+	var along := junction.direction_to(Vector2(-1259.61, -547.83))
+	var space := world.get_world_3d().direct_space_state
+	var car := BoxShape3D.new()
+	car.size = Vector3(2.14, 0.94, 4.84)
+	var walker := CapsuleShape3D.new()
+	walker.radius = 0.34
+	walker.height = 1.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 1
+	for offset: float in [-7.5, -1.85, 0.0, 1.85, 7.5]:
+		var sidewalk := absf(offset) > 6
+		query.shape = walker if sidewalk else car
+		var blocked := ""
+		for step in range(-40, 121):
+			var p := junction + along * (step * 0.5) + along.orthogonal() * offset
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if not hit or absf(hit.position.y - ground.y) > 0.05:
+				blocked = "grade at %s" % p
+				break
+			query.transform = Transform3D(Basis.looking_at(Vector3(along.x, 0, along.y)),
+				ground + Vector3.UP * (0.95 if sidewalk else 0.635))
+			var bodies := space.intersect_shape(query, 1)
+			if not bodies.is_empty():
+				blocked = "%s at %s" % [bodies[0].collider.get_path(), p]
+				break
+		_check(blocked.is_empty(), "Columbus at %.2f m offset: %s" % [offset, blocked])
+
+
 func _test_square(district: Node3D) -> void:
 	world.focus = Blocks.SQUARE
-	for i in 12:
+	var cell := Vector2i((Blocks.SQUARE / 256).floor())
+	for i in 240:
 		await process_frame
+		if district.tiles.has(cell) and district.find_child(ID + "_shop", true, false):
+			break
+	_check(district.tiles.has(cell), "surveyed Union lots installed alongside the plaza")
+	await physics_frame
+	_test_columbus()
 	var walker := CharacterBody3D.new()
 	walker.collision_layer = 2
 	walker.collision_mask = 1
