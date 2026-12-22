@@ -1,5 +1,7 @@
 extends "res://scenes/vehicles/ev_dynamics.gd"
 
+signal door_used(side: float, entering: bool)
+
 const PlayerRig := preload("res://scenes/player/rig.gd")
 const Motorist := preload("res://scenes/vehicles/motorist.gd")
 
@@ -40,6 +42,7 @@ func _physics_process(_delta: float) -> void:
 			for side in [-1.0, 1.0]:
 				var landing := door_landing(global_transform, side, driver, get_rid())
 				if landing.is_finite():
+					door_used.emit(side, false)
 					_release(landing, true)
 					break
 	else:
@@ -134,6 +137,7 @@ func _motorist() -> Motorist:
 
 func _enter(player: CharacterBody3D) -> void:
 	prompt.hide()
+	door_used.emit(signf(to_local(player.global_position).x), true)
 	var motorist := _motorist()
 	var landing := Vector3.INF
 	if motorist:

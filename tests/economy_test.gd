@@ -54,6 +54,8 @@ func _run() -> void:
 		return
 	await process_frame
 	await process_frame
+	var sound := counter.get_node("RegisterAudio") as AudioStreamPlayer3D
+	_check(sound.stream == preload("res://assets/audio/foley/arrival.wav"), "counter in reach")
 	var bag := shop.bag
 	_check(player.outfit == "casual" and not player.get_meta("can_climb"), "ordinary streetwear")
 	_check(not bag.use_item("climbing-suit", player), "locked suit")
@@ -66,6 +68,7 @@ func _run() -> void:
 	_press("interact")
 	_check(paused, "open shop")
 	_click("Buy   $260")
+	_check(sound.stream == preload("res://assets/audio/foley/pay.wav") and sound.can_process(), "purchase audible while paused")
 	_check(bag.cash == 90 and player.outfit == "casual", "purchase without equipping")
 	_check(not bag.acquire("runners", "gear", false), "insufficient cash")
 	_click("Equip")
@@ -74,7 +77,9 @@ func _run() -> void:
 	_click("Cancel")
 	_check(not bag.owned.has("runners") and player.reports == 0, "cancel theft")
 	_click("Steal")
+	_check(sound.stream == preload("res://assets/audio/foley/pay.wav"), "cancel does not sound alarm")
 	_click("Confirm theft")
+	_check(sound.stream == preload("res://assets/audio/foley/alarm.wav"), "alarm at robbed counter")
 	_check(not paused and bag.cash == 90 and bag.owned.has("runners"), "theft closes shop without payment")
 	_check(player.reports == 1 and player.reactions == 1, "one alarm and one reaction")
 	var interrupted := FileAccess.open(shop.save_path + ".tmp", FileAccess.WRITE)

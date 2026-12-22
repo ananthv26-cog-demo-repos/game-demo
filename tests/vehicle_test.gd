@@ -459,6 +459,8 @@ func _impact_recovery() -> void:
 	barrier.free()
 	for tick in 90:
 		await physics_frame
+	var impact := car.get_node_or_null("VehicleAudio/Impact") as AudioStreamPlayer3D
+	_check(impact != null and impact.position.z < 0, "crush heard ahead at barrier")
 	_check(not car.brake and car.linear_velocity.z < -5.0, "Held throttle resumes after rebound")
 
 	Input.action_release("vehicle_accelerate")
@@ -858,6 +860,8 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	var latch := car.get_node("VehicleAudio/Latch") as AudioStreamPlayer3D
+	_check(latch.position.x < 0, "entry latch on driver approach side")
 	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
@@ -866,6 +870,7 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(latch.position.x > 0, "exit latch on unobstructed side")
 	var neighbor = CAR.instantiate()
 	neighbor.position = car.position + Vector3.RIGHT * 3.58
 	root.add_child(neighbor)
