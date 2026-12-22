@@ -67,7 +67,8 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	var origin := body.global_position
 	var space := body.get_world_3d().direct_space_state
 	_nearby.transform = Transform3D(Basis.IDENTITY, origin + Vector3.UP)
-	var closest := minf(LOOKAHEAD, distance)
+	var horizon := minf(LOOKAHEAD, distance)
+	var closest := horizon
 	var across := 0.0
 	var oncoming := false
 	var target := RID()
@@ -79,7 +80,7 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		var ahead := gap.dot(forward)
 		var along := other.velocity.dot(forward)
 		var closing := speed - along
-		if absf(gap.y) > 0.7 or ahead <= 0 or ahead >= closest or closing <= 0.05:
+		if absf(gap.y) > 0.7 or ahead <= 0 or ahead >= horizon or closing <= 0.05:
 			continue
 		var lateral := gap.dot(right)
 		# Passing on the open side can cut off a player crossing the sidewalk.
@@ -92,7 +93,7 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 				_target = RID()
 				return 0.0
 			continue
-		if absf(lateral) >= SPACE or ahead > closing * 2.2 + SPACE:
+		if ahead >= closest or absf(lateral) >= SPACE or ahead > closing * 2.2 + SPACE:
 			continue
 		across = lateral
 		oncoming = other.is_in_group(&"npc") and along < -0.1

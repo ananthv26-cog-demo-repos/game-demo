@@ -338,7 +338,7 @@ func _check_passing(world: Node3D) -> void:
 	wall.free()
 	await _check_curb(world, player)
 	await _check_crossing_player(world, player)
-	await _check_diagonal_crossing(world, player)
+	await _check_crossing_priority(world, player)
 	player.free()
 
 
@@ -364,7 +364,7 @@ func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
 	walker.free()
 
 
-func _check_diagonal_crossing(world: Node3D, player: CharacterBody3D) -> void:
+func _check_crossing_priority(world: Node3D, player: CharacterBody3D) -> void:
 	var walker := Local.new()
 	walker.configure(Crowd.STREET[0])
 	world.add_child(walker)
@@ -373,6 +373,21 @@ func _check_diagonal_crossing(world: Node3D, player: CharacterBody3D) -> void:
 	await physics_frame
 	_check(walker._approach(Vector3.RIGHT * 5, 1.62).x > 0,
 			"doesn't stop in the path of a player crossing behind")
+	var bystander := Local.new()
+	bystander.configure(Crowd.STREET[3])
+	bystander.position = Vector3(1, 0, -0.6)
+	world.add_child(bystander)
+	player.position.x = 10
+	var crossing := player.duplicate() as CharacterBody3D
+	crossing.add_to_group(&"player")
+	world.add_child(crossing)
+	crossing.position = Vector3(1.8, 0, 1.6)
+	crossing.velocity = Vector3.FORWARD * 1.65
+	await _ticks(7)
+	_check(walker._approach(Vector3.RIGHT * 5, 1.62).is_zero_approx(),
+			"yields to a crossing player before passing a nearer bystander")
+	crossing.free()
+	bystander.free()
 	walker.free()
 
 
