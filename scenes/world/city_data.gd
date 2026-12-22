@@ -99,6 +99,14 @@ func sample(x: int, z: int) -> float:
 	return _heights.decode_s16(2 * (x + z * SIDE)) * 0.01
 
 
+## Cells with footprints whose square overlaps the boundary's extent.
+func block_cells(boundary: PackedVector2Array) -> Array[Vector2i]:
+	var area := Rect2(boundary[0], Vector2.ZERO)
+	for point in boundary:
+		area = area.expand(point)
+	return _cells(area).filter(func(cell: Vector2i) -> bool: return _blocks.has(cell))
+
+
 ## Interpolate on the same diagonal as the visible mesh and Jolt triangles.
 func height_at(xz: Vector2) -> float:
 	var grid := (xz - FRAME.position) / STEP

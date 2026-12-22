@@ -7,6 +7,7 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const CityClock := preload("res://scenes/world/city_clock.gd")
 const Presets := preload("res://scripts/core/environment_presets.gd")
 const Sidewalks := preload("res://scenes/props/sidewalks.gd")
+const Horizon := preload("res://scenes/world/districts/north_beach_russian_hill/horizon.gd")
 const LOAD_RADIUS := 640.0
 const RELEASE_RADIUS := 900.0
 
@@ -14,6 +15,7 @@ const RELEASE_RADIUS := 900.0
 @export var focus := Vector2.ZERO
 var data := CityData.new()
 var waypoint := Vector2.INF
+var horizon: Horizon
 var _active: Dictionary[String, Node3D] = {}
 var _loading: Dictionary[String, String] = {}
 @onready var clock: CityClock = $Clock
@@ -31,6 +33,8 @@ func _ready() -> void:
 		_twilight.tonemap_exposure = exposure
 		clock.minute_changed.connect(_update_lighting)
 		_update_lighting(clock.weekday, clock.minute)
+	horizon = Horizon.new(data, $Terrain.material)
+	add_child(horizon)
 	var sidewalks := Sidewalks.new()
 	sidewalks.name = "Sidewalks"
 	add_child(sidewalks)

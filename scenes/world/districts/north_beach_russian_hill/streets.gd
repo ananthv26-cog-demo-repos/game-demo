@@ -135,30 +135,6 @@ func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> voi
 	road_install(parent, road_arrays(curve, brick, cable), brick, cable)
 
 
-# Low-detail skirt beneath the shared 4 m terrain. From the summit the
-# Telegraph Hill sightline is longer than the collision tile radius.
-func ridgeline(parent: Node3D, ground: Material) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in 77:
-		for x in 124:
-			var p := Vector2(-2750 + 16 * x, -1536 + 16 * z)
-			surface.set_uv(p / 4)
-			surface.add_vertex(at(p, -3.5))
-			if z > 0 and x > 0:
-				var k := z * 124 + x
-				for i in [k - 125, k - 124, k - 1, k - 124, k, k - 1]:
-					surface.add_index(i)
-	surface.generate_normals()
-	surface.generate_tangents()
-	var horizon := MeshInstance3D.new()
-	horizon.name = "DistantRidge"
-	horizon.mesh = surface.commit()
-	horizon.material_override = ground
-	horizon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(horizon)
-
-
 func flower_beds_arrays(curve: Curve2D) -> Array:
 	var soil := SurfaceTool.new()
 	soil.begin(Mesh.PRIMITIVE_TRIANGLES)

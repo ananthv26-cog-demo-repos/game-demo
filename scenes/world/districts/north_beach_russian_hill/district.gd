@@ -62,7 +62,6 @@ func _ready() -> void:
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
-	streets.ridgeline(self, world.get_node("Terrain").material)
 	frontages.tower(self, streets.at(Blocks.COIT))
 	_initial_load = true
 	_process(0.0)
@@ -114,6 +113,7 @@ func _process(_delta: float) -> void:
 		var tile := blocks.install(baked, loading_cell)
 		tiles[loading_cell] = tile
 		add_child(tile)
+		world.horizon.replace(loading_cell, tile)
 		_collision_body = StaticBody3D.new()
 		tile.add_child(_collision_body)
 		baked = []

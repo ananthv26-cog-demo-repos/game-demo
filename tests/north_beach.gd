@@ -3,6 +3,7 @@ extends SceneTree
 const SF := preload("res://scenes/world/sf_world.tscn")
 const World := preload("res://scenes/world/sf_world.gd")
 const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
+const Horizon := preload("res://scenes/world/districts/north_beach_russian_hill/horizon.gd")
 const Blocks := preload("res://scenes/world/districts/north_beach_russian_hill/blocks.gd")
 const ID := "north_beach_russian_hill"
 
@@ -45,9 +46,89 @@ func _run() -> void:
 		for i in 5:
 			await process_frame
 		_check(not is_instance_valid(district), "release in SoMa")
+		await _test_horizon()
 	world.free()
 	print("North Beach: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+
+## QA drove east through here and saw the hill, then its buildings, appear at once.
+func _test_horizon() -> void:
+	const NEAR := Vector2i(-10, -4)
+	var horizon := world.horizon
+	while not horizon.is_built():
+		await process_frame
+	_check(horizon.has_node("Ridge"), "hill on the horizon with the district unloaded")
+	_check(horizon.is_shown(NEAR), "released blocks hand back to the skyline")
+	var blocks := Blocks.new(Streets.new(world.data))
+	var records := world.data.footprints_in_cell(NEAR)
+	var near := _bounds(blocks.build(records))
+	var far := _bounds(blocks.build(records, true))
+	_check(is_equal_approx(near.end.y, far.end.y), "roofline keeps its height when blocks stream in")
+	_test_parallel_builds(records, blocks.build(records))
+	var surface: PackedVector3Array = horizon.get_node("Ridge").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var exposed := 0
+	for vertex in surface:
+		exposed += int(vertex.y > world.ground_height(Vector2(vertex.x, vertex.z)))
+	_check(exposed == 0, "ridge stays under the streamed terrain")
+	var floating := 0
+	for cell: Vector2i in [Vector2i(-4, -5), Vector2i(-4, -4), Vector2i(-4, -3), Vector2i(-4, -2)]:
+		for record in world.data.footprints_in_cell(cell):
+			var shell := blocks.build([record] as Array[Dictionary], true)
+			if not shell.is_empty():
+				floating += int(_floats(shell[Mesh.ARRAY_VERTEX], surface))
+	_check(floating == 0, "Telegraph Hill's distant shells stand on the ridge")
+	world.focus = Streets.TOP
+	for i in 600:
+		await process_frame
+		if not horizon.is_shown(NEAR):
+			break
+	_check(not horizon.is_shown(NEAR), "streamed blocks replace their skyline")
+
+
+## The skyline and the streamed blocks build on separate workers at the same time.
+func _test_parallel_builds(records: Array[Dictionary], expected: Array) -> void:
+	var mismatches: Array[int] = [0, 0, 0, 0]
+	var tasks: Array[int] = []
+	for i in mismatches.size():
+		var blocks := Blocks.new(Streets.new(world.data))
+		tasks.append(WorkerThreadPool.add_task(func() -> void:
+			for repeat in 25:
+				mismatches[i] += int(blocks.build(records) != expected)))
+	for task in tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_check(mismatches.max() == 0, "blocks build the same on parallel workers")
+
+
+func _floats(shell: PackedVector3Array, ridge: PackedVector3Array) -> bool:
+	var bottom := INF
+	for vertex in shell:
+		bottom = minf(bottom, vertex.y)
+	for vertex in shell:
+		var grid := (Vector2(vertex.x, vertex.z) - Horizon.ORIGIN) / Horizon.STEP
+		var corner := Vector2i(grid)
+		if corner.x >= Horizon.COLUMNS - 1 or corner.y >= Horizon.ROWS - 1:
+			return true
+		var k := corner.y * Horizon.COLUMNS + corner.x
+		var east := ridge[k + 1].y
+		var south := ridge[k + Horizon.COLUMNS].y
+		var f := grid - Vector2(corner)
+		var opposite := ridge[k].y
+		if f.x + f.y > 1:
+			opposite = ridge[k + Horizon.COLUMNS + 1].y
+			f = Vector2(1 - f.y, 1 - f.x)
+		var ground := opposite + (east - opposite) * f.x + (south - opposite) * f.y
+		if bottom > ground:
+			return true
+	return false
+
+
+func _bounds(arrays: Array) -> AABB:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bounds := AABB(vertices[0], Vector3.ZERO)
+	for vertex in vertices:
+		bounds = bounds.expand(vertex)
+	return bounds
 
 
 func _test_foundation() -> void:
