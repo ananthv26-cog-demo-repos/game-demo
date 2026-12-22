@@ -29,6 +29,7 @@ func _init() -> void:
 		districts.append(entry)
 	_heights = _unpack()
 	_cut_station_wells()
+	preload("districts/golden_gate_marina/tidal_basin.gd").restore(_heights, FRAME, STEP, SIDE)
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
 	for route in network.transit:

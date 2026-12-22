@@ -43,6 +43,13 @@ meshes with vertex-colored markings. The feather, normal and ARM maps under
 `textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
 are original synthesized wingbeats and calls.
 
+## Crissy Field
+
+`models/props/crissy.glb` and `models/props/torpedo_wharf.glb` are original
+Blender geometry with the wood, concrete and Presidio maps credited here.
+`textures/presidio/ear.png` uses rasterized DejaVu Sans Bold;
+`audio/tide_ear.ogg` is an original synthesized soundscape.
+
 ## Street audio
 
 Original lines in `audio/mission/` were performed with [ElevenLabs](https://elevenlabs.io/)
