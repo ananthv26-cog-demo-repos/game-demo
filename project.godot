@@ -102,6 +102,18 @@ camera_look_back={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":66)]
 }
+aim_sidearm={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":2)]
+}
+fire_sidearm={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":1)]
+}
+reload_sidearm={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
 toggle_hud={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":72)]

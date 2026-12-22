@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not current or not get_parent().controls_enabled:
+	if not current or not get_parent().controls_enabled or $Sidearm.aiming:
 		return
 	if event.is_action_pressed("camera_toggle_mode"):
 		var modes := MODES.keys()
@@ -80,7 +80,7 @@ func track(_delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 func _process(delta: float) -> void:
 	# The host restores inherited interpolation whenever its phantom changes.
 	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
-	if current and get_parent().controls_enabled:
+	if current and get_parent().controls_enabled and not $Sidearm.aiming:
 		_aim(delta)
 	else:
 		clear_effects()
