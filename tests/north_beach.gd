@@ -65,6 +65,7 @@ func _test_horizon() -> void:
 	var near := _bounds(blocks.build(records))
 	var far := _bounds(blocks.build(records, true))
 	_check(is_equal_approx(near.end.y, far.end.y), "roofline keeps its height when blocks stream in")
+	_test_parallel_builds(records, blocks.build(records))
 	var surface: PackedVector3Array = horizon.get_node("Ridge").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var exposed := 0
 	for vertex in surface:
@@ -83,6 +84,20 @@ func _test_horizon() -> void:
 		if not horizon.is_shown(NEAR):
 			break
 	_check(not horizon.is_shown(NEAR), "streamed blocks replace their skyline")
+
+
+## The skyline and the streamed blocks build on separate workers at the same time.
+func _test_parallel_builds(records: Array[Dictionary], expected: Array) -> void:
+	var mismatches: Array[int] = [0, 0, 0, 0]
+	var tasks: Array[int] = []
+	for i in mismatches.size():
+		var blocks := Blocks.new(Streets.new(world.data))
+		tasks.append(WorkerThreadPool.add_task(func() -> void:
+			for repeat in 25:
+				mismatches[i] += int(blocks.build(records) != expected)))
+	for task in tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_check(mismatches.max() == 0, "blocks build the same on parallel workers")
 
 
 func _floats(shell: PackedVector3Array, ridge: PackedVector3Array) -> bool:

@@ -5,9 +5,11 @@ const Faces := preload("res://scenes/world/street_faces.gd")
 const Streets := preload("streets.gd")
 const COIT := Vector2(-981, -875)
 const SQUARE := Vector2(-1337, -643.4)
-const PAINTS := ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
+# Packed because Godot 4.4 returns elements of a constant Array through one shared slot,
+# which races when two workers build at once.
+const PAINTS: PackedStringArray = ["ffe0ad", "ef8374", "74c5c1", "a3c6dd", "f1b565", "9db389", "be9cb7", "f0e4d4"]
 enum Style { CLAPBOARD, ITALIANATE, LODGING, DECO, SOLAR, BAY, SHOPHOUSE }
-const PITCH := [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
+const PITCH: PackedFloat64Array = [2.22, 1.78, 2.17, 3.52, 4.37, 2.4, 2.4]
 # About 1.5 ms each for Jolt to index on the main thread.
 const COLLISION_VERTICES := 1500 * 3
 var finish := Faces.material()
