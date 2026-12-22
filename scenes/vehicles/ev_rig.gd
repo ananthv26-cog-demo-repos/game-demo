@@ -17,6 +17,7 @@ static var contact_mask: ImageTexture
 @onready var _day_fog: float = $Left.light_volumetric_fog_energy
 @onready var _day_falloff: float = $Left.spot_attenuation
 var _night := -1.0
+var _environment: Environment
 var hubs: Array[MeshInstance3D] = []
 var spray: Array[CPUParticles3D] = []
 var brake_light: StandardMaterial3D
@@ -57,8 +58,8 @@ static func _append(mesh: ArrayMesh, arrays: Array, mat: Material) -> void:
 
 func _ready() -> void:
 	if clock:
-		clock.minute_changed.connect(_update_headlights)
-		_update_headlights(clock.weekday, clock.minute)
+		clock.minute_changed.connect(_update_headlights.unbind(2))
+		_update_headlights()
 	if not body_mesh:
 		_split_model()
 	var shell := MeshInstance3D.new()
@@ -83,8 +84,11 @@ func _ready() -> void:
 	_process(0)
 
 
-func _update_headlights(_day: int, _minute: int) -> void:
-	var night := clock.night_fraction()
+func _update_headlights() -> void:
+	_environment = get_world_3d().environment
+	var night := clock.night_fraction() if clock else 0.0
+	if _environment:
+		night = _environment.get_meta(EnvironmentPresets.NIGHT_FRACTION, night)
 	if is_equal_approx(night, _night):
 		return
 	_night = night
@@ -152,6 +156,9 @@ func _sprayer() -> CPUParticles3D:
 
 
 func _process(_delta: float) -> void:
+	# A preview or tuning preset can replace the sky while the clock is stopped.
+	if get_world_3d().environment != _environment:
+		_update_headlights()
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()
 	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))

@@ -2,6 +2,7 @@ class_name EnvironmentPresets
 extends RefCounted
 
 const ROAD_WETNESS := &"_sf_road_wetness"
+const NIGHT_FRACTION := &"_sf_night_fraction"
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
 const SUNLIGHT := {
@@ -62,6 +63,7 @@ static func apply(
 		return false
 	var environment := world.environment.duplicate() as Environment
 	environment.set_meta(ROAD_WETNESS, 1.0 if preset == &"sf_dusk_rain" else 0.0)
+	environment.set_meta(NIGHT_FRACTION, 1.0 if preset == &"sf_midnight_neon" else 0.0)
 	for property in PRESETS[preset]:
 		environment.set(property, PRESETS[preset][property])
 	if environment.has_meta(ORIGINAL_SKY):
@@ -109,6 +111,7 @@ static func _replace_sky(environment: Environment, material: Material) -> void:
 ## Interpolate a private midnight environment in place. Exposure belongs to the camera.
 static func twilight(environment: Environment, sun: DirectionalLight3D, night: float) -> void:
 	var material := environment.sky.sky_material as ShaderMaterial
+	environment.set_meta(NIGHT_FRACTION, night)
 	material.set_shader_parameter("night", night)
 	var dusk: Dictionary = PRESETS[&"sf_dusk_rain"]
 	var midnight: Dictionary = PRESETS[&"sf_midnight_neon"]

@@ -77,6 +77,16 @@ func _headlights() -> void:
 	clock.set_time(4, 22 * 60)
 	_check(_beam(left).is_equal_approx(night) and _beam(right).is_equal_approx(night),
 		"Night beams return without drift")
+	var lighting := WorldEnvironment.new()
+	lighting.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
+	root.add_child(lighting)
+	EnvironmentPresets.apply(lighting, &"sf_golden_optimism")
+	clock.set_time(4, 23 * 60)
+	_check(_beam(left).is_equal_approx(day), "Fixed golden-hour preview ignores clock night")
+	EnvironmentPresets.apply(lighting, &"sf_midnight_neon")
+	clock.set_time(4, 18 * 60)
+	_check(_beam(left).is_equal_approx(night), "Fixed midnight preview ignores clock dusk")
+	lighting.free()
 	car.free()
 	clock.free()
 
