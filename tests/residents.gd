@@ -151,6 +151,16 @@ func _check_foreground(world: Node3D, speaker: Local) -> void:
 	passer.position.x += 3.0
 	speaker._process(0)
 	_check(speaker._caption.global_position.is_equal_approx(anchor), "caption returns after passerby leaves")
+	var screen := root.get_visible_rect()
+	var top := Vector2(screen.size.x * 0.5, 4)
+	passer.global_position = lens.project_position(top, 2) - Vector3.UP * passer._visual.height
+	speaker._process(0)
+	var label := lens.unproject_position(speaker._caption.global_position)
+	var half_width := speaker._caption.get_aabb().size.x * 0.5
+	var side := lens.unproject_position(speaker._caption.global_position + Vector3.RIGHT * half_width)
+	var shoulder := lens.unproject_position(passer.global_position + Vector3.RIGHT * 0.3)
+	_check(absf(label.x - top.x) > shoulder.x - top.x + side.x - label.x and screen.has_point(side),
+		"reply moves beside a nearer walker when no space remains above")
 	passer.free()
 	lens.free()
 

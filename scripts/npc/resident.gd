@@ -117,12 +117,13 @@ func _process(_delta: float) -> void:
 	_caption.transparency = 0.0
 	center = center.clamp(margin, frame.size - margin)
 	if visible_reply:
-		center.y = _clear_heads(lens, center, margin, depth)
+		center = _clear_heads(lens, center, margin, depth)
 	_caption.global_position = lens.project_position(center, depth)
 
 
-func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float) -> float:
-	var y := center.y
+func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float) -> Vector2:
+	var blocked: Array[Rect2] = []
+	var above := center
 	for person in get_tree().get_nodes_in_group(&"npc"):
 		if person == self:
 			continue
@@ -135,11 +136,28 @@ func _clear_heads(lens: Camera3D, center: Vector2, margin: Vector2, depth: float
 			continue
 		var head := lens.unproject_position(top)
 		var radius := lens.unproject_position(top + lens.global_basis.x * 0.32).x - head.x
-		if absf(head.x - center.x) > radius + margin.x:
-			continue
-		if lens.unproject_position(pose.global_position).y > y - margin.y:
-			y = minf(y, head.y - margin.y)
-	return maxf(y, margin.y)
+		# Expand each silhouette by the caption half-size so we can test just its center.
+		var left := head - Vector2(radius, 0) - margin
+		var right := Vector2(head.x + radius, lens.unproject_position(pose.global_position).y) + margin
+		var area := Rect2(left, right - left)
+		blocked.append(area)
+		if area.has_point(center):
+			above.y = minf(above.y, left.y - 1)
+	if above.y >= margin.y and not blocked.any(func(area): return area.has_point(above)):
+		return above
+	# At the top edge, take the closest free space beside a passerby.
+	var best := Vector2(center.x, margin.y)
+	var nearest := INF
+	var limit := get_viewport().get_visible_rect().size.x - margin.x
+	for area in blocked:
+		for x: float in [area.position.x - 1, area.end.x]:
+			if x < margin.x or x > limit or absf(x - center.x) >= nearest:
+				continue
+			var side := Vector2(x, center.y)
+			if not blocked.any(func(other): return other.has_point(side)):
+				nearest = absf(x - center.x)
+				best = side
+	return best
 
 
 func _setup_subtitles() -> void:
