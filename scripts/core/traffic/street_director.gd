@@ -15,6 +15,7 @@ const WATERFRONT := [
 	Vector2(11, -98), Vector2(30, -68),
 ]
 
+@export var courier_enabled := true
 var fleet := Fleet.new()
 var wanted := Wanted.new()
 var mission: Courier
@@ -35,7 +36,8 @@ func _setup_waterfront() -> void:
 	for point in WATERFRONT:
 		points.append(_ground(world, point))
 	add_route(points, 10, 2)
-	start_mission(_ground(world, Vector2(11, -10)), _ground(world, Vector2(91, -92)))
+	if courier_enabled:
+		start_mission(_ground(world, Vector2(11, -10)), _ground(world, Vector2(91, -92)))
 
 
 # When no local patrol could arrive before the search expires, descend from above.
