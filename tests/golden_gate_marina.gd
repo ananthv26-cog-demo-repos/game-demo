@@ -31,6 +31,7 @@ func _run() -> void:
 	if span:
 		await physics_frame
 		_crossing(span)
+		await _walk_onto_bridge()
 	if park:
 		_test_grass(park)
 		await _visit(park)
@@ -120,6 +121,36 @@ func _crossing(span: Node3D) -> void:
 					_check(false, "Discontinuous road near %s" % from)
 					break
 				height = hit.position.y
+
+
+func _walk_onto_bridge() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var forward := Vector3(-0.671, 0, -0.741).normalized()
+	var right := forward.cross(Vector3.UP)
+	root.add_child(player)
+	for side: int in [1, -1]:
+		# From the Presidio pavement, cross the deck edge just south of the first rail.
+		var rail := Vector3(-7109.625, 52.115, -1373.725) if side == 1 else Vector3(-7128.87, 52.115, -1356.095)
+		var outward := right * side
+		player.position = rail - forward * 2.0 + outward * 4.4 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		player.camera.yaw = atan2(-forward.x, -forward.z)
+		for tick in 25:
+			await physics_frame
+		var across := "move_left" if side == 1 else "move_right"
+		Input.action_press(across)
+		for tick in 225:
+			await physics_frame
+		Input.action_release(across)
+		_check((player.position - rail).dot(outward) < -1.0, "Walk across deck edge %d" % side)
+		Input.action_press("move_forward")
+		for tick in 240:
+			await physics_frame
+		Input.action_release("move_forward")
+		var delta: Vector3 = player.position - rail
+		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
+				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
 
 
 func _visit(park: Node) -> void:
