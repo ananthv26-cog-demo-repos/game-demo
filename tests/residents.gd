@@ -281,6 +281,13 @@ func _check_contacts(world: Node3D) -> void:
 		_check(absf(ramp.to_local(patch.global_position).y - 0.5) < 0.01, "center on pavement")
 	var left := contacts.get_child(0) as Decal
 	var planted := left.position
+	person._visual.turn_angle = PI / 4.8
+	person._visual.animate(0.1, 0, false, false)
+	var pivot := left.position
+	person._visual.update_contacts()
+	_check(pivot.is_equal_approx(left.position) and not pivot.is_equal_approx(planted),
+		"standing pivot updates the lifted shoe before walking")
+	person._visual.animate(0.1, 0, false, false)
 	person._visual._turn("LeftLeg", Vector3(0.25, 0, 0))
 	person._visual.update_contacts()
 	_check(left.position.distance_to(planted) > 0.05, "dancing updates feet without body travel")

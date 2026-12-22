@@ -142,7 +142,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		_turn("LeftArm", Vector3(-0.18 + 0.09 * sin(_phase * 3.0), 0, -0.90))
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
 	_melee.apply(_rig, delta, _strike, guarding)
-	update_contacts(gait == &"" and _blend == 0.0)
+	update_contacts(gait == &"" and _blend == 0.0 and _lift == 0.0)
 
 
 func update_contacts(standing := false) -> void:
