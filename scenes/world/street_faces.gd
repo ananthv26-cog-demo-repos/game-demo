@@ -9,7 +9,8 @@ enum { PLASTER, BRICK, METAL, SHUTTER, CANVAS, STRIPE, WOOD, GLASS_DOOR,
 	FREIGHT = 64, GHOST = 72, NEON = 80 }
 
 const BARBER := 12
-const SEPARATION := 14.0
+# Include diagonal sightlines across both sidewalks of a two-lane street.
+const SEPARATION := 19.0
 
 class Lot:
 	var ring: PackedVector2Array

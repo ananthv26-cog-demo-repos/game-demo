@@ -83,12 +83,15 @@ void fragment() {
 	ALBEDO = mix(mix(stucco, frame, trim), vec3(0.025, 0.048, 0.067), glass);
 	if (glass > 0.0) {
 		bool work = upper && (style == 3 || style == 4);
-		float slot = store ? floor(seed * 8.0) : (work ? 12.0 : 8.0) + floor(seed * 4.0);
+		// Keep the floor plan independent of occupancy: all four layouts can light up.
+		float layout_id = floor(4.0 * fract(COLOR.r + wall_seed)) + dot(floor(cell), vec2(1.0, 3.0));
+		float slot = store ? floor(seed * 8.0) : (work ? 12.0 : 8.0) + mod(layout_id, 4.0);
 		float light = store ? 0.21 + night * (0.13 + seed * 0.65)
 			: 0.05 + step(0.72 - 0.26 * night, seed) * (0.18 + night * 0.81);
 		// On these meshes both UV axes run opposite the pane coordinates.
 		vec2 eye = vec2(-dot(TANGENT, VIEW), dot(BINORMAL, VIEW));
-		EMISSION = glass * window_light(1.0-pane, eye, abs(dot(NORMAL, VIEW)), length(VERTEX),
+		vec2 opening = 0.5 - (pane - 0.5) / (2.0 * half_size);
+		EMISSION = glass * window_light(opening, eye, abs(dot(NORMAL, VIEW)), length(VERTEX),
 			work ? 1.33 : 0.76, slot, fract(seed * 3.73), night, light);
 	}
 	if (upper && style == 4) {

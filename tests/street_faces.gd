@@ -25,6 +25,7 @@ func _initialize() -> void:
 		_check_tile(north, block)
 	_check_businesses(north, Vector2i(-10, -2))
 	_check_businesses(north, Vector2i(-5, -2))
+	_check_across_street()
 	_check_dense_block()
 	_check_seam()
 	var mission := South.new()
@@ -110,6 +111,28 @@ func _check_shop_layer(lots: Array) -> void:
 		kinds[roundi(c.a * 255)] = true
 	_check(kinds.has(Faces.GLASS_DOOR), "shop doors below modeled upper stories")
 	_check(not kinds.has(Faces.BAY) and not kinds.has(Faces.FLAT), "no overlapping upper facades")
+
+
+func _check_across_street() -> void:
+	var traffic := preload("res://scripts/core/traffic/street_stream.gd").new(null)
+	var north := North.new(Streets.new(data))
+	north.lanes = traffic.exits.values()
+	traffic.free()
+	var cell := Vector2i(-5, -2)
+	north.build(data.footprints_in_cell(cell))
+	var arrays := _bake(north.frontages, true, (Vector2(cell) + Vector2.ONE * 0.5) * City.CELL)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var signs := {}
+	for i in range(0, vertices.size(), 4):
+		var kind := roundi(colors[i].a * 255)
+		if kind < Faces.LETTERS:
+			continue
+		var center := (vertices[i] + vertices[i + 2]) * 0.5
+		if Vector2(center.x, center.z).distance_to(Vector2(-1044, -330)) < 9:
+			_check(not signs.has(kind), "different businesses facing the North Beach turn")
+			signs[kind] = true
+	_check(signs.size() >= 4, "both sides of the North Beach turn have signs")
 
 
 func _check_dense_block() -> void:
