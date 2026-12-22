@@ -21,7 +21,7 @@ var _stride := 0.0
 var _sway := Vector2.ZERO
 
 
-func _available() -> bool:
+func is_available() -> bool:
 	return (camera.current and player.controls_enabled and player.is_visible_in_tree()
 		and not player.is_swimming() and not player.is_climbing()
 		and not is_instance_valid(player.cargo.ride)
@@ -29,7 +29,7 @@ func _available() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"aim_sidearm") and _available():
+	if event.is_action_pressed(&"aim_sidearm") and is_available():
 		aiming = true
 		player.rig.hide()
 		show()
@@ -91,7 +91,7 @@ func _physics_process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if not aiming:
 		return
-	if not _available():
+	if not is_available():
 		holster()
 		return
 	if reload_time > 0:

@@ -15,6 +15,7 @@ var level := 0
 var status := ""
 var objective := ""
 var cargo_hint := ""
+var holstered_ammo := -1
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -31,6 +32,9 @@ func _process(delta: float) -> void:
 	var vehicle := player.get_meta(&"active_vehicle") as Node3D if player.has_meta(&"active_vehicle") else null
 	var riding := is_instance_valid(vehicle) and vehicle.is_inside_tree()
 	cargo_hint = player.cargo.hint if "cargo" in player and not riding else ""
+	holstered_ammo = -1
+	if not riding and "sidearm" in player and not player.sidearm.aiming and player.sidearm.is_available():
+		holstered_ammo = player.sidearm.ammo
 	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
 	map.track(world, vehicle if riding else player, riding, delta)
 	district = world.district_name_at(map.origin) if world else ""
@@ -80,6 +84,14 @@ func _draw() -> void:
 	if mph >= 0:
 		_text(size - Vector2(263, 55), "%03d" % mph, 78, WHITE, 160)
 		_text(size - Vector2(98, 56), "MPH", 18, Minimap.ICE, 80, "LocationCaption")
+	elif holstered_ammo >= 0:
+		var panel := Rect2(size - Vector2(428, 133), Vector2(390, 89))
+		draw_rect(panel, DARK)
+		draw_rect(Rect2(panel.position, Vector2(4, panel.size.y)), Minimap.ICE)
+		_text(panel.position + Vector2(22, 35), "ARC-12", 26, Minimap.ICE, 150)
+		var rounds := "01 ROUND" if holstered_ammo == 1 else "%02d ROUNDS" % holstered_ammo
+		_text(panel.position + Vector2(223, 33), rounds, 17, WHITE, 150, "LocationCaption")
+		_text(panel.position + Vector2(22, 69), "Hold right-click to draw & aim", 21, WHITE, 355)
 	if map.waypoint.is_finite():
 		_text(at + Vector2(275, -119), "PIN", 16, Minimap.PIN, 120, "LocationCaption")
 		_text(at + Vector2(275, -91), _distance(map.waypoint), 24, WHITE, 160)
