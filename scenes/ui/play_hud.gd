@@ -10,6 +10,7 @@ const Minimap := preload("res://scenes/ui/minimap.gd")
 var enabled := true
 var health := -1
 var mph := -1
+var driving_hint := ""
 var district := ""
 var level := 0
 var status := ""
@@ -32,6 +33,7 @@ func _process(delta: float) -> void:
 	var riding := is_instance_valid(vehicle) and vehicle.is_inside_tree()
 	cargo_hint = player.cargo.hint if "cargo" in player and not riding else ""
 	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
+	driving_hint = vehicle.driving_hint() if riding and vehicle.has_method("driving_hint") else ""
 	map.track(world, vehicle if riding else player, riding, delta)
 	district = world.district_name_at(map.origin) if world else ""
 	var combat := get_tree().get_first_node_in_group(&"melee_combat")
@@ -134,6 +136,12 @@ func _draw() -> void:
 		bar.size.x *= health / 100.0
 		draw_rect(bar, color)
 	if mph >= 0:
+		if not driving_hint.is_empty():
+			var font := get_theme_font("font", "LocationTitle")
+			var width := font.get_string_size(driving_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+			var origin := size - Vector2(width + 56, 145)
+			draw_rect(Rect2(origin - Vector2(16, 32), Vector2(width + 32, 46)), DARK)
+			_text(origin, driving_hint, 26, Minimap.ICE, width + 2)
 		_text(size - Vector2(263, 55), "%03d" % mph, 78, WHITE, 160)
 		_text(size - Vector2(98, 56), "MPH", 18, Minimap.ICE, 80, "LocationCaption")
 	if not map.activity.is_empty():

@@ -123,10 +123,13 @@ func prop(id: String, p: Vector3, scale_factor: float, yaw := 0.0) -> Node3D:
 
 
 func person(profile: Array, p: Vector3, route := Vector3.ZERO, parent: Node3D = self, yaw := PI, npc := Resident.new()) -> Resident:
-	# Use shared wardrobe entries; district names, routines and memories stay local.
-	var wardrobe: Array = Crowd.STREET + Crowd.BAR.values()
-	var look: Array = wardrobe[profile[3]]
-	npc.configure(profile.slice(0,3) + look.slice(3,-2) + profile.slice(4))
+	# Named characters may supply their own rig instead of a wardrobe index.
+	if profile[3] is PackedScene:
+		npc.configure(profile)
+	else:
+		var wardrobe: Array = Crowd.STREET + Crowd.BAR.values()
+		var look: Array = wardrobe[profile[3]]
+		npc.configure(profile.slice(0,3) + look.slice(3,-2) + profile.slice(4))
 	npc.position = p + Vector3.UP*0.05
 	npc.rotation.y = yaw
 	if not city.has_meta("soma_regulars"):
