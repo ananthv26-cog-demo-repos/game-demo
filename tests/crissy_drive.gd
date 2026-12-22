@@ -3,9 +3,15 @@ extends "res://tests/free_roam.gd"
 
 const BOARD_TICK := 344
 const Drive := preload("res://scenes/world/crissy_drive.gd")
+const SHOWCASE_TICKS := 600
+
+var showcase := false
 
 
 func _run() -> void:
+	showcase = OS.get_cmdline_user_args().has("--showcase")
+	if showcase:
+		seed(2084)
 	economy = root.get_node("Economy")
 	economy.save_path = "user://drive_%d.cfg" % OS.get_process_id()
 	game = load("res://scenes/free_roam.tscn").instantiate()
@@ -97,7 +103,9 @@ func _follow(car: RigidBody3D) -> void:
 	var distance := 0.0
 	var marina := OS.get_cmdline_user_args().has("--marina")
 	var goal := path.get_baked_length() - 10 if marina else 265.0
-	for tick in range(26500 if marina else 3300):
+	var drive_ticks := 26500 if marina else 3300
+	var first_frame := Engine.get_process_frames()
+	for tick in range(SHOWCASE_TICKS if showcase else drive_ticks):
 		var pos := Vector2(car.position.x, car.position.z)
 		distance = path.get_closest_offset(pos)
 		if tick == 0 and not marina:
@@ -136,6 +144,13 @@ func _follow(car: RigidBody3D) -> void:
 		await physics_frame
 	for action in ["vehicle_accelerate", "vehicle_brake", "vehicle_steer_left", "vehicle_steer_right"]:
 		Input.action_release(action)
+	if showcase:
+		var frames := Engine.get_process_frames() - first_frame
+		_check(frames == SHOWCASE_TICKS, "one 60 FPS showcase frame per physics tick")
+		_check(distance > 50 and seen >= 4, "showcase drive has moving traffic and pedestrians in view")
+		if not failed:
+			print("SHOWCASE_FRAMES ", first_frame, " ", frames)
+		return
 	_check(distance > goal, "reached Marina Boulevard" if marina else "followed the park road beyond the plaza")
 	_check(plaza >= 4 and seen - plaza >= 4, "moving cars and walkers in view at the plaza and on the park road")
 

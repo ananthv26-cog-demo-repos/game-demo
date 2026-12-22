@@ -31,6 +31,19 @@ The full West Beach hike and swim are continuous; only normal vehicle boarding a
 Add `--write-movie /tmp/roam.avi` before `--script` for simulation-time footage,
 then optionally convert with `ffmpeg -i /tmp/roam.avi -c:v libx264 -pix_fmt yuv420p /tmp/roam.mp4`.
 
+For a 10-second populated Crissy Field showcase, run from an imported checkout
+on a GPU-backed display (on a T4 sandbox, `DISPLAY=:0`):
+
+```sh
+DISPLAY=:0 python3 tools/crissy_showcase.py ~/crissy-showcase.mp4
+```
+
+This uses the Breakwater EV test's normal gameplay inputs with traffic and
+pedestrians enabled. Godot Movie Maker renders at a fixed simulation rate,
+independent of wall-clock FPS. The tool trims to the first 600 drive frames,
+keeps audio, uses NVENC or libx264, and checks the output's 1080p/60 FPS format
+and frame count. Upload the MP4 itself rather than screen-recording its playback.
+
 ### Milestone 1: Street photo mode
 
 Run `godot --path . scenes/test/lookdev_sf_dusk.tscn`. This is a lighting and camera test street:
