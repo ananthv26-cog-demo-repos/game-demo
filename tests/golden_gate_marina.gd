@@ -241,8 +241,17 @@ func _visit(park: Node) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * .9, 1)
 		_check(space.intersect_ray(ray).is_empty() == (x == 0), "Solid planters and clear approach")
 	var hosts := {"Shop": "Val", "Bar": "Sal", "Office": "Cal"}
+	var paving: Array[AABB] = []
+	for mesh in park.find_children("*", "MeshInstance3D", true, false):
+		var mat = mesh.material_override
+		if mat is ShaderMaterial and mat.shader == preload("res://scenes/world/districts/golden_gate_marina/promenade.gdshader"):
+			paving.append(mesh.global_transform * mesh.get_aabb())
 	for building in hosts:
 		var door := park.get_node(building)
+		var floor_area := AABB(door.global_position + Vector3(-4.8, -0.001, 0.2), Vector3(9.6, 0.002, 8.6))
+		_check(not paving.any(func(box): return box.intersects(floor_area)), "No paving through " + building)
+		var approach: Vector3 = door.global_position + Vector3(0, -0.001, -0.1)
+		_check(paving.any(func(box): return box.has_point(approach)), "Paving reaches " + building)
 		player.position = door.position + Vector3(0, 0.1, -1.4)
 		player.velocity = Vector3.ZERO
 		for i in 32:
