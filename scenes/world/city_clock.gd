@@ -42,6 +42,10 @@ func daylight_fraction() -> float:
 	return smoothstep(7 * 60, 9 * 60, minute) - smoothstep(16 * 60 + 30, 18 * 60, minute)
 
 
+func sunset_fraction() -> float:
+	return smoothstep(16 * 60 + 30, 18 * 60, minute) - smoothstep(18 * 60, 19 * 60 + 30, minute)
+
+
 ## Gameplay weighting only, independent of NPC identity and housing status.
 func risk_at(xz: Vector2) -> float:
 	var night := minute >= 20 * 60 or minute < 6 * 60

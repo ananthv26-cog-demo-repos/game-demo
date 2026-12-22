@@ -4,6 +4,8 @@ uniform sampler2D panorama : source_color, filter_linear, repeat_enable;
 uniform float dusk_energy = 0.21;
 uniform float night : hint_range(0.0, 1.0) = 1.0;
 uniform float daylight : hint_range(0.0, 1.0) = 0.0;
+uniform float sunset : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 sun_direction = vec3(-1.0, 0.0, 0.0);
 
 void sky() {
 	vec3 clouds = texture(panorama, SKY_COORDS).rgb;
@@ -18,5 +20,15 @@ void sky() {
 	vec3 evening = mix(moonlight + city_glow, clouds * dusk_energy, twilight * twilight);
 	vec3 blue = mix(vec3(0.09, 0.32, 0.74), vec3(0.83, 0.91, 1.0), horizon);
 	vec3 day = mix(blue, vec3(1.0), cover * 0.65);
-	COLOR = mix(evening, day, daylight);
+	vec3 afterglow = vec3(0.0);
+	if (sunset > 0.0) {
+		float facing = max(dot(EYEDIR, sun_direction), 0.0);
+		float band = exp(-abs(EYEDIR.y) * 3.8);
+		vec3 gold = mix(vec3(1.12, 0.36, 0.16), vec3(2.5, 0.82, 0.22), facing);
+		afterglow = mix(vec3(0.12, 0.16, 0.37), gold, band) * (0.7 + cover * 0.6);
+		float disc = smoothstep(0.99994, 0.99998, facing);
+		float visible = 1.0 - smoothstep(0.20, 0.32, night);
+		afterglow += vec3(1.0, 0.52, 0.20) * (12.0 * disc + 1.9 * pow(facing, 96.0)) * visible;
+	}
+	COLOR = evening * (1.0 - daylight - sunset) + day * daylight + afterglow * sunset;
 }

@@ -5,6 +5,16 @@ const ROAD_WETNESS := &"_sf_road_wetness"
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
 const DAY_SUN := [Color("#ffe7c4"), 3.1, Vector3(-0.88, -0.35, 0.0)]
+const LOW_SUN := [Color("#ffac65"), 2.4, Vector3(-0.12, -1.55, 0.0)]
+const SUNSET := {
+	"ambient_light_energy": 0.74,
+	"ambient_light_color": Color("#ffceb5"),
+	"glow_bloom": 0.065,
+	"volumetric_fog_density": 0.004,
+	"volumetric_fog_emission_energy": 0.09,
+	"volumetric_fog_emission": Color("#ff995f"),
+	"volumetric_fog_albedo": Color("#ffd7ab"),
+}
 const DAYLIGHT := {
 	"ambient_light_energy": 0.84,
 	"ambient_light_color": Color("#b4d2ff"),
@@ -116,19 +126,32 @@ static func _replace_sky(environment: Environment, material: Material) -> void:
 	environment.sky = sky
 
 
-## Dawn and dusk share an endpoint. Neither blend changes camera exposure.
-static func twilight(environment: Environment, sun: DirectionalLight3D, night: float, daylight: float) -> void:
+## Clock lighting changes neither camera exposure nor road wetness.
+static func twilight(
+	environment: Environment, sun: DirectionalLight3D, night: float, daylight: float, sunset: float
+) -> void:
 	var material := environment.sky.sky_material as ShaderMaterial
 	material.set_shader_parameter("night", night)
 	material.set_shader_parameter("daylight", daylight)
+	material.set_shader_parameter("sunset", sunset)
 	var dusk: Dictionary = PRESETS[&"sf_dusk_rain"]
-	var target: Dictionary = DAYLIGHT if daylight > 0.0 else PRESETS[&"sf_midnight_neon"]
-	var weight := maxf(daylight, night)
-	for property in dusk:
-		if property != "tonemap_exposure":
-			environment.set(property, lerp(dusk[property], target[property], weight))
-	var sunset: Array = SUNLIGHT[&"sf_dusk_rain"]
-	var light: Array = DAY_SUN if daylight > 0.0 else SUNLIGHT[&"sf_midnight_neon"]
-	sun.light_color = sunset[0].lerp(light[0], weight)
-	sun.light_energy = lerpf(sunset[1], light[1], weight)
-	sun.rotation = sunset[2].lerp(light[2], weight)
+	var midnight: Dictionary = PRESETS[&"sf_midnight_neon"]
+	var blue := 1.0 - daylight - sunset
+	for property in DAYLIGHT:
+		var twilight_value = lerp(dusk[property], midnight[property], night)
+		environment.set(property, twilight_value * blue + DAYLIGHT[property] * daylight + SUNSET[property] * sunset)
+
+	var haze: Array = SUNLIGHT[&"sf_dusk_rain"]
+	var moon: Array = SUNLIGHT[&"sf_midnight_neon"]
+	sun.light_color = haze[0].lerp(moon[0], night) * blue + DAY_SUN[0] * daylight + LOW_SUN[0] * sunset
+	sun.light_energy = lerpf(haze[1], moon[1], night) * blue + DAY_SUN[1] * daylight + LOW_SUN[1] * sunset
+	if sunset > 0.0:
+		# Lower the disc to the western horizon before handing shadows to the moon.
+		var setting: Vector3 = LOW_SUN[2]
+		setting.x *= 1.0 - smoothstep(0.0, 0.32, night)
+		var arc: Vector3 = setting.lerp(DAY_SUN[2], daylight)
+		var direction := Basis.from_euler(environment.sky_rotation).inverse() * Basis.from_euler(arc).z
+		material.set_shader_parameter("sun_direction", direction)
+		sun.rotation = arc.lerp(moon[2], smoothstep(0.32, 0.84, night))
+	else:
+		sun.rotation = haze[2].lerp(DAY_SUN[2], daylight)

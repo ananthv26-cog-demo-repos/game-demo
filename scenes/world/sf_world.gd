@@ -20,8 +20,7 @@ var _loading: Dictionary[String, String] = {}
 @onready var _lighting := get_node_or_null("../Environment") as WorldEnvironment
 @onready var _sun := get_node_or_null("../Sun") as DirectionalLight3D
 var _twilight: Environment
-var _night := -1.0
-var _daylight := -1.0
+var _light_weights := Vector3.INF
 
 
 func _ready() -> void:
@@ -69,12 +68,10 @@ func _update_lighting(_day: int, _minute: int) -> void:
 		clock.minute_changed.disconnect(_update_lighting)
 		_twilight = null
 		return
-	var night := clock.night_fraction()
-	var daylight := clock.daylight_fraction()
-	if not is_equal_approx(night, _night) or not is_equal_approx(daylight, _daylight):
-		_night = night
-		_daylight = daylight
-		Presets.twilight(_twilight, _sun, night, daylight)
+	var weights := Vector3(clock.night_fraction(), clock.daylight_fraction(), clock.sunset_fraction())
+	if weights != _light_weights:
+		_light_weights = weights
+		Presets.twilight(_twilight, _sun, weights.x, weights.y, weights.z)
 
 
 func _process(_delta: float) -> void:
