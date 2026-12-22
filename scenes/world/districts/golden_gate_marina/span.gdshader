@@ -7,7 +7,7 @@ uniform sampler2D relief : hint_normal;
 uniform sampler2D metal;
 uniform sampler2D rough;
 uniform bool authored = false;
-uniform float amber;
+uniform float night;
 
 varying vec3 local;
 varying vec3 face;
@@ -33,9 +33,9 @@ void fragment() {
 	float chips = smoothstep(0.78, 0.95, age.b + runoff*0.08) * max(seam, tide);
 	vec3 paint = base * (0.32 + age.r*0.22 + chalk*0.18 + iron*0.18);
 	paint = mix(paint, vec3(0.13, 0.039, 0.014), chips*0.56);
-	paint *= 1.0 - runoff*0.33 - tide*0.25;
+	paint *= 1.0 - runoff*mix(0.33, 0.12, night) - tide*0.25;
 	// Preserve orange under the night grade without making the steel emissive.
-	paint.g += amber * max(0.0, paint.r - 1.8 * paint.g);
+	paint.g += 0.12 * night * max(0.0, paint.r - 1.8 * paint.g);
 	float exposed = chips;
 	if (authored && COLOR.a > 0.9 && face.z > 0.9) {
 		paint = texture(bronze, UV).rgb * (0.72 + age.r*0.4);
