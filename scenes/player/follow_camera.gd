@@ -26,7 +26,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not current or not get_parent().controls_enabled:
+	if not current or not get_parent().controls_enabled or $Sidearm.aiming:
 		return
 	if event.is_action_pressed("camera_toggle_mode"):
 		var modes := MODES.keys()
@@ -83,6 +83,10 @@ func clear_effects() -> void:
 
 
 func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
+	if $Sidearm.aiming:
+		clear_effects()
+		set_process(true)
+		return
 	if not current:
 		clear_effects()
 		return
@@ -122,6 +126,10 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Aim follows mouse input on every draw, after Phantom writes the follow pose.
+	if $Sidearm.aiming:
+		global_transform = $Sidearm.sight()
+		return
 	# Sample once after the last physics tick. Repeated draws keep the same blur.
 	set_process(false)
 	if not current or not get_parent().controls_enabled:

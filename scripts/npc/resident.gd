@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
+	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
 
 enum State { ROUTINE, TALK, LISTEN, WARN, FLEE, RECOVER, FIGHT, DOWN }
@@ -26,6 +27,9 @@ var _until := 0.0
 var _source: Vector3
 var _shove := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
+var _limp := 0.0
+var _injured_side := 1.0
+var _stagger := 0.0
 
 
 func configure(profile: Array) -> void:
@@ -163,7 +167,7 @@ func notice(kind: StringName, at: Vector3, actor: Node3D, victim: Node3D = null)
 		var id := actor.get_instance_id()
 		if memory.get(id, "") != "violent":
 			memory[id] = "theft" if theft else "violent"
-	if victim == self or kind in [&"kill", &"killing", &"near_miss"] or temperament == "wary":
+	if victim == self or kind in [&"gunshot", &"kill", &"killing", &"near_miss"] or temperament == "wary":
 		_flee()
 	elif state != State.FLEE:
 		if temperament == "restless" and _rng.randf() < 0.55:
@@ -198,6 +202,24 @@ func cheer_rider(at: Vector3) -> bool:
 
 func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
+
+
+func shot_reaction(zone: StringName, side: float) -> void:
+	if zone == &"leg":
+		_limp = 5.0
+		_injured_side = side
+	elif zone == &"torso":
+		_stagger = 0.48
+	elif zone == &"arm":
+		_visual.cancel_punch()
+
+
+func injury_speed() -> float:
+	if _stagger > 0:
+		return 0.0
+	if _limp > 0:
+		return lerpf(1.0, 0.38 + 0.16 * sin(_limp * 8.0), smoothstep(0, 0.5, _limp))
+	return 1.0
 
 
 func vehicle_impact(side: Vector3, push: Vector3, driver: CharacterBody3D) -> void:
@@ -260,6 +282,11 @@ func _say(mode: State, line: String, seconds: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_stagger = maxf(0, _stagger - delta)
+	if _limp > 0:
+		_limp = maxf(0, _limp - delta)
+		var weight := (0.5 - 0.5 * sin(_limp * 8.0)) * smoothstep(0, 0.5, _limp)
+		_visual.limp(_injured_side * weight * minf(1, velocity.length()))
 	if state == State.FIGHT:
 		_visual.animate(delta, velocity.length(), false, true)
 		return
@@ -281,6 +308,7 @@ func _physics_process(delta: float) -> void:
 		motion = away.normalized() * 3.8
 	else:
 		_face(_source - global_position)
+	motion *= injury_speed()
 	if not motion.is_zero_approx():
 		_face(motion)
 		var ahead := global_position + motion.normalized() * 0.48 + Vector3.UP * 0.4
