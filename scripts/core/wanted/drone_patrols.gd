@@ -63,7 +63,8 @@ func _backup(at: Vector3) -> Unit:
 	var focus := Vector2(at.x, at.z)
 	var streets: Array[Dictionary] = []
 	for road in world.roads_in(Rect2(focus, Vector2.ZERO).grow(45)):
-		_collect(streets, road, focus)
+		# A local response loop only needs room for the two turns and a straight.
+		_collect(streets, road, focus, Unit.TURN * 4)
 	for street in streets:
 		var near := Geometry2D.get_closest_point_to_segment(focus, street.a, street.b)
 		street.range_m = near.distance_to(focus)
@@ -154,7 +155,8 @@ func _clear_corridor(a: Vector2, b: Vector2) -> bool:
 
 
 # Join short survey edges on straight stretches, but never cut across a bend.
-func _collect(streets: Array[Dictionary], road: PackedVector2Array, focus: Vector2) -> void:
+func _collect(streets: Array[Dictionary], road: PackedVector2Array, focus: Vector2,
+		minimum := MIN_RUN) -> void:
 	var start := 0
 	while start + 1 < road.size():
 		var a := road[start]
@@ -168,7 +170,7 @@ func _collect(streets: Array[Dictionary], road: PackedVector2Array, focus: Vecto
 		start = end
 		var b := road[end]
 		var length := a.distance_to(b)
-		if length < MIN_RUN:
+		if length < minimum:
 			continue
 		var count := ceili(length / 200.0)
 		for i in count:

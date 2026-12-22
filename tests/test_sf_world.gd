@@ -309,6 +309,16 @@ func _test_police_response() -> void:
 			_check(not unit.returning and not unit.target.is_finite() and not unit.siren.playing
 				and unit.route.get_closest_point(p).distance_to(p) < 0.01 and travelled.get(unit, 0) > 12,
 				"same unit still moving on its own patrol loop 20 seconds after arrest")
+	# This short Mission block has no eligible long patrol runs in dispatch range.
+	var short_block := Vector2(-2753.965, 3367.81)
+	player.position = Vector3(short_block.x, world.ground_height(short_block), short_block.y)
+	heat.report_crime(&"assault", player.position, true)
+	_check(air.responders.size() == 1, "witnessed crime on a short block gets local backup")
+	for tick in 600:
+		heat._physics_process(STEP)
+		for unit in air.responders:
+			unit._physics_process(STEP)
+	_check(heat.level == 0 and heat.fine == 75, "short-block responder reaches the suspect")
 	world.focus = origin
 	director.free()
 	player.free()
