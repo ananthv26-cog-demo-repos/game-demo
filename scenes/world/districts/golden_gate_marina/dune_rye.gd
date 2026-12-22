@@ -2,6 +2,7 @@ extends RefCounted
 
 var rng := RandomNumberGenerator.new()
 var material := ShaderMaterial.new()
+var tuft: ArrayMesh
 
 
 func plant(terrace: Node3D, park: Node3D) -> void:
@@ -10,7 +11,7 @@ func plant(terrace: Node3D, park: Node3D) -> void:
 	material.set_shader_parameter("blade", preload("res://assets/textures/presidio/meadow_diff.jpg"))
 	material.set_shader_parameter("relief", preload("res://assets/textures/presidio/meadow_nor_gl.jpg"))
 	material.set_shader_parameter("arm", preload("res://assets/textures/presidio/meadow_arm.jpg"))
-	var tuft := _tuft()
+	tuft = _tuft()
 	for side in [-1, 1]:
 		var bed: Array[Transform3D] = []
 		for i in 86:

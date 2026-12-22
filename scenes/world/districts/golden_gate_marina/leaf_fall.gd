@@ -10,6 +10,8 @@ var age := 0.
 
 func set_material_from(foliage: StandardMaterial3D) -> void:
 	var leaf := foliage.duplicate() as StandardMaterial3D
+	# One atlas row per falling leaf.
+	leaf.uv1_scale = Vector3(1.0, 0.25, 1.0)
 	leaf.albedo_color = Color(2.6, 1.2, .61)
 	leaf.vertex_color_use_as_albedo = true
 	var plane := PlaneMesh.new()

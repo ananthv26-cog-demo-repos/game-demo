@@ -54,6 +54,7 @@ func dress(scene: PackedScene) -> void:
 
 func _ready() -> void:
 	add_child(contacts)
+	contacts.add_to_group(&"resident_shoes")
 	animate(0, 0, false, false)
 	_stride = Stride.new(_rig, get_parent().name.hash())
 	_left_lead = get_parent().name.hash() % 2 == 0

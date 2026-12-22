@@ -30,7 +30,6 @@ func _physics_process(delta: float) -> void:
 	visuals.brake(braking)
 	brake.light_energy = 1.2 if braking else 0.18
 	speed = move_toward(speed, 0.0 if blocked else cruise, (8.0 if blocked else 3.2) * delta)
-	$Motor.pitch_scale = 0.65 + speed * 0.055
 	if speed == 0.0:
 		return
 	var step := speed * delta

@@ -29,9 +29,12 @@ func fit(body: CharacterBody3D, aerial: bool, paint := Color.WHITE) -> void:
 	body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	body.collision_layer = 16 if aerial else 8
 	body.collision_mask = 1 if aerial else 1 | 2 | 4 | 8
+	if not aerial:
+		body.add_child(preload("res://scripts/audio/pass_by.gd").new(1))
+		return
 	var sound := AudioStreamPlayer3D.new()
 	sound.name = "Motor"
-	sound.stream = preload("res://assets/audio/rotor.wav") if aerial else preload("res://assets/audio/traction.wav")
+	sound.stream = preload("res://assets/audio/rotor.wav")
 	sound.max_distance = 48.0
 	sound.unit_size = 6.0
 	body.add_child(sound)

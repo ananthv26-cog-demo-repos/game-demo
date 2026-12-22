@@ -2,6 +2,8 @@ extends StaticBody3D
 
 const KIT := preload("res://assets/models/props/marina_kit.glb")
 const GROVE := preload("res://assets/models/props/presidio_grove.glb")
+const TreeMaterials := preload("res://scenes/props/tree_materials.gd")
+const CONIFERS := ["Pine", "Cypress"]
 const BENCH := preload("res://assets/models/props/bay_transit_bench.glb")
 const LAMP := preload("res://assets/models/props/coastal_wayfinder_lamp.glb")
 const BINS := preload("res://assets/models/props/three_stream_recycling_station.glb")
@@ -21,6 +23,9 @@ func _ready() -> void:
 		for part in kit.get_children():
 			meshes[String(part.name)] = part.mesh
 		kit.free()
+	var canopy := TreeMaterials.new(meshes["Pine"], true)
+	for species in CONIFERS:
+		meshes[species] = canopy.batched(meshes[species])
 	build()
 	if not lamps.is_empty():
 		world.clock.minute_changed.connect(_light_lamps)
@@ -38,6 +43,9 @@ func flush_batches() -> void:
 			batch.set_instance_transform(i, batches[key][i])
 		var field := MultiMeshInstance3D.new()
 		field.multimesh = batch
+		if key[0] in CONIFERS:
+			field.extra_cull_margin = 0.22
+			field.lod_bias = 0.25
 		field.visibility_range_end = key[1]
 		field.visibility_range_end_margin = 5
 		if key[1] < 60:
@@ -56,7 +64,8 @@ func site(x: float, z: float) -> Vector3:
 
 func place(kind: String, at: Vector3, yaw := 0.0, size := 1.0, distance := 750) -> void:
 	var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
-	var cell := mini(96, distance / 2)
+	# Each MultiMesh shares one LOD and culling box across the whole cell.
+	var cell := mini(48 if kind in CONIFERS else 96, distance / 2)
 	var key := [kind, distance, floori(at.x / cell), floori(at.z / cell)]
 	batches.get_or_add(key, []).append(Transform3D(basis, at))
 
