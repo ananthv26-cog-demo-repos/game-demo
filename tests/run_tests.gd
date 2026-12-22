@@ -7,10 +7,10 @@ const THEME := "res://themes/sf_cyberpunk_theme.tres"
 const SCENE := "res://scenes/test/lookdev_sf_dusk.tscn"
 const EXPECTED_LAYERS := ["world", "player", "vehicle", "npc_traffic", "police_drone", "interactable", "mission_trigger"]
 const EXPECTED_ACTIONS := {
-	"move_forward": [KEY_W],
-	"move_back": [KEY_S],
-	"move_left": [KEY_A],
-	"move_right": [KEY_D],
+	"move_forward": [KEY_W, KEY_UP],
+	"move_back": [KEY_S, KEY_DOWN],
+	"move_left": [KEY_A, KEY_LEFT],
+	"move_right": [KEY_D, KEY_RIGHT],
 	"sprint": [KEY_SHIFT],
 	"jump": [KEY_SPACE],
 	"crouch": [KEY_CTRL, KEY_C],
