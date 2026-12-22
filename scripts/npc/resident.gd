@@ -3,7 +3,7 @@ extends CharacterBody3D
 const Pose := preload("res://scripts/npc/local_pose.gd")
 const Dog := preload("res://scripts/npc/dog.gd")
 const Voice := preload("res://scripts/npc/voice.gd")
-const Dialogue := preload("res://scripts/npc/city_dialogue.gd")
+const CityDialogue := preload("res://scripts/npc/city_dialogue.gd")
 const HEARING := {&"theft": 4.0, &"vehicle_theft": 14.0, &"near_miss": 6.0,
 	&"gunshot": 30.0,
 	&"fight": 10.0, &"assault": 10.0, &"kill": 16.0, &"killing": 16.0}
@@ -49,7 +49,7 @@ func configure(profile: Array) -> void:
 		_lines = recordings.keys()
 	else:
 		_lines = profile.slice(4)
-		recordings = Dialogue.resident(profile[0], _lines[0])
+		recordings = CityDialogue.resident(profile[0], _lines[0])
 	if not recordings.is_empty():
 		voice = Voice.new(recordings)
 		add_child(voice)
