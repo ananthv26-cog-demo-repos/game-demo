@@ -1076,6 +1076,33 @@ func _test_mission_curbs(district: Node, cells: Array) -> void:
 		_check(is_finite(gap) and gap >= 1.69, "Mission curb to wall %.3f m at %s" % [gap, expected[lot.key]])
 
 
+func _test_mission_turns() -> void:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.32
+	capsule.height = 1.82
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = capsule
+	query.collision_mask = 1
+	var space := world.get_world_3d().direct_space_state
+	# Follow the walking strip 0.75 m behind the lip, including both legs of each turn.
+	for turn in [
+		[Vector2(-2228.50, 3276.45), Vector2(-2241.15, 3277.49), Vector2(-2242.08, 3266.19)],
+		[Vector2(-2349.59, 3208.70), Vector2(-2336.28, 3207.61), Vector2(-2335.55, 3216.80)],
+		[Vector2(-2337.95, 3186.60), Vector2(-2337.07, 3197.74), Vector2(-2350.42, 3198.84)],
+		[Vector2(-2163.97, 3483.82), Vector2(-2162.93, 3496.46), Vector2(-2174.22, 3497.39)],
+		[Vector2(-2173.39, 3507.26), Vector2(-2162.11, 3506.33), Vector2(-2161.06, 3519.00)],
+	]:
+		var corner: Vector2 = turn[1]
+		for end: Vector2 in [turn[0], turn[2]]:
+			var steps := ceili(corner.distance_to(end) / 0.1)
+			for step in steps + 1:
+				var p := corner.lerp(end, float(step) / steps)
+				query.transform.origin = Vector3(p.x, world.ground_height(p) + 1.02, p.y)
+				if not space.intersect_shape(query, 1).is_empty():
+					_check(false, "Mission sidewalk blocks player at %s" % p)
+					return
+
+
 func _test_mission_frontages() -> void:
 	const CROSSING := Vector2(-2331.74, 3202.27)
 	const WEST := Vector2(-2376.52, 3205.95)
@@ -1091,6 +1118,7 @@ func _test_mission_frontages() -> void:
 		await process_frame
 	await physics_frame
 	_test_mission_curbs(district, CELLS)
+	_test_mission_turns()
 	var stream: Traffic = world.get_node("StreetTraffic")
 	var car := Traffic.Driver.new()
 	car.setup(1, Color.WHITE)
