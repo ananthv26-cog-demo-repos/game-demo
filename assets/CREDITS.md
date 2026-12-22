@@ -31,6 +31,12 @@ are original synthesized wingbeats and calls.
 
 ## Street audio
 
+Original lines in `audio/mission/` were performed with [ElevenLabs](https://elevenlabs.io/)
+Eleven v3 stock voices, edited and leveled for spatial playback as mono Ogg Vorbis.
+Teo (Harry), Lidia (Sarah), Alba (Jessica), Dev (River), Rue (Adam), Inez (Matilda),
+Cleo (Laura), Xan (Bella), Bea (Will), Jules (Alice), Mae (Eric), Paz (Lily),
+Ben (Chris), Kai (Liam), Lou (Bill), Vic (Roger).
+
 The bystander's two-note whistle (`audio/street_cheer.ogg`) is original synthesis.
 
 - `audio/pavement.ogg` and `audio/canopy.ogg` mix original synthesis with
@@ -56,7 +62,15 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 by Eric Chadwick (model and textures), © 2024 Darmstadt Graphics Group GmbH,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reoriented and
 batched the mesh, replaced the original branded plate and tire graphics,
-reworked materials and lighting, and added a rear light bar.
+reworked materials and lighting, and added a rear light bar. Further Blender
+edits split the wheels and calipers, straightened the front hubs, reshaped
+the canopy and rear quarters, and added original aero trim, vents, handles,
+lettering and registration plates.
+The civilian electric hatchback was also reworked in Blender with independent
+round wheels, reshaped roof and shoulders, sill trim, rails, plates and light
+guides. Both cars use heated rear glass, original embedded plate atlases
+and procedural trim maps. The traffic-only `models/vehicles/autopilot.glb`
+is an original Blender roof sensor with a rasterized DejaVu Sans Bold display.
 
 These [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Poly Haven
 models use adapted geometry and repacked PBR textures. The window atlases

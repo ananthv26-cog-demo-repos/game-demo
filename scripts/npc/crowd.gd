@@ -101,7 +101,10 @@ func _physics_process(delta: float) -> void:
 	if _scan > 0:
 		return
 	_scan = 0.12
-	var next := _nearest(_player())
+	_focus(_nearest(_player()))
+
+
+func _focus(next: Node3D) -> void:
 	if is_instance_valid(_focused) and next != _focused:
 		_focused.prompt(false)
 	_focused = next
@@ -153,6 +156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact"):
 		var player := _player()
 		var target := _nearest(player)
+		_focus(target)
 		if target:
 			target.interact(player)
 			get_viewport().set_input_as_handled()
