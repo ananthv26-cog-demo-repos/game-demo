@@ -43,6 +43,13 @@ meshes with vertex-colored markings. The feather, normal and ARM maps under
 `textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
 are original synthesized wingbeats and calls.
 
+## Crissy Field
+
+`models/props/crissy.glb` and `models/props/torpedo_wharf.glb` are original
+Blender geometry with the wood, concrete and Presidio maps credited here.
+`textures/presidio/ear.png` uses rasterized DejaVu Sans Bold;
+`audio/tide_ear.ogg` is an original synthesized soundscape.
+
 ## Street audio
 
 Original lines in `audio/mission/` were performed with [ElevenLabs](https://elevenlabs.io/)
@@ -69,6 +76,9 @@ Condensed Bold. The HUD ships the unmodified Black and Medium fonts in
 `fonts/roboto/`. [Roboto 2.001047, hinted fonts](https://github.com/googlefonts/roboto/tree/38062f4b4a0be4346d07a928408da21602545e9e/src/hinted)
 — Copyright 2015 Google Inc. All Rights Reserved.
 [Apache License 2.0](fonts/roboto/LICENSE.txt).
+
+The original Chestnut shop signs also use lettering rasterized from
+DejaVu Sans Mono and Liberation Serif Bold. Neither font file is bundled.
 
 ## Russian Hill street scene
 

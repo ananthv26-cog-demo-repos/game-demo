@@ -60,48 +60,75 @@ func at(p: Vector2, lift := 0.0) -> Vector3:
 	return Vector3(p.x, data.height_at(p) + lift, p.y)
 
 
-func road_arrays(curve: Curve2D, brick := false, cable := false) -> Array:
+func road_arrays(curve: Curve2D, brick := false, cable := false) -> Dictionary:
+	var edges: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var length := curve.get_baked_length()
 	var start := 0.0
+	var mouth_north := 0.0
 	if brick:
 		# The survey starts on the tracks. Cut the straight approach at Hyde's
 		# asphalt edge, with a 2 cm overlap to seal the independently sampled meshes.
 		var approach := TOP.direction_to(curve.sample_baked(5))
 		start = (ASPHALT_HALF_WIDTH - 0.02) / approach.dot(EAST)
+		mouth_north = (curve.sample_baked(start) - TOP).dot(HYDE) + 3.0
 	var steps := ceili((length - start) / (0.55 if brick else 2.0))
 	var width := 4
 	var stride := 2 * width + 1
 	for i in steps + 1:
 		var s := lerpf(start, length, float(i) / steps)
+		var entry := s - start
 		var center := curve.sample_baked(s)
 		var delta := curve.sample_baked(minf(length, s + 2)) - curve.sample_baked(maxf(0, s - 2))
 		var side := Vector2(-delta.y, delta.x).normalized()
 		if brick:
 			# Square the mouth against Hyde, then follow the first bend.
-			side = (-HYDE).slerp(side, smoothstep(0, 4, s - start))
-		var ease := smoothstep(0, 13, minf(s - start, length - s))
+			side = (-HYDE).slerp(side, smoothstep(0, 4, entry))
+		var ease := smoothstep(0, 13, minf(entry, length - s))
+		var deck := data.height_at(center) + 0.9 if brick else 0.0
 		for j in stride:
 			var x := float(j - width) if brick else (j - width) * ASPHALT_HALF_WIDTH / width
 			var lateral := clampf(x, -3, 3) if brick else x
-			var point := at(center + lateral * side)
+			var position := center + lateral * side
+			if brick and lateral == -3 and entry < 9:
+				# Flare the edge from the mouth until the bend takes over.
+				# A straight approach must not leave and re-enter the deck.
+				var north := (position - TOP).dot(HYDE)
+				position += HYDE * maxf(0, mouth_north + 0.02 * entry - north)
+			var point := at(position)
 			if brick:
-				# Lift the outside wheel track out of the hillside; feather into
-				# the shared Jolt floor across both junctions.
-				point.y = lerpf(point.y, data.height_at(center) + 0.9, 0.64 * ease)
+				# At the first bend the inner rows converge. Blend by eastward
+				# distance there, not by the much longer centerline distance.
+				var rise := (deck - point.y) * ease
+				if lateral < 0 and entry < 15:
+					var inside := smoothstep(0, 3, -lateral) * (1.0 - smoothstep(7, 15, entry))
+					var run := (position - TOP).dot(EAST) - ASPHALT_HALF_WIDTH
+					rise = lerpf(rise, 0.9 * smoothstep(0, 16, run), inside)
+				point.y += 0.64 * rise
 				if abs(x) == 4:
 					point.y -= 1.4
 			surface.set_uv(Vector2(x, s))
 			var lift := 0.025 if brick else lerpf(0.044, 0.015, smoothstep(2.5, 3.5, absf(x)))
+			if brick:
+				# The asphalt uses terrain collision. Keep the anti-flicker offset
+				# visual only at the joint, then blend into the raised deck.
+				var bias := lift * (1.0 - smoothstep(0, 4, entry))
+				surface.set_uv2(Vector2(bias, 0))
+				lift -= bias
 			surface.add_vertex(point + Vector3.UP * lift)
 			if i > 0 and j > 0:
 				var k := i * stride + j
 				for index in [k - stride - 1, k - 1, k, k - stride - 1, k, k - stride]:
 					surface.add_index(index)
+			if brick and absf(x) == 3:
+				edges[int(x > 0)].append(point + Vector3.UP * lift)
 	surface.generate_normals()
 	surface.generate_tangents()
-	return surface.commit_to_arrays()
+	var road_data := {"deck": surface.commit_to_arrays()}
+	if brick:
+		road_data["curbs"] = _curb_arrays(edges, (length - start) / steps)
+	return road_data
 
 
 func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
@@ -120,15 +147,76 @@ func _road_material(brick: bool, cable: bool) -> ShaderMaterial:
 	return mat
 
 
-func road_install(parent: Node3D, arrays: Array, brick := false, cable := false) -> void:
+func road_install(parent: Node3D, road_data: Dictionary, brick := false, cable := false) -> void:
 	var road_mesh := MeshInstance3D.new()
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, road_data["deck"])
 	road_mesh.mesh = mesh
 	road_mesh.material_override = _road_material(brick, cable)
 	parent.add_child(road_mesh)
 	if brick:
 		road_mesh.create_trimesh_collision()
+		_install_curbs(parent, road_data["curbs"])
+
+
+# Keep the tires on the raised deck. Without a lip, the chassis can balance
+# on the vertical brick return with the suspension hanging over the garden.
+func _curb_arrays(edges: Array[PackedVector3Array], step: float) -> Array:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var last := edges[0].size() - 1
+	var inset := floori(10.0 / step)
+	for side in 2:
+		# End the left taper before the downhill straight. A car backing
+		# around the first bend can otherwise ride up it nose first.
+		var first := floori(8.5 / step) if side == 0 else 0
+		var previous := PackedVector3Array()
+		for i in range(first, last - inset + 1):
+			var edge := edges[side][i]
+			var across := edge - edges[1 - side][i]
+			var run := mini(i - first, last - inset - i) * step
+			var taper := smoothstep(0, 3, run)
+			# A broad cap on the uphill side supports both front tires if
+			# the nose is already over the edge, without lowering the face.
+			var width := 0.2
+			if side == 0:
+				width = lerpf(1.4, width, smoothstep(16, 24, i * step))
+			var outer := Vector3(across.x, 0, across.z).normalized() * width * taper
+			var top := edge + Vector3.UP * 0.36 * taper
+			var row := PackedVector3Array([edge, top, top + outer, edge + outer - Vector3.UP * 1.4])
+			if side == 0:
+				row.reverse()
+			if not previous.is_empty():
+				for j in 3:
+					if row[j] != row[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j])
+						surface.add_vertex(row[j + 1])
+					if previous[j] != previous[j + 1]:
+						surface.add_vertex(previous[j])
+						surface.add_vertex(row[j + 1])
+						surface.add_vertex(previous[j + 1])
+			previous = row
+	surface.generate_normals()
+	surface.index()
+	return surface.commit_to_arrays()
+
+
+func _install_curbs(parent: Node3D, arrays: Array) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var curb := MeshInstance3D.new()
+	curb.name = "RetainingCurbs"
+	curb.mesh = mesh
+	var concrete := ORMMaterial3D.new()
+	concrete.uv1_triplanar = true
+	concrete.albedo_texture = preload("res://assets/textures/concrete/diff.jpg")
+	concrete.normal_enabled = true
+	concrete.normal_texture = preload("res://assets/textures/concrete/nor_gl.png")
+	concrete.orm_texture = preload("res://assets/textures/concrete/arm.jpg")
+	curb.material_override = concrete
+	parent.add_child(curb)
+	curb.create_trimesh_collision()
 
 
 func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> void:

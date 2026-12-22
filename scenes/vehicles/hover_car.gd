@@ -75,9 +75,29 @@ func can_enter(player: CharacterBody3D) -> bool:
 		for other in get_tree().get_nodes_in_group(&"vehicle"):
 			if other.get_script() == get_script() and other.owned and other.can_enter(player):
 				return false
+	if freeze and _embedded_in_traffic():
+		return false
 	var side := signf(at.x)
 	return door_landing(global_transform, side, player, get_rid()).is_finite() \
 		and _clear(global_transform, player.global_position, side, player, get_rid())
+
+
+func _embedded_in_traffic() -> bool:
+	# Deep overlap can push the chassis down through the road when Jolt wakes it.
+	# Allow resting bumper contact, but not a vehicle parked inside another one.
+	const CONTACT_SLOP := 0.05
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = $Body.shape
+	query.transform = $Body.global_transform
+	query.collision_mask = 4 | 8
+	query.exclude = [get_rid()]
+	if traffic_source:
+		query.exclude = [get_rid(), traffic_source.get_rid()]
+	var points := get_world_3d().direct_space_state.collide_shape(query)
+	for i in range(0, points.size(), 2):
+		if points[i].distance_to(points[i + 1]) > CONTACT_SLOP:
+			return true
+	return false
 
 
 static func _clear(pose: Transform3D, feet: Vector3, side: float, player: CharacterBody3D, body: RID) -> bool:
