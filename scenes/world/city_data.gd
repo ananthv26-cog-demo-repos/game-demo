@@ -67,7 +67,10 @@ func _grade_block(start: Vector2, end: Vector2) -> void:
 			var delta := FRAME.position + Vector2(x, z) * STEP - start
 			var along := delta.dot(axis)
 			var lateral := absf(delta.cross(axis))
-			var weight := smoothstep(0, 11, minf(along, length - along)) * (1 - smoothstep(9, 16, lateral))
+			# Keep Hyde's crown off Lombard's raised deck: two cells for the
+			# flared mouth, plus the adjacent cell used by height_at().
+			var run := minf(along, length - along - 3 * STEP)
+			var weight := smoothstep(0, 11, run) * (1 - smoothstep(9, 16, lateral))
 			if weight > 0:
 				var bed := height_at(start + along * axis) - 0.02 * lateral
 				grades[2 * (x + z * SIDE)] = roundi(100 * lerpf(sample(x, z), bed, weight))
