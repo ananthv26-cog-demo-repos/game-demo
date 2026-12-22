@@ -2,11 +2,13 @@ extends Node3D
 
 const CityData := preload("res://scenes/world/city_data.gd")
 const Blocks := preload("blocks.gd")
+const Fronts := preload("mission_fronts.gd")
 const SITES := {
 	"Sixteenth": [Vector2(-2144, 3287.6), PI + 0.082, "sixteenth.gd"],
 	"Aurora": [Vector2(-2145.884, 3264.677), 0.082, "aurora.gd"],
 	"Dolores": [Vector2(-2821, 3870), 0.082, "dolores.gd"],
 	"Tidal": [Vector2(-959.16, 1834.91), -PI/4, "tidal.gd"],
+	"Spool": [Vector2(-990.98, 1842.69), -3*PI/4, "spool.gd"],
 }
 var world: Node
 var finish := Blocks.Faces.material()
@@ -77,6 +79,8 @@ func _stream_cell() -> void:
 		_job = -1
 		if _distance(_working) <= 3:
 			var body := _builder.shell(facade)
+			if _working == Fronts.CELL:
+				body.add_child(Fronts.new(world, SITES.Sixteenth))
 			if not _builder.frontages.is_empty():
 				body.add_child(Blocks.Tile.new(_builder.frontages, _working, false, finish))
 			_cells[_working] = body
@@ -87,6 +91,8 @@ func _stream_cell() -> void:
 	_working = _pending.pop_back()
 	# CityData shares a file cursor: only the main thread may read the index.
 	var lots: Array = world.data.footprints_in_cell(_working)
+	if _working == Fronts.CELL:
+		lots = lots.filter(func(lot): return lot.id not in Fronts.LOTS)
 	_builder = Blocks.new()
 	_job = WorkerThreadPool.add_task(_builder.build.bind(world.data,lots))
 

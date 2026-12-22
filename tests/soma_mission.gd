@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops]]
+## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|spool]]
 const SITES := preload("res://scenes/world/districts/soma_mission/soma_mission.gd").SITES
 var failures := 0
 var walker := Walker.new()
@@ -64,6 +64,28 @@ func interact() -> void:
 	press.pressed = false
 	Input.parse_input_event(press)
 	await frames(2)
+
+
+func check_fronts(site: Node3D) -> void:
+	var fronts := world.find_child("MissionFronts", true, false) as Node3D
+	check(fronts != null, "16th Street buildings stream with their survey cell")
+	if not fronts:
+		return
+	var space := site.get_world_3d().direct_space_state
+	for id in ["Sol", "Este", "Burbuja", "Orbital"]:
+		var base := fronts.find_child(id, true, false) as MeshInstance3D
+		var trim := fronts.find_child(id+"Detail", true, false) as MeshInstance3D
+		check(base != null and trim != null, id+" has both Blender layers")
+		if not base or not trim:
+			continue
+		check(base.visibility_range_end == 0 and trim.visibility_range_end > 0, id+" keeps its silhouette")
+		check(trim.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			and trim.visibility_range_end_margin > 0 and trim.get_aabb().get_center().length() < 0.1,
+			id+" fades around the same center Godot uses for culling")
+		check(base.mesh.get_faces().size() < trim.mesh.get_faces().size(), id+" lighter beyond trim range")
+		var ray := PhysicsRayQueryParameters3D.create(base.to_global(Vector3(0,1,4)),base.to_global(Vector3(0,1,-1)),1)
+		var hit := space.intersect_ray(ray)
+		check(not hit.is_empty() and fronts.is_ancestor_of(hit.collider), id+" replaces survey collision")
 
 
 func check_aurora(site: Node3D) -> void:
@@ -134,28 +156,71 @@ func test_repair_counter(site: Node3D) -> void:
 	passerby.free()
 	check(not luz.is_physics_processing() and tech.memory.get(walker.get_instance_id()) == "met","Meet Teo before test flight")
 	check(tech.panel.visible and not tech._caption.visible and "E to test Luz" in tech.subtitle.text,"Readable screen dialogue, no duplicate overhead line")
+	check(tech.voice.stream == preload("res://assets/audio/mission/teo_meet.ogg"),"Teo introduces Luz")
+	check(tech._until >= tech.voice.stream.get_length()-0.1,"Caption lasts through the recording")
 	check(absf(tech.panel.get_rect().get_center().x - root.get_visible_rect().size.x/2) < 2,"Subtitle stays centered")
 	walker.set_meta("active_vehicle",walker)
 	check(not tech.can_talk(walker),"Service is on foot only")
 	walker.remove_meta("active_vehicle")
 	await interact()
 	await frames(120)
+	check(tech.voice.stream == preload("res://assets/audio/mission/teo_fly.ogg"),"Flight directions replace the intro")
 	check(luz.position.z > 3.0 and luz.is_physics_processing(),"Luz clears hatch and heads for mural")
 	await interact()
+	check(tech.voice.stream == preload("res://assets/audio/mission/teo_busy.ogg"),"No second launch cue mid-flight")
 	walker.position = site.to_global(Vector3(14.1,0.16,2.3))
 	await frames(610)
 	check(not tech.panel.visible,"Dialogue clears after leaving the hatch")
 	check(absf(luz.position.x-site.ASCENT.x)<0.1 and luz.position.z<2,"Guide waits at climb despite repeated input")
 	await frames(800)
 	check(not luz.is_physics_processing() and luz.position.is_equal_approx(luz.DOCK),"Luz returns to charger")
+	tech._say(tech.State.FLEE,"Watch out!",1.5)
+	check(tech.voice.stream == null,"An unvoiced reaction cuts off the conversation")
+
+
+func walk_to(site: Node3D, target: Vector3) -> void:
+	var goal := site.to_global(target)
+	walker.look_at(Vector3(goal.x,walker.position.y,goal.z))
+	Input.action_press("move_forward")
+	for i in 300:
+		if Vector2(walker.position.x-goal.x,walker.position.z-goal.z).length() < 0.66:
+			break
+		await physics_frame
+	Input.action_release("move_forward")
+	await frames(25)
+	check(walker.is_on_floor() and walker.position.distance_to(goal)<0.34,
+		"Walk to %s, reached %s" % [target,site.to_local(walker.position)])
+
+
+func test_spool(site: Node3D) -> void:
+	var hall := site.get_node("MillHall")
+	check(hall.has_node("Nico") and hall.has_node("Tess"),"Tenants in mill hall")
+	walker.position = site.to_global(Vector3(0,0.2,3))
+	walker.velocity = Vector3.ZERO
+	await frames(24)
+	var space := walker.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(site.to_global(Vector3(7,0.5,-4.42)),
+		site.to_global(Vector3(7.5,0.5,-4.42)),1)
+	check(not space.intersect_ray(ray).is_empty(),"Unit 104 board is solid")
+	ray.from = site.to_global(Vector3(7,0.5,-4.05))
+	ray.to = site.to_global(Vector3(7.5,0.5,-4.05))
+	check(space.intersect_ray(ray).is_empty(),"Clear beside the board")
+	for top in [Vector3(-7.45,0.85,-19.49),Vector3(-7.45,4.6,-11.39)]:
+		ray.from = site.to_global(top+Vector3.UP*0.15)
+		ray.to = site.to_global(top-Vector3.UP*0.05)
+		check(not space.intersect_ray(ray).is_empty(),"Solid three-tier stack at %s" % top)
+	for point in [Vector3(0,3.4,-11.5),Vector3(-5,3.4,-11.5),Vector3(-5,3.4,-19.5),
+			Vector3(5,3.4,-19.5),Vector3(5,3.4,-11.5),Vector3(0,3.4,-11.5),Vector3(0,0,1)]:
+		await walk_to(site,point)
 
 
 func run() -> void:
-	world.focus = SITES.Sixteenth[0]
+	var spool := "walk" in OS.get_cmdline_user_args() and "spool" in OS.get_cmdline_user_args()
+	world.focus = SITES.Spool[0] if spool else SITES.Sixteenth[0]
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(4,1330)
-	var path := "Districts/soma_mission/Sixteenth"
+	var path := "Districts/soma_mission/" + ("Spool" if spool else "Sixteenth")
 	for i in 900:
 		if world.has_node(path):
 			break
@@ -169,6 +234,9 @@ func run() -> void:
 	walker.rotation.y = site.rotation.y
 	root.add_child(walker)
 	if "walk" in OS.get_cmdline_user_args():
+		if spool:
+			walker.position = site.to_global(Vector3(0,0.3,9))
+			walker.rotation.y = site.rotation.y
 		if "shops" in OS.get_cmdline_user_args():
 			walker.position = site.to_global(Vector3(14.1,0.3,3.7))
 		var env := WorldEnvironment.new()
@@ -194,10 +262,21 @@ func run() -> void:
 	bag.use_item("casual",walker)
 	await interact()
 	check(site.to_local(walker.position).y < 1,"Host requires introduction")
+	var host := site.get_node("Cleo")
+	check(host.voice.stream == preload("res://assets/audio/mission/cleo_meet.ogg"),"Cleo greets the rider")
 	await interact()
+	check(host.voice.stream == preload("res://assets/audio/mission/cleo_back.ogg"),"Cleo's second line admits the rider")
 	check(site.to_local(walker.position).y >= 7.95,"Host admits on foot")
+	await frames(45)
+	check(host.panel.visible and "Up you go!" in host.subtitle.text,"Lift arrival keeps Cleo's farewell readable")
+	await frames(70)
+	check(not host.panel.visible,"Farewell clears upstairs")
 	await interact()
 	check(site.to_local(walker.position).y < 1,"Lift returns to street")
+	host._recover()
+	await interact()
+	check(host.voice.stream == null and site.to_local(walker.position).y >= 7.95,"Cleo admits a familiar rider during unvoiced recovery")
+	await interact()
 	var curb := walker.position
 	var vehicle := RigidBody3D.new()
 	vehicle.freeze = true
@@ -231,15 +310,31 @@ func run() -> void:
 	await frames(220)
 	var roof := site.to_local(walker.position)
 	check(roof.y > 7.98 and roof.z < -1 and walker.is_on_floor(),"Climb through gap onto roof: "+str(roof))
+	walker.position = site.to_global(Vector3(7,8.18,-6.95))
+	await frames(30)
+	await interact()
+	var dj := site.get_node("Xan")
+	check(dj.voice.stream == preload("res://assets/audio/mission/xan_meet.ogg"),"Talk to Xan across the booth")
+	check(dj.panel.visible and not dj._caption.visible and "Sixteenth Street BART" in dj.subtitle.text,"Read Xan below the sign")
+	check(dj.panel.get_rect().position.y > root.get_visible_rect().size.y*0.65,"Keep the DJ's face clear")
+	walker.position = site.to_global(Vector3(6.1,8.18,-2.9))
+	await frames(15)
+	check(not dj.panel.visible,"Clear subtitles after leaving the booth")
+	await interact()
+	check(site.get_node("Ben").voice.stream == preload("res://assets/audio/mission/ben_meet.ogg"),"Talk to another guest")
+	check(dj.voice.stream == null,"A second speaker interrupts the first recording")
 	var pad := site.get_node("HoverLanding") as Node3D
 	var ray := PhysicsRayQueryParameters3D.create(pad.global_position+Vector3.UP*20,pad.global_position-Vector3.UP,1)
 	var hit := walker.get_world_3d().direct_space_state.intersect_ray(ray)
 	check(not hit.is_empty() and hit.position.distance_to(pad.global_position)<0.1,"Unobstructed landing surface")
-	walker.free()
-	world.focus = SITES.Tidal[0]
+	check_fronts(site)
+	walker.position = Vector3(SITES.Spool[0].x,4,SITES.Spool[0].y)
 	await frames(20)
+	check(not world.find_child("MissionFronts", true, false), "16th Street unloads on leaving Mission")
 	check(not world.has_node("Districts/soma_mission/Aurora"),"Shopfronts unload on departure")
 	var campus := world.get_node("Districts/soma_mission/Tidal")
+	await test_spool(world.get_node("Districts/soma_mission/Spool"))
+	walker.free()
 	check(campus.is_physics_processing(),"Night flybys")
 	var post: Vector3 = campus.ground(-16,1.8)+Vector3(0.65,1.4,0)
 	query.from = campus.to_global(post+Vector3.BACK)

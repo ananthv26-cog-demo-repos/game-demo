@@ -1,8 +1,30 @@
 class_name EnvironmentPresets
 extends RefCounted
 
+const ROAD_WETNESS := &"_sf_road_wetness"
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
+const FOG_LIGHT_ENERGY := 0.36
+const DAY_SUN := [Color("#ffe7c4"), 3.1, Vector3(-0.88, -0.35, 0.0)]
+const LOW_SUN := [Color("#ffac65"), 2.4, Vector3(-0.12, -1.55, 0.0)]
+const SUNSET := {
+	"ambient_light_energy": 0.74,
+	"ambient_light_color": Color("#ffceb5"),
+	"glow_bloom": 0.065,
+	"volumetric_fog_density": 0.004,
+	"volumetric_fog_emission_energy": 0.09,
+	"volumetric_fog_emission": Color("#ff995f"),
+	"volumetric_fog_albedo": Color("#ffd7ab"),
+}
+const DAYLIGHT := {
+	"ambient_light_energy": 0.84,
+	"ambient_light_color": Color("#b4d2ff"),
+	"glow_bloom": 0.045,
+	"volumetric_fog_density": 0.0026,
+	"volumetric_fog_emission_energy": 0.045,
+	"volumetric_fog_emission": Color("#a1c6f0"),
+	"volumetric_fog_albedo": Color("#edf3ff"),
+}
 const SUNLIGHT := {
 	&"sf_dusk_rain": [Color("#99b8ff"), 0.58, Vector3(-0.47, -0.78, -0.13)],
 	&"sf_midnight_neon": [Color("#a2bce4"), 0.24, Vector3(-0.47, -0.78, -0.13)],
@@ -60,6 +82,7 @@ static func apply(
 	if not is_instance_valid(world) or world.environment == null or not PRESETS.has(preset):
 		return false
 	var environment := world.environment.duplicate() as Environment
+	environment.set_meta(ROAD_WETNESS, 1.0 if preset == &"sf_dusk_rain" else 0.0)
 	for property in PRESETS[preset]:
 		environment.set(property, PRESETS[preset][property])
 	if environment.has_meta(ORIGINAL_SKY):
@@ -92,7 +115,7 @@ static func apply(
 		sun.light_energy = lighting[1]
 		sun.rotation = lighting[2]
 		sun.light_indirect_energy = 1.5 if golden_hour else 1.0
-		sun.light_volumetric_fog_energy = 0.65 if golden_hour else 0.36
+		sun.light_volumetric_fog_energy = 0.65 if golden_hour else FOG_LIGHT_ENERGY
 		sun.light_angular_distance = 0.12 if golden_hour else 0.0
 	return true
 
@@ -104,16 +127,36 @@ static func _replace_sky(environment: Environment, material: Material) -> void:
 	environment.sky = sky
 
 
-## Interpolate a private midnight environment in place. Exposure belongs to the camera.
-static func twilight(environment: Environment, sun: DirectionalLight3D, night: float) -> void:
+## Clock lighting changes neither camera exposure nor road wetness.
+static func twilight(
+	environment: Environment, sun: DirectionalLight3D, night: float, daylight: float, sunset: float
+) -> void:
 	var material := environment.sky.sky_material as ShaderMaterial
 	material.set_shader_parameter("night", night)
+	material.set_shader_parameter("daylight", daylight)
+	material.set_shader_parameter("sunset", sunset)
 	var dusk: Dictionary = PRESETS[&"sf_dusk_rain"]
 	var midnight: Dictionary = PRESETS[&"sf_midnight_neon"]
-	for property in dusk:
-		if property != "tonemap_exposure":
-			environment.set(property, lerp(dusk[property], midnight[property], night))
-	var sunset: Array = SUNLIGHT[&"sf_dusk_rain"]
+	var blue := 1.0 - daylight - sunset
+	for property in DAYLIGHT:
+		var twilight_value = lerp(dusk[property], midnight[property], night)
+		environment.set(property, twilight_value * blue + DAYLIGHT[property] * daylight + SUNSET[property] * sunset)
+
+	var haze: Array = SUNLIGHT[&"sf_dusk_rain"]
 	var moon: Array = SUNLIGHT[&"sf_midnight_neon"]
-	sun.light_color = sunset[0].lerp(moon[0], night)
-	sun.light_energy = lerpf(sunset[1], moon[1], night)
+	sun.light_color = haze[0].lerp(moon[0], night) * blue + DAY_SUN[0] * daylight + LOW_SUN[0] * sunset
+	sun.light_energy = lerpf(haze[1], moon[1], night) * blue + DAY_SUN[1] * daylight + LOW_SUN[1] * sunset
+	sun.light_volumetric_fog_energy = FOG_LIGHT_ENERGY
+	if sunset > 0.0:
+		# Lower the disc to the western horizon before handing shadows to the moon.
+		var horizon := smoothstep(0.0, 0.32, night)
+		var setting: Vector3 = LOW_SUN[2]
+		setting.x *= 1.0 - horizon
+		var arc: Vector3 = setting.lerp(DAY_SUN[2], daylight)
+		var direction := Basis.from_euler(environment.sky_rotation).inverse() * Basis.from_euler(arc).z
+		material.set_shader_parameter("sun_direction", direction)
+		sun.rotation = arc.lerp(moon[2], smoothstep(0.32, 0.84, night))
+		# Keep the moving terrain shadow out of the haze during the handoff.
+		sun.light_volumetric_fog_energy *= 1.0 - horizon + smoothstep(0.65, 0.84, night)
+	else:
+		sun.rotation = haze[2].lerp(DAY_SUN[2], daylight)
