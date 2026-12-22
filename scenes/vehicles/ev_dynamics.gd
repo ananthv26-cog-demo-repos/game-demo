@@ -9,6 +9,7 @@ const FRONT := -1.604
 const REAR := 1.42
 const RADIUS := 0.414
 const DROOP := 0.145
+const WHEELBASE := REAR - FRONT
 const REST := [
 	Vector3(-TRACK, 0, FRONT), Vector3(TRACK, 0, FRONT),
 	Vector3(-TRACK, 0, REAR), Vector3(TRACK, 0, REAR),
@@ -61,8 +62,18 @@ func _tune(state: Dictionary) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var pose := state.transform
 	var speed := state.linear_velocity.length()
-	var lock := 0.55 / (1.0 + speed * speed * 0.009)
-	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 3.2 + 0.18))
+	# Turn in with most of the tires' grip at any speed. As yaw nears what grip
+	# can hold, ease the lock so the car doesn't slide past it and resist a reversal.
+	var grip := lerpf(1.09, 0.72, wetness)
+	var grip_yaw := 9.81 * grip / maxf(speed, 1.0)
+	var held := 0.55 / (1.0 + speed * speed * 0.009)
+	var lock := maxf(held, 0.054 * grip)
+	held = minf(held, 1.12 * grip_yaw * WHEELBASE / maxf(speed, 1.0))
+	# The same lock yaws the car the other way when it rolls backwards.
+	var travel_sign := signf(-pose.basis.z.dot(state.linear_velocity))
+	var turning := state.angular_velocity.dot(pose.basis.y) * signf(steer) * travel_sign / grip_yaw
+	lock = lerpf(lock, held, clampf(turning * 2.0 - 1.0, 0.0, 1.0))
+	steering_angle = move_toward(steering_angle, steer * lock, state.step * (lock * 8.0 + 0.3))
 	var force := -state.linear_velocity * (speed * 0.48 + 12.0)
 	var torque := Vector3.ZERO
 	var quarter := mass * 0.25
@@ -124,11 +135,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			drive = -quarter * clampf(longitudinal * 1.2, -1.45, 1.45)
 		# Combined grip budget: hard braking costs steering authority. Sliding
 		# rear tires free the tail while the front tires can still countersteer.
-		var grip := lerpf(1.09, 0.72, wetness)
-		grip -= (water[i] - wetness * 0.5) * 0.14
+		var hold := grip - (water[i] - wetness * 0.5) * 0.14
 		if locked:
-			grip *= 0.48 * _drift_grip
-		var tire := (forward * drive + right * lateral_force).limit_length(load_n * grip)
+			hold *= 0.48 * _drift_grip
+		var tire := (forward * drive + right * lateral_force).limit_length(load_n * hold)
 		var reaction := normal * load_n + tire
 		force += reaction
 		torque += arm.cross(reaction)

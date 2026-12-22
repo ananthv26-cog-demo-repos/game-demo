@@ -39,6 +39,7 @@ func _run() -> void:
 	_headlights()
 	await _doors()
 	await _impact_recovery()
+	await _response()
 	await _road_weather()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
@@ -180,14 +181,14 @@ func _survey_contact() -> void:
 	# Reference limits from the full-tile collider: max unloaded wheel samples,
 	# peak travel (m), peak slip (m/s) and exit speed (m/s).
 	for route in [
-		[Vector2(-1849, -534), north, 26, 0.057, 0.415, 21.32],
-		[Vector2(-1992, -510), north, 12, 0.043, 0.431, 19.50],
-		[Vector2(-748, 748), market, 0, 0.017, 0.476, 16.61],
+		[Vector2(-1849, -534), north, 26, 0.057, 0.490, 21.32],
+		[Vector2(-1992, -510), north, 12, 0.043, 0.495, 19.50],
+		[Vector2(-748, 748), market, 0, 0.017, 0.573, 16.61],
 		# Cross both zebra bands at Broadway/Polk and Chestnut/Fillmore.
-		[Vector2(-2399.41, -142.45), east, 0, 0.011, 0.466, 16.47],
-		[Vector2(-2374.87, -128.13), north, 0, 0.022, 0.454, 17.38],
-		[Vector2(-3679.77, -674.83), east, 0, 0.013, 0.456, 16.68],
-		[Vector2(-3652.6, -661.38), north, 0, 0.011, 0.453, 17.04],
+		[Vector2(-2399.41, -142.45), east, 0, 0.011, 0.561, 16.47],
+		[Vector2(-2374.87, -128.13), north, 0, 0.022, 0.546, 17.38],
+		[Vector2(-3679.77, -674.83), east, 0, 0.013, 0.551, 16.68],
+		[Vector2(-3652.6, -661.38), north, 0, 0.011, 0.550, 17.04],
 	]:
 		var start: Vector2 = route[0]
 		var direction: Vector2 = route[1]
@@ -476,17 +477,79 @@ func _impact_recovery() -> void:
 	Input.action_press("vehicle_accelerate")
 	for tick in 90:
 		await physics_frame
-	_check(car.brake and car.linear_velocity.length() < 0.15, "Forward input stops a reversing EV")
+	_check(not car.brake and car.linear_velocity.z < -2.0, "Held accelerator stops a reversing EV, then drives off")
 	var replay := preload("res://tools/traffic_pilot.gd").new(car)
-	for tick in 45:
+	Input.action_release("vehicle_accelerate")
+	car.linear_velocity = car.global_basis.z * 4.0
+	await physics_frame
+	for tick in 90:
 		var demand := replay.pedal(car, 8.0)
 		if demand > 0:
 			Input.action_press("vehicle_accelerate", demand)
 		else:
 			Input.action_release("vehicle_accelerate")
 		await physics_frame
-	_check(not car.brake and car.linear_velocity.z < -2, "Replay releases and reapplies W after braking")
+	_check(not car.brake and car.linear_velocity.z < -2, "Replay brakes out of reverse, then drives off")
 	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
+
+
+# Keys act on the physics tick that reads them. Full lock turns the car in
+# quickly, then eases to the grip limit so a reversal isn't fighting a slide.
+func _response() -> void:
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 150)
+	root.add_child(car)
+	car.wetness = 0.0
+	car._enter(pilot)
+	for tick in 30:
+		await physics_frame
+	# Window input lands between frames, before the next physics step.
+	await process_frame
+	Input.action_press("vehicle_accelerate")
+	await physics_frame
+	await physics_frame
+	_check(-car.linear_velocity.z > 0.05, "Throttle moves the EV on the next physics step")
+	car.linear_velocity = Vector3.FORWARD * 28.0
+	Input.action_press("vehicle_steer_left")
+	for tick in 60:
+		await physics_frame
+		if tick == 11:
+			_check(car.angular_velocity.y > 0.29, "Full lock turns in within 0.2 s at 100 km/h")
+	Input.action_release("vehicle_steer_left")
+	Input.action_press("vehicle_steer_right")
+	var reversal := INF
+	for tick in 60:
+		await physics_frame
+		if car.angular_velocity.y < 0:
+			reversal = (tick + 1) / 60.0
+			break
+	print("Steering reversal at 100 km/h: ", reversal, " s, slip ", car.slip)
+	_check(reversal < 0.5, "Steering reversal at 100 km/h")
+	Input.action_release("vehicle_steer_right")
+	Input.action_release("vehicle_accelerate")
+	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, car.position.y, 60))
+	car.linear_velocity = Vector3.BACK * 20.0
+	car.angular_velocity = Vector3.ZERO
+	for tick in 10:
+		await physics_frame
+	Input.action_press("vehicle_steer_left")
+	for tick in 30:
+		await physics_frame
+	Input.action_release("vehicle_steer_left")
+	Input.action_press("vehicle_steer_right")
+	reversal = INF
+	for tick in 90:
+		await physics_frame
+		if car.angular_velocity.y > 0:
+			reversal = (tick + 1) / 60.0
+			break
+	print("Steering reversal backing up at 72 km/h: ", reversal, " s")
+	_check(reversal < 1.0, "Steering reversal while backing up")
+	Input.action_release("vehicle_steer_right")
 	car.free()
 	pilot.free()
 
@@ -631,9 +694,16 @@ func _replay_lombard_reverse(path: Curve2D) -> void:
 	car.wetness = start.wetness
 	var ticks := 0
 	var peak := 0.0
+	var direction := 0
+	var braking := false
 	for run in capture.inputs_w_s_ticks:
-		_drive_inputs(run[0], run[1])
+		# A held W stayed a brake after rolling backwards when this was captured.
+		if run[0] != direction:
+			direction = run[0]
+			braking = direction > 0 and car.linear_velocity.dot(car.basis.z) > 0.6
 		for tick in int(run[2]):
+			var coast: bool = braking and car.linear_velocity.dot(car.basis.z) < 0.6
+			_drive_inputs(0 if coast else direction, run[1])
 			await physics_frame
 			ticks += 1
 			var p := Vector2(car.position.x, car.position.z)
@@ -732,7 +802,7 @@ func _back_into_first_turn(streets: Streets, path: Curve2D, wet: bool) -> void:
 		if path.get_closest_offset(Vector2(car.position.x, car.position.z)) <= turn:
 			break
 	Input.action_release("vehicle_brake")
-	# W brakes while rolling backwards; release and press again to drive.
+	# W stops the backwards roll, then a fresh press drives away.
 	Input.action_press("vehicle_accelerate")
 	for tick in 45:
 		await physics_frame

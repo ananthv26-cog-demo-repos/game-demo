@@ -37,9 +37,6 @@ func pedal(car: RigidBody3D, requested: float) -> float:
 	var speed := -car.global_basis.z.dot(car.linear_velocity)
 	if speed < -0.6:
 		return 1.0
-	# Release after braking out of reverse. A held W is still a brake.
-	if car.brake and car.throttle > 0:
-		return 0.0
 	if target < 0.45:
 		return -1.0 if speed > 0.65 else 0.0
 	var demand := 0.16 + (target - speed) * 0.35
