@@ -365,6 +365,11 @@ func _test_route(atlas: Control) -> void:
 	route.update(Vector2(-2146.07, -84.07).lerp(clear_corner, 0.5),
 			clear_corner.lerp(Vector2(-2097.49, -173.84), 0.5), true, Streets.HYDE, 0.1)
 	_check(route.path.has(clear_corner) and route.remaining < 75, "leave drivable square bends open")
+	var right_lane := Vector2(-1774.98, -730.48)
+	var approach := Vector2(-1783.65, -782.07).lerp(right_lane, 0.5)
+	route.update(approach, pin, true, approach.direction_to(right_lane), 0.1)
+	_check(route.path.has(right_lane) and route.turn > 0 and route.course.y > 0.9,
+			"keep the southbound Russian Hill turn that fits from the right lane only")
 	route.update(Vector2(-2079.2, 3255), pin, false, Vector2.UP, 0.1)
 	_check(route.remaining < 110 and route.course.y > 0.9 and route.turn_distance < 17
 			and route.path.has(Vector2(-2088.45, 3271.94)), "walk back to 16th via its short crossing")
