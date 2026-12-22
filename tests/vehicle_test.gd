@@ -257,7 +257,66 @@ func _lombard_curbs() -> void:
 		await _clip_curb(streets, path, Vector2(-2171, -827), 9.0, 24, wet)
 		await _clip_curb(streets, path, Vector2(-2112, -835), 13.5, 16, wet)
 		await _back_into_first_turn(streets, path, wet)
+	await _replay_lombard_reverse(path)
 	terrain.free()
+
+
+func _vec(values: Array) -> Vector3:
+	return Vector3(values[0], values[1], values[2])
+
+
+func _drive_inputs(throttle: int, steering: int) -> void:
+	for action in [["vehicle_accelerate", throttle > 0], ["vehicle_brake", throttle < 0],
+			["vehicle_steer_left", steering < 0], ["vehicle_steer_right", steering > 0]]:
+		if action[1]:
+			Input.action_press(action[0])
+		else:
+			Input.action_release(action[0])
+
+
+# Wet free-roam capture at 60 Hz: clip the upper bend, reverse with changing
+# steering, then repeatedly try to escape. The old taper left one loaded tire.
+func _replay_lombard_reverse(path: Curve2D) -> void:
+	var capture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/lombard_reverse.json"))
+	if not capture is Dictionary or not capture.has_all(["start", "inputs_w_s_ticks"]):
+		_check(false, "Load the Lombard reverse capture")
+		return
+	var start: Dictionary = capture.start
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	root.add_child(car)
+	car._enter(pilot)
+	car.transform = Transform3D(Basis(_vec(start.bx), _vec(start.by), _vec(start.bz)), _vec(start.origin))
+	car.linear_velocity = _vec(start.lv)
+	car.angular_velocity = _vec(start.av)
+	car.steering_angle = start.steering_angle
+	car.wetness = start.wetness
+	var ticks := 0
+	var peak := 0.0
+	for run in capture.inputs_w_s_ticks:
+		_drive_inputs(run[0], run[1])
+		for tick in int(run[2]):
+			await physics_frame
+			ticks += 1
+			var p := Vector2(car.position.x, car.position.z)
+			peak = maxf(peak, p.distance_to(path.get_closest_point(p)))
+	_drive_inputs(0, 0)
+	await physics_frame
+	_check(ticks == 2317 and peak < 2.1, "Stay on deck through the captured reverse at (-2178, -821)")
+	var from: Vector3 = car.position
+	_drive_inputs(1, 0)
+	for tick in 180:
+		await physics_frame
+		if from.distance_to(car.position) > 3:
+			break
+	_drive_inputs(0, 0)
+	print("Lombard reverse replay: ticks=", ticks, " peak offset=", peak, " drive m=", from.distance_to(car.position))
+	_check(from.distance_to(car.position) > 3 and -car.linear_velocity.dot(car.basis.z) > 1,
+		"Normal throttle drives away after the captured reverse")
+	car.free()
+	pilot.free()
 
 
 func _launch_on_brick(streets: Streets, path: Curve2D, s: float, angle: float,
