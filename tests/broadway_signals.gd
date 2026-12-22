@@ -126,6 +126,13 @@ func _test_turn_priority(lights: Lights) -> void:
 	lights.remaining = 3.5
 	lights.advance(0.02, false, [driver])
 	_check(lights.phase == Lights.SIDE_WARN and lights.remaining == 3, "empty road gives back unused green, not amber")
+	lights.phase = Lights.BROADWAY_GO
+	lights.turn_time = 6.5
+	lights.remaining = 6.6
+	driver.waited = 0
+	driver.yield_at = 10
+	lights.advance(0.02, false, [driver])
+	_check(lights.remaining >= 3, "turn approaching after WALK has time to reach the bar")
 	driver.free()
 
 

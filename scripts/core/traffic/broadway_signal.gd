@@ -52,9 +52,8 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		walk_enabled = true
 	remaining -= delta
 	if turn_time > 0 and not turns_blocked():
-		# Count the turn towards normal green once WALK and the crossing
-		# are clear. Don't cut off a driver waiting for the last walker.
-		if remaining > turn_time or (not occupied and not _approaching(cars)):
+		# A stopped arrival needs 3 s to reach the bar from 11.2 m at 2.6 m/s².
+		if remaining - turn_time >= 3.0 or (not occupied and not _approaching(cars)):
 			remaining = maxf(0, remaining - turn_time)
 		turn_time = 0
 	if remaining <= 0:
