@@ -39,6 +39,7 @@ const BAR := {
 var _focused: Node3D
 var _scan := 0.0
 var _regulars := {}
+var _social := preload("res://scripts/npc/small_talk.gd").new()
 
 
 func _ready() -> void:
@@ -117,8 +118,15 @@ func _physics_process(delta: float) -> void:
 	_scan -= delta
 	if _scan > 0:
 		return
+	var elapsed := 0.12 - _scan
 	_scan = 0.12
-	var next := _nearest(_player())
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	var on_foot := _on_foot(player)
+	_focus(_nearest(player) if on_foot else null)
+	_social.update(player, _focused, elapsed, on_foot)
+
+
+func _focus(next: Node3D) -> void:
 	if is_instance_valid(_focused) and next != _focused:
 		_focused.prompt(false)
 	_focused = next
@@ -126,18 +134,18 @@ func _physics_process(delta: float) -> void:
 		_focused.prompt(true)
 
 
-func _player() -> Node3D:
-	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+func _on_foot(player: Node3D) -> bool:
 	if not player or not player.is_visible_in_tree() or player.get("controls_enabled") == false:
-		return null
-	if player.has_method("is_swimming") and player.is_swimming():
-		return null
-	return player
+		return false
+	return not player.has_method("is_swimming") or not player.is_swimming()
 
 
 func _nearest(player: Node3D) -> Node3D:
 	if not player:
 		return null
+	for prompt in get_tree().get_nodes_in_group(&"exclusive_interact_prompt"):
+		if prompt.is_visible_in_tree():
+			return null
 	var best: Node3D
 	var distance := 2.6
 	for counter in get_tree().get_nodes_in_group(&"shop_counter"):
@@ -149,6 +157,13 @@ func _nearest(player: Node3D) -> Node3D:
 	for staff in get_tree().get_nodes_in_group(&"counter_staff"):
 		if staff is Local and player.global_position.distance_to(staff.global_position) < distance and staff.can_talk(player):
 			return staff
+	for fixture: Node3D in get_tree().get_nodes_in_group(&"street_activity"):
+		var gap := player.global_position.distance_to(fixture.global_position)
+		if gap < distance and fixture.can_interact(player):
+			distance = gap
+			best = fixture
+	if best:
+		return best
 	for npc in get_tree().get_nodes_in_group(&"npc"):
 		if npc is Local:
 			var d := player.global_position.distance_to(npc.global_position)
@@ -165,8 +180,10 @@ func _nearest(player: Node3D) -> Node3D:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact"):
-		var player := _player()
-		var target := _nearest(player)
+		var player := get_tree().get_first_node_in_group(&"player") as Node3D
+		var target := _nearest(player) if _on_foot(player) else null
+		_focus(target)
 		if target:
+			_social.interrupt()
 			target.interact(player)
 			get_viewport().set_input_as_handled()

@@ -25,6 +25,8 @@ func _run() -> void:
 	var moving := 0
 	var sides := [0, 0]
 	for person: Walker in traffic.get_children():
+		_check(person.voice.recordings.has(person._lines[0]) and person.voice.recordings.has(person._lines[1]),
+			"walker has both sides of a conversation")
 		if person.path.size() == 4:
 			crossing = person
 		elif not person.portal and person.position.distance_to(person.home) > 0.5:
@@ -39,10 +41,16 @@ func _run() -> void:
 	_check(not owners.is_empty(), "Polk has dog walkers")
 	for owner: Walker in owners:
 		_check(owner.path.size() == 2 and not owner.portal, "dogs stay on block walks")
+		_check(owner.voice.recordings[owner._lines[0]].resource_path.ends_with("_dog.ogg"), "talk about dog")
 	_check(traffic.get_child_count() <= traffic.LIMIT, "bounded population")
 	_check(crossing != null, "Polk crossing")
 	if crossing:
+		# Only the scripted vehicle should control when this lane is clear.
+		var street := city.get_node("StreetTraffic")
+		var mode := street.process_mode
+		street.process_mode = Node.PROCESS_MODE_DISABLED
 		await _crossing(city, traffic, crossing)
+		street.process_mode = mode
 	city.focus = HYDE
 	await _ticks(90)
 	_check(not is_instance_valid(crossing), "old district actors released")
@@ -50,7 +58,20 @@ func _run() -> void:
 	var portal := Node3D.new()
 	portal.add_to_group(&"enterable_interior")
 	portal.position = Vector3(HYDE.x, city.ground_height(HYDE), HYDE.y)
+	var walker: Walker = traffic.get_child(0)
+	var sidewalk := StaticBody3D.new()
+	var surface := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3, 0.2, 3)
+	surface.shape = box
+	sidewalk.add_child(surface)
+	sidewalk.position = walker.position + Vector3.UP * 0.45
+	traffic._refresh = 1.0
+	city.add_child(sidewalk)
 	city.add_child(portal)
+	await physics_frame
+	_check(walker.position.y >= sidewalk.position.y + 0.09, "walkers clear new pavement on the first tick")
+	sidewalk.free()
 	await _ticks(145)
 	var pair := traffic.get_children().filter(func(p): return p.portal != null)
 	_check(pair.size() == 2, "late portal receives a pair")
@@ -58,6 +79,9 @@ func _run() -> void:
 		_check(pair[0].model_index != pair[1].model_index, "friends have distinct faces")
 	for person in pair:
 		_check(portal.to_local(person.global_position).x > 1.9, "door landing clear")
+		_check(person.voice.recordings[person._lines[0]].resource_path.ends_with("_door.ogg"), "doorway chat")
+		_check(person.voice.recordings.has("You still up for coffee?") and
+			person.voice.recordings.has("Yeah, give me a minute."), "both sides of ambient chat")
 	portal.free()
 	await _ticks(65)
 	_check(not traffic.get_children().any(func(p): return p.portal != null), "portal unload")

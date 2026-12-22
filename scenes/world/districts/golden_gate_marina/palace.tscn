@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/palace.gd" id="1"]
+[ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/lagoon.gd" id="2"]
+[ext_resource type="Script" path="res://scenes/world/districts/golden_gate_marina/sky_harp.gd" id="3"]
+
+[node name="Palace" type="StaticBody3D"]
+position = Vector3(-4732, 1.05, -908)
+script = ExtResource("1")
+
+[node name="Lagoon" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+script = ExtResource("2")
+
+[node name="SkyHarp" type="Node3D" parent="."]
+process_mode = 4
+script = ExtResource("3")

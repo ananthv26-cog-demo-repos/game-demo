@@ -5,6 +5,7 @@ signal swimming_changed(active: bool)
 @onready var camera := $Camera
 @onready var rig := $Rig
 @onready var capsule := $CollisionShape3D
+@onready var sidearm := $Camera/Sidearm
 
 var controls_enabled := true
 var _swimming := false
@@ -12,10 +13,14 @@ var _crouched := false
 var _jump_window := 0.0
 var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
+var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var cargo := preload("res://scenes/player/cargo_hitch.gd").new()
+var _footfalls := preload("res://scripts/audio/footfalls.gd").new()
+var _contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
 
 
 func _ready() -> void:
+	rig.add_child(_contacts)
 	camera.yaw = global_rotation.y
 	_set_height(1.82)
 
@@ -26,10 +31,13 @@ func set_controls_enabled(enabled: bool) -> void:
 	_jump_window = 0.0
 	_grip.release()
 	cargo.release()
+	_lower_guard()
 	if enabled:
 		camera.make_current()
 	else:
+		sidearm.holster()
 		camera.clear_effects()
+		_contacts.hide()
 
 
 func is_swimming() -> bool:
@@ -40,12 +48,31 @@ func is_climbing() -> bool:
 	return not _grip.normal.is_zero_approx()
 
 
+func can_melee() -> bool:
+	return not is_climbing() and not is_instance_valid(cargo.ride)
+
+
 func punch() -> void:
 	rig.punch_time = 0.35
+	_melee.punch()
+
+
+func _lower_guard() -> void:
+	rig.punch_time = 0
+	_melee.reset()
+
+
+func melee_impact(received: bool) -> void:
+	camera.impact(6.5 if received else 4.0)
+	if received:
+		_melee.flinch()
 
 
 func set_outfit(id: String) -> bool:
-	return rig.set_outfit(id)
+	if not rig.set_outfit(id):
+		return false
+	_lower_guard()
+	return true
 
 
 func _water_surface() -> float:
@@ -76,6 +103,7 @@ func _physics_process(delta: float) -> void:
 		swimming_changed.emit(_swimming)
 		if _swimming:
 			camera.impact(absf(velocity.y))
+			_footfalls.plunge(self, surface)
 			velocity.y = maxf(velocity.y, -2.0)
 
 	var crouch := not _swimming and Input.is_action_pressed("crouch")
@@ -85,29 +113,39 @@ func _physics_process(delta: float) -> void:
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if cargo.step(self, delta, not (_swimming or _crouched or is_climbing())):
+		_contacts.hide()
+		_lower_guard()
 		_jump_window = 0.0
 		_coyote = 0.0
 		return
 	var direction := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera.yaw)
 	if not _swimming and not _crouched and rig.grip_suit and get_meta(&"can_climb", false) \
 			and Input.is_action_pressed("jump") and _grip.step(self, input, direction):
+		_lower_guard()
 		_jump_window = 0.0
 		_coyote = 0.0
 		move_and_slide()
 		if is_on_floor() and input.y > 0:
 			_grip.release()
 		rig.climb(get_position_delta().slide(global_basis.z), _grip.mantle)
+		_contacts.hide()
 		camera.track(delta, 0, false, false)
 		return
 	if is_climbing():
 		_grip.release()
 		velocity = Vector3.ZERO
-	if input.length_squared() > 0.01:
-		rotation.y = lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 	var fast := Input.is_action_pressed("sprint")
-	var speed := 1.8 if _crouched else 3.8
+	if input.length_squared() > 0.01:
+		var heading := lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
+		# Limit the heel's sideways sweep without delaying the movement input.
+		if is_on_floor() and not (fast or _crouched or _swimming):
+			heading = rotate_toward(rotation.y, heading, 4.2 * delta)
+		rotation.y = heading
+	var speed := 1.05 if _crouched else 1.65
 	if _swimming:
 		speed = (3.7 if fast else 2.2) * float(get_meta(&"swim_multiplier", 1.0))
+	elif sidearm.aiming:
+		rotation.y = camera.yaw
 	elif fast and not _crouched:
 		speed = 7.5 * float(get_meta(&"sprint_multiplier", 1.0))
 	var acceleration := 8.0 if _swimming else (29.0 if is_on_floor() else 11.0)
@@ -126,6 +164,7 @@ func _physics_process(delta: float) -> void:
 			_swimming = false
 			swimming_changed.emit(false)
 	elif _jump_window > 0 and _coyote > 0 and not _crouched:
+		_footfalls.jump(self, depth)
 		velocity.y = 6.8
 		_jump_window = 0.0
 		_coyote = 0.0
@@ -135,5 +174,17 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and fall > 4.0:
 		camera.impact(fall)
-	rig.animate(delta, Vector2(velocity.x, velocity.z).length(), _swimming, _crouched, is_on_floor())
+	var travel := get_position_delta()
+	var pace := Vector2(travel.x, travel.z).length() / delta
+	var previous: float = rig.cycle
+	rig.animate(delta, pace, _swimming, _crouched, is_on_floor())
 	camera.track(delta, planar.length(), _swimming, _crouched)
+	if _swimming or not rig.visible:
+		_lower_guard()
+		_contacts.hide()
+	else:
+		_melee.apply(rig.skeleton, delta, rig.punch_time)
+		_contacts.follow(self, rig.skeleton)
+	var strike := 0.25 if _swimming or _crouched else lerpf(0.25, 0.44, smoothstep(2, 5.5, pace))
+	_footfalls.advance(self, _contacts, delta, pace, previous, rig.cycle, strike,
+		_crouched, depth, _swimming, fall)
