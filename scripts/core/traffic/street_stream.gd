@@ -73,10 +73,9 @@ func _physics_process(delta: float) -> void:
 # Only compete at the head of a lane, and leave room beyond the far crosswalk.
 func _clear_exit(car: Driver) -> bool:
 	for other in cars:
-		if other.junction == car.junction and other.approach == car.approach \
-				and other.distance > car.distance:
+		if other.distance > car.distance and other.incoming_lane == car.incoming_lane:
 			return false
-		if other.approach != car.junction or other.junction != car.next_lane[-1]:
+		if other.incoming_lane != car.next_lane:
 			continue
 		if other.distance < EXIT_CLEARANCE and other.speed < QUEUE_SPEED:
 			return false
@@ -200,7 +199,7 @@ func _busy(lane: PackedVector2Array) -> bool:
 	for car in cars:
 		if car.junction == lane[-1]:
 			count += 1
-			if count >= 3 or (car.approach == lane[0] and car.speed < QUEUE_SPEED):
+			if count >= 3 or (car.incoming_lane == lane and car.speed < QUEUE_SPEED):
 				return true
 	return false
 
@@ -216,7 +215,7 @@ func _clear(p: Vector2) -> bool:
 
 func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.junction = lane[-1]
-	car.approach = lane[0]
+	car.incoming_lane = lane
 	car.waited = 0
 	var incoming := lane[-2].direction_to(lane[-1])
 	var best := -INF

@@ -480,7 +480,7 @@ func _test_junction_queue(stream: Traffic) -> void:
 	var downstream := Traffic.Driver.new()
 	stream.cars.assign([follower, leader, cross, downstream])
 	for car in stream.cars:
-		car.approach = Vector2.LEFT * 50
+		car.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.ZERO])
 		car.junction = Vector2.ZERO
 		car.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT * 30])
 		car.yield_at = 30
@@ -488,15 +488,23 @@ func _test_junction_queue(stream: Traffic) -> void:
 	follower.distance -= 6
 	follower.waited = 10
 	leader.waited = 5
-	cross.approach = Vector2.UP * 50
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
 	cross.next_lane = PackedVector2Array([Vector2.ZERO, Vector2.DOWN * 50])
-	downstream.approach = Vector2.ZERO
+	downstream.incoming_lane = leader.next_lane
 	downstream.junction = leader.next_lane[-1]
 	downstream.distance = 4
 	stream._admit(1.0 / 60.0)
 	_check(stream.reservations.get(Vector2.ZERO) == cross, "blocked exit lets cross traffic through")
 	stream._release(cross)
+	# A longer road between the same endpoints is not ahead on this lane.
+	cross.incoming_lane = PackedVector2Array([Vector2.LEFT * 50, Vector2.UP * 80, Vector2.ZERO])
+	cross.distance = 75
+	cross.yield_at = 150
 	downstream.distance = 16
+	_check(stream._clear_exit(leader), "parallel road does not block the stop line")
+	cross.incoming_lane = PackedVector2Array([Vector2.UP * 50, Vector2.ZERO])
+	cross.distance = 30
+	cross.yield_at = 30
 	leader.distance -= 1
 	stream._admit(1.0 / 60.0)
 	_check(stream.reservations.get(Vector2.ZERO) == leader, "oldest lane head wins, not follower or nearest")
