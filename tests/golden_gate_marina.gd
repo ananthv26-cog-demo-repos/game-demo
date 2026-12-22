@@ -34,6 +34,8 @@ func _run() -> void:
 	if park:
 		_test_grass(park)
 		await _visit(park)
+	if span:
+		await _walks(span)
 	world.focus = Vector2(-4420, -1190)
 	var marina := await _section("Marina")
 	if marina:
@@ -53,6 +55,39 @@ func _run() -> void:
 	world.free()
 	print("Golden Gate and Marina: %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _walks(span: Node3D) -> void:
+	var traffic := world.get_node("FootTraffic")
+	var entrance := Vector3(155.5, 52.4, 1420.8)
+	world.clock.set_time(4, 22 * 60)
+	for site: Vector3 in [entrance, Vector3(0, 72, 0), Vector3(0, 54, -1280)]:
+		var p := span.to_global(site)
+		world.focus = Vector2(p.x, p.z)
+		for i in 100:
+			await physics_frame
+		var moving := [0, 0]
+		var chatting := 0
+		for person in traffic.get_children():
+			var local := span.to_local(person.global_position)
+			if site.x == 0:
+				_check(absf(local.x) > 9.48 and absf(local.x) < 13.15, "Stay on the raised walks")
+			_check(absf(local.y - site.y) < 3, "Walk on the deck, not terrain below")
+			if person.portal:
+				chatting += 1
+			elif person.position.distance_to(person.home) > 0.5:
+				moving[int(local.x > 0)] += 1
+		_check(moving[0] + moving[1] >= 4, "Walkers near %s" % site)
+		if site.x == 0:
+			_check(moving.min() > 0, "Both sides populated")
+		_check(traffic.get_child_count() <= traffic.LIMIT, "Share the city crowd cap")
+		_check(chatting >= 2, "Evening friends gather at the railing")
+	world.clock.set_time(5, 12 * 60)
+	for i in 90:
+		await physics_frame
+	_check(traffic.get_child_count() >= 4, "Bridge remains populated by day")
+	_check(not traffic.get_children().any(func(person): return person.portal != null),
+			"Night groups resume walking by day")
 
 
 func _test_grass(park: Node) -> void:
