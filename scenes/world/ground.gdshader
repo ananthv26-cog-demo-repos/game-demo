@@ -11,6 +11,8 @@ uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D concrete_normal : hint_normal;
 uniform sampler2D concrete_arm;
 uniform sampler2D streets : filter_nearest, repeat_disable;
+uniform vec2 market_axis;
+uniform vec3 market_junctions;
 varying vec2 xz;
 varying vec2 square;
 
@@ -217,6 +219,17 @@ void fragment() {
 		// Coarse aggregate through the braking zone; keep glossy pools out of the paint gaps.
 		float crossing = step(0.5, s.crossing) * stripe(d - 9.0, 2.75, 2.0) * road;
 		rough = mix(rough, max(rough, 0.524 + 0.18 * arm.g), crossing);
+		rough = mix(rough, 0.52 + 0.16 * arm.g, paint);
+	}
+	// The two Market carriageways use the road mask, not a single winning street profile.
+	float along = dot(xz, market_axis);
+	if (along > market_junctions.x - 15.0 && along < market_junctions.z) {
+		float across = dot(xz, vec2(market_axis.y, -market_axis.x));
+		vec3 offsets = abs(market_junctions - vec3(along));
+		float nearest = min(offsets.x, min(offsets.y, offsets.z));
+		float bars = stripe(abs(nearest - 12.5) - 1.5, 0.11, aa);
+		float paint = bars * stripe(across, 11.6, aa) * road * smoothstep(0.28, 0.79, arm.r);
+		albedo = mix(albedo, vec3(0.74, 0.73, 0.66), paint);
 		rough = mix(rough, 0.52 + 0.16 * arm.g, paint);
 	}
 	ALBEDO = albedo;

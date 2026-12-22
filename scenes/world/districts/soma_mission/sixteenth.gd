@@ -4,11 +4,13 @@ const ROOF := 8.0
 const Dialogue := preload("dialogue.gd")
 const LIFT := Vector3(-1,ROOF,-3)
 const ASCENT := Vector3(-11,0,1)
+const DEFAULT_SET := {"clip": preload("res://assets/audio/luna_set.wav"), "bpm": 120}
+const ENCORE := preload("res://scenes/interiors/jukebox.gd").XAN
 var _climber: CharacterBody3D
 var _hint := Label3D.new()
 var _beat: OmniLight3D
 var _music: AudioStreamPlayer3D
-var _bpm := 120.0
+var _bpm: float
 var _room_db := 0.0
 var _duck_db := 0.0
 var _performers: Array[Resident] = []
@@ -92,14 +94,16 @@ func _ready() -> void:
 func _listening_room(room: Node3D) -> void:
 	poster("mural",Vector3(4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,-PI/2,0),room)
 	poster("party",Vector3(-4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,PI/2,0),room)
-	room.get_node("Jukebox").encore.connect(_encore)
+	room.get_node("Jukebox").encore_changed.connect(_encore)
 
 
-func _encore(stream: AudioStream, bpm: float) -> void:
-	if _music.stream == stream:
+func _encore(active: bool) -> void:
+	var record := ENCORE if active else DEFAULT_SET
+	if _music.stream == record.clip:
 		return
-	_music.stream = stream
-	_bpm = bpm
+	city.set_meta(&"luna_encore",active)
+	_music.stream = record.clip
+	_bpm = record.bpm
 	if DisplayServer.get_name() != "headless":
 		_music.play()
 
@@ -187,7 +191,10 @@ func _rooftop() -> void:
 	for x in [-7,-4]:
 		prop("bay_transit_bench",Vector3(x,ROOF,-10.5),1.3)
 	lamp(Vector3(-5,10,-10),"ffa872",8,4)
-	_music = speaker(self,preload("res://assets/audio/luna_set.wav"),Vector3(7,9.7,-7),78)
+	# The roof streams in before anyone approaches the jukebox downstairs.
+	var record := ENCORE if city.get_meta(&"luna_encore",false) else DEFAULT_SET
+	_bpm = record.bpm
+	_music = speaker(self,record.clip,Vector3(7,9.7,-7),78)
 	_music.max_db = -1.0
 	_beat = lamp(Vector3(5,10,-3),"ff1565",13,8)
 	lamp(Vector3(10,10,-6),"2bbaff",12,8)

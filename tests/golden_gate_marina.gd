@@ -31,6 +31,7 @@ func _run() -> void:
 	if span:
 		await physics_frame
 		_crossing(span)
+		await _walk_onto_bridge()
 	if park:
 		_test_grass(park)
 		await _visit(park)
@@ -50,6 +51,8 @@ func _run() -> void:
 			_check(is_zero_approx(lamp.light_energy), "Streetlights turn off at dawn")
 	await process_frame
 	_check(not world.has_node(COAST + "Presidio"), "Unload distant grove")
+	await _fillmore()
+	await _laguna()
 	world.free()
 	await _bay_walk_atlas()
 	print("Golden Gate and Marina: %d failures" % failures)
@@ -68,6 +71,84 @@ func _bay_walk_atlas() -> void:
 	_check(not paused and not city.is_map_open() and city.focus.distance_to(city.waypoint) < 10,
 			"Bay Walk reaches Chispa: " + atlas._travel_error)
 	walk.free()
+
+
+func _fillmore() -> void:
+	const CHESTNUT := Vector2(-3660.34, -679.94)
+	const LOMBARD := Vector2(-3639.64, -572.31)
+	world.focus = CHESTNUT
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	var deadline := Time.get_ticks_msec() + 30000
+	while blocks.is_processing() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(not blocks.is_processing(), "Finish Marina collision tiles")
+	var detail: MeshInstance3D
+	for tile in blocks.get_children():
+		var faces := tile.get_node_or_null("StreetFaces")
+		if faces and faces._center.distance_to(CHESTNUT) < 180:
+			detail = faces
+			break
+	while detail and not detail.mesh and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(detail != null and detail.mesh != null, "Stream street detail at Chestnut and Fillmore")
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var east := Vector2.RIGHT.rotated(-0.165)
+	var south := CHESTNUT.direction_to(LOMBARD)
+	for point: Vector2 in [CHESTNUT + south * 18, LOMBARD - south * 20]:
+		for side in [-1, 1]:
+			var lot: Vector2 = point + east * side * 25.0
+			var top := Vector3(lot.x, world.ground_height(lot) + 30, lot.y)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3.UP * 29, 1))
+			_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider), "Mapped lot at %s" % lot)
+	for i in 111:
+		var p := CHESTNUT.lerp(LOMBARD, i / 110.0)
+		var start := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var across := Vector3(east.x, 0, east.y) * 5.5
+		var ray := PhysicsRayQueryParameters3D.create(start - across, start + across, 1)
+		var hit := space.intersect_ray(ray)
+		_check(hit.is_empty() or not blocks.is_ancestor_of(hit.collider), "Open Fillmore at %s" % p)
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var walk := CHESTNUT - east * 21 - east.orthogonal() * 7.25
+	player.position = Vector3(walk.x, world.ground_height(walk) + 0.1, walk.y)
+	root.add_child(player)
+	player.camera.yaw = atan2(east.x, east.y)
+	Input.action_press("move_forward")
+	# At 1.65 m/s the 12 m sidewalk walk takes just over seven seconds.
+	for i in 9 * Engine.physics_ticks_per_second:
+		await physics_frame
+	Input.action_release("move_forward")
+	var reached := Vector2(player.position.x, player.position.z)
+	_check((walk - reached).dot(east) > 12, "Walk past Chestnut storefronts")
+	player.free()
+	world.focus = CHESTNUT - east * 750
+	for i in 3:
+		await process_frame
+	_check(is_instance_valid(detail) and not detail.mesh, "Release facades independently of shells")
+
+
+func _laguna() -> void:
+	const HEIGHTS := {Vector2(-3275.455, -1179.48): 4.25, Vector2(-3285.53, -1198.08): 3.47}
+	const FORK := Vector2(-3285.1, -1175.6)
+	world.focus = FORK
+	var blocks := await _section("CowHollow")
+	if not blocks:
+		return
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for p: Vector2 in HEIGHTS:
+		var base := Vector3(p.x, world.ground_height(p), p.y)
+		var ray := PhysicsRayQueryParameters3D.create(base + Vector3.UP * 20, base, 1)
+		var hit := space.intersect_ray(ray)
+		_check(not hit.is_empty() and blocks.is_ancestor_of(hit.collider)
+			and absf(hit.position.y - base.y - HEIGHTS[p]) < 0.03, "Laguna park roof at %s" % p)
+	for p: Vector2 in [Vector2(-3289, -1173.2), Vector2(-3282.4, -1177.5), Vector2(-3285, -1194.5)]:
+		var a := Vector3(FORK.x, world.ground_height(FORK) + 1, FORK.y)
+		var b := Vector3(p.x, world.ground_height(p) + 1, p.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+		_check(hit.is_empty(), "Clear Laguna footpath to %s" % p)
 
 
 func _test_grass(park: Node) -> void:
@@ -135,6 +216,36 @@ func _crossing(span: Node3D) -> void:
 					_check(false, "Discontinuous road near %s" % from)
 					break
 				height = hit.position.y
+
+
+func _walk_onto_bridge() -> void:
+	var player := preload("res://scenes/player/player.tscn").instantiate()
+	var forward := Vector3(-0.671, 0, -0.741).normalized()
+	var right := forward.cross(Vector3.UP)
+	root.add_child(player)
+	for side: int in [1, -1]:
+		# From the Presidio pavement, cross the deck edge just south of the first rail.
+		var rail := Vector3(-7109.625, 52.115, -1373.725) if side == 1 else Vector3(-7128.87, 52.115, -1356.095)
+		var outward := right * side
+		player.position = rail - forward * 2.0 + outward * 4.4 + Vector3.UP * 0.15
+		player.velocity = Vector3.ZERO
+		player.camera.yaw = atan2(-forward.x, -forward.z)
+		for tick in 25:
+			await physics_frame
+		var across := "move_left" if side == 1 else "move_right"
+		Input.action_press(across)
+		for tick in 225:
+			await physics_frame
+		Input.action_release(across)
+		_check((player.position - rail).dot(outward) < -1.0, "Walk across deck edge %d" % side)
+		Input.action_press("move_forward")
+		for tick in 240:
+			await physics_frame
+		Input.action_release("move_forward")
+		var delta: Vector3 = player.position - rail
+		_check(delta.dot(forward) > 4 and delta.y > 0.15 and player.is_on_floor(),
+				"Walk onto raised sidewalk %d without jumping" % side)
+	player.free()
 
 
 func _visit(park: Node) -> void:

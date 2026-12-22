@@ -7,6 +7,7 @@ const CELL := 256
 const CLOCK_TOWER := Vector2(101.145, -106.867)
 const FERRY_HALL := Vector2(115.313, -118.991)
 const MARKET := Vector2(46, -70)
+const MARKET_SIXTH := Vector2(-1360.01, 1367.78)
 const BAY_WALK := Vector2(-4321.45, 168.29)
 const DISTRICTS := preload("res://scenes/world/districts.json")
 
@@ -29,6 +30,7 @@ func _init() -> void:
 		districts.append(entry)
 	_heights = _unpack()
 	_cut_station_wells()
+	preload("districts/golden_gate_marina/tidal_basin.gd").restore(_heights, FRAME, STEP, SIDE)
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
 	for route in network.transit:
@@ -128,6 +130,12 @@ func district_at(xz: Vector2) -> Dictionary:
 		if Geometry2D.is_point_in_polygon(xz, district.boundary):
 			return district
 	return {}
+
+
+## Project the shared carriageway nodes onto Market from Steuart. The split at 1,562 m has no side street.
+static func market_junctions() -> Vector3:
+	var axis := MARKET_SIXTH.normalized()
+	return Vector3(axis.dot(Vector2(-1165.27, 1171.17)), axis.dot(Vector2(-1242.76, 1249.73)), MARKET_SIXTH.length())
 
 
 static func distance_to(xz: Vector2, boundary: PackedVector2Array) -> float:
