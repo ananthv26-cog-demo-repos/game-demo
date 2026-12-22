@@ -12,6 +12,8 @@ var _return_camera: Camera3D
 var _layers: Vector2i
 var _use := false
 var _stopping := false
+var _backing := false
+var _last_speed := 0.0
 var vehicle_label := ""
 var traffic_source: CharacterBody3D
 @onready var prompt: Label = $HUD/Door
@@ -218,6 +220,8 @@ func _release(feet: Vector3, at_door := false) -> void:
 	boost = false
 	brake = true
 	_stopping = false
+	_backing = false
+	_last_speed = 0.0
 
 
 func _exit_tree() -> void:
@@ -232,8 +236,16 @@ func _controls() -> void:
 	var direction := signf(throttle)
 	var speed := -global_basis.z.dot(linear_velocity)
 	# A rebound can reverse velocity without the driver asking to stop.
-	if direction != previous_direction:
+	# An impact can take off much more speed in one tick than tire braking.
+	var hit := _stopping and (speed - _last_speed) * direction > 0.45 and get_contact_count() > 0
+	_last_speed = speed
+	if direction != previous_direction or hit:
 		_stopping = speed * direction < -0.6
 	brake = _stopping or (is_zero_approx(throttle) and absf(speed) < 0.65)
 	handbrake = Input.is_action_pressed("vehicle_handbrake")
 	boost = Input.is_action_pressed("vehicle_boost") and throttle > 0
+	# Turn the nose toward the input even while coasting out of reverse.
+	if speed >= -0.6 or direction < 0:
+		_backing = speed <= 0.6 and direction < 0 and not brake
+	if _backing:
+		steer = -steer
