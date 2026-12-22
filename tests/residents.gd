@@ -341,7 +341,8 @@ func _check_passing(world: Node3D) -> void:
 	await _check_crossing_player(world, player)
 	await _check_crossing_priority(world, player)
 	(shape.shape as CapsuleShape3D).radius = 0.32
-	await _check_crossing_from_rest(world, player)
+	await _check_crossing_from_rest(world, player, Vector3(0.52, 0, 1.55), Vector3(0.1, 0, -1.647))
+	await _check_crossing_from_rest(world, player, Vector3(1.85, 0, 2.2), Vector3(-0.87, 0, -1.4))
 	player.free()
 
 
@@ -393,24 +394,25 @@ func _check_crossing_priority(world: Node3D, player: CharacterBody3D) -> void:
 	walker.free()
 
 
-func _check_crossing_from_rest(world: Node3D, player: CharacterBody3D) -> void:
+func _check_crossing_from_rest(world: Node3D, player: CharacterBody3D,
+		start: Vector3, motion: Vector3) -> void:
 	var walker := Walker.new()
 	walker.configure(Crowd.STREET[3])
 	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(5, 0)])
 	walker.rotation.y = -PI / 2
 	walker.pace = 1.62
 	world.add_child(walker)
-	player.position = Vector3(0.52, 0, 1.55)
+	player.position = start
 	await physics_frame
 	walker._pause = 0
 	var contact := false
-	for tick in 90:
-		player.velocity = Vector3(0.1, 0, -1.647)
+	for tick in 120:
+		player.velocity = motion
 		player.move_and_slide()
 		for i in player.get_slide_collision_count():
 			contact = contact or player.get_slide_collision(i).get_collider() == walker
 		await physics_frame
-	_check(not contact, "waits when accelerating from rest would clip a crossing player")
+	_check(not contact, "avoids contact when starting from rest with a player at %s" % start)
 	walker.free()
 
 

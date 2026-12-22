@@ -92,9 +92,13 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 			var deficit := speed - clampf(body.velocity.dot(forward), 0.0, speed)
 			var ramp := minf(CROSSING_SECONDS, deficit / WALK_ACCELERATION)
 			var lost_distance := ramp * (deficit - 0.5 * WALK_ACCELERATION * ramp)
-			var moving := _clearance_squared(separation,
-					Vector2(lost_distance / CROSSING_SECONDS - closing, crossing))
-			if moving < SPACE * SPACE and moving < _clearance_squared(separation, Vector2(along, crossing)):
+			var moving := Vector2(lost_distance / CROSSING_SECONDS - closing, crossing)
+			var standing := Vector2(along, crossing)
+			# Only yield for imminent conflicts, but compare both paths through the crossing.
+			var nearest := Geometry2D.get_closest_point_to_segment(
+					Vector2.ZERO, separation, separation + moving * CROSSING_SECONDS)
+			if nearest.length_squared() < SPACE * SPACE and (
+					_clearance_squared(separation, moving) < _clearance_squared(separation, standing)):
 				_waiting = true
 				_target = RID()
 				return 0.0
@@ -150,8 +154,8 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 
 
 func _clearance_squared(gap: Vector2, relative_velocity: Vector2) -> float:
-	var future := gap + relative_velocity * CROSSING_SECONDS
-	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap, future).length_squared()
+	var time := maxf(0.0, -gap.dot(relative_velocity) / relative_velocity.length_squared())
+	return (gap + relative_velocity * time).length_squared()
 
 
 func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3,
