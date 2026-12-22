@@ -14,6 +14,12 @@ layout(push_constant, std430) uniform Params { bool apply; };
 
 const float FAST = 5.0; // Pixels per frame, twice Godot's disocclusion threshold.
 
+// Godot samples previous velocity at floor(pixel + 0.5 + motion). Only
+// hint in place if the background still samples this texel, not its neighbor.
+bool stationary(vec2 motion) {
+	return all(lessThan(abs(motion), vec2(0.5)));
+}
+
 // A fast silhouette can still need the same history as the exposed background.
 // Allow a pixel of acceleration, but don't treat a camera stop as a silhouette.
 bool shared_history(ivec2 p, ivec2 size, vec2 prior) {
@@ -59,10 +65,10 @@ void main() {
 	if (any(greaterThanEqual(p, size))) return;
 	vec2 motion = imageLoad(velocity, p).xy * size;
 	vec2 prior = imageLoad(previous, p).xy * size;
-	bool exposed = length(motion) < 1.0 && length(prior) > FAST &&
+	bool exposed = stationary(motion) && length(prior) > FAST &&
 			length(prior - motion) > FAST && shared_history(p, size, prior);
-	ivec2 source = clamp(p + ivec2(round(motion)), ivec2(0), size - 1);
-	bool moving = length(motion) > FAST && length(imageLoad(velocity, source).xy * size) < 1.0;
+	ivec2 source = clamp(p + ivec2(floor(motion + 0.5)), ivec2(0), size - 1);
+	bool moving = length(motion) > FAST && stationary(imageLoad(velocity, source).xy * size);
 	if (apply) {
 		if (exposed) {
 			// Godot 4.4 TAA adds 0.01 current weight per pixel of velocity
