@@ -29,14 +29,14 @@ var _cooldown := 0.0
 func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, pitch: float) -> void:
 	var camera := body.get_viewport().get_camera_3d()
 	var local := body.is_in_group(&"player")
-	var reach := 25.0 if local else 12.0
+	var reach := 25.0 if local else 8.0
 	if not camera or camera.global_position.distance_squared_to(point) >= reach * reach:
 		return
 	if _voices.size() < 2:
 		var voice := AudioStreamPlayer3D.new()
 		voice.top_level = true
 		voice.max_distance = reach
-		voice.unit_size = 6.0 if local else 3.2
+		voice.unit_size = 6.0 if local else 1.75
 		voice.panning_strength = 1.25
 		body.add_child(voice)
 		_voices.push_front(voice)
@@ -47,7 +47,7 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 	_last = (_last + _rng.randi_range(1, bank.size() - 1)) % bank.size() if bank.size() > 1 else 0
 	source.stream = bank[_last]
 	source.global_position = point
-	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 8.0)
+	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 14.5)
 	if not local:
 		pitch *= _shoe_pitch
 	Cue.play(source, level, pitch * _rng.randf_range(0.94, 1.06))
