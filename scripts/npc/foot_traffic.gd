@@ -156,6 +156,9 @@ func _spawn(slot: Dictionary) -> void:
 	var person := Walker.new()
 	person.path = slot.path
 	person.portal = slot.portal
+	if not person.portal and person.path.size() == 2:
+		var center := (person.path[0] + person.path[1]) * 0.5
+		person._passing.set_sidewalk(person.path, world.data.roads_in(Rect2(center, Vector2.ZERO).grow(10)))
 	var look := person.path[1] - Vector2(pos.x, pos.z)
 	person.rotation.y = atan2(-look.x, -look.y)
 	person.position = pos

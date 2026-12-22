@@ -19,6 +19,8 @@ func _run() -> void:
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
+	await _check_head_on(world, false)
+	await _check_head_on(world, true)
 	await _check_passing(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
@@ -158,7 +160,7 @@ func _check_reversal(world: Node3D) -> void:
 	walker.free()
 
 
-func _check_passing(world: Node3D) -> void:
+func _check_head_on(world: Node3D, curb: bool) -> void:
 	var walkers: Array[Walker] = []
 	for i in 2:
 		var walker := Walker.new()
@@ -167,21 +169,30 @@ func _check_passing(world: Node3D) -> void:
 		walker.position.x = x
 		walker.rotation.y = signf(x) * PI / 2
 		walker.path = PackedVector2Array([Vector2(x, 0), Vector2(-2 * x, 0)])
+		if curb:
+			walker._passing.set_sidewalk(walker.path, [PackedVector2Array([Vector2(-10, 6.6), Vector2(10, 6.6)])])
 		world.add_child(walker)
 		walker._pause = 0
 		walkers.append(walker)
 	var gap := INF
 	var stopped := false
-	for tick in 220:
+	var furthest := 0.0
+	for tick in (340 if curb else 220):
 		await physics_frame
+		furthest = maxf(furthest, maxf(walkers[0].position.z, walkers[1].position.z))
 		gap = minf(gap, walkers[0].position.distance_to(walkers[1].position))
 		if tick > 25:
 			stopped = stopped or walkers[0].velocity.x < 0.8 or walkers[1].velocity.x > -0.8
-	_check(not stopped and gap > 0.72, "walkers give each other room without stopping")
+	if curb:
+		_check(furthest < 0.25 and gap > 0.65, "walkers share a narrow sidewalk")
+	else:
+		_check(not stopped and gap > 0.72, "walkers give each other room without stopping")
 	_check(walkers[0].position.x > 1.5 and walkers[1].position.x < -1.5, "both continue past each other")
 	for walker in walkers:
 		walker.free()
 
+
+func _check_passing(world: Node3D) -> void:
 	var player := CharacterBody3D.new()
 	player.collision_layer = 2
 	player.add_to_group(&"player")
@@ -219,7 +230,37 @@ func _check_passing(world: Node3D) -> void:
 	bystander.free()
 	local.free()
 	wall.free()
+	await _check_curb(world, player)
 	player.free()
+
+
+func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2(-4, 0), Vector2(5, 0)])
+	# A painted curb on flat terrain: the floor ray alone sees a clear street.
+	walker._passing.set_sidewalk(walker.path, [PackedVector2Array([Vector2(-10, 6.6), Vector2(10, 6.6)])])
+	walker.position.x = -4
+	walker.rotation.y = -PI / 2
+	world.add_child(walker)
+	walker._pause = 0
+	var wall := _box(world, Vector3(0, 1, -0.85), Vector3(10, 2, 0.3))
+	var furthest := 0.0
+	for tick in 220:
+		await physics_frame
+		furthest = maxf(furthest, walker.position.z)
+	_check(walker.velocity.length() < 0.05 and walker.direction == 1 and walker.position.x < -0.75,
+			"waits instead of stepping into traffic or turning back")
+	wall.free()
+	var inside := false
+	for tick in 290:
+		await physics_frame
+		furthest = maxf(furthest, walker.position.z)
+		if absf(walker.position.x) < 0.1 and walker.position.z < -0.78:
+			inside = true
+	_check(furthest < 0.25 and inside and walker.position.x > player.position.x + 1.5,
+			"passes on the sidewalk once there is room")
+	walker.free()
 
 
 func _check_waterfront_yield(world: Node3D) -> void:
