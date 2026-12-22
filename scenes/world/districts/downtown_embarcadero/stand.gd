@@ -37,6 +37,11 @@ func build(i: int, item: Array) -> void:
 	stock.finish()
 	finish()
 	parent = parent.get_parent()
+	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", true, false):
+		batch.visibility_range_end = 68
+
+
+func staff(i: int, item: Array) -> void:
 	var farmer := resident(i + 3, item[0], "farmer", item[3], "We'll be here next Saturday too.",
 		Vector3(1.83, 0.08, 0.48), Vector3(0, 0, 0.88), PI)
 	Browsing.new().fit(farmer, i + 3, i * 7)
@@ -45,8 +50,6 @@ func build(i: int, item: Array) -> void:
 		"I'll grab one for the ride home.", Vector3(browse, 0.1, rng.randf_range(2.0, 2.17)),
 		Vector3(-browse * rng.randf_range(0.77, 1.64), 0, 0.04), 0.0)
 	Browsing.new().fit(shopper, BROWSERS[i], i * 7 + 5)
-	for batch: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", true, false):
-		batch.visibility_range_end = 68
 
 
 func _garland(i: int) -> void:

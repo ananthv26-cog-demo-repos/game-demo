@@ -31,8 +31,10 @@ func _run() -> void:
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(Clock.Day.SATURDAY, 719)
 	var deadline := Time.get_ticks_msec() + 30000
+	var partial := false
 	while not world.has_node(DISTRICT + "/Embarcadero") and Time.get_ticks_msec() < deadline:
 		await process_frame
+		partial = partial or _shows_partial_market(world)
 	var plaza := world.get_node_or_null(DISTRICT + "/MarketHours")
 	if not plaza:
 		push_error("Downtown failed to stream")
@@ -42,6 +44,14 @@ func _run() -> void:
 	_check(district.get_parent().get_child_count() == 1, "Only Downtown streams")
 	_check(district.has_node("MissionMain"), "Billboards install even in isolated Downtown")
 	_check(plaza.has_node("SaturdayStalls"), "Arriving while open")
+	while not district.visible and Time.get_ticks_msec() < deadline:
+		await process_frame
+		partial = partial or _shows_partial_market(world)
+	_check(not partial, "Arriving beside an open market never shows it half built")
+	_check(district.visible and plaza.get_node("SaturdayStalls").get_child_count() == 120, "Downtown appears with its full market")
+	# Let the nearest booths fill with people.
+	for i in 60:
+		await process_frame
 	await _check_conversation(plaza.get_node("SaturdayStalls").find_child("Ana", true, false))
 	_check_patrols(district)
 	await _check_streaming(world, plaza.get_node("SaturdayStalls"))
@@ -61,9 +71,11 @@ func _run() -> void:
 	_check(not plaza.has_node("SaturdayStalls") and not plaza.has_node("PackingUp"), "No Sunday market or cleanup")
 	world.clock.set_time(Clock.Day.SATURDAY, 479)
 	_check(not plaza.has_node("SaturdayStalls"), "Not yet open at 07:59")
+	await _check_setup(world, plaza)
 	_advance_minute(world.clock)
 	var market := plaza.get_node("SaturdayStalls")
 	_check(market.get_child_count() == 120, "Full Saturday roster opens at 08:00")
+	_check(market.is_visible_in_tree() and market.can_process(), "Stands are revealed and solid at 08:00")
 	var sections := {"front": 0, "driveway": 0, "bay": 0}
 	var crossings := {"promenade": 0, "street": 0, "corner": 0}
 	for booth: Node3D in market.get_children():
@@ -120,6 +132,36 @@ func _run() -> void:
 	await process_frame
 	print("Downtown: %d failures." % failures)
 	quit(int(failures > 0))
+
+
+func _shows_partial_market(world: Node3D) -> bool:
+	var district := world.get_node_or_null(DISTRICT) as Node3D
+	return district != null and district.is_visible_in_tree() \
+		and district.get_node("MarketHours/SaturdayStalls").get_child_count() < 120
+
+
+func _wait_for_stands(market: Node3D) -> void:
+	var built := market.get_child_count()
+	for i in 150:
+		await process_frame
+		_check(market.get_child_count() - built <= 1, "At most one stand is built per frame")
+		built = market.get_child_count()
+	_check(built == 120, "Every stand is ready within seconds")
+
+
+func _check_setup(world: Node3D, plaza: Node3D) -> void:
+	var setup := plaza.get_node("MarketSetup") as Node3D
+	await _wait_for_stands(setup)
+	_check(not setup.is_visible_in_tree(), "Stands stay out of sight before opening")
+	var booth := setup.get_child(20) as Node3D
+	var ray := PhysicsRayQueryParameters3D.create(
+		booth.to_global(Vector3(0, 0.5, 4)), booth.to_global(Vector3(0, 0.5, 1.05)), 1)
+	_check(world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),
+		"Hidden stands leave the plaza walkable")
+	world.clock.set_time(Clock.Day.FRIDAY, 479)
+	_check(not plaza.has_node("MarketSetup"), "Setup only on Saturday")
+	world.clock.set_time(Clock.Day.SATURDAY, 479)
+	await _wait_for_stands(plaza.get_node("MarketSetup"))
 
 
 func _check_patrols(district: Node3D) -> void:
@@ -261,7 +303,7 @@ func _check_streaming(world: Node3D, market: Node3D) -> void:
 	for zone in ["North", "Driveway", "Pier"]:
 		var booth := market.find_child(zone + "*", false, false) as Node3D
 		world.focus = Vector2(booth.global_position.x, booth.global_position.z)
-		# At most three booths populate per frame.
+		# At most one booth populates per frame.
 		for i in 42:
 			await process_frame
 		var farmers := get_nodes_in_group("npc").filter(func(n): return n.role == "farmer")
