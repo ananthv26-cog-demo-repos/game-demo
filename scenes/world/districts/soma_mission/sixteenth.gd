@@ -1,23 +1,38 @@
 extends "site.gd"
 
 const ROOF := 8.0
+const Dialogue := preload("dialogue.gd")
 const LIFT := Vector3(-1,ROOF,-3)
 const ASCENT := Vector3(-11,0,1)
+const DEFAULT_SET := {"clip": preload("res://assets/audio/luna_set.wav"), "bpm": 120}
+const ENCORE := preload("res://scenes/interiors/jukebox.gd").XAN
 var _climber: CharacterBody3D
 var _hint := Label3D.new()
 var _beat: OmniLight3D
 var _music: AudioStreamPlayer3D
-var _bpm := 120.0
+var _bpm: float
+var _room_db := 0.0
+var _duck_db := 0.0
 var _performers: Array[Resident] = []
+var _roof_voices: Array[AudioStreamPlayer3D] = []
 
 
 class Host extends Resident:
 	signal admit(player: Node3D)
 
+	func prompt(active: bool) -> void:
+		# The lift moves the listener out of range on the same frame as the farewell.
+		if not active and state == State.TALK and voice.stream == Dialogue.CLEO[_lines[1]]:
+			_focus = false
+			return
+		super.prompt(active)
+
 	func interact(player: Node3D) -> String:
 		var familiar: bool = memory.get(player.get_instance_id(),"") == "met"
 		var answer := super.interact(player)
 		if familiar and not answer.is_empty() and state == State.TALK:
+			if voice.stream:
+				_until = maxf(1.6, voice.stream.get_length())
 			admit.emit(player)
 		return answer
 
@@ -39,7 +54,6 @@ func _ready() -> void:
 		trim.part(STEEL,Vector3(x,1.98,0.05),Vector3(0.16,4.2,0.19),INK)
 	trim.part(STEEL,Vector3(-6,3.91,0.16),Vector3(46,0.22,0.68),INK)
 	trim.part(LIGHT,Vector3(-6,3.8,0.44),Vector3(46,0.036,0.06),"ffae67")
-	poster("mural",Vector3(17.02,3.96,-14.5),23.6,7.85,0.23,Vector3(0,PI/2,0))
 	poster("mural",Vector3(-12.72,2.1,0.02),6.4,2.86,0.21)
 	trim.part(STEEL,Vector3(-12.72,0.66,0.06),Vector3(6.4,0.07,0.12),INK)
 	for i in 32:
@@ -68,31 +82,34 @@ func _ready() -> void:
 	prop("smart_fire_hydrant",ground(15,4.7),0.56)
 	prop("coastal_wayfinder_lamp",ground(19,-16),1.76)
 	prop("bay_transit_bench",ground(19,-11),1.15,PI/2)
+	add_child(preload("aire.gd").new())
 	trim.part(STEEL,ground(18,3)+Vector3.UP*1.8,Vector3(0.1,3.8,0.1),INK,"round")
 	poster("mission",ground(18,3)+Vector3(0,3.2,0.1),2,0.65,0.25)
-	person(["Alba","courier","restless",4,"Follow the bass. Roof's open.","I'm here for the last set."],Vector3(4,0,2),Vector3(8,0,0))
-	person(["Dev","unhoused","steady",2,"Lost my room last spring. Still paint here.","Try the press by my mural. Three inks, one print."],ground(19,-7))
-	person(["Rue","unhoused","restless",1,"Did I miss the bus? Need to get to the shelter.","Hold on, I can hear it."],ground(19,-22),Vector3(0,0,4))
+	add_child(preload("florece.gd").new())
+	person(["Alba","courier","restless",4,Dialogue.ALBA],Vector3(4,0,2),Vector3(8,0,0))
+	person(["Dev","unhoused","steady",2,Dialogue.DEV],ground(19,-7))
 	trim.finish()
 
 
 func _listening_room(room: Node3D) -> void:
 	poster("mural",Vector3(4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,-PI/2,0),room)
 	poster("party",Vector3(-4.73,2.12,-2.13),3.24,1.08,0.41,Vector3(0,PI/2,0),room)
-	room.get_node("Jukebox").encore.connect(_encore)
+	room.get_node("Jukebox").encore_changed.connect(_encore)
 
 
-func _encore(stream: AudioStream, bpm: float) -> void:
-	if _music.stream == stream:
+func _encore(active: bool) -> void:
+	var record := ENCORE if active else DEFAULT_SET
+	if _music.stream == record.clip:
 		return
-	_music.stream = stream
-	_bpm = bpm
+	city.set_meta(&"luna_encore",active)
+	_music.stream = record.clip
+	_bpm = record.bpm
 	if DisplayServer.get_name() != "headless":
 		_music.play()
 
 
 func _staff_shop(room: Node3D) -> void:
-	person(["Inez","clerk","steady",0,"Grip suit? Try the mural next door.","Keep your fingers clear of the trim."],
+	person(["Inez","clerk","steady",0,Dialogue.INEZ],
 		room.get_node("Staff").position,Vector3.RIGHT,room)
 
 
@@ -115,7 +132,7 @@ func _access() -> void:
 	for x in [-12.2,-9.8]:
 		for y in 16:
 			trim.part(LIGHT,Vector3(x,y*0.49+0.33,0.09),Vector3(0.05,0.19,0.05),"ffc648")
-	var host := person(["Cleo","host","steady",6,"Streetwear's fine. E again for the roof.","Enjoy the set!"],
+	var host := person(["Cleo","host","steady",6,Dialogue.CLEO],
 		Vector3(0.67,0,1.23),Vector3.ZERO,self,PI,Host.new()) as Host
 	host.admit.connect(_ride.bind(LIFT))
 	_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -174,14 +191,22 @@ func _rooftop() -> void:
 	for x in [-7,-4]:
 		prop("bay_transit_bench",Vector3(x,ROOF,-10.5),1.3)
 	lamp(Vector3(-5,10,-10),"ffa872",8,4)
-	_music = speaker(self,preload("res://assets/audio/luna_set.wav"),Vector3(7,9.7,-7),78)
+	# The roof streams in before anyone approaches the jukebox downstairs.
+	var record := ENCORE if city.get_meta(&"luna_encore",false) else DEFAULT_SET
+	_bpm = record.bpm
+	_music = speaker(self,record.clip,Vector3(7,9.7,-7),78)
+	_music.max_db = -1.0
 	_beat = lamp(Vector3(5,10,-3),"ff1565",13,8)
 	lamp(Vector3(10,10,-6),"2bbaff",12,8)
-	_performers.append(person(["Xan","DJ","steady",8,"This is my new track.","Last one, I promise."],Vector3(7,8,-8.96)))
-	for guest in [["Jules",0,5.4,-5.86,-0.53],["Mae",3,7.82,-5.5,0.43],["Paz",6,4.5,-4.1,-1.2],
-			["Ben",2,6.1,-3.7,1.27],["Kai",4,8.35,-3.4,0.26]]:
-		_performers.append(person([guest[0],"guest","bold",guest[1],"Love this drop.","See you on the dance floor!"],
+	_performers.append(person(["Xan","DJ","steady",8,Dialogue.XAN],Vector3(7,8,-8.96)))
+	# Leave a gap to talk to Xan across the DJ booth.
+	for guest in [["Jules",0,4.55,-5.86,-0.53,Dialogue.JULES],["Mae",3,9.55,-5.5,0.43,Dialogue.MAE],
+			["Paz",6,4.5,-4.1,-1.2,Dialogue.PAZ],["Ben",1,6.1,-3.7,1.27,Dialogue.BEN],
+			["Kai",7,8.35,-3.4,0.26,Dialogue.KAI]]:
+		_performers.append(person([guest[0],"guest","bold",guest[1],guest[5]],
 			Vector3(guest[2],ROOF,guest[3]),Vector3.ZERO,self,guest[4]))
+	for performer in _performers:
+		_roof_voices.append(performer.voice)
 
 
 func _rail(start: Vector3, axis: Vector3, length: float) -> void:
@@ -208,16 +233,26 @@ func _lounge() -> void:
 	lamp(Vector3(13,9.14,-3.2),"ffac53",5,4)
 	for x in [10.72,15.5]:
 		prop("coastal_pocket_planter",Vector3(x,8,-1.5),1.45)
-	for guest in [["Lou",5,12.3,-0.32],["Vic",1,13.95,0.29]]:
-		_performers.append(person([guest[0],"lounger","steady",guest[1],"Best seat in the Mission.","Stay for the encore."],
+	for guest in [["Lou",5,12.3,-0.32,Dialogue.LOU],["Vic",1,13.95,0.29,Dialogue.VIC]]:
+		_performers.append(person([guest[0],"lounger","steady",guest[1],guest[4]],
 			Vector3(guest[2],8.5,-2.03),Vector3.ZERO,self,guest[3]))
-	person(["Bea","guest","steady",7,"We went to school with Xan.","This one's from the first EP."],
+	var bea := person(["Bea","guest","steady",7,Dialogue.BEA],
 		Vector3(13,8,-4.26),Vector3.ZERO,self,PI)
+	_roof_voices.append(bea.voice)
 
 
 func _process(delta: float) -> void:
 	var inside: bool = $Bar/Inside.has_overlapping_bodies()
-	_music.volume_db = move_toward(_music.volume_db, -32.0 if inside else 0.0, 36 * delta)
+	_room_db = move_toward(_room_db, -32.0 if inside else 0.0, 36 * delta)
+	var speaking := false
+	for voice in _roof_voices:
+		if voice.playing:
+			speaking = true
+			break
+	_duck_db = move_toward(_duck_db, -10.0 if speaking else 0.0, delta * (120 if speaking else 18))
+	_music.volume_db = _room_db + _duck_db
+	# Cap near-field gain too: the DJ stands inside the speaker's unit radius.
+	_music.max_db = _duck_db - 1.0
 	var beat := _music.get_playback_position()*TAU*_bpm/60.0
 	_beat.light_energy = 8+sin(beat)*3
 	for i in _performers.size():
@@ -251,12 +286,11 @@ func _process(delta: float) -> void:
 				swing = -1.24+0.22*sway
 			visual._turn(side+"Arm",Vector3(swing,0,-lift*sign_x))
 			visual._turn(side+"ForeArm",Vector3(0,-sign_x*(0.68+0.32*sway),0))
-
-
-func _on_foot(body: Node3D) -> bool:
-	return body is CharacterBody3D and body.is_in_group("player") and body.is_visible_in_tree() \
-		and body.get("controls_enabled") != false and not body.has_meta("active_vehicle") \
-		and (body.collision_layer & 2) != 0 and (body.collision_layer & 4) == 0 and not city.is_map_open()
+		# This pose overrides the stationary leg animation after physics.
+		if seated:
+			visual.contacts.hide()
+		else:
+			visual.update_contacts()
 
 
 func _ride(body: Node3D, stop: Vector3) -> void:

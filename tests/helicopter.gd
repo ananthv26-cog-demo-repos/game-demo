@@ -3,6 +3,8 @@ extends SceneTree
 const SF := preload("res://scenes/world/sf_world.tscn")
 const Flight := preload("res://scripts/core/traffic/helicopter.gd")
 const HYDE := Vector2(-2194.49, -819.92)
+const AIRCRAFT_RADIUS := 11.0
+const TOWERS := ["Nautilus", "Narrows", "Tideglass"]
 var failures := 0
 
 
@@ -77,6 +79,85 @@ func _run() -> void:
 					_check(y > world.ground_height(Flight.COIT) + 68, "Coit clearance")
 				if p.distance_to(Vector2(-186, 522)) < 90.0:
 					_check(y > 350.0, "Salesforce clearance")
+	_check(_check_skyline(world, heli), "completed skyline sweep")
 	world.free()
-	print("Helicopter: scheduling, motion, spatial sound, 40 routes; %d failures" % failures)
+	print("Helicopter: scheduling, motion, spatial sound, skyline and district routes; %d failures" % failures)
 	quit(int(failures > 0))
+
+
+func _check_skyline(world: Node3D, heli: Flight) -> bool:
+	# Bound even the spinning blades, independently of pitch, roll and heading.
+	for part: MeshInstance3D in heli._parts:
+		var pivot := heli.global_position.distance_to(part.global_position)
+		var radius := 0.0
+		for vertex in part.mesh.get_faces():
+			radius = maxf(radius, pivot + (part.global_basis * vertex).length())
+		_check(radius <= AIRCRAFT_RADIUS, "%s swept radius %.2f m" % [part.name, radius])
+
+	var towers := world.get_node("Supertalls")
+	var samples := PackedVector3Array()
+	for label in TOWERS:
+		var tower := towers.get_node(label) as Node3D
+		var site := Vector2(tower.position.x, tower.position.z)
+		var clear_pass := site + Vector2.DOWN * 110
+		heli._center = clear_pass
+		heli._course = Vector2.RIGHT
+		heli._bend = 0.0
+		heli._altitude = heli._clearance()
+		heli._avoid_towers()
+		_check(heli._center == clear_pass and heli._altitude < 420, "%s nearby route unchanged" % label)
+		for i in 8:
+			var forward := Vector2.UP.rotated(i * TAU / 8)
+			# First passes over the shaft, then returning flights with the tower
+			# near either curved approach, well away from the midpoint.
+			for along in [0, -520, 520]:
+				world.focus = site - forward * 170 - forward.orthogonal() * along
+				heli._rng.seed = 2084 + i
+				heli._elapsed = 0.0 if along == 0 else 1.0
+				heli._start(forward)
+				if along == 0:
+					_check(heli._altitude < 420, "%s pass stays beside the tower" % label)
+				for d in range(-int(Flight.HALF_RUN), int(Flight.HALF_RUN) + 1, 2):
+					heli._fly(d)
+					samples.append(heli.global_position)
+	for label in TOWERS:
+		var tower := towers.get_node(label) as Node3D
+		var mesh := tower.get_child(0) as MeshInstance3D
+		var distance := _mesh_distance(mesh, samples)
+		# At 2 m spacing every point on the arc is within 1.06 m of a
+		# sample, including maximum bend and vertical rise at the ends.
+		var gap := distance - AIRCRAFT_RADIUS - 1.06
+		print("%s: nearest center %.2f m, swept clearance >= %.2f m" % [tower.name, distance, gap])
+		_check(gap > 0, "%s intersects the flight envelope" % tower.name)
+		_check(distance < 80, "%s still gets a close scenic pass" % tower.name)
+	return true
+
+
+func _mesh_distance(mesh: MeshInstance3D, samples: PackedVector3Array) -> float:
+	# Check rendered triangles (including decks, ribs and antennae), not
+	# the planner's obstacle approximation or the smaller collision shell.
+	var best := 80.0
+	var nearby := PackedVector3Array()
+	var bounds := mesh.get_aabb().grow(best)
+	for p in samples:
+		var local := mesh.to_local(p)
+		if bounds.has_point(local):
+			nearby.append(local)
+	var faces := mesh.mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		var b := faces[i + 1]
+		var c := faces[i + 2]
+		var box := AABB(a, Vector3.ZERO).expand(b).expand(c).grow(best)
+		var normal := Plane(a, b, c).normal
+		for p in nearby:
+			if not box.has_point(p):
+				continue
+			var hit = Geometry3D.segment_intersects_triangle(p - normal * best, p + normal * best, a, b, c)
+			if hit != null:
+				best = minf(best, p.distance_to(hit))
+			else:
+				best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, a, b)))
+				best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, b, c)))
+				best = minf(best, p.distance_to(Geometry3D.get_closest_point_to_segment(p, c, a)))
+	return best

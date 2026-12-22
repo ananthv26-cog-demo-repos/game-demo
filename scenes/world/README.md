@@ -41,9 +41,15 @@ Façades, bridge decks, interiors and stalls belong to district scenes.
 
 After a DataSF city bake, run `uv run tools/bake_markings.py <cache-dir>` with the
 same survey vintage. Use a fresh directory to fetch current DataSF inputs.
-The OSM build keeps its own coverage mask. Straight street blocks use the shared
-ground shader, not extra meshes or colliders. Short blocks, curves, Market and
-The Embarcadero retain the mask rather than drawing through transit or bends.
+The OSM build keeps its own coverage mask. The shared ground shader paints
+straight blocks and reviewed surface corridors, not extra meshes or colliders.
+Short blocks, unreviewed curves, Market and The Embarcadero retain the mask.
+The corridor groups in `bake_markings.py` pair surveyed carriageways by CNN
+so a tunnel or ramp sharing a junction cannot become a second paint pass.
+Missing members or incompatible geometry leave the group masked.
+Keep the endpoint pairs in `street_stream.gd`'s `SHAPED_BLOCKS` in sync
+with those groups: traffic must clear the crosswalk along the shared block
+axis, not just along the last segment of a splayed carriageway.
 
 Each 256 m tile stores a 64 × 64 grid of 1-based block indices. A square
 holds four indices inline or a negative texel offset and count into a packed
@@ -52,6 +58,14 @@ start XZ and unit direction; length,
 half-width (negative for one-way), start/end crossing (0 none, 1 parallel,
 2 continental, −1 preserve the base mask). Mask-only profiles prevent
 side-street curbs from extending across excluded roads.
+For shaped blocks the end crossing stores `4 * knot_texel + style`.
+The extra texels before the overflow list hold longitudinal station, lateral
+centre offset and added half-width in metres, with the count in the first
+texel's alpha. The second alpha stores the maximum lateral survey offset
+so the old asphalt mask cannot bleed through behind a flared curb.
+Interpolate from zero offset and widening at 6.5 m to the
+survey stations and back to zero 6.5 m before the far junction. Use the
+same chord frame on every tile, including for stripe spacing.
 Only confirmed continental intersections get zebra paint.
 Other junctions use parallel lines as a gameplay convention, not a signage survey.
 
@@ -61,6 +75,8 @@ perpendicular curb spans on Columbus (CNN 4300000), Mission (9115000) and 16th
 multi-lane roads to one through lane each way: centres at ±1.85 m, parking
 stripe at 3.36 m, parked cars near 4.45 m, arterial curb at 6.05 m. Local
 parking streets use 5.85 m (Mason 8830000 measures 11.78 m across).
+Divided blocks keep the outer parking strips and add a through lane on
+each side, with any remaining space striped as a median.
 
 ```gdscript
 var world = get_tree().get_first_node_in_group(&"sf_world")
@@ -88,8 +104,10 @@ update them; the atlas POI follows the same Saturday [08:00,12:00) rule.
 
 For clock-driven lighting, give SFWorld siblings named `Environment` (a
 `WorldEnvironment` using `sf_cyberpunk_environment.tres`) and `Sun` (a
-`DirectionalLight3D`). The sky, reflections and fog fade from rainy dusk to
-night at 18:00–20:00 and back at 05:00–07:00 without changing exposure.
+`DirectionalLight3D`). The sky, reflections, sun and fog ease from night to
+dawn at 05:00–07:00, then to full daylight by 09:00. The sun drops west from
+16:30 to golden hour at 18:00. The warm horizon fades into blue hour by
+19:30 and night by 20:00 without changing exposure or wetting the roads.
 Applying an explicit environment preset overrides the clock for that sky;
 district fixtures still follow city time.
 
@@ -99,9 +117,18 @@ No network or Python needed to play. From the repo root:
 
 ```sh
 uv run tools/bake_city.py /path/to/external/cache
+uv run tools/bake_parking.py /path/to/external/cache
 godot --headless --import --path .
 bash tools/run_tests.sh
 ```
+
+Parking joins the DataSF centerlines to SFMTA supply by CNN (street ID),
+widens only the visual road mask under parked rows and writes `parking.sfdata`.
+Keep `streets.json` and `counts.json` in the external cache for repeat bakes.
+Little-endian 64 m cells (signed i16 X/Z, u16 count) contain 8-byte records:
+local u16 X/Z in mm, i16 yaw in 0.0001 radians, u8 model and u8 finish.
+Rows sit 4.42–4.49 m off-center. These are static world obstacles, not the
+player's drivable vehicles. Skip this second bake for OSM.
 
 Regenerate after boundary edits. Cache the four original GeoTIFFs and four
 GeoJSONs outside the repo; live sources change. See [credits](../../assets/credits/sf_world.md).

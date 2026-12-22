@@ -24,7 +24,8 @@ class RadioPose extends Resident.Pose:
 
 	func _stance() -> void:
 		super._stance()
-		if _guard > 0 or _strike > 0:
+		# Melee temporarily swaps in a closed-fist mesh without morphs.
+		if _strike > 0 or body.get_blend_shape_count() == 0:
 			return
 		var beat := sin(_phase * 2.1)
 		for side in ["Left","Right"]:
@@ -45,15 +46,11 @@ class Neighbor extends Resident:
 
 	func _init(lead_hand := "") -> void:
 		if not lead_hand.is_empty():
+			# Contacts are not parented to the default pose until _ready.
+			_visual.contacts.free()
 			_visual.free()
 			_visual = RadioPose.new()
 			_visual.lead_hand = lead_hand
-
-	func _ready() -> void:
-		super._ready()
-		# Keep directions readable at arm's length as well as at talk range.
-		_caption.fixed_size = true
-		_caption.pixel_size = 0.001
 
 	func wear(item: PackedScene, joint: String) -> void:
 		var rig := _visual.find_child("Skeleton3D",true,false) as Skeleton3D
