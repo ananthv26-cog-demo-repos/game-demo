@@ -258,7 +258,81 @@ func _lombard_curbs() -> void:
 		await _clip_curb(streets, path, Vector2(-2112, -835), 13.5, 16, wet)
 		await _back_into_first_turn(streets, path, wet)
 	await _replay_lombard_reverse(path)
+	await _coast_into_curb(path)
+	await _lombard_descent(streets, path)
 	terrain.free()
+
+
+# Start at the reported brake release (tick 1429), not before it. Heading
+# was not logged; 48.25 degrees from +X reproduces the old stop within 2 cm.
+func _coast_into_curb(path: Curve2D) -> void:
+	var release := Vector3(-2134.533, 69.669, -828.029)
+	var ray := PhysicsRayQueryParameters3D.create(release + Vector3.UP, release - Vector3.UP, 1)
+	var deck := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(not deck.is_empty(), "Brick deck at brake release")
+	if deck.is_empty():
+		return
+	var pilot := Pilot.new()
+	var heading := Vector2.RIGHT.rotated(deg_to_rad(48.25))
+	var car := _spawn_on_deck(release, deck.normal, heading, 3.21 / 3.6, true, pilot)
+	for tick in 900:
+		await physics_frame
+		if tick == 2:
+			_check(Array(car.loads).min() > 0, "All tires loaded after brake release")
+	var stop := car.position
+	var p := Vector2(stop.x, stop.z)
+	_check(car.linear_velocity.length() < 0.1 and Array(car.loads).min() > 0
+			and p.distance_to(path.get_closest_point(p)) < 2.1 and car.get_contact_count() > 0,
+		"Unsteered coast stops against the curb with four loaded tires")
+	_drive_inputs(-1, 0)
+	var ticks := 0
+	while ticks < 180 and stop.distance_to(car.position) <= 3:
+		await physics_frame
+		ticks += 1
+	_drive_inputs(0, 0)
+	print("Lombard estimated brake release: stop=", stop, " reverse ticks=", ticks)
+	_check(stop.distance_to(car.position) > 3 and car.linear_velocity.dot(car.basis.z) > 1
+			and car.get_contact_count() == 0, "Straight reverse clears the coast stop in three seconds")
+	car.free()
+	pilot.free()
+
+
+# QA's 5 m/s digital driver, looking 4.5 m ahead. No recovery manoeuvres.
+func _lombard_descent(streets: Streets, path: Curve2D) -> void:
+	var pilot := Pilot.new()
+	var car := _launch_on_brick(streets, path, 1.5, 0, 0, true, pilot)
+	if not car:
+		pilot.free()
+		return
+	for tick in 60:
+		await physics_frame
+	var length := path.get_baked_length()
+	var progress := 0.0
+	var slow := 0
+	var contact := false
+	for tick in 2700:
+		await physics_frame
+		progress = path.get_closest_offset(Vector2(car.position.x, car.position.z))
+		if progress > length - 0.5:
+			break
+		for body in car.get_colliding_bodies():
+			contact = contact or body.get_parent().name == "RetainingCurbs"
+		var speed := -car.basis.z.dot(car.linear_velocity)
+		slow = slow + 1 if tick >= 60 and absf(speed) < 0.3 else 0
+		if slow >= 120:
+			break
+		var target := path.sample_baked(minf(length, progress + 4.5))
+		var local := car.to_local(Vector3(target.x, car.position.y, target.y))
+		var angle := atan(2 * 3.02 * sin(atan2(local.x, -local.z)) / 4.5)
+		var error: float = angle + car.steering_angle
+		_drive_inputs(1 if speed < 4.8 else (-1 if speed > 5.5 else 0),
+			1 if error > 0.04 else (-1 if error < -0.04 else 0))
+	_drive_inputs(0, 0)
+	print("Lombard wet 5 m/s descent: progress=", progress, " curb contact=", contact)
+	_check(progress > length - 0.5 and not contact,
+		"Wet 5 m/s descent without stops or curb contact (%.1f / %.1f m)" % [progress, length])
+	car.free()
+	pilot.free()
 
 
 func _vec(values: Array) -> Vector3:
@@ -356,7 +430,7 @@ func _reverse_off_shoulder(path: Curve2D, pose: Transform3D, wet: bool) -> void:
 
 func _launch_on_brick(streets: Streets, path: Curve2D, s: float, angle: float,
 		speed: float, wet: bool, pilot: Pilot) -> RigidBody3D:
-	var tangent := path.sample_baked(s - 2).direction_to(path.sample_baked(s + 2))
+	var tangent := path.sample_baked(maxf(s - 2, 0)).direction_to(path.sample_baked(s + 2))
 	var heading := tangent.rotated(deg_to_rad(angle))
 	var at: Vector3 = streets.at(path.sample_baked(s))
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3, at - Vector3.UP, 1)
@@ -364,13 +438,18 @@ func _launch_on_brick(streets: Streets, path: Curve2D, s: float, angle: float,
 	_check(not deck.is_empty(), "Brick deck at %.2f m" % s)
 	if deck.is_empty():
 		return null
+	return _spawn_on_deck(deck.position + Vector3.UP * 0.025, deck.normal, heading, speed, wet, pilot)
+
+
+func _spawn_on_deck(origin: Vector3, normal: Vector3, heading: Vector2, speed: float,
+		wet: bool, pilot: Pilot) -> RigidBody3D:
 	var forward := Vector3(heading.x, 0, heading.y)
-	forward.y = -deck.normal.dot(forward) / deck.normal.y
+	forward.y = -normal.dot(forward) / normal.y
 	root.add_child(pilot)
 	var car = CAR.instantiate()
 	car.owned = true
-	car.position = deck.position + Vector3.UP * 0.025
-	car.basis = Basis.looking_at(forward, deck.normal)
+	car.position = origin
+	car.basis = Basis.looking_at(forward, normal)
 	car.max_contacts_reported = 8
 	car.contact_monitor = true
 	root.add_child(car)
