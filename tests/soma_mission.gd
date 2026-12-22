@@ -218,6 +218,8 @@ func run() -> void:
 	var spool := "walk" in OS.get_cmdline_user_args() and "spool" in OS.get_cmdline_user_args()
 	world.focus = SITES.Spool[0] if spool else SITES.Sixteenth[0]
 	root.add_child(world)
+	_check_harrison()
+	_check_boundary()
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(4,1330)
 	var path := "Districts/soma_mission/" + ("Spool" if spool else "Sixteenth")
@@ -351,3 +353,45 @@ func run() -> void:
 	world.free()
 	print("SoMa and Mission: %d failures" % failures)
 	quit(int(failures>0))
+
+
+func _check_harrison() -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var first := Blocks.new()
+	var second := Blocks.new()
+	var lots: Array = []
+	for cell in [Vector2i(-1, 5), Vector2i(-2, 5), Vector2i(-2, 4)]:
+		lots.append_array(world.data.footprints_in_cell(cell))
+	first.build(world.data, lots)
+	second.build(world.data, lots)
+	check(first.vertices == second.vertices and first.parcel == second.parcel and first.colors == second.colors,
+		"Reloading Harrison preserves rooflines, materials and window seeds")
+	var styles := {}
+	for color in first.colors:
+		styles[roundi(color.a * 10)] = true
+	check(styles.has(Blocks.MILL) and styles.has(Blocks.SOLAR), "Brick and solar fronts share the Third Street corridor")
+	check(first.solid.size() > 0 and first.solid.size() < first.indices.size(), "Collision excludes applied trim")
+
+
+func _check_boundary() -> void:
+	const Downtown := preload("res://scenes/world/districts/downtown_embarcadero/blocks.gd")
+	const SoMa := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var district := Downtown.new(world.data)
+	# The two footprints cross the district line in opposite directions.
+	var crossing := ["201006.0006190", "201006.0165864"]
+	for lot in world.data.footprints_in_cell(Vector2i(-7, 7)):
+		if lot.id not in crossing:
+			continue
+		var north := Downtown.Survey.new()
+		var south := SoMa.new()
+		district._build(north, [lot])
+		south.build(world.data, [lot])
+		check(north.solid.is_empty() != south.solid.is_empty(), "Exactly one collision shell for " + lot.id)
+		crossing.erase(lot.id)
+	check(crossing.is_empty(), "Both boundary footprints found")
+	for cell in [Vector2i(-32, 6), Vector2i(-30, 20)]:
+		var edge := SoMa.new()
+		var lots: Array = world.data.footprints_in_cell(cell).filter(
+			func(lot): return lot.id in ["201006.0005786", "201006.0118472"])
+		edge.build(world.data, lots)
+		check(not edge.solid.is_empty(), "Keep SoMa lots extending into Marina or past the map")

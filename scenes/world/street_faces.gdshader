@@ -10,6 +10,7 @@ uniform sampler2D steel;
 uniform sampler2D rooms : source_color, repeat_disable;
 uniform sampler2D shops : source_color, repeat_disable;
 uniform sampler2D signs : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D freight : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 instance uniform float night = 0.0;
 varying flat int kind;
 varying flat float phase;
@@ -41,7 +42,27 @@ void fragment() {
 	bool retail = kind == 7 || (kind >= 16 && kind < 24);
 	float aa = clamp(max(fwidth(UV.x), fwidth(UV.y))*0.48, 0.002, 0.06);
 	vec2 edge = min(UV,UV2-UV);
-	if (kind >= 32) {
+	if (kind >= 64) {
+		// Eight bays, each with a ghost sign, a replacement plate and a roller door.
+		int bay = kind % 8;
+		vec2 band = kind >= 80 ? vec2(87.0,177.0) :
+			(kind >= 72 ? vec2(3.0,81.0) : vec2(184.0,508.0));
+		vec2 pixel = vec2(mix(5.0,1019.0,p.x),mix(band.y,band.x,p.y));
+		vec2 origin = vec2(float(bay%2)*1024.0,float(bay/2)*512.0);
+		vec4 ink = texture(freight,(origin+pixel)/2048.0);
+		base = ink.rgb * (0.68 + surface);
+		shine = 0.46;
+		if (kind >= 80) {
+			// Only intact sections of the tube carry current.
+			EMISSION = ink.rgb * ink.a * (1.2 + 3.2 * night);
+		} else if (kind < 72) {
+			float rib = fract(UV.y * 10.0);
+			float ridge = smoothstep(0.0,0.21,rib) * (1.0 - smoothstep(0.85,1.0,rib));
+			base *= mix(0.37+0.68*ridge,0.87,smoothstep(0.02,0.05,aa));
+			base *= 0.65+0.35*smoothstep(0.0,0.17,edge.x);
+			shine = mix(0.24,0.63,ridge);
+		}
+	} else if (kind >= 32) {
 		vec2 label = vec2(p.x, (float(kind-32) + 1.0-p.y)/32.0);
 		vec3 letters = texture(signs,label).rgb;
 		base = letters * (0.73+surface*0.65);

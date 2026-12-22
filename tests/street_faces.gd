@@ -21,6 +21,7 @@ func _initialize() -> void:
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
 	_check_faces(mission.frontages, false)
+	_check_freight()
 	var reserved := South.new()
 	var sites := 0
 	for y in [12, 13]:
@@ -32,6 +33,26 @@ func _initialize() -> void:
 	_check(north.reserved(North.SQUARE - Streets.HYDE * 16), "Union Street reservation")
 	print("Street faces: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _check_freight() -> void:
+	var soma := South.new()
+	soma.build(data, data.footprints_in_cell(Vector2i(-1, 6)))
+	var arrays := _bake(soma.frontages, false)
+	_check(not arrays.is_empty(), "SoMa warehouse frontages")
+	if arrays.is_empty():
+		return
+	var marks := {}
+	for i in range(0, arrays[Mesh.ARRAY_COLOR].size(), 4):
+		var kind := roundi(arrays[Mesh.ARRAY_COLOR][i].a * 255)
+		if kind >= Faces.FREIGHT:
+			marks[kind] = marks.get(kind, 0) + 1
+	_check(marks.size() >= 12, "at least four distinct SoMa dock treatments")
+	for i in 8:
+		var doors: int = marks.get(Faces.FREIGHT + i, 0)
+		_check(doors == marks.get(Faces.GHOST + i, 0) and doors == marks.get(Faces.NEON + i, 0),
+			"each roller door has matching old and new signage")
+	_check(hash(_bake(soma.frontages, false)) == hash(arrays), "dock signs survive restreaming")
 
 
 func _check_tile(north: North, block: Array) -> void:
@@ -100,6 +121,7 @@ func _check_faces(lots: Array, north: bool) -> void:
 		_check(kinds.has(kind), "district openings %d" % kind)
 	var signs := 0
 	for kind in kinds:
+		_check(kind < Faces.FREIGHT, "no industrial signage on residential blocks")
 		if kind >= Faces.LETTERS:
 			_check((kind < Faces.LETTERS + 16) == north, "local signs only")
 			signs += 1

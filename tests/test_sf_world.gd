@@ -336,7 +336,11 @@ func _test_skyline() -> void:
 	_check(not corridor.has_point(mist.to_local(Vector3(21, 5, -21))), "keep sea-level fog")
 	_check(not corridor.has_point(mist.to_local(Vector3(-2144, 100, 3287.6))), "keep Mission haze")
 	_check(corridor.has_point(mist.to_local(Vector3(0, 100, 0))), "break up fog above Market")
-	var lots := {"Narrows": "201006.0000139", "Nautilus": "201006.0000422", "Tideglass": "201006.0000344"}
+	var lots := {
+		"Narrows": "201006.0000139", "Nautilus": "201006.0000422", "Tideglass": "201006.0000344",
+		"Eclipse": "201006.0000881", "Meridian": "201006.0000899", "Relay": "201006.0000028"
+	}
+	_check(towers.get_child_count() == lots.size(), "survey all permanent towers")
 	var space := world.get_world_3d().direct_space_state
 	for label in lots:
 		var body := towers.get_node(label) as StaticBody3D
@@ -344,6 +348,15 @@ func _test_skyline() -> void:
 		var bounds := instance.get_aabb()
 		_check(bounds.end.y > 450 and bounds.position.y < 0, label + " grounded supertall")
 		_check(instance.mesh.get_surface_count() == 1, label + " batched facade")
+		var arrays := instance.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var finish: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var lit_crown := false
+		for i in vertices.size():
+			if vertices[i].y > bounds.end.y * 0.8 and finish[i].x == towers.Finish.STRIP:
+				lit_crown = true
+				break
+		_check(lit_crown, label + " steady crown lighting above the fog")
 		# Keep both historic silhouettes clear from the bay and the Lombard crest.
 		var site := Vector2(body.position.x, body.position.z)
 		var radius := Vector2(bounds.size.x, bounds.size.z).length() * 0.5
@@ -366,7 +379,7 @@ func _test_skyline() -> void:
 				if lot.id == lots[label]:
 					footprint = lot.rings[0]
 			var contained := not footprint.is_empty()
-			for v: Vector3 in instance.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			for v: Vector3 in vertices:
 				if v.y < 0:
 					var point := body.to_global(v)
 					contained = contained and Geometry2D.is_point_in_polygon(Vector2(point.x, point.z), footprint)
