@@ -1046,7 +1046,8 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 	const FRONTAGE := Rect2(31.5, 8, 48, 18)
 	const HYDE := Vector2(-2134.09, -457.76)
 	const MISSION := Vector2(-2144, 3277)
-	for focus in [COLUMBUS, HYDE, MISSION]:
+	const BREAKWATER := Vector2(-6548, -1294)
+	for focus in [COLUMBUS, HYDE, MISSION, BREAKWATER]:
 		world.focus = focus
 		await process_frame
 		await process_frame
@@ -1058,6 +1059,14 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 				var shape := tile.shape_owner_get_shape(id, 0) as BoxShape3D
 				var base := pose.translated_local(Vector3.DOWN * (shape.size.y / 2 + 0.13))
 				var p := Vector2(base.origin.x, base.origin.z)
+				if focus == BREAKWATER:
+					_check(p.distance_to(Vector2(-6555, -1301)) >= 9, "West Beach EV exit clear")
+					_check(p.distance_to(Vector2(-6521, -1237)) >= 9, "Presidio EV exit clear")
+					if p.distance_to(focus) <= 20:
+						_check(p.y < -1301, "off Breakwater promenade")
+						_check_tires(tires[shape], base)
+						nearby += 1
+					continue
 				if p.distance_to(focus) > (85 if focus == COLUMBUS else 48):
 					continue
 				nearby += 1
@@ -1083,6 +1092,8 @@ func _test_curb_restrictions(parking: CurbParking, tires: Dictionary) -> void:
 					if absi(run) <= 1:
 						runs[run + 1] += 1
 		_check(nearby > 0, "parking streamed near %s" % focus)
+		if focus == BREAKWATER:
+			_check(nearby >= 2, "two parked cars within 20 m of Breakwater spawn")
 		if focus == HYDE:
 			_check(runs.x >= 1 and runs.y >= 1 and runs.z >= 1, "all three continuous curbs occupied")
 
