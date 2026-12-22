@@ -7,6 +7,12 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
 const SHELL_INDICES := 1536 * 3
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
+# Survey centerlines, directed with the affected frontage on the right.
+const EAST_ALLEY := [Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96)]
+const WEST_ALLEY := [Vector2(-2331.74, 3202.27), Vector2(-2338.96, 3111.43)]
+const CROSS_STREET := [Vector2(-2376.52, 3205.95), Vector2(-2331.74, 3202.27)]
+const SETBACK := 4.25 # Lane offset 1.85 m, half a car 1.07 m, then walking space.
+const TAPER := 4.5 # Keep the Flor de Sal sign bay wider than 1.95 m.
 
 var frontages: Array[Faces.Lot] = []
 var vertices := PackedVector3Array()
@@ -43,6 +49,34 @@ func build_cell(data: CityData, lots: Array) -> void:
 			frontage.court_upper = grade + 3.5
 
 
+static func _street_outline(id: String, outline: PackedVector2Array) -> PackedVector2Array:
+	var street: Array
+	match id:
+		"201006.0008473", "201006.0006422":
+			street = EAST_ALLEY
+		"201006.0135206", "201006.0022213", "201006.0004749":
+			street = WEST_ALLEY
+		"201006.0009225":
+			street = CROSS_STREET
+		"201006.0006040":
+			street = [CROSS_STREET[1], CROSS_STREET[0]]
+		_:
+			return outline
+	var origin: Vector2 = street[0]
+	var normal := -origin.direction_to(street[1]).orthogonal()
+	var nearest := INF
+	for p in outline:
+		nearest = minf(nearest, (p - origin).dot(normal))
+	if nearest >= SETBACK:
+		return outline
+	# Taper the inset into the lot to keep bay relief and shared rear walls.
+	var adjusted := outline.duplicate()
+	for i in adjusted.size():
+		var depth := (adjusted[i] - origin).dot(normal) - nearest
+		adjusted[i] += normal * (SETBACK - nearest) * maxf(0, 1.0 - depth / TAPER)
+	return adjusted
+
+
 func build(data: CityData, lots: Array) -> void:
 	var shells: Array[Faces.Lot] = []
 	var setbacks := {}
@@ -50,6 +84,7 @@ func build(data: CityData, lots: Array) -> void:
 		var outline := _street_level(lot.id, lot.rings[0])
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
 			continue
+		outline = _street_outline(lot.id, outline)
 		var plan := PackedVector2Array()
 		var bounds := Rect2(outline[0], Vector2.ZERO)
 		for p in outline:

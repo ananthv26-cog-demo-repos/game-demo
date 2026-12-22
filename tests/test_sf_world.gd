@@ -1040,6 +1040,51 @@ func _test_streaming() -> void:
 	_check(terrain.get_child_count() <= 49, "bounded terrain cache")
 	_check(world.has_node("AirPatrol/Sixteenth") and not world.has_node("AirPatrol/FerryPlaza"),
 		"cruisers follow district streaming")
+	if not world.data.osm:
+		await _test_mission_frontages()
+
+
+func _test_mission_frontages() -> void:
+	const CROSSING := Vector2(-2331.74, 3202.27)
+	const WEST := Vector2(-2376.52, 3205.95)
+	var district := world.get_node("Districts/soma_mission")
+	var deadline := Time.get_ticks_msec() + 10000
+	while not (district._cells.has(Vector2i(-9, 12)) and district._cells.has(Vector2i(-10, 12))):
+		if Time.get_ticks_msec() >= deadline:
+			_check(false, "Mission storefronts streamed")
+			return
+		await process_frame
+	await physics_frame
+	var stream: Traffic = world.get_node("StreetTraffic")
+	var car := Traffic.Driver.new()
+	car.setup(1, Color.WHITE)
+	car.collision_mask = 1 # Isolate static clearance from live traffic.
+	world.add_child(car)
+	var state := stream.rng.state
+	# Distances along each route where a solid wall borders the walking strip.
+	for route in [
+		[Vector2(-2245.51, 3284.87), Vector2(-2260.31, 3104.96), [20, 145]],
+		[Vector2(-2324.66, 3291.38), CROSSING, [80]],
+		[CROSSING, Vector2(-2338.96, 3111.43), [25, 45]],
+		[CROSSING, WEST, [15]],
+		[WEST, CROSSING, [15]],
+	]:
+		stream._route(car, PackedVector2Array([route[0], route[1]]), 0)
+		for meter in ceili(car.path.get_baked_length()):
+			car.distance = meter
+			car.place(world)
+			if car.test_move(car.global_transform, -car.basis.z * 1.15, null, 0.001, true):
+				_check(false, "Mission storefront blocks coupe at %s" % car.position)
+				break
+		for meter in route[2]:
+			car.distance = meter
+			car.place(world)
+			_check(not car.test_move(car.global_transform, car.basis.x * 0.8, null, 0.001, true),
+				"walking clearance beside coupe at %s" % car.position)
+			_check(car.test_move(car.global_transform, car.basis.x * 3),
+				"solid storefront beside coupe at %s" % car.position)
+	stream.rng.state = state
+	car.free()
 
 
 func _check_tires(vertices: PackedVector3Array, pose: Transform3D) -> void:
