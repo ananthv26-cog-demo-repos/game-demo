@@ -1,9 +1,10 @@
 extends RefCounted
-## One indexed mesh and one Jolt shell per survey cell. Only authored sites replace survey lots.
+## One indexed mesh and one set of Jolt shells per survey cell. Only authored sites replace survey lots.
 const Tile := preload("res://scenes/world/street_face_tile.gd")
 const Faces := preload("res://scenes/world/street_faces.gd")
 const CityData := preload("res://scenes/world/city_data.gd")
 const SITES := ["201006.0002921", "201006.0009179", "201006.0008737", "201006.0013158", "201006.0010378", "201006.0001338"]
+const SHELL_INDICES := 1536 * 3
 const PAINT := ["ffb789", "db7150", "c4dada", "ffdbac", "82beb9", "dac5ea", "f4cd62", "c3c69d"]
 
 var frontages: Array[Faces.Lot] = []
@@ -13,6 +14,8 @@ var tangents := PackedFloat32Array()
 var colors := PackedColorArray()
 var uv := PackedVector2Array()
 var indices := PackedInt32Array()
+var mesh: ArrayMesh
+var collision: Array[PackedVector3Array] = []
 
 
 static func material() -> ShaderMaterial:
@@ -72,6 +75,17 @@ func build(data: CityData, lots: Array) -> void:
 			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
 
 
+## Everything that can be prepared away from the main thread.
+func bake(data: CityData, lots: Array) -> void:
+	build_cell(data, lots)
+	if vertices.is_empty():
+		return
+	mesh = _array_mesh()
+	# Jolt cooks a shape on the main thread when it enters the world, so keep each one small.
+	for start in range(0, indices.size(), SHELL_INDICES):
+		collision.append(_faces(start, mini(start + SHELL_INDICES, indices.size())))
+
+
 static func _street_level(id: String, outline: PackedVector2Array) -> PackedVector2Array:
 	# Four survey outlines project into both lanes of the Chispa approach.
 	# Cut out the marked 4 m half-road plus 2.25 m of pavement on each side.
@@ -86,15 +100,42 @@ static func _street_level(id: String, outline: PackedVector2Array) -> PackedVect
 
 
 func shell(mat: Material) -> StaticBody3D:
+	if vertices.is_empty():
+		return _solid(PackedVector3Array())
+	var body := _solid(_faces(0, indices.size()))
+	body.add_child(surface(mat))
+	return body
+
+
+## Main-thread work for a baked cell, as steps that each fit in one frame.
+func steps(parent: Node3D, cell: Vector2i, facade: Material, finish: Material) -> Array[Callable]:
+	var result: Array[Callable] = []
+	for faces in collision:
+		result.append(func(): parent.add_child(_solid(faces)))
+	if mesh:
+		result.append(func(): parent.add_child(_view(facade)))
+	if not frontages.is_empty():
+		result.append(func(): parent.add_child(Tile.new(frontages, cell, false, finish)))
+	return result
+
+
+func _solid(faces: PackedVector3Array) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_mask = 0
-	if vertices.size():
-		var mesh := surface(mat)
-		body.add_child(mesh)
-		var collision := CollisionShape3D.new()
-		collision.shape = mesh.mesh.create_trimesh_shape()
-		body.add_child(collision)
+	if not faces.is_empty():
+		var shape := CollisionShape3D.new()
+		shape.shape = ConcavePolygonShape3D.new()
+		shape.shape.set_faces(faces)
+		body.add_child(shape)
 	return body
+
+
+func _faces(from: int, to: int) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	faces.resize(to - from)
+	for i in range(from, to):
+		faces[i - from] = vertices[indices[i]]
+	return faces
 
 
 func extrude(plan: PackedVector2Array, bottom: float, top: float, color: Color) -> void:
@@ -129,6 +170,18 @@ func extrude(plan: PackedVector2Array, bottom: float, top: float, color: Color) 
 
 
 func surface(mat: Material) -> MeshInstance3D:
+	mesh = _array_mesh()
+	return _view(mat)
+
+
+func _view(mat: Material) -> MeshInstance3D:
+	var view := MeshInstance3D.new()
+	view.mesh = mesh
+	view.material_override = mat
+	return view
+
+
+func _array_mesh() -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -137,8 +190,6 @@ func surface(mat: Material) -> MeshInstance3D:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var view := MeshInstance3D.new()
-	view.mesh = ArrayMesh.new()
-	view.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	view.material_override = mat
-	return view
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
