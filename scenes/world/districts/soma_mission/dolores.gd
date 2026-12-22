@@ -24,6 +24,7 @@ func _ready() -> void:
 		prop("bay_transit_bench",ground(4+sin(z*0.025)*19,z),1.12,-PI/2)
 		prop("coastal_wayfinder_lamp",ground(4+sin(z*0.025)*19,z+3),1.5)
 	var gate := ground(6,157)
+	add_child(preload("aire.gd").new())
 	trim.solid(STONE,gate+Vector3.UP*1.1,Vector3(5.5,2.45,0.45))
 	poster("park",gate+Vector3(0,1.28,0.24),5.2,1.73,0.17)
 	person(["Sol","gardener","steady",2,"Best view? Up the west slope.","The parrots come through at dusk."],ground(-3,6),Vector3(4,0,10))

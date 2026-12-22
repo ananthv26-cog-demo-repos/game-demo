@@ -35,7 +35,8 @@ func _ready() -> void:
 	poster("office",Vector3(0,7.2,0.84),12,4,1.25)
 	person(["Tia","engineer","bold",3,"The night shift flies low. Watch for red flashes.","Stick to the plaza."],Vector3(-8,0,1),Vector3(18,0,0))
 	person(["Ray","commuter","wary",0,"They built those fins to catch the fog.","Nice night, huh?"],ground(-20,-2))
-	for x in [-24,35,100,153]:
+	# The lane bends across the curb line beyond x=150.
+	for x in [-24,35,100,147]:
 		var base := ground(x,7.9)
 		trim.solid(STEEL,base+Vector3.UP*1.65,Vector3(0.092,3.3,0.092),INK)
 		poster("danger",base+Vector3(0,2.78,-0.06),2.74,0.91,0.76,Vector3(0,PI,0))

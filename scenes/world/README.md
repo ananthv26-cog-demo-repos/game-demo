@@ -117,9 +117,18 @@ No network or Python needed to play. From the repo root:
 
 ```sh
 uv run tools/bake_city.py /path/to/external/cache
+uv run tools/bake_parking.py /path/to/external/cache
 godot --headless --import --path .
 bash tools/run_tests.sh
 ```
+
+Parking joins the DataSF centerlines to SFMTA supply by CNN (street ID),
+widens only the visual road mask under parked rows and writes `parking.sfdata`.
+Keep `streets.json` and `counts.json` in the external cache for repeat bakes.
+Little-endian 64 m cells (signed i16 X/Z, u16 count) contain 8-byte records:
+local u16 X/Z in mm, i16 yaw in 0.0001 radians, u8 model and u8 finish.
+Rows sit 4.42–4.49 m off-center. These are static world obstacles, not the
+player's drivable vehicles. Skip this second bake for OSM.
 
 Regenerate after boundary edits. Cache the four original GeoTIFFs and four
 GeoJSONs outside the repo; live sources change. See [credits](../../assets/credits/sf_world.md).

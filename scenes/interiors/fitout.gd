@@ -36,7 +36,7 @@ func _finish_material(key: String) -> StandardMaterial3D:
 	mat.uv1_scale *= 0.32 if source == OAK else 0.65
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.normal_enabled = true
-	mat.roughness_texture = load(path + "rough.jpg")
+	mat.roughness_texture = preload("res://assets/textures/metal/finishes.png") if source == WALNUT else load(path + "rough.jpg")
 	mat.metallic = 1.0
 	mat.metallic_texture = load(path + "metal.jpg" if source == METAL else MAPS + "interiors/dielectric.png")
 	if source in [STONE, METAL]:
@@ -46,8 +46,8 @@ func _finish_material(key: String) -> StandardMaterial3D:
 		mat.albedo_texture = load(path + "diffuse.jpg")
 		mat.normal_texture = load(path + "nor_gl.jpg")
 	mat.normal_scale = 0.45
-	if source in [OAK, WALNUT]:
-		mat.roughness = 0.58
+	if source in [OAK, WALNUT, HIDE]:
+		mat.metallic_specular = 0.28
 	if key == "glass":
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
