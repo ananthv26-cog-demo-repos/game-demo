@@ -485,6 +485,9 @@ func _test_exit_crosswalk(stream: Traffic) -> void:
 	walker.position = Vector3(9, 0, -3)
 	walker.velocity = Vector3(0, 0, 1.3)
 	_check(stream._crossing_occupied(car), "anticipate walker approaching far lane")
+	walker.collision_layer = 0
+	_check(not stream._crossing_occupied(car), "inactive walker does not block the exit")
+	walker.collision_layer = 8
 	walker.velocity = -walker.velocity
 	_check(not stream._crossing_occupied(car), "allow car when walker moves away")
 	walker.free()
