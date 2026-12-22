@@ -4,6 +4,7 @@ extends RefCounted
 const SPACE := 0.90
 const LOOKAHEAD := 2.9
 const CROSSING_SECONDS := 0.8
+const WALK_ACCELERATION := 5.5
 
 var _nearby := PhysicsShapeQueryParameters3D.new()
 var _next_scan := 0
@@ -87,7 +88,12 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		var crossing := other.velocity.dot(right)
 		if other.is_in_group(&"player") and absf(crossing) > maxf(0.5, absf(along)):
 			var separation := Vector2(ahead, lateral)
-			var moving := _clearance_squared(separation, Vector2(-closing, crossing))
+			# Use average speed over the lookahead, including the ramp from rest.
+			var deficit := speed - clampf(body.velocity.dot(forward), 0.0, speed)
+			var ramp := minf(CROSSING_SECONDS, deficit / WALK_ACCELERATION)
+			var lost_distance := ramp * (deficit - 0.5 * WALK_ACCELERATION * ramp)
+			var moving := _clearance_squared(separation,
+					Vector2(lost_distance / CROSSING_SECONDS - closing, crossing))
 			if moving < SPACE * SPACE and moving < _clearance_squared(separation, Vector2(along, crossing)):
 				_waiting = true
 				_target = RID()

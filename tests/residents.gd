@@ -337,8 +337,11 @@ func _check_passing(world: Node3D) -> void:
 	local.free()
 	wall.free()
 	await _check_curb(world, player)
+	player.collision_mask = 13
 	await _check_crossing_player(world, player)
 	await _check_crossing_priority(world, player)
+	(shape.shape as CapsuleShape3D).radius = 0.32
+	await _check_crossing_from_rest(world, player)
 	player.free()
 
 
@@ -352,7 +355,6 @@ func _check_crossing_player(world: Node3D, player: CharacterBody3D) -> void:
 	world.add_child(walker)
 	walker._pause = 0
 	player.position = Vector3(0, 0, 2.1)
-	player.collision_mask = 13
 	var gap := INF
 	for tick in 240:
 		player.velocity = Vector3.FORWARD * 1.65 if tick < 110 else Vector3.ZERO
@@ -388,6 +390,27 @@ func _check_crossing_priority(world: Node3D, player: CharacterBody3D) -> void:
 			"yields to a crossing player before passing a nearer bystander")
 	crossing.free()
 	bystander.free()
+	walker.free()
+
+
+func _check_crossing_from_rest(world: Node3D, player: CharacterBody3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(5, 0)])
+	walker.rotation.y = -PI / 2
+	walker.pace = 1.62
+	world.add_child(walker)
+	player.position = Vector3(0.52, 0, 1.55)
+	await physics_frame
+	walker._pause = 0
+	var contact := false
+	for tick in 90:
+		player.velocity = Vector3(0.1, 0, -1.647)
+		player.move_and_slide()
+		for i in player.get_slide_collision_count():
+			contact = contact or player.get_slide_collision(i).get_collider() == walker
+		await physics_frame
+	_check(not contact, "waits when accelerating from rest would clip a crossing player")
 	walker.free()
 
 
