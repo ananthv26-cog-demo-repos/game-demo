@@ -88,8 +88,10 @@ jobs:
           godot --headless --path . --export-release "Windows Desktop" build/windows/SF2084.exe
           (cd build/windows && zip -qr ../SF2084-windows.zip .)
           for archive in build/macos/SF2084-macos.zip build/SF2084-windows.zip; do
-            zip -qj "$archive" assets/CREDITS.md
-            unzip -p "$archive" CREDITS.md | cmp - assets/CREDITS.md
+            (cd assets && zip -q "../$archive" CREDITS.md credits/*.md)
+            for notice in assets/CREDITS.md assets/credits/*.md; do
+              unzip -p "$archive" "${notice#assets/}" | cmp - "$notice"
+            done
           done
       - uses: actions/upload-artifact@v4
         with:
