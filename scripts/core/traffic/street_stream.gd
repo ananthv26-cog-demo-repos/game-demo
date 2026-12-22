@@ -37,8 +37,16 @@ func _init(city: World) -> void:
 		var lane := PackedVector2Array()
 		for p in points:
 			lane.append(Vector2(p[0], p[1]))
+		# The survey can encode one straight lane twice with a redundant
+		# waypoint. Canonicalize within its centimetre precision.
+		for i in range(lane.size() - 2, 0, -1):
+			var closest := Geometry2D.get_closest_point_to_segment(lane[i], lane[i - 1], lane[i + 1])
+			if lane[i].distance_to(closest) < 0.01:
+				lane.remove_at(i)
 		if not exits.has(lane[0]):
 			exits[lane[0]] = []
+		elif lane in exits[lane[0]]:
+			continue
 		exits[lane[0]].append(lane)
 		var cell := Vector2i((lane[0].lerp(lane[-1], 0.5) / CELL).floor())
 		if not cells.has(cell):

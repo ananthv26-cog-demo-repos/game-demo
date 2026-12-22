@@ -474,6 +474,11 @@ func _test_traffic() -> void:
 
 
 func _test_junction_queue(stream: Traffic) -> void:
+	var straight := 0
+	for lane: PackedVector2Array in stream.exits[Vector2(-91.45, 369.73)]:
+		if lane[-1] == Vector2(44.77, 504.94):
+			straight += 1
+	_check(straight == 1, "redundant survey point does not split a queue into two lanes")
 	var leader := Traffic.Driver.new()
 	var follower := Traffic.Driver.new()
 	var cross := Traffic.Driver.new()
