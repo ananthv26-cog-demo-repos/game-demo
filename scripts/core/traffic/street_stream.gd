@@ -60,8 +60,7 @@ func _priority(car: Driver) -> float:
 
 func _admit_queues(delta: float) -> void:
 	var leaders: Dictionary[Vector2, Driver] = {}
-	var departing: Driver = reservations.get(Lights.COLUMBUS)
-	var clearing_wait := 0.0
+	var clearing_wait: Dictionary[Vector2, float] = {}
 	for car in cars:
 		if not controlled.has(car.junction):
 			continue
@@ -73,9 +72,11 @@ func _admit_queues(delta: float) -> void:
 		if not _eligible(car):
 			# Keep the feeder head's place while the departing car pulls
 			# past its bar. Don't reserve the box until the exit is clear.
-			if departing and departing.approach == car.junction and car.next_lane[-1] == Lights.COLUMBUS \
-					and departing.speed > 1.0 and departing.distance > departing.yield_at:
-				clearing_wait = maxf(clearing_wait, car.waited)
+			if car.waited > 0 and car.next_lane[-1] == Lights.COLUMBUS:
+				for departing: Driver in [reservations.get(Lights.COLUMBUS), opposing.get(Lights.COLUMBUS)]:
+					if departing and departing.approach == car.junction and departing.speed > 1.0 \
+							and departing.distance > departing.yield_at:
+						clearing_wait[car.junction] = maxf(clearing_wait.get(car.junction, 0.0), car.waited)
 			continue
 		if signals.has(car.junction) and signals[car.junction].leading_turn and not car.turning:
 			continue
@@ -85,9 +86,9 @@ func _admit_queues(delta: float) -> void:
 		if priority > best or (priority == best
 				and gap < first.yield_at - first.distance):
 			leaders[car.junction] = car
-	if clearing_wait > 0 and leaders.has(departing.approach) \
-			and leaders[departing.approach].waited < clearing_wait:
-		leaders.erase(departing.approach)
+	for feeder in clearing_wait:
+		if leaders.has(feeder) and leaders[feeder].waited < clearing_wait[feeder]:
+			leaders.erase(feeder)
 	reservations.merge(leaders)
 	# Only reciprocal through lanes can share the box. Both retain their
 	# own exit and pedestrian checks, and both must clear before a turn.

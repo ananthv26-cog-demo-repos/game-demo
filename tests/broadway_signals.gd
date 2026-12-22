@@ -195,6 +195,15 @@ func _test_feeder_priority(stream: Stream) -> void:
 	stream.reservations[Lights.COLUMBUS] = departing
 	stream._admit_queues(0)
 	_check(not stream.reservations.has(feeder), "wait for the full exit without queue jumping")
+	var primary := Driver.new()
+	primary.approach = Vector2(-1013.49, -375.25)
+	primary.junction = Lights.COLUMBUS
+	stream.reservations[Lights.COLUMBUS] = primary
+	stream.opposing[Lights.COLUMBUS] = departing
+	stream._admit_queues(0)
+	_check(not stream.reservations.has(feeder), "paired departure preserves its own feeder priority")
+	stream._release(primary)
+	primary.free()
 	departing.speed = 0
 	stream._admit_queues(0)
 	_check(stream.reservations.get(feeder) == side, "stalled exit must not hold side traffic")
