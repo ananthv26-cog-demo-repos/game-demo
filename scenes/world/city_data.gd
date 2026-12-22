@@ -28,6 +28,7 @@ func _init() -> void:
 		entry.color = Color(row.color)
 		districts.append(entry)
 	_heights = _unpack()
+	_cut_station_wells()
 	var network: Dictionary = JSON.parse_string(_unpack().get_string_from_utf8())
 	osm = network.osm
 	if not osm:
@@ -71,6 +72,18 @@ func _grade_block(start: Vector2, end: Vector2) -> void:
 	# Sample the original centerline before writing any grid point.
 	for offset in grades:
 		_heights.encode_s16(offset, grades[offset])
+
+
+func _cut_station_wells() -> void:
+	# Lower only the grid samples under the two 16th St aprons. Allow for the
+	# 4 m terrain triangles sloping back up under the edges of each landing.
+	const SUBGRADE_CM := 50
+	for corner in [Vector2(-2156, 3248), Vector2(-2200, 3300)]:
+		var start := Vector2i((corner - FRAME.position) / STEP)
+		for row in 3:
+			for column in 2:
+				var index := start.x + column + (start.y + row) * SIDE
+				_heights.encode_s16(2 * index, SUBGRADE_CM)
 
 
 func _unpack() -> PackedByteArray:
