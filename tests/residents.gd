@@ -50,6 +50,18 @@ func _run() -> void:
 	crowd._unhandled_input(action)
 	_check(june.state == Local.State.TALK and kit.state != Local.State.TALK, "E selects nearest")
 	_check("sunrise?" in june.interact(player), "repeat greeting")
+	var lens := Camera3D.new()
+	world.add_child(lens)
+	lens.make_current()
+	await process_frame
+	var screen := root.get_visible_rect()
+	var edge := Vector2(-4, screen.size.y / 2)
+	var anchor := june.global_position + Vector3.UP * (june._visual.height + 0.3)
+	lens.global_position += anchor - lens.project_position(edge, 4)
+	june._process(0)
+	_check(june._caption.transparency == 0 and screen.has_point(lens.unproject_position(
+			june._caption.global_position)), "reply remains readable as speaker crosses edge")
+	lens.free()
 	var wall := _box(world, june.position + Vector3(0, 1, -0.8), Vector3(4, 3, 0.1))
 	await physics_frame
 	_check(not june.can_witness(player.position) and not june.can_talk(player), "wall occludes")

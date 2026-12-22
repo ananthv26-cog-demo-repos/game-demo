@@ -19,7 +19,7 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _run() -> void:
-	create_timer(25).timeout.connect(func(): quit(1))
+	create_timer(35).timeout.connect(func(): quit(1))
 	var bay := preload("res://scenes/player/bay_test.tscn").instantiate()
 	root.add_child(bay)
 	current_scene = bay
@@ -44,6 +44,19 @@ func _run() -> void:
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
 	await _check_walk(player)
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
+	var opponent := CharacterBody3D.new()
+	bay.add_child(opponent)
+	opponent.global_position = player.global_position + Vector3.FORWARD
+	var heading: float = camera.yaw
+	camera.frame_opponent(opponent, 75)
+	await _frames(20)
+	_check(absf(angle_difference(heading, camera.yaw)) > 0.5, "melee side angle")
+	Input.action_press("camera_look_back")
+	await _frames(10)
+	Input.action_release("camera_look_back")
+	await _frames(100)
+	_check(absf(angle_difference(heading, camera.yaw)) < 0.01, "rear view preserves orbit recovery")
+	opponent.free()
 	var physics_rate := Engine.physics_ticks_per_second
 	for rate in [120, 30]:
 		Engine.physics_ticks_per_second = rate
@@ -182,9 +195,10 @@ func _check_stops(player: CharacterBody3D) -> void:
 		await _frames(45)
 		_check(_joint(rig, "LeftFoot").distance_to(feet[0]) < 0.001
 			and _joint(rig, "RightFoot").distance_to(feet[1]) < 0.001, outfit + " planted while breathing")
+		var walking_mesh := body.mesh
 		player.punch()
 		await _frames(10)
-		_check(body.get_blend_shape_value(relax) < 0.02
+		_check(body.mesh != walking_mesh and body.mesh.get_aabb().size.x < walking_mesh.get_aabb().size.x
 			and _joint(rig, "RightHand").z < player.position.z - 0.35, outfit + " closed punch reaches forward")
 		await _frames(13)
 

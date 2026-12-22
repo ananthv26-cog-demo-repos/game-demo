@@ -1,10 +1,13 @@
 extends Node3D
 
+const SteeringGrip := preload("res://scripts/animation/steering_grip.gd")
 const DIRECTORY := "res://assets/models/characters/"
 const WalkCycle := preload("res://scenes/player/walk_cycle.gd")
 
 var punch_time := 0.0
 var grip_suit := false
+var outfit_id := "casual"
+var steering_grip: SteeringGrip
 var skeleton: Skeleton3D
 var _model: Node3D
 var _body: MeshInstance3D
@@ -22,7 +25,7 @@ var _contact := AudioStreamPlayer3D.new()
 
 
 func _ready() -> void:
-	set_outfit("casual")
+	set_outfit(outfit_id)
 	_contact.unit_size = 2
 	_contact.max_distance = 12
 	_contact.volume_db = -9
@@ -43,6 +46,7 @@ func set_outfit(id: String) -> bool:
 		if _model:
 			_model.free()
 		_model = next
+		outfit_id = id
 		grip_suit = "climb" in outfit.get("tags", [])
 		add_child(next)
 		move_child(next, 0)
@@ -69,8 +73,23 @@ func _turn(key: String, angles: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(bone[0], (bone[1] * turn * bone[2]).normalized())
 
 
+func sit_at_wheel(hips: Vector3, steering_angle := 0.0) -> void:
+	_hands(0)
+	skeleton.reset_bone_poses()
+	for side: int in [1, -1]:
+		var prefix := "Left" if side == 1 else "Right"
+		_turn(prefix + "UpLeg", Vector3(-86, 0, -side * 4))
+		_turn(prefix + "Leg", Vector3(29, 0, 0))
+		_turn(prefix + "Foot", Vector3(-10, 0, 0))
+	var pelvis := skeleton.get_bone_global_pose(_bind["Hips"][0]).origin
+	position = hips - basis * to_local(skeleton.to_global(pelvis))
+	steering_grip = SteeringGrip.new(skeleton, get_parent(), grip_suit)
+	steering_grip.steer(steering_angle)
+
+
 func _hands(amount: float) -> void:
-	if _relax >= 0:
+	# The temporary fist mesh has no relaxed-hand shape.
+	if _relax >= 0 and _relax < _body.get_blend_shape_count():
 		_body.set_blend_shape_value(_relax, amount)
 
 
@@ -106,7 +125,7 @@ func animate(delta: float, speed: float, swimming: bool, crouch: bool, grounded:
 	var punch := sin(PI * punch_time / 0.35)
 	var upright := float(on_foot) * (1.0 - maxf(_duck, _swim))
 	var idle := upright * (1.0 - smoothstep(0.9, 3.8, speed))
-	var lean := _support * idle
+	var lean := _support * idle * (1.0 - punch)
 	var breath := sin(_breath)
 	_hands(upright * (1.0 - punch) * (1.0 - 0.72 * run) * (1.0 - 0.22 * walk))
 	_turn("Hips", Vector3(60 * stroke, sin(_phase) * 6 * gait + 6 * lean, 3 * lean))

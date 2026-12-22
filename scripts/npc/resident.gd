@@ -87,6 +87,30 @@ func _ready() -> void:
 		add_child(Dog.new(_visual, hash(home)))
 
 
+func _process(_delta: float) -> void:
+	if not _caption.visible:
+		return
+	var lens := get_viewport().get_camera_3d()
+	if not lens:
+		return
+	var anchor := global_position + Vector3.UP * (_visual.height + 0.3)
+	var depth := -lens.to_local(anchor).z
+	var frame := get_viewport().get_visible_rect()
+	if depth <= lens.near:
+		_caption.transparency = 1.0
+		return
+	var center := lens.unproject_position(anchor)
+	var bounds := _caption.get_aabb().size
+	var corner := anchor + (lens.global_basis.x * bounds.x + lens.global_basis.y * bounds.y) * 0.5
+	var margin := (lens.unproject_position(corner) - center).abs() + Vector2.ONE * 10
+	var visible_reply := state == State.TALK and frame.intersects(Rect2(center - margin, margin * 2))
+	if (not visible_reply and not frame.has_point(center)) or margin.x * 2 > frame.size.x or margin.y * 2 > frame.size.y:
+		_caption.transparency = 1.0
+		return
+	_caption.transparency = 0.0
+	_caption.global_position = lens.project_position(center.clamp(margin, frame.size - margin), depth)
+
+
 func _setup_subtitles() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -272,6 +296,7 @@ func end_fight() -> void:
 
 func on_defeated() -> void:
 	state = State.DOWN
+	memory[&"defeated"] = true
 	if voice:
 		voice.stop()
 		panel.hide()
