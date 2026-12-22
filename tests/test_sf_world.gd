@@ -283,6 +283,7 @@ func _test_police_response() -> void:
 		world.focus = focus
 		var continuous := true
 		var clear := true
+		var normalized := true
 		var busted := -1
 		var travelled := {}
 		for tick in 1800:
@@ -295,6 +296,7 @@ func _test_police_response() -> void:
 				var p := unit.global_position
 				var moved := p.distance_to(previous)
 				continuous = continuous and unit.is_inside_tree() and moved < 0.17
+				normalized = normalized and absf(unit.basis.determinant() - 1.0) < 0.00001
 				if tick % 12 == 0:
 					clear = clear and unit._path.clear(world, p, p)
 				if busted >= 0 and tick >= busted + 900:
@@ -304,6 +306,7 @@ func _test_police_response() -> void:
 		_check(busted >= 0 and busted < 600 and heat.fine == 225 and air.responders.is_empty(),
 			"bust recalls all units and charges the expected fine")
 		_check(continuous and clear, "continuous clear flight through pursuit and recovery")
+		_check(normalized, "constant hull scale through turns and patrol rejoin")
 		for unit: Patrols.Unit in units:
 			var p := Vector2(unit.position.x, unit.position.z)
 			_check(not unit.returning and not unit.target.is_finite() and not unit.siren.playing

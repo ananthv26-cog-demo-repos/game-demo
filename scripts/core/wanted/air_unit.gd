@@ -177,12 +177,12 @@ func _respond(delta: float) -> void:
 	var heading := Vector2(motion.x, motion.z)
 	if heading.length() < 0.2 and not returning:
 		heading = Vector2(target.x - global_position.x, target.z - global_position.z)
+	var yaw := rotation.y
 	if heading.length() > 0.1:
-		rotation.y = lerp_angle(rotation.y, atan2(-heading.x, -heading.y), 1.0 - exp(-6.0 * delta))
+		yaw = lerp_angle(yaw, atan2(-heading.x, -heading.y), 1.0 - exp(-6.0 * delta))
 	_speed = minf(RESPONSE_SPEED, motion.length() * 3.0)
 	_bank = move_toward(_bank, 0, delta)
-	rotation.x = -0.018 * _speed
-	rotation.z = _bank
+	basis = Basis.from_euler(Vector3(-0.018 * _speed, yaw, _bank))
 	var forward := -global_basis.z
 	var scan := global_position + forward * 5.0 + Vector3.DOWN * 9.0
 	_aim(scan if returning else target, forward)
