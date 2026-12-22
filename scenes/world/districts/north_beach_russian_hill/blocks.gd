@@ -92,8 +92,8 @@ func build(records: Array[Dictionary], distant := false) -> Array:
 		var paint := Color(PAINTS[(seed_value / 7) % PAINTS.size()]).srgb_to_linear()
 		mesh.set_color(paint)
 		if distant:
-			# Reach the coarse ridge, which sits below the surveyed ground.
-			_extrude(mesh, ring, grades.y + 0.12, grades.x - 8.0, floors * 3.4, style, false)
+			# Reach the coarse ridge, which sits up to 24 m below the surveyed ground on Telegraph Hill.
+			_extrude(mesh, ring, grades.y + 0.12, grades.x - 25.0, floors * 3.4, style, false)
 			built = true
 			continue
 		_extrude(mesh, ring, grades.y + 0.12, grades.x - 1.0, floors * 3.4, style)

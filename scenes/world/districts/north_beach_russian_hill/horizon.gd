@@ -6,9 +6,9 @@ const CityData := preload("res://scenes/world/city_data.gd")
 const Streets := preload("streets.gd")
 const Blocks := preload("blocks.gd")
 const ID := "north_beach_russian_hill"
-# North shore to Pacific Heights, and west until the Marina flats meet sea level.
+# North shore to Pacific Heights. West and east it runs on until the hills reach the flats.
 const ORIGIN := Vector2(-4000, -1536)
-const COLUMNS := 202
+const COLUMNS := 226
 const ROWS := 129
 const STEP := 16
 
