@@ -209,7 +209,7 @@ func available_for_chat(player: Node3D) -> bool:
 		and memory.get(player.get_instance_id(), "") not in ["theft", "violent"]
 
 
-func acknowledge(player: Node3D, elapsed: float) -> bool:
+func track_visit(player: Node3D) -> void:
 	var distance := global_position.distance_to(player.global_position)
 	if distance > 10.0:
 		exchanged = false
@@ -217,10 +217,15 @@ func acknowledge(player: Node3D, elapsed: float) -> bool:
 		_away = true
 	if distance > 1.5:
 		_asked_for_room = false
-	if not _focus or not available_for_chat(player):
+	if not _focus:
+		_close_time = 0.0
+
+
+func acknowledge(player: Node3D, elapsed: float) -> bool:
+	if not available_for_chat(player):
 		_close_time = 0.0
 		return false
-	if distance < 0.85 and not _asked_for_room:
+	if global_position.distance_to(player.global_position) < 0.85 and not _asked_for_room:
 		_close_time += elapsed
 		if _close_time > (0.6 if temperament in ["wary", "restless"] else 1.1):
 			_asked_for_room = true

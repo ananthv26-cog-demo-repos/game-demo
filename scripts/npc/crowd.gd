@@ -120,9 +120,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var elapsed := 0.12 - _scan
 	_scan = 0.12
-	var player := _player()
-	_focus(_nearest(player))
-	_social.update(player, _focused, elapsed)
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	var on_foot := _on_foot(player)
+	_focus(_nearest(player) if on_foot else null)
+	_social.update(player, _focused, elapsed, on_foot)
 
 
 func _focus(next: Node3D) -> void:
@@ -133,13 +134,10 @@ func _focus(next: Node3D) -> void:
 		_focused.prompt(true)
 
 
-func _player() -> Node3D:
-	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+func _on_foot(player: Node3D) -> bool:
 	if not player or not player.is_visible_in_tree() or player.get("controls_enabled") == false:
-		return null
-	if player.has_method("is_swimming") and player.is_swimming():
-		return null
-	return player
+		return false
+	return not player.has_method("is_swimming") or not player.is_swimming()
 
 
 func _nearest(player: Node3D) -> Node3D:
@@ -175,8 +173,8 @@ func _nearest(player: Node3D) -> Node3D:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"interact"):
-		var player := _player()
-		var target := _nearest(player)
+		var player := get_tree().get_first_node_in_group(&"player") as Node3D
+		var target := _nearest(player) if _on_foot(player) else null
 		_focus(target)
 		if target:
 			_social.interrupt()

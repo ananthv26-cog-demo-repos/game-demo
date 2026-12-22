@@ -25,27 +25,30 @@ func interrupt() -> void:
 	_remaining = 0.0
 
 
-func update(player: Node3D, focus: Node3D, elapsed: float) -> void:
-	if not player or (focus and not focus is Local):
+func update(player: Node3D, focus: Node3D, elapsed: float, on_foot: bool) -> void:
+	if not player:
 		interrupt()
 		return
 	var residents := player.get_tree().get_nodes_in_group(&"npc")
+	var busy := not on_foot or (focus != null and not focus is Local)
 	for person in residents:
 		if not person is Local:
 			continue
+		person.track_visit(player)
 		if person.state == Local.State.TALK or (person.state in ALERT and _nearby(person, player)):
-			interrupt()
-			return
+			busy = true
+	if busy:
+		interrupt()
+		return
 	if _remaining > 0:
 		_advance(player, elapsed)
 		return
 	if is_instance_valid(_aside) and _aside.state == Local.State.SOCIAL:
 		return
 	_aside = null
-	for person in residents:
-		if person is Local and person.acknowledge(player, elapsed):
-			_aside = person
-			return
+	if focus is Local and focus.acknowledge(player, elapsed):
+		_aside = focus
+		return
 	_find_pair(residents, player)
 
 

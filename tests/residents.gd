@@ -158,9 +158,14 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	await _ticks(170)
 	_check(pair[0].state == Local.State.ROUTINE and pair[1].state == Local.State.ROUTINE,
 			"both resume routines without looping")
+	# Driving hides the player but keeps their position in sync with the car.
+	player.hide()
 	player.position = portal.position + Vector3.BACK * 13
 	await _ticks(15)
 	player.position = portal.position + Vector3.BACK * 5
+	await _ticks(15)
+	_check(not pair[0].speaking(), "no greeting while driving")
+	player.show()
 	await _ticks(15)
 	_check("last ferry?" in pair[0]._caption.text, "next exchange changes subject")
 	await _ticks(160)
@@ -178,9 +183,11 @@ func _check_social(world: Node3D, crowd: Crowd, player: Node3D) -> void:
 	await _ticks(30)
 	_check(-pair[0].global_basis.z.dot(Vector3.RIGHT) > 0.95, "speaker follows listener")
 	pair[1].free()
+	player.hide()
 	player.position = portal.position + Vector3.BACK * 9
 	await _ticks(600)
 	player.position = pair[0].global_position - pair[0].global_basis.z * 1.6
+	player.show()
 	await _ticks(15)
 	_check("hey again" in pair[0]._caption.text, "recognises a returning player")
 	await _ticks(620)
