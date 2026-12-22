@@ -3,6 +3,7 @@ extends RefCounted
 const Site := preload("site.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const Luz := preload("luz.gd")
+const Dialogue := preload("dialogue.gd")
 const METAL := Fitout.METAL
 const LIGHT := Fitout.LIGHT
 const DARK := "17323b"
@@ -17,52 +18,22 @@ var trim: Fitout
 
 class Mechanic extends Site.Resident:
 	var drone: Luz
-	var subtitle := Label.new()
-	var panel := PanelContainer.new()
 
 	func _ready() -> void:
 		super._ready()
 		add_to_group(&"counter_staff")
-		var layer := CanvasLayer.new()
-		add_child(layer)
-		layer.add_child(panel)
-		panel.theme = preload("res://themes/sf_cyberpunk_theme.tres")
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(subtitle)
-		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		subtitle.add_theme_font_size_override("font_size",30)
-		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		panel.offset_top -= 175
-		panel.offset_bottom -= 175
-		panel.hide()
-
-	func prompt(active: bool) -> void:
-		super.prompt(active)
-		if state == State.ROUTINE:
-			_caption.hide()
-			subtitle.text = _caption.text
-			panel.visible = active
-
-	func _say(mode: State, line: String, seconds: float) -> void:
-		super._say(mode,line,seconds)
-		panel.visible = mode == State.TALK
-		if panel.visible:
-			_caption.hide()
-			subtitle.text = _caption.text
 
 	func can_talk(player: Node3D) -> bool:
 		return super.can_talk(player) and get_parent()._on_foot(player)
 
 	func interact(player: Node3D) -> String:
 		var test_flight: bool = memory.get(player.get_instance_id()) == "met" and state != State.RECOVER
+		if test_flight and drone.is_physics_processing() and can_talk(player):
+			_source = player.global_position
+			_say(State.TALK,Dialogue.TEO_BUSY,2.6)
+			return Dialogue.TEO_BUSY
 		var line := super.interact(player)
 		if test_flight and not line.is_empty():
-			if drone.is_physics_processing():
-				line = "Luz is out on a run. She'll be back soon."
-				_say(State.TALK,line,2.6)
-				return line
 			drone.launch()
 		return line
 
@@ -78,8 +49,7 @@ func build(block: Site) -> void:
 	var mechanic := Mechanic.new()
 	mechanic.drone = Luz.new()
 	site.add_child(mechanic.drone)
-	site.person(["Teo","mechanic","steady",7,"Dad fixed radios. I fix drones. E to test Luz?",
-		"Follow Luz to the climb. Get a grip suit at Headlands."],Vector3(14.06,0,-1.28),Vector3.ZERO,site,PI,mechanic)
+	site.person(["Teo","mechanic","steady",7,Dialogue.TEO],Vector3(14.06,0,-1.28),Vector3.ZERO,site,PI,mechanic)
 
 
 func _corner_ramp() -> void:

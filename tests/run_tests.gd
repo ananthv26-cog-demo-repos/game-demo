@@ -314,8 +314,9 @@ func _test_tire_contact(car: Node3D, street: Node3D) -> void:
 			var material := mesh.surface_get_material(surface)
 			if material == null or material.resource_name != "Tiretread":
 				continue
+			var hub := car.to_local(part.global_position)
+			var wheel := int(hub.x > 0.0) + 2 * int(hub.z > 0.0)
 			for point in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-				var wheel := int(point.x > 0.0) + 2 * int(point.z > 0.0)
 				tires[wheel] = minf(tires[wheel], street.to_local(part.to_global(point)).y)
 	for height in tires:
 		_check(height >= -0.02 and height <= 0.0, "tire tread meets grade within 20 mm")
