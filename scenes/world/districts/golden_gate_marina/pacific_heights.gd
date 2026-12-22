@@ -86,6 +86,11 @@ func _finish(key: String) -> Material:
 		water.set_shader_parameter("ripples", preload("res://assets/textures/bay/ripples.png"))
 		water.set_shader_parameter("arm", preload("res://assets/textures/bay/arm.png"))
 		return water
+	if key == "Room" or key == "Linen":
+		var glass := preload("res://shaders/city_windows.gd").frontage(0, false)
+		glass.set_shader_parameter("broadway", true)
+		glass.set_shader_parameter("linen", key == "Linen")
+		return glass
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.normal_enabled = true
@@ -101,14 +106,6 @@ func _finish(key: String) -> Material:
 			mat.emission_enabled = true
 			mat.emission = Color("fbd991")
 			mat.emission_energy_multiplier = 0.64
-		"Room", "Linen":
-			mat.albedo_color = Color("67676e")
-			mat.albedo_texture = preload("res://assets/textures/interiors/rooms.jpg")
-			mat.normal_scale = 0.028
-			mat.roughness = 0.16
-			mat.emission_enabled = true
-			mat.emission_texture = mat.albedo_texture
-			mat.emission = Color("ffca8c")
 		"Lantern":
 			mat.emission_enabled = true
 			mat.emission = Color("ffab54")
@@ -147,8 +144,8 @@ func _fixture(at: Vector3) -> void:
 func _light_lamps(_day: int, _minute: int) -> void:
 	var night: float = world.clock.night_fraction()
 	_finishes.Lantern.emission_energy_multiplier = 1.8 + 4.2 * night
-	_finishes.Room.emission_energy_multiplier = 0.26 + 0.95 * night
-	_finishes.Linen.emission_energy_multiplier = 0.06 + 0.14 * night
+	_finishes.Room.set_shader_parameter("night", night)
+	_finishes.Linen.set_shader_parameter("night", night)
 	for light in lamps:
 		light.light_energy = 1.1 + 3.7 * night
 

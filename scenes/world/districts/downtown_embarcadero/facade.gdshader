@@ -1,11 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/city_windows.gdshaderinc"
+
 uniform sampler2D stone : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal;
 uniform sampler2D arm;
 uniform sampler2D alloy;
-uniform sampler2D shops : source_color, filter_linear_mipmap_anisotropic;
 varying float roof;
 uniform float darkness = 0.0;
 
@@ -57,16 +58,12 @@ void fragment() {
 	AO = pbr.r * mix(1.0, 0.65 + 0.35 * shade, glass);
 	ROUGHNESS = mix(pbr.g, 0.11 + 0.09 * pbr.g, glass);
 	METALLIC = mix(pbr.b, texture(alloy, tile).r * 0.62, glass);
-	if (lobby > 0.5) {
-		vec2 display = vec2(fract(grid.x / 3.0), 1.0 - f.y);
-		display -= vec2(0.09, 0.19) * eye / max(abs(dot(VIEW,NORMAL)),0.45);
-		display = clamp(display, vec2(0.015), vec2(0.985));
-		float row = floor(hash(vec2(seed,floor(grid.x / 3.0))) * 4.0);
-		room = textureLod(shops, (display + vec2(0.0,row)) * vec2(1.0,0.25), max(0.0,log2(length(VERTEX) * 0.26))).rgb;
-		lit = glass * (0.95 + darkness * 1.4);
-		blind = 0.0;
-		reveal = 1.0;
-	}
 	EMISSION = room * lit * (0.09 + 0.32 * shade + 0.16 * blind + strip) * (0.4 + 0.6 * reveal) * (1.0-awning)
 		+ cap * office * (0.19 + darkness) * mix(vec3(0.12,0.86,1.0), vec3(1.0,0.27,0.09), step(18.0,seed));
+	if (glass > 0.0 && length(VERTEX) < 104.0) {
+		vec2 sight = vec2(-eye.x, eye.y);
+		vec3 inside = window_light(1.0-f, sight, abs(dot(NORMAL, VIEW)), length(VERTEX),
+			0.84, 12.0 + mod(cell.x + 3.0 * cell.y, 4.0), hash(cell), darkness, 0.06 + lit);
+		EMISSION = mix(inside * glass * (1.0-awning), EMISSION, smoothstep(60.0, 104.0, length(VERTEX)));
+	}
 }

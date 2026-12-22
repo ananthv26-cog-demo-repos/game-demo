@@ -5,20 +5,19 @@ const Blocks := preload("blocks.gd")
 const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
+var night := 0.5:
+	set(value):
+		night = value
+		for group in finishes.values():
+			for slot in ["Room", "Shop", "Pane"]:
+				group[slot].set_shader_parameter("night", night)
 var shells := {}
 var elevations := preload("../elevations.gd").new()
 
 
 func _window(index: int, shop: bool) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/lookdev_storefront.gdshader")
-	mat.set_shader_parameter("interior_map", preload("res://assets/textures/interiors/shops.jpg")
-		if shop else preload("res://assets/textures/interiors/rooms.jpg"))
-	mat.set_shader_parameter("rough_map", preload("res://assets/textures/metal/rough.jpg"))
-	mat.set_shader_parameter("normal_map", preload("res://assets/textures/metal/nor_gl.png"))
-	mat.set_shader_parameter("metal_map", preload("res://assets/textures/metal/metal.jpg"))
-	mat.set_shader_parameter("variant", float(index))
-	mat.set_shader_parameter("shop", shop)
+	var mat := preload("res://shaders/city_windows.gd").frontage(index, shop)
+	mat.set_shader_parameter("night", night)
 	return mat
 
 

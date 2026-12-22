@@ -12,6 +12,11 @@ var failed := false
 
 func _initialize() -> void:
 	var north := North.new(Streets.new(data))
+	for texture in ["businesses", "shop_walls", "chair", "window_layers", "window_returns"]:
+		_check(north.finish.get_shader_parameter(texture) is Texture2D, "street glazing binds " + texture)
+	for texture in ["window_layers", "window_returns"]:
+		_check(north.material.get_shader_parameter(texture) == north.finish.get_shader_parameter(texture),
+			"shell and detail reuse " + texture)
 	var block := north.build(data.footprints_in_cell(Vector2i(-7, -4)))
 	_check(not block.is_empty(), "Columbus lots")
 	if not block.is_empty():

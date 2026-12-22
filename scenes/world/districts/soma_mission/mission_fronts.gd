@@ -12,6 +12,7 @@ func _init(world: Node3D, site: Array) -> void:
 	position = Vector3(site[0].x, 0, site[0].y)
 	rotation.y = site[1]
 	finish.shader = preload("mission_fronts.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(finish)
 	finish.set_shader_parameter("plaster", preload("res://assets/textures/concrete/diff.jpg"))
 	finish.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	finish.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
@@ -19,8 +20,6 @@ func _init(world: Node3D, site: Array) -> void:
 	finish.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	finish.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	finish.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
-	finish.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
-	finish.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	finish.set_shader_parameter("produce", preload("res://assets/textures/soma_mission/mercado.jpg"))
 	finish.set_shader_parameter("enamel", preload("res://assets/textures/soma_mission/sixteenth_enamel.png"))
 	finish.set_shader_parameter("pasteups", preload("res://assets/textures/soma_mission/sixteenth_pasteups.webp"))

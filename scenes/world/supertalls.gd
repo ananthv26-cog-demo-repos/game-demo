@@ -22,6 +22,7 @@ var _shell := PackedVector3Array()
 
 func _ready() -> void:
 	_skin.shader = preload("supertalls.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(_skin)
 	_skin.set_shader_parameter("alloy", preload("res://assets/textures/metal/diff.jpg"))
 	_skin.set_shader_parameter("relief", preload("res://assets/textures/metal/nor_gl.png"))
 	_skin.set_shader_parameter("roughness_map", preload("res://assets/textures/metal/rough.jpg"))

@@ -12,6 +12,7 @@ func place(module: String, p: Vector3, yaw := 0.0) -> void:
 func finish(parent: Node3D, distance: float) -> void:
 	var library := MODEL.instantiate()
 	finish_material.shader = preload("spool.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(finish_material)
 	finish_material.set_shader_parameter("paint", preload("res://assets/textures/metal/diff.jpg"))
 	finish_material.set_shader_parameter("relief", preload("res://assets/textures/metal/nor_gl.png"))
 	finish_material.set_shader_parameter("rough", preload("res://assets/textures/metal/rough.jpg"))

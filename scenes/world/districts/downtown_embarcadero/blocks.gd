@@ -46,7 +46,7 @@ func _init(city: City) -> void:
 					Geometry2D.JOIN_MITER, Geometry2D.END_SQUARE):
 				setbacks[_bounds(cut)] = cut
 	facade.shader = preload("facade.gdshader")
-	facade.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
+	preload("res://shaders/city_windows.gd").bind_to(facade)
 	facade.set_shader_parameter("stone", preload("res://assets/textures/concrete/diff.jpg"))
 	facade.set_shader_parameter("normal_map", preload("res://assets/textures/concrete/nor_gl.png"))
 	facade.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))

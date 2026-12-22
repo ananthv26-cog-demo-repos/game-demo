@@ -29,14 +29,13 @@ var _corridors: Dictionary[Vector2i, Array] = {}
 func _init(roads: Streets) -> void:
 	street = roads
 	material.shader = preload("blocks.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(material)
 	material.set_shader_parameter("paint", preload("res://assets/textures/concrete/diff.jpg"))
 	material.set_shader_parameter("bump", preload("res://assets/textures/concrete/nor_gl.png"))
 	material.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
 	material.set_shader_parameter("brick", preload("res://assets/textures/factory_brick/diff.jpg"))
 	material.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	material.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
-	material.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
-	material.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	material.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
 
 

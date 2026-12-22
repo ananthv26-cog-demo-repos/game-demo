@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://shaders/city_windows.gdshaderinc"
+
 uniform sampler2D alloy : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D roughness_map : filter_linear_mipmap_anisotropic;
@@ -47,6 +49,12 @@ void fragment() {
 		float stack = smoothstep(0.02, 0.085, fract(bay.y / 15.0));
 		vec3 glow = mix(lamp * office * lit, vec3(0.39, 0.28, 0.20) * (0.04 + night * 0.43), distance_fade);
 		EMISSION = glow * glass * stack * (0.32 + night * 1.65);
+		if (glass > 0.0 && length(VERTEX) < 104.0) {
+			vec2 eye = -vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL));
+			vec3 inside = window_light(1.0 - pane, eye, abs(dot(NORMAL, VIEW)), length(VERTEX),
+				0.88, 12.0 + mod(id.x + 3.0 * id.y, 4.0), blind, night, 0.08 + lit * (0.23 + night * 1.5));
+			EMISSION = mix(inside * glass * stack, EMISSION, smoothstep(60.0, 104.0, length(VERTEX)));
+		}
 		ALBEDO *= mix(0.66, 0.14 + stack * 0.36, glass);
 		ROUGHNESS = mix(ROUGHNESS, 0.095 + 0.15 * polish, glass);
 		METALLIC = mix(METALLIC, metal * 0.42, glass);

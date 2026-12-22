@@ -1,15 +1,16 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/city_windows.gdshaderinc"
+
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D bump : hint_normal;
 uniform sampler2D arm;
 uniform sampler2D brick : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_normal : hint_normal;
 uniform sampler2D brick_arm;
-uniform sampler2D rooms : source_color, repeat_disable;
-uniform sampler2D shops : source_color, repeat_disable;
 uniform sampler2D steel;
+uniform float night;
 varying float roof;
 varying flat float wall_seed;
 
@@ -59,12 +60,6 @@ void fragment() {
 	if (upper && style >= 3) jamb = abs(offset.x - 0.146);
 	if (upper && (style == 1 || style == 2)) jamb = 1.;
 	glass *= smoothstep(0.005, 0.013, min(jamb, abs(pane.y - (upper ? 0.61 : 0.37))));
-	vec2 tile = vec2(mod(floor(seed * 8.), 2.), floor(seed * 4.));
-	vec2 facing = vec2(dot(TANGENT, VIEW), dot(BINORMAL, VIEW));
-	// Mesh UVs increase up the wall and towards the viewer’s left.
-	vec2 inset = clamp(0.5 - (pane - 0.5) * 1.13 + facing * 0.15, 0.02, 0.98);
-	vec2 picture = (tile + inset) / vec2(2., 4.);
-	vec3 interior = store ? texture(shops, picture).rgb : texture(rooms, picture).rgb;
 	vec3 stucco = base * mix(COLOR.rgb * 1.95, vec3(0.49), roof);
 	vec3 frame = base * 1.9;
 	if (upper) {
@@ -86,8 +81,16 @@ void fragment() {
 	float joint = smoothstep(0.46, 0.5, abs(fract(UV.y * 2.) - 0.5));
 	stucco = mix(stucco, base * vec3(0.92, 0.84, 0.74) * (1. - 0.45 * joint), plinth);
 	ALBEDO = mix(mix(stucco, frame, trim), vec3(0.025, 0.048, 0.067), glass);
-	float light = (0.04 + step(0.65, seed) * 0.32) * (0.35 + 0.65 * abs(dot(NORMAL, VIEW)));
-	EMISSION = interior * glass * (store ? vec3(0.11 + seed * 0.17) : light * vec3(1.0, 0.86, 0.73));
+	if (glass > 0.0) {
+		bool work = upper && (style == 3 || style == 4);
+		float slot = store ? floor(seed * 8.0) : (work ? 12.0 : 8.0) + floor(seed * 4.0);
+		float light = store ? 0.21 + night * (0.13 + seed * 0.65)
+			: 0.05 + step(0.72 - 0.26 * night, seed) * (0.18 + night * 0.81);
+		// On these meshes both UV axes run opposite the pane coordinates.
+		vec2 eye = vec2(-dot(TANGENT, VIEW), dot(BINORMAL, VIEW));
+		EMISSION = glass * window_light(1.0-pane, eye, abs(dot(NORMAL, VIEW)), length(VERTEX),
+			work ? 1.33 : 0.76, slot, fract(seed * 3.73), night, light);
+	}
 	if (upper && style == 4) {
 		EMISSION += vec3(0.12, 1.7, 2.4) * sill;
 	}

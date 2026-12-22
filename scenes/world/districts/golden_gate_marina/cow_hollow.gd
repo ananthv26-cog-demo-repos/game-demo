@@ -16,10 +16,16 @@ var cover: Image
 
 func _ready() -> void:
 	builder = Blocks.new(Blocks.Streets.new(world.data))
+	world.clock.minute_changed.connect(_window_lights)
+	_window_lights(world.clock.weekday, world.clock.minute)
 	cover = preload("res://assets/city/cover.png").get_image()
 	cells = City._cells(AREA)
 	var focus_cell := Vector2i((world.focus / City.CELL).floor())
 	cells.sort_custom(func(a, b): return a.distance_squared_to(focus_cell) > b.distance_squared_to(focus_cell))
+
+
+func _window_lights(_day: int, _minute: int) -> void:
+	builder.material.set_shader_parameter("night", world.clock.night_fraction())
 
 
 func _process(_delta: float) -> void:

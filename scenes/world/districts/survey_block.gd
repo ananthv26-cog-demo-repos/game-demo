@@ -27,6 +27,7 @@ var terrain: CityData
 static func material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("survey_front.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(mat)
 	mat.set_shader_parameter("plaster", preload("res://assets/textures/concrete/diff.jpg"))
 	mat.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	mat.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
@@ -34,8 +35,6 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("alloy", preload("res://assets/textures/metal/metal.jpg"))
-	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
-	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
 	return mat
 
 

@@ -6,6 +6,15 @@ const GRID := 0.165
 const ORIGIN := Vector3(-4488.77, 0, -1180.31)
 
 
+var windows: Array[ShaderMaterial] = []
+
+
+func _light_lamps(day: int, minute: int) -> void:
+	super(day, minute)
+	for glass in windows:
+		glass.set_shader_parameter("night", world.clock.night_fraction())
+
+
 func build() -> void:
 	var east := Vector3.RIGHT.rotated(Vector3.UP, GRID)
 	var south := Vector3.BACK.rotated(Vector3.UP, GRID)
@@ -25,7 +34,17 @@ func build() -> void:
 	var elevations := preload("../elevations.gd").new()
 	for i in 9:
 		var key := "Flat%d" % i
-		meshes[key] = elevations.marina(meshes[key], i)
+		var flat := elevations.marina(meshes[key], i)
+		var glass := preload("res://shaders/city_windows.gd").frontage(i, false)
+		if flat == meshes[key]:
+			flat = flat.duplicate()
+			glass.set_shader_parameter("marina", true)
+		glass.resource_name = "Glass"
+		windows.append(glass)
+		for surface in flat.get_surface_count():
+			if flat.surface_get_material(surface).resource_name == "Glass":
+				flat.surface_set_material(surface, glass)
+		meshes[key] = flat
 	var previous := -1
 	for block in range(-1, 2):
 		for i in 12:

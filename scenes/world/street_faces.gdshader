@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://shaders/city_windows.gdshaderinc"
+
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D arm;
@@ -7,8 +9,6 @@ uniform sampler2D brick : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D brick_normal : hint_normal;
 uniform sampler2D brick_arm;
 uniform sampler2D steel;
-uniform sampler2D rooms : source_color, repeat_disable;
-uniform sampler2D shops : source_color, repeat_disable;
 uniform sampler2D businesses : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D shop_walls : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D chair : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
@@ -102,6 +102,7 @@ void fragment() {
 	float shine = 0.0;
 	float slot = 0.0;
 	vec2 local = p;
+	float aspect = UV2.x / UV2.y;
 	bool retail = kind == 7 || (kind >= 16 && kind < 24);
 	float aa = clamp(max(fwidth(UV.x), fwidth(UV.y))*0.48, 0.002, 0.06);
 	vec2 edge = min(UV,UV2-UV);
@@ -164,11 +165,14 @@ void fragment() {
 		base = mix(base,surface*(loft ? 0.17 : 1.85),max(trim,band));
 		base *= 0.67+0.33*smoothstep(0.0,0.08,abs(cell.y-0.02));
 		local = 0.5 + v / (2.0*opening);
+		aspect = opening.x / opening.y;
 		slot = floor(8.0*fract(phase+dot(floor(p*count),vec2(0.41,0.62))));
 	} else if (kind == 6 || kind == 7) {
 		vec2 door = vec2(UV.x-0.54,UV2.y-UV.y);
-		float length = kind == 6 ? 0.53 : 0.85;
-		glass = pane(door-vec2(0.0,1.0),vec2(0.365,length),aa);
+		float extent = kind == 6 ? 0.53 : 0.85;
+		local = 0.5 + vec2(door.x, 1.0-door.y) / vec2(0.73, 2.0*extent);
+		aspect = 0.73 / (2.0*extent);
+		glass = pane(door-vec2(0.0,1.0),vec2(0.365,extent),aa);
 		base *= 0.44 + 0.56*smoothstep(0.065,0.095,edge.x);
 		base *= 1.0-0.55*pane(door-vec2(0.0,2.13),vec2(0.35,0.19),aa);
 		shine = 0.26;
@@ -187,15 +191,17 @@ void fragment() {
 		vec2 ray = -vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW))/facing;
 		vec3 inside = shop_room(UV,ray);
 		EMISSION = inside * glass * (0.68+night*0.57) * mix(0.4,1.,facing);
+		EMISSION += glass * street_glint(vec2(-ray.x, ray.y) * facing, facing, length(VERTEX), night)
+			* (1.0 - smoothstep(60.0, 104.0, length(VERTEX)));
 		base = mix(base,vec3(0.009,0.017,0.022),glass);
-	} else if (kind >= 6 && kind < 32 && kind != 12) {
-		vec2 ray = vec2(dot(TANGENT,VIEW),dot(BINORMAL,VIEW));
-		vec2 inset = clamp(0.5+(local-0.5)*0.79-ray*0.103,0.025,0.975);
-		vec2 atlas = (vec2(mod(slot,2.0),floor(slot*0.5))+vec2(inset.x,1.0-inset.y))/vec2(2.0,4.0);
-		vec3 inside = retail ? texture(shops,atlas).rgb : texture(rooms,atlas).rgb;
-		float lit = step(fract(phase+slot*0.275),0.12+night*0.51);
-		float light = retail ? 0.38+night*0.5 : 0.045+lit*(0.1+night*0.52);
-		EMISSION = inside*glass*light;
+	} else if (glass > 0.0) {
+		vec2 eye = vec2(dot(TANGENT, VIEW), -dot(BINORMAL, VIEW));
+		float seed = fract(phase + slot * 0.275);
+		float lit = step(seed, 0.12 + night * 0.51);
+		float light = retail ? 0.25 + night * 0.65 : 0.052 + lit * (0.13 + night * 0.84);
+		if (!retail) slot = (kind == 10 ? 12.0 : 8.0) + mod(slot, 4.0);
+		EMISSION = glass * window_light(vec2(local.x, 1.0-local.y), eye, abs(dot(NORMAL, VIEW)),
+			length(VERTEX), aspect, slot, seed, night, light);
 		base = mix(base,vec3(0.018,0.036,0.05),glass);
 	}
 	ALBEDO = base;

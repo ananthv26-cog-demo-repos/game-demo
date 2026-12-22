@@ -58,6 +58,8 @@ func _ready() -> void:
 	var traffic := world.get_node_or_null("StreetTraffic")
 	if traffic:
 		blocks.lanes = traffic.exits.values()
+	world.clock.minute_changed.connect(_window_lights)
+	_window_lights(world.clock.weekday, world.clock.minute)
 	trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
@@ -66,6 +68,12 @@ func _ready() -> void:
 	_initial_load = true
 	_process(0.0)
 	_initial_load = false
+
+
+func _window_lights(_day: int, _minute: int) -> void:
+	var night := world.clock.night_fraction()
+	blocks.material.set_shader_parameter("night", night)
+	frontages.night = night
 
 
 func _init_shrub_materials() -> void:

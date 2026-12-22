@@ -80,11 +80,16 @@ func _test_flats(marina: Node) -> void:
 		var key := "Flat%d" % i
 		var base: Mesh = kit.get_node(key).mesh
 		var flat: Mesh = marina.meshes[key]
-		if base == flat:
+		var glass := false
+		for surface in flat.get_surface_count():
+			var material := flat.surface_get_material(surface)
+			if material.resource_name == "Glass" and material is ShaderMaterial:
+				glass = material.get_shader_parameter("window_layers") is Texture2D
+		_check(glass, key + " uses layered residential glass")
+		if base.get_faces() == flat.get_faces():
 			continue
 		changed += 1
 		_check(_street_faces(flat) == _street_faces(base), key + " keeps its original garage")
-		_check(flat.get_faces() != base.get_faces(), key + " changes upper-floor geometry")
 	_check(changed >= 5 and changed < 9, "Mix rebuilt and original Marina flats")
 	kit.free()
 

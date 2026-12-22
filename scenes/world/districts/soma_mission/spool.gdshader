@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://shaders/city_windows.gdshaderinc"
+
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief : hint_normal;
 uniform sampler2D rough;
@@ -35,5 +37,10 @@ void fragment() {
 	float lit = mix(0.12, 1.0, smoothstep(0.38, 0.52, night + seed * 0.4));
 	float window = shade * (1.0 - 0.35 * blinds) * lit * (0.55 + 0.58 * seed);
 	EMISSION = COLOR.rgb * (pane * window + neon * 3.4) * (0.84 + wear * 0.25);
+	if (pane > neon && length(VERTEX) < 104.0) {
+		vec2 eye = vec2(dot(TANGENT, VIEW), dot(BINORMAL, VIEW));
+		EMISSION += street_glint(eye, abs(dot(NORMAL, VIEW)), length(VERTEX), night)
+			* (1.0 - smoothstep(60.0, 104.0, length(VERTEX)));
+	}
 	EMISSION += ALBEDO * vec3(0.17,0.22,0.3) * (0.6 + 0.4 * NORMAL.y);
 }

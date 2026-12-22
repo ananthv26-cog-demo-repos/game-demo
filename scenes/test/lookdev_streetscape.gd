@@ -24,7 +24,6 @@ const LOFT_FRONT := preload("res://assets/models/landmarks/loft_storefront.glb")
 const SHOP_SCENE := "res://scenes/interiors/loft_shop.tscn"
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 const SHOPS := preload("res://assets/textures/interiors/shops.jpg")
-const ROOMS := preload("res://assets/textures/interiors/rooms.jpg")
 const WINDOW_SHADER := preload("res://shaders/lookdev_storefront.gdshader")
 const SIDEWALK_SHADER := preload("res://shaders/lookdev_sidewalk.gdshader")
 const FACADE_SHADER := preload("res://shaders/lookdev_curtain_wall.gdshader")
@@ -353,7 +352,7 @@ func _mounting_channel(parent: Node3D, label: String, face: Vector3, height: flo
 func _window(index: int, shop: bool) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = WINDOW_SHADER
-	material.set_shader_parameter("interior_map", SHOPS if shop else ROOMS)
+	preload("res://shaders/city_windows.gd").bind_to(material)
 	material.set_shader_parameter("rough_map", METAL_ROUGH)
 	material.set_shader_parameter("metal_map", METAL_MAP)
 	material.set_shader_parameter("normal_map", METAL_NORMAL)

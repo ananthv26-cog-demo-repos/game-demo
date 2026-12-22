@@ -8,7 +8,6 @@ enum { PLASTER, BRICK, METAL, SHUTTER, CANVAS, STRIPE, WOOD, GLASS_DOOR,
 	FLAT, BAY, LOFT, SIDE, POLE, DISPLAY = 16, LETTERS = 32,
 	FREIGHT = 64, GHOST = 72, NEON = 80 }
 
-
 const BARBER := 12
 const SEPARATION := 14.0
 
@@ -58,6 +57,7 @@ func bake() -> Array:
 static func material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("street_faces.gdshader")
+	preload("res://shaders/city_windows.gd").bind_to(mat)
 	mat.set_shader_parameter("paint", preload("res://assets/textures/concrete/diff.jpg"))
 	mat.set_shader_parameter("relief", preload("res://assets/textures/concrete/nor_gl.png"))
 	mat.set_shader_parameter("arm", preload("res://assets/textures/concrete/arm.jpg"))
@@ -65,8 +65,6 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_normal", preload("res://assets/textures/factory_brick/nor_gl.jpg"))
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
-	mat.set_shader_parameter("rooms", preload("res://assets/textures/interiors/rooms.jpg"))
-	mat.set_shader_parameter("shops", preload("res://assets/textures/interiors/shops.jpg"))
 	mat.set_shader_parameter("businesses", preload("res://assets/textures/interiors/neighborhood.jpg"))
 	mat.set_shader_parameter("shop_walls", preload("res://assets/textures/interiors/shop_walls.jpg"))
 	mat.set_shader_parameter("chair", preload("res://assets/textures/interiors/barber_chair.png"))
@@ -183,7 +181,7 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool, shell_uppe
 		_panel(x, foot, 1.06, 2.67 - foot, 0.05, WOOD, accent, slot, 0, w)
 		_box(x + 0.87, 0.94, 0.045, 0.31, 0.11, METAL, IVORY)
 	else:
-		var display := DISPLAY if north else DISPLAY + (key + edge) % 16
+		var display := DISPLAY if north else DISPLAY + (key + edge) % (8 if has_sign else 16)
 		_panel(0.08, sill, w - 0.16, 2.67 - sill, 0.05, display, accent, slot, 0, w)
 		_box(0, sill - 0.1, w, 0.1, 0.16, METAL, IVORY)
 	_box(0, 2.67, w, 0.68, 0.12, METAL, accent)

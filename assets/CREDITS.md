@@ -100,6 +100,8 @@ are perspective crops of 2K panoramas under the same license.
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
 
+Window layers use crops of the CC0 shops and rooms above behind original furnishings. Window returns use Factory Brick, Wood Floor and Wood Table 001 (credited above) with original lighting and a painted street reflection.
+
 ## Streamed street markings
 
 Derived from City and County of San Francisco [street centerlines](https://data.sf.gov/d/3psu-pn9h),
