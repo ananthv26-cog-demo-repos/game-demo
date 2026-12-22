@@ -628,15 +628,20 @@ func _test_teleport() -> void:
 	_check(not world.waypoint.is_finite(), "right click clears pin")
 	_click_at(atlas._activity_row(0).get_center())
 	_check(world.pinned_activity() == "Chispa" and player.position == start, "pin alone never moves player")
-	player.set_meta(&"active_vehicle", self)
-	_click_at(travel)
-	_check(world.is_map_open() and player.position == start and "Exit" in atlas._travel_error, "exit before teleport")
-	player.remove_meta(&"active_vehicle")
+	var car := preload("res://scenes/vehicles/hover_car.tscn").instantiate() as RigidBody3D
+	car.owned = true
+	root.add_child(car)
+	car._enter(player)
+	car.linear_velocity = Vector3.RIGHT * 10
 	player.velocity = Vector3(3, -10, 0)
 	_click_at(travel)
 	while atlas._traveling:
 		await process_frame
 	_check(not world.is_map_open() and not paused, "teleport closes map and resumes play")
+	_check(not car.driver and car.freeze and car.linear_velocity.is_zero_approx(), "park abandoned EV")
+	_check(not player.has_meta(&"active_vehicle") and player.visible and player.controls_enabled
+			and player.camera.current and player.collision_layer == 2, "EV travel restores pedestrian")
+	car.free()
 	_check(world.focus.distance_to(world.waypoint) < 10 and world.pinned_activity() == "Chispa", "arrive near activity")
 	_check(player.position.distance_to(Vector3(world.focus.x, world.ground_height(world.focus), world.focus.y)) < 1.5, "focus follows landing")
 	_check(player.velocity.length() < 2 and player.test_move(player.transform, Vector3.DOWN * 0.3), "grounded without stale velocity")
@@ -660,6 +665,24 @@ func _test_teleport() -> void:
 	_check(world.waypoint.distance_to(pin) < 0.1 and world.focus.distance_to(pin) > 1.3,
 			"ordinary map pin lands clear of traffic without moving pin")
 	obstacle.free()
+	var bay := preload("res://scenes/water/bay_travel.tscn").instantiate()
+	root.add_child(bay)
+	var boat: CharacterBody3D = bay.boats[0]
+	bay._board(boat)
+	boat.speed = 9.0
+	_press(&"toggle_minimap")
+	_click_at(atlas._project(Vector2(-5000, -3000)))
+	_click_at(travel)
+	_check(bay.rider == player and bay.active == boat and not player.visible, "water rejection keeps rider aboard")
+	_click_at(atlas._project(CityData.CLOCK_TOWER))
+	_click_at(travel)
+	while atlas._traveling:
+		await process_frame
+	_check(not bay.rider and not bay.active and is_zero_approx(boat.speed), "stop abandoned launch")
+	_check(not player.has_meta(&"active_vehicle") and player.visible and player.controls_enabled
+			and player.camera.current and player.collision_layer == 2
+			and world.focus.distance_to(CityData.CLOCK_TOWER) < 48, "boat travel restores pedestrian")
+	bay.free()
 	paused = false
 	player.free()
 

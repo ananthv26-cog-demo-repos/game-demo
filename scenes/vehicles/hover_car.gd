@@ -119,6 +119,14 @@ func _enter(player: CharacterBody3D) -> void:
 		get_tree().call_group(&"npc", &"notice", &"vehicle_theft", global_position, driver)
 
 
+func release_for_travel(feet: Vector3) -> void:
+	_use = false
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	freeze = true
+	_release(feet)
+
+
 func _release(feet: Vector3) -> void:
 	if _occupant:
 		_occupant.queue_free()

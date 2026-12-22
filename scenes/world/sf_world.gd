@@ -101,9 +101,10 @@ func teleport_to_pin() -> String:
 	var player := get_tree().get_first_node_in_group(&"player") as CharacterBody3D
 	if not player or not player.has_method("set_controls_enabled"):
 		return "No player available"
-	if player.has_meta(&"active_vehicle"):
+	var vehicle := player.get_meta(&"active_vehicle") as Node if player.has_meta(&"active_vehicle") else null
+	if vehicle and not vehicle.has_method("release_for_travel"):
 		return "Exit your vehicle first"
-	if not player.controls_enabled or not player.is_visible_in_tree():
+	if not vehicle and (not player.controls_enabled or not player.is_visible_in_tree()):
 		return "Return to walking first"
 	var destination := OVERLOOK if waypoint == BRIDGE else waypoint
 	if not CityData.FRAME.has_point(destination) or ground_height(destination) <= -1.5:
@@ -121,8 +122,11 @@ func teleport_to_pin() -> String:
 		_traveling = false
 		return "No clear ground · Move pin"
 	_traveling = false
-	player.global_position = landing
-	player.set_controls_enabled(true)
+	if vehicle:
+		vehicle.release_for_travel(landing)
+	else:
+		player.global_position = landing
+		player.set_controls_enabled(true)
 	player.camera.clear_effects()
 	focus = Vector2(landing.x, landing.z)
 	if focus.distance_to(waypoint) > 0.5:
@@ -146,7 +150,10 @@ func _prepare_landing() -> bool:
 		var ready := _loading.is_empty() and _active.has(data.district_at(focus).get("id", ""))
 		if not $Sidewalks.can_process():
 			$Sidewalks._process(0.0)
-		for district in _active.values():
+		for region in data.districts:
+			if not _active.has(region.id) or CityData.distance_to(focus, region.boundary) > RELEASE_RADIUS:
+				continue
+			var district := _active[region.id]
 			if district.is_processing() and not district.can_process():
 				district._process(0.0)
 			if district.name == &"golden_gate_marina" and not district.pending.is_empty():
@@ -166,7 +173,8 @@ func _prepare_landing() -> bool:
 
 func _stream_district(id: String, distance: float) -> void:
 	if _active.has(id):
-		if distance > RELEASE_RADIUS:
+		# Keep the original launch and rider together until the landing is confirmed.
+		if distance > RELEASE_RADIUS and not _traveling:
 			district_unloading.emit(id, _active[id])
 			_active[id].queue_free()
 			_active.erase(id)
