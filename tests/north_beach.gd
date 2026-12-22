@@ -45,6 +45,11 @@ func _run() -> void:
 		for i in 5:
 			await process_frame
 		_check(not is_instance_valid(district), "release in SoMa")
+		# Don't shut down the resource loader during the threaded district load.
+		var deadline := Time.get_ticks_msec() + 90000
+		while not world.has_node("Districts/soma_mission") and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_check(world.has_node("Districts/soma_mission"), "SoMa finished streaming")
 	world.free()
 	print("North Beach: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
