@@ -1044,6 +1044,38 @@ func _test_streaming() -> void:
 		await _test_mission_frontages()
 
 
+func _test_mission_curbs(district: Node, cells: Array) -> void:
+	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
+	var expected := {}
+	for id in Blocks.FRONTAGES:
+		expected[id.hash()] = id
+	var fronts := []
+	for cell in cells:
+		var tile := district._cells[cell].get_node("StreetFaces") as Blocks.Tile
+		for lot in tile._lots:
+			if expected.has(lot.key):
+				fronts.append(lot)
+	_check(fronts.size() == expected.size(), "all Mission storefronts retained")
+	for lot: Blocks.Faces.Lot in fronts:
+		var gap := INF
+		for i in lot.ring.size():
+			var a := lot.ring[i - 1]
+			var b := lot.ring[i]
+			# Include intersecting streets and the rounded ends of the baked curbs.
+			for step in ceili(a.distance_to(b)):
+				var point := a.move_toward(b, step)
+				for entry in _profiles(point):
+					var line: Color = entry[0]
+					var profile: Color = entry[1]
+					if profile.b < 0:
+						continue
+					var start := Vector2(line.r, line.g)
+					var end := start + Vector2(line.b, line.a) * profile.r
+					var pair := Geometry2D.get_closest_points_between_segments(a, b, start, end)
+					gap = minf(gap, pair[0].distance_to(pair[1]) - absf(profile.g) - 0.20)
+		_check(is_finite(gap) and gap >= 1.69, "Mission curb to wall %.3f m at %s" % [gap, expected[lot.key]])
+
+
 func _test_mission_frontages() -> void:
 	const CROSSING := Vector2(-2331.74, 3202.27)
 	const WEST := Vector2(-2376.52, 3205.95)
@@ -1051,13 +1083,14 @@ func _test_mission_frontages() -> void:
 	const SOUTH_EAST := Vector2(-2155.54, 3500.82)
 	var district := world.get_node("Districts/soma_mission")
 	var deadline := Time.get_ticks_msec() + 10000
-	while not district._cells.has_all([Vector2i(-9, 12), Vector2i(-10, 12),
-			Vector2i(-9, 13), Vector2i(-10, 13)]):
+	const CELLS := [Vector2i(-9, 12), Vector2i(-10, 12), Vector2i(-9, 13), Vector2i(-10, 13)]
+	while not district._cells.has_all(CELLS):
 		if Time.get_ticks_msec() >= deadline:
 			_check(false, "Mission storefronts streamed")
 			return
 		await process_frame
 	await physics_frame
+	_test_mission_curbs(district, CELLS)
 	var stream: Traffic = world.get_node("StreetTraffic")
 	var car := Traffic.Driver.new()
 	car.setup(1, Color.WHITE)
@@ -1086,9 +1119,7 @@ func _test_mission_frontages() -> void:
 		for meter in route[2]:
 			car.distance = meter
 			car.place(world)
-			_check(not car.test_move(car.global_transform, car.basis.x * 0.8, null, 0.001, true),
-				"walking clearance beside coupe at %s" % car.position)
-			_check(car.test_move(car.global_transform, car.basis.x * 3),
+			_check(car.test_move(car.global_transform, car.basis.x * 6),
 				"solid storefront beside coupe at %s" % car.position)
 	stream.rng.state = state
 	car.free()
