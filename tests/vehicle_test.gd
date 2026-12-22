@@ -37,6 +37,7 @@ func _run() -> void:
 	_rounded_lane()
 	await _doors()
 	await _impact_recovery()
+	await _road_weather()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -239,6 +240,37 @@ func _crest(wet: bool, rounded: bool) -> float:
 	return minimum
 
 
+# The lab still reports its rainy default here, as it does when the city clock lights the road.
+func _road_weather() -> void:
+	const Presets := preload("res://scripts/core/environment_presets.gd")
+	var lab := root.get_node("TuningLab")
+	_check(lab.get_state().environment.preset == "sf_dusk_rain", "Lab preset stays rainy")
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	Presets.apply(sky, &"sf_midnight_neon")
+	root.add_child(sky)
+	var car = CAR.instantiate()
+	car.position = Vector3(0, 0, 60)
+	car.freeze = false
+	root.add_child(car)
+	car.linear_velocity = Vector3(0, 0, -15)
+	for preset in [&"sf_midnight_neon", &"sf_dusk_rain", &"sf_golden_optimism"]:
+		Presets.apply(sky, preset)
+		lab.tuning_changed.emit(lab.get_state())
+		await process_frame
+		await physics_frame
+		await physics_frame
+		var wet := float(preset == &"sf_dusk_rain")
+		_check(car.wetness == wet and Presets.road_wetness(sky.environment) == wet, "EV follows %s road" % preset)
+		_check(car.water.count(0.0) == (0 if wet else 4), "Tire water on %s road" % preset)
+	car.wetness = 1.0
+	await process_frame
+	await process_frame
+	_check(car.wetness == 1.0, "Pinned wetness holds until the road changes")
+	car.free()
+	sky.free()
+
+
 func _measure(wet: bool) -> Dictionary:
 	var seam := await _crest(wet, false)
 	var rounded := await _crest(wet, true)
@@ -348,6 +380,9 @@ func _doors() -> void:
 	player.collision_layer = 2
 	player.position = Vector3(0, 0, 15)
 	root.add_child(player)
+	var rig := preload("res://scenes/player/rig.gd").new()
+	rig.name = "Rig"
+	player.add_child(rig)
 	var eye := Camera3D.new()
 	player.add_child(eye)
 	var car = CAR.instantiate()
@@ -371,6 +406,7 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
 	wall = _road(Transform3D(Basis.IDENTITY, Vector3(-1.6, 1, 12)), Vector3(0.2, 2, 2))
@@ -378,7 +414,9 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
+	_check_driver(car, rig)
 	_check(car.driver == player and wanted.level == 2 and witness.notices == 1,
 		"Report theft only on first entry")
 	wall.free()
@@ -386,3 +424,59 @@ func _doors() -> void:
 	player.free()
 	witness.free()
 	wanted.free()
+
+
+func _check_driver(car: Node3D, rig: Node3D) -> void:
+	var outfit: String = rig.outfit_id
+	var driver := car.get_node_or_null("Occupant") as Node3D
+	if not driver or driver.outfit_id != outfit:
+		_check(false, "Missing seated driver in " + outfit)
+		return
+	var skeleton := driver.skeleton as Skeleton3D
+	var mesh: Mesh = skeleton.find_child("Mesh_0", true, false).mesh
+	_check(mesh != rig.skeleton.find_child("Mesh_0", true, false).mesh, "Private seated mesh")
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for side in ["Left", "Right"]:
+		var prefix := "mixamorig_" + str(side)
+		var foot := _joint(car, skeleton, prefix + "Foot")
+		var label := "%s %s" % [outfit, side]
+		_check(foot.z < -1.0 and foot.y < 0.25, label + " foot reaches forward into footwell")
+		var hand := skeleton.find_bone(prefix + "Hand")
+		var sign_x := 1 if side == "Left" else -1
+		var grip := Vector3(-sign_x * 0.137, 0.72, -1.014)
+		var center := Vector3(0, 0.70, -1.005)
+		var pivot := Vector3(0.804, 1.330, -0.033) if outfit == "casual" else Vector3(0.803, 1.390, -0.076)
+		pivot.x *= sign_x
+		var folded := 0
+		var pads := 0
+		var thumb := 0
+		var beyond := 0
+		for point in vertices:
+			var offset := point - pivot
+			var radius := Vector2(offset.x, offset.y + offset.z * 0.15).length()
+			if absf(offset.z) < 0.045 and offset.y < -0.008 and radius < 0.019:
+				pads += 1
+			var near_side := -sign_x * offset.x
+			# The upper face of the rim sits 17-19 mm toward the driver.
+			if near_side > 0.014 and near_side < 0.021 and offset.z > 0.054 \
+					and offset.y > -0.026 and offset.y < -0.008:
+				thumb += 1
+			if absf(offset.x) < 0.025 and offset.y < -0.018 and absf(offset.z) < 0.045:
+				folded += 1
+			if point.x * sign_x > 0.865:
+				beyond += 1
+		_check(folded > 10 and beyond == 0, label + " fingers curl back around the rim")
+		_check(pads > 15 and thumb >= 4, label + " finger pads and thumb tip reach the rim")
+		for angle: float in [-0.55, 0.55, 0.0]:
+			car.steering_angle = angle
+			car._physics_process(0)
+			var expected := center + (grip - center).rotated(Vector3(0, 0.39, 1).normalized(), angle)
+			var pose := skeleton.get_bone_global_pose(hand) * skeleton.get_bone_global_rest(hand).affine_inverse()
+			var actual := car.to_local(skeleton.to_global(pose * pivot))
+			_check(actual.distance_to(expected) < 0.002, label + " tracks wheel at " + str(angle))
+		print(label, " folded finger vertices ", folded, " foot ", foot)
+
+
+func _joint(car: Node3D, skeleton: Skeleton3D, bone: String) -> Vector3:
+	var at := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+	return car.to_local(skeleton.to_global(at))

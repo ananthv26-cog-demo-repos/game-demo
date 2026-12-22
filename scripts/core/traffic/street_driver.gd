@@ -13,6 +13,9 @@ const PAINT := [Color("9ab8cb"), Color("b25d49"), Color("faf3df"), Color("617b79
 var incoming_lane: PackedVector2Array
 var waited := 0.0
 var junction: Vector2
+var departure := Vector2.INF
+var clear_at := 0.0
+var fork_approach := false
 var next_lane: PackedVector2Array
 var path: Curve2D
 var stop_line: float

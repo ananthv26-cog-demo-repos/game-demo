@@ -14,6 +14,7 @@ const QUEUE_SPEED := 3.0
 const BUSY_COUNT := 3
 const HEADWAY := 6.2 # Longest coupe plus a standing gap.
 const EXIT_CLEARANCE := STOP_CENTER - CORNER + HEADWAY
+const LANE_OFFSET := 1.85
 # Endpoint pairs for the shaped crossings in bake_markings.CORRIDORS.
 # Other bent routes may span several streets and must use the last leg.
 const SHAPED_BLOCKS := [
@@ -26,6 +27,8 @@ var world: World
 var exits: Dictionary[Vector2, Array] = {}
 var cells: Dictionary[Vector2i, Array] = {}
 var reservations: Dictionary[Vector2, Driver] = {}
+var fork_stops: Dictionary[PackedVector2Array, float] = {}
+var fork_exits: Dictionary[PackedVector2Array, float] = {}
 var cars: Array[Driver] = []
 var track := Curve2D.new()
 var tram: Driver
@@ -63,6 +66,26 @@ func _init(city: World) -> void:
 		cells[cell].append(lane)
 	for p in network[1]:
 		track.add_point(Vector2(p[0], p[1]))
+	for links: Array in exits.values():
+		for lane: PackedVector2Array in links:
+			_index_fork(lane)
+
+
+func _index_fork(lane: PackedVector2Array) -> void:
+	# At shallow forks the two right-hand lanes cross well beyond the
+	# junction. Keep them exclusive until even angled bumpers can pass.
+	var approach := lane[-1].direction_to(lane[-2])
+	for link: PackedVector2Array in exits[lane[-1]]:
+		var exit := link[0].direction_to(link[1])
+		var sine := exit.cross(approach)
+		if sine <= 0.001 or exit.dot(approach) <= 0:
+			continue
+		var setback := 2 * (LANE_OFFSET + CAR_RADIUS) / sine
+		# Don't extrapolate the initial headings beyond a bend.
+		setback = minf(setback, minf(lane[-1].distance_to(lane[-2]), link[0].distance_to(link[1])))
+		if setback > STOP_CENTER:
+			fork_stops[lane] = maxf(fork_stops.get(lane, 0.0), setback)
+			fork_exits[link] = maxf(fork_exits.get(link, 0.0), setback)
 
 
 func _physics_process(delta: float) -> void:
@@ -83,8 +106,15 @@ func _physics_process(delta: float) -> void:
 		if to_exit < BRAKING_DISTANCE and _crossing_occupied(car):
 			target = minf(target, sqrt(10.0 * maxf(0, to_exit)))
 		car.advance(world, delta, target)
+		if car.departure != Vector2.INF and car.distance >= car.clear_at:
+			reservations.erase(car.departure)
+			car.departure = Vector2.INF
 		if car.distance >= car.path.get_baked_length():
-			_release(car)
+			if fork_exits.has(car.next_lane) and reservations.get(car.junction) == car:
+				car.departure = car.junction
+				car.clear_at = fork_exits[car.next_lane] - CORNER
+			else:
+				_release(car)
 			_route(car, car.next_lane, car.distance - car.path.get_baked_length())
 	if tram:
 		tram.shuttle(world, delta)
@@ -137,11 +167,33 @@ func _admit(delta: float) -> void:
 		car.waited += delta
 		if reservations.has(car.junction) or not _clear_exit(car):
 			continue
+		if car.fork_approach and _player_crossing(car):
+			continue
 		var first: Driver = leaders.get(car.junction)
 		if not first or car.waited > first.waited or (car.waited == first.waited
 				and gap < first.yield_at - first.distance):
 			leaders[car.junction] = car
 	reservations.merge(leaders)
+
+
+func _player_crossing(car: Driver) -> bool:
+	# The driven EV doesn't reserve junctions. Its heading on a bend
+	# can point through the junction rather than the middle of the fork.
+	var player := get_tree().get_first_node_in_group(&"player")
+	if not player or not player.has_meta(&"active_vehicle"):
+		return false
+	var vehicle := player.get_meta(&"active_vehicle") as RigidBody3D
+	if not is_instance_valid(vehicle):
+		return false
+	var motion := Vector2(vehicle.linear_velocity.x, vehicle.linear_velocity.z)
+	if motion.dot(Vector2(car.basis.z.x, car.basis.z.z)) < 1.0:
+		return false
+	var start := Vector2(vehicle.global_position.x, vehicle.global_position.z)
+	var stop := car.path.sample_baked(car.yield_at)
+	# A stopped driver accelerating at 2.6 m/s² takes ~4 s to cross 20 m.
+	var closest := Geometry2D.get_closest_points_between_segments(
+			start, start + motion * 4.0, car.junction, stop)
+	return closest[0].distance_to(closest[1]) < 2 * CAR_RADIUS
 
 
 func _yield_to_tram(car: Driver) -> bool:
@@ -154,6 +206,8 @@ func _yield_to_tram(car: Driver) -> bool:
 
 
 func _release(car: Driver) -> void:
+	if car.departure != Vector2.INF:
+		reservations.erase(car.departure)
 	if reservations.get(car.junction) == car:
 		reservations.erase(car.junction)
 
@@ -210,6 +264,8 @@ func _stream(focus: Vector2) -> void:
 		if length < 44:
 			continue
 		var offset := rng.randf_range(12, length - 32)
+		if offset + CORNER < fork_exits.get(lane, 0.0):
+			continue
 		var p := lane[0].lerp(lane[-1], (offset + CORNER) / length)
 		var radius := p.distance_to(focus)
 		if radius < (16 if arrival else 138) or radius > 220:
@@ -319,33 +375,34 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 	car.path = Curve2D.new()
 	car.path.bake_interval = 0.5
 	var heading := lane[0].direction_to(lane[1])
-	car.path.add_point(lane[0] + heading * CORNER - heading.orthogonal() * 1.85)
+	car.path.add_point(lane[0] + heading * CORNER - heading.orthogonal() * LANE_OFFSET)
 	for i in range(1, lane.size() - 1):
 		if lane[i].distance_to(lane[0]) > CORNER and lane[i].distance_to(lane[-1]) > CORNER:
 			var tangent := lane[i - 1].direction_to(lane[i + 1])
-			car.path.add_point(lane[i] - tangent.orthogonal() * 1.85)
-	var start := car.junction - incoming * CORNER - incoming.orthogonal() * 1.85
-	var end := car.junction + outgoing * CORNER - outgoing.orthogonal() * 1.85
+			car.path.add_point(lane[i] - tangent.orthogonal() * LANE_OFFSET)
+	var start := car.junction - incoming * CORNER - incoming.orthogonal() * LANE_OFFSET
+	var end := car.junction + outgoing * CORNER - outgoing.orthogonal() * LANE_OFFSET
 	var handle := start.distance_to(end) * 0.38
 	car.path.add_point(start, Vector2.ZERO, incoming * handle)
 	car.stop_line = car.path.get_baked_length()
-	car.yield_at = _yield_offset(car, incoming, lane[0])
+	car.fork_approach = fork_stops.has(lane)
+	car.yield_at = _yield_offset(car, incoming, lane[0], fork_stops.get(lane, STOP_CENTER))
 	car.path.add_point(end, -outgoing * handle)
 
 
-func _yield_offset(car: Driver, incoming: Vector2, origin: Vector2) -> float:
+func _yield_offset(car: Driver, incoming: Vector2, origin: Vector2, setback: float) -> float:
 	var shaped := [origin, car.junction] in SHAPED_BLOCKS or [car.junction, origin] in SHAPED_BLOCKS
 	var chord := origin.direction_to(car.junction)
 	# Arc length overstates clearance on bends. Walk back to the outside of
 	# the stripe, without extending it across the previous block on doglegs.
-	var offset := car.stop_line - (STOP_CENTER - CORNER)
+	var offset := car.stop_line - (setback - CORNER)
 	while offset > 0:
 		var delta := car.junction - car.path.sample_baked(offset)
 		var outside := absf(delta.cross(incoming)) > STOP_HALF_WIDTH + CAR_RADIUS
 		var clearance := delta.length() if outside else delta.dot(incoming)
 		if shaped:
 			clearance = minf(clearance, delta.dot(chord))
-		if clearance >= STOP_CENTER - 0.002: # Allow millimeter rounding on straight roads.
+		if clearance >= setback - 0.002: # Allow millimeter rounding on straight roads.
 			return offset
 		offset -= car.path.bake_interval
 	return 0.0
