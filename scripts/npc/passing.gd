@@ -3,6 +3,8 @@ extends RefCounted
 
 const SPACE := 0.90
 const LOOKAHEAD := 2.9
+const CROSSING_SECONDS := 0.8
+const WALK_ACCELERATION := 5.5
 
 var _nearby := PhysicsShapeQueryParameters3D.new()
 var _next_scan := 0
@@ -66,7 +68,8 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	var origin := body.global_position
 	var space := body.get_world_3d().direct_space_state
 	_nearby.transform = Transform3D(Basis.IDENTITY, origin + Vector3.UP)
-	var closest := minf(LOOKAHEAD, distance)
+	var horizon := minf(LOOKAHEAD, distance)
+	var closest := horizon
 	var across := 0.0
 	var oncoming := false
 	var target := RID()
@@ -76,14 +79,34 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 			continue
 		var gap := other.global_position - origin
 		var ahead := gap.dot(forward)
-		var closing := speed - other.velocity.dot(forward)
-		if absf(gap.y) > 0.7 or ahead <= 0 or ahead >= closest or closing <= 0.05:
+		var along := other.velocity.dot(forward)
+		var closing := speed - along
+		if absf(gap.y) > 0.7 or ahead <= 0 or ahead >= horizon or closing <= 0.05:
 			continue
 		var lateral := gap.dot(right)
-		if absf(lateral) >= SPACE or ahead > closing * 2.2 + SPACE:
+		# Passing on the open side can cut off a player crossing the sidewalk.
+		var crossing := other.velocity.dot(right)
+		if other.is_in_group(&"player") and absf(crossing) > maxf(0.5, absf(along)):
+			var separation := Vector2(ahead, lateral)
+			# Use average speed over the lookahead, including the ramp from rest.
+			var deficit := speed - clampf(body.velocity.dot(forward), 0.0, speed)
+			var ramp := minf(CROSSING_SECONDS, deficit / WALK_ACCELERATION)
+			var lost_distance := ramp * (deficit - 0.5 * WALK_ACCELERATION * ramp)
+			var moving := Vector2(lost_distance / CROSSING_SECONDS - closing, crossing)
+			var standing := Vector2(along, crossing)
+			# Only yield for imminent conflicts, but compare both paths through the crossing.
+			var nearest := Geometry2D.get_closest_point_to_segment(
+					Vector2.ZERO, separation, separation + moving * CROSSING_SECONDS)
+			if nearest.length_squared() < SPACE * SPACE and (
+					_clearance_squared(separation, moving) < _clearance_squared(separation, standing)):
+				_waiting = true
+				_target = RID()
+				return 0.0
+			continue
+		if ahead >= closest or absf(lateral) >= SPACE or ahead > closing * 2.2 + SPACE:
 			continue
 		across = lateral
-		oncoming = other.is_in_group(&"npc") and other.velocity.dot(forward) < -0.1
+		oncoming = other.is_in_group(&"npc") and along < -0.1
 		closest = ahead
 		target = other.get_rid()
 	if not target.is_valid():
@@ -128,6 +151,11 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	# Approach the gap before yielding so a narrow stretch can open up.
 	_waiting = closest < 1.95 and absf(across) < (0.65 if oncoming else 0.78)
 	return 0.0
+
+
+func _clearance_squared(gap: Vector2, relative_velocity: Vector2) -> float:
+	var time := maxf(0.0, -gap.dot(relative_velocity) / relative_velocity.length_squared())
+	return (gap + relative_velocity * time).length_squared()
 
 
 func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3,
