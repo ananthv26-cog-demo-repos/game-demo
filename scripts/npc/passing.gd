@@ -40,6 +40,7 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 	_nearby.transform = Transform3D(Basis.IDENTITY, origin + Vector3.UP)
 	var closest := minf(LOOKAHEAD, distance)
 	var steer_by := 0.0
+	var target := RID()
 	for hit in space.intersect_shape(_nearby, 16):
 		var other := hit.collider as CharacterBody3D
 		if not other or other == body or not (other.is_in_group(&"npc") or other.is_in_group(&"player")):
@@ -57,23 +58,33 @@ func _avoid(body: CharacterBody3D, forward: Vector3, right: Vector3, distance: f
 		if absf(lateral) <= 0.08 and absf(_side) > 0.05:
 			side = signf(_side)
 		closest = ahead
+		target = other.get_rid()
 		steer_by = side * minf((SPACE + side * lateral) / maxf(0.4, ahead), 0.68)
 	if is_zero_approx(steer_by):
 		return 0.0
 	var step := forward * minf(closest, 1.0) + right * signf(steer_by) * 0.55
-	if _clear(space, origin, step):
+	# Sweep the actual body above the pavement, ignoring only the person we're passing.
+	var sweep := PhysicsShapeQueryParameters3D.new()
+	var owner := body.get_shape_owners()[0]
+	sweep.shape = body.shape_owner_get_shape(owner, 0)
+	sweep.transform = body.global_transform * body.shape_owner_get_transform(owner)
+	sweep.transform.origin.y += 0.35
+	sweep.collision_mask = body.collision_mask
+	sweep.exclude = [body.get_rid(), target]
+	if _clear(space, origin, step, sweep):
 		return steer_by
 	# Choose the open side before committing to a pass next to a wall or drop.
-	if absf(_side) < 0.05 and _clear(space, origin, step.bounce(right)):
+	if absf(_side) < 0.05 and _clear(space, origin, step.bounce(right), sweep):
 		return -steer_by
 	return 0.0
 
 
-func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3) -> bool:
+func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3,
+		sweep: PhysicsShapeQueryParameters3D) -> bool:
 	var probe := origin + step + Vector3.UP * 0.35
 	var floor_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
 			probe, probe + Vector3.DOWN * 0.65, 1))
 	if floor_hit.is_empty() or floor_hit.normal.y < 0.85:
 		return false
-	var shoulder := origin + Vector3.UP
-	return space.intersect_ray(PhysicsRayQueryParameters3D.create(shoulder, shoulder + step, 1 | 4)).is_empty()
+	sweep.motion = step
+	return space.cast_motion(sweep)[0] >= 1.0

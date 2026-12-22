@@ -190,13 +190,16 @@ func _check_passing(world: Node3D) -> void:
 	shape.position.y = 1
 	player.add_child(shape)
 	world.add_child(player)
-	var wall := _box(world, Vector3(0, 1, 0.65), Vector3(10, 2, 0.3))
+	var wall := _box(world, Vector3(0, 1, 0.85), Vector3(10, 2, 0.3))
 	var local := Local.new()
 	local.configure(Crowd.STREET[0])
-	local.position.x = -3
+	local.position.x = -2.8
 	local.rotation.y = -PI / 2
 	world.add_child(local)
 	local.destination = Vector3(3, 0, 0)
+	# The center of the detour fits beside the wall, but the shoulder doesn't.
+	await physics_frame
+	_check(local._approach(Vector3.RIGHT * 6, 1.05).z < 0, "accounts for shoulder width")
 	local._pause = 0
 	var passed := false
 	for tick in 310:
@@ -204,6 +207,16 @@ func _check_passing(world: Node3D) -> void:
 		if absf(local.position.x) < 0.1 and local.position.z < -0.8:
 			passed = true
 	_check(passed and local.position.x > 1.5, "passes a stationary player on the open side")
+	var bystander := player.duplicate() as CharacterBody3D
+	bystander.position = Vector3(-1.6, 0, -1.0)
+	world.add_child(bystander)
+	local.position = Vector3(-2.6, 0, 0)
+	local._pause = 1
+	wall.position.z = 0.65
+	for tick in 8:
+		await physics_frame
+	_check(is_zero_approx(local._approach(Vector3.RIGHT * 5, 1.05).z), "doesn't swerve into a bystander")
+	bystander.free()
 	local.free()
 	wall.free()
 	player.free()
