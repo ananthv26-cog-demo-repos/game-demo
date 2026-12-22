@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_feeder_priority(stream)
 	_test_opposing_queue(stream)
 	_test_exit_priority(stream)
+	_test_opposing_turns(stream)
 	foot.free()
 	stream.free()
 	city.free()
@@ -297,6 +298,55 @@ func _test_exit_priority(stream: Stream) -> void:
 	waiting.free()
 	clearing.free()
 	side.free()
+
+
+func _test_opposing_turns(stream: Stream) -> void:
+	var lights := stream.signals[Lights.COLUMBUS]
+	lights.phase = Lights.SIDE_GO
+	lights.walk_enabled = true
+	lights.leading_turn = false
+	lights.extended = false
+	lights.remaining = 1.5
+	var exit := Vector2(-1013.49, -375.25)
+	var first := Driver.new()
+	var second := Driver.new()
+	for car: Driver in [first, second]:
+		car.junction = lights.junction
+		car.approach = Vector2(-1088.63, -400.49) if car == first else Vector2(-1012.8, -335.14)
+		car.next_lane = PackedVector2Array([lights.junction, exit])
+		car.turning = true
+		car.waited = 11 if car == first else 9
+		stream.cars.append(car)
+	var walker := Walker.new()
+	lights.crossing_now.append(walker)
+	stream._admit_queues(0)
+	_check(not stream.reservations.has(lights.junction), "both turns wait for the crossing")
+	lights.crossing_now.clear()
+	walker.free()
+	stream._admit_queues(0)
+	_check(stream.reservations.get(lights.junction) == first, "older turn enters after clearance")
+	first.distance = 2
+	lights.advance(1.5, true, stream.cars)
+	lights.advance(Lights.DISCHARGE_TIME, true, stream.cars)
+	_check(lights.aspect(false) == Lights.GREEN and not lights.walk(false),
+			"hold green without reopening WALK for the second turn")
+	stream._release(first)
+	first.approach = lights.junction
+	first.junction = exit
+	first.next_lane = PackedVector2Array([exit, Vector2(-946.8, -386.4)])
+	stream._admit_queues(0)
+	_check(not stream.reservations.has(lights.junction), "second turn still needs a clear exit")
+	first.distance = 14
+	lights.advance(2, false, stream.cars)
+	stream._admit_queues(0)
+	_check(stream.reservations.get(lights.junction) == second, "opposing turn enters on the same green")
+	second.distance = 0.1
+	lights.advance(0.02, true, stream.cars)
+	_check(lights.phase == Lights.SIDE_WARN and lights.remaining == 3, "unused time returns to full amber")
+	stream.reservations.clear()
+	stream.cars.clear()
+	first.free()
+	second.free()
 
 
 func _test_blocked_turn(stream: Stream) -> void:

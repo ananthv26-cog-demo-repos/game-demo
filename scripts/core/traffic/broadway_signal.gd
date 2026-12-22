@@ -53,7 +53,7 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		remaining = 0
 	if remaining <= 0:
 		if not extended and phase in [BROADWAY_GO, SIDE_GO] and _needs_extension(cars):
-			remaining += DISCHARGE_TIME
+			remaining += _discharge_time(cars)
 			extended = true
 			return
 		if phase in [CLEAR, ALL_RED] and (occupied or not crossing_now.is_empty()):
@@ -72,6 +72,21 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		var parallel := walk_enabled and road == int(phase >= SIDE_GO)
 		var blink := parallel and fmod(remaining, 1.0) < 0.45
 		hardware.display(road + 2, 4 if walk(road == 0) else -1 if blink else 3)
+
+
+func _discharge_time(cars: Array) -> float:
+	# After a long crossing the first turn can still be in the box when
+	# green expires. Give both approaches one slot each, never a rolling reset.
+	if junction == COLUMBUS:
+		var approach := Vector2.INF
+		for car in cars:
+			if car.junction != junction or not car.turning or aspect(car.on_broadway) != GREEN \
+					or car.waited <= 4 or car.yield_at - car.distance > 0.2:
+				continue
+			if approach != Vector2.INF and approach != car.approach:
+				return 2 * DISCHARGE_TIME
+			approach = car.approach
+	return DISCHARGE_TIME
 
 
 func _needs_extension(cars: Array) -> bool:
