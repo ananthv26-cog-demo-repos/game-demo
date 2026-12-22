@@ -244,10 +244,20 @@ func _select_target(reach: float) -> CharacterBody3D:
 		if not _eligible(npc):
 			continue
 		var distance := _player.global_position.distance_squared_to(npc.global_position)
-		if distance < nearest and _in_reach(_player, npc, reach, false):
+		if distance < nearest and _in_reach(_player, npc, reach, false) and _can_approach(npc):
 			target = npc
 			nearest = distance
 	return target
+
+
+func _can_approach(npc: CharacterBody3D) -> bool:
+	# A stool can block the step even if the fist would pass above it.
+	var offset := npc.global_position - _player.global_position
+	if offset.length_squared() <= REACH * REACH:
+		return true
+	var motion := offset.limit_length(offset.length() - REACH)
+	var hit := KinematicCollision3D.new()
+	return not _player.test_move(_player.global_transform, motion, hit) or hit.get_angle() <= _player.floor_max_angle
 
 
 func _connects(attacker: CharacterBody3D, target: CharacterBody3D) -> bool:

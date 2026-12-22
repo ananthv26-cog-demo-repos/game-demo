@@ -282,8 +282,20 @@ func _check_click_assist() -> void:
 		walker.position += walker.velocity / 60.0
 		await physics_frame
 	_check(struck.back() == walker, "a normal walking pace does not outrun the approach")
-	combat.free()
 	walker.free()
+	await _frames(16)
+	player.global_transform = Transform3D.IDENTITY
+	var stool := _box(Vector3(0, 0.35, 0.65), Vector3(0.45, 0.7, 0.45))
+	var blocked := _actor(Vector3(0, 0, 1.45), &"npc")
+	var clear := _actor(Vector3(1.7, 0, 0), &"npc")
+	await physics_frame
+	_click()
+	await _frames(15)
+	_check(struck.back() == clear, "a nearer person behind a stool does not displace a reachable target")
+	combat.free()
+	clear.free()
+	blocked.free()
+	stool.free()
 	npc.free()
 	player.free()
 	floor_body.free()
