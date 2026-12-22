@@ -7,6 +7,7 @@ const Driver := preload("res://scripts/core/traffic/street_driver.gd")
 const JUNCTION := Vector2(-2246.34, 655.62)
 const BEFORE := Vector2(-2254.97, 603.97)
 const AFTER := Vector2(-2237.52, 708.42)
+const WEST := Vector2(-2390.75, 679.75)
 const STOP := Vector2(-2250.65, 637.26)
 const CHISPA := preload("res://scenes/world/activities/chispa.tres")
 const TRAFFIC_SEED := 2143
@@ -32,6 +33,11 @@ func _run() -> void:
 	traffic.rng.seed = TRAFFIC_SEED
 	_check(traffic.exits[BEFORE].has(PackedVector2Array([BEFORE, JUNCTION]))
 			and traffic.exits[JUNCTION].has(PackedVector2Array([JUNCTION, AFTER])), "connected southbound lanes")
+	# Start two competing approaches at the line before the southbound lead arrives.
+	# Let the live stream handle reservations, departures and the rest of the fleet.
+	_approach(traffic, WEST, 0)
+	_approach(traffic, AFTER, 0)
+	_approach(traffic, BEFORE, 14)
 	var car := preload("res://scenes/vehicles/hover_car.tscn").instantiate()
 	car.owned = true
 	car.position = Vector3(start.x, city.ground_height(start) + 0.06, start.y)
@@ -69,6 +75,20 @@ func _run() -> void:
 	quit(int(failed))
 
 
+func _approach(traffic, origin: Vector2, gap: float) -> void:
+	var lane := PackedVector2Array([origin, JUNCTION])
+	_check(traffic.exits[origin].has(lane), "connected queue approach")
+	var driver := Driver.new()
+	traffic._route(driver, lane, 0)
+	driver.distance = driver.yield_at - gap
+	driver.cruise = 8.0
+	driver.speed = 0.0 if gap == 0 else driver.cruise
+	driver.setup(1, Driver.PAINT[0])
+	traffic.add_child(driver)
+	driver.place(traffic.world)
+	traffic.cars.append(driver)
+
+
 func _drive(car, traffic, foot, start: Vector2, south: Vector2, impact: bool) -> void:
 	var pilot := Pilot.new(car)
 	var previous: Vector3 = car.position
@@ -88,7 +108,8 @@ func _drive(car, traffic, foot, start: Vector2, south: Vector2, impact: bool) ->
 			for other: Driver in traffic.cars:
 				if other.junction == JUNCTION and other.xz().distance_to(STOP) < 6 and other.speed < 0.1:
 					lead = other
-					_check(traffic.reservations.get(JUNCTION) != lead, "lead yields to another driver")
+					_check(traffic.reservations.has(JUNCTION) and traffic.reservations[JUNCTION] != lead,
+							"lead yields to another driver")
 					print("QUEUE tick=", tick, " id=", lead.get_instance_id(), " at=", lead.xz(),
 							" reservation=", traffic.reservations.get(JUNCTION), " pedestrians=", foot.get_child_count())
 					break
