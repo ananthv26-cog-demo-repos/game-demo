@@ -199,7 +199,7 @@ func _stream_async(p: Vector2, zone_name: String, baker: Callable, installer: Ca
 
 
 func _tree(parent: Node3D, point: Vector2, yaw := 0.0, size := 1.0, index := 0) -> MeshInstance3D:
-	var prop := trees.create(TREE_PROFILES[posmod(index, TREE_PROFILES.size())])
+	var prop := trees.create(TREE_PROFILES[posmod(index, TREE_PROFILES.size())], true)
 	prop.position = streets.at(point)
 	prop.rotation.y = yaw
 	prop.scale = Vector3.ONE * size
@@ -252,7 +252,7 @@ func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> v
 	buf[idx + 15] = c.a
 
 
-func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int, mat: Material) -> MultiMeshInstance3D:
+func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int, mat: Material, cast_shadow := true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -264,6 +264,8 @@ func _install_mm(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, count: int
 	inst.multimesh = mm
 	inst.material_override = mat
 	inst.visibility_range_end = 150.0
+	if not cast_shadow:
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
 	return inst
 
@@ -336,6 +338,7 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 			_light(parent, streets.at(p - EAST * 6, 3.6), "ffca84")
 		_tree(parent, TOP + EAST * 9 + NORTH * side * 10, side, 2.42, 0 if side < 0 else 1)
 	streets.planting_install(parent, data["flower_beds"])
+	frontages.begin_house_batch(parent)
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
@@ -346,11 +349,12 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 			elif i % 4 == 0:
 				_model(parent, LAMP, tree, YAW)
 				_light(parent, streets.at(tree, 3.7), "ffce8f")
+	frontages.end_house_batch()
 	_install_mm(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat)
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 7
 	sphere.rings = 3
-	_install_mm(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat)
+	_install_mm(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat, false)
 
 
 func _bake_hyde(out: Dictionary) -> void:
