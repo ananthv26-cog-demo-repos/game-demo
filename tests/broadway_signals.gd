@@ -119,8 +119,13 @@ func _test_turn_priority(lights: Lights) -> void:
 	driver.waited = 10
 	lights.advance(lights.remaining, false, [driver])
 	_check(lights.aspect(true) == Lights.GREEN and not lights.walk(true), "extend for held queue")
-	lights.advance(3, false, [driver])
+	lights.advance(Lights.DISCHARGE_TIME, false, [driver])
 	_check(lights.aspect(true) == Lights.AMBER, "only one extension")
+	lights.phase = Lights.SIDE_GO
+	lights.turn_time = 6.5
+	lights.remaining = 3.5
+	lights.advance(0.02, false, [driver])
+	_check(lights.phase == Lights.SIDE_WARN and lights.remaining == 3, "empty road gives back unused green, not amber")
 	driver.free()
 
 

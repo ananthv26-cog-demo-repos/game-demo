@@ -8,6 +8,7 @@ enum { BROADWAY_GO, BROADWAY_WARN, CLEAR, SIDE_GO, SIDE_WARN, ALL_RED }
 # Parallel crossings: 4 s to step off, then 16 s to finish (16.72 m at
 # 1.12 m/s), including amber and all-red. Never release into a late walker.
 const WALK_TIME := 4.0
+const DISCHARGE_TIME := 4.0
 const SECONDS := [16, 3, 1, 16, 3, 1]
 
 var junction: Vector2
@@ -50,21 +51,21 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		leading_turn = false
 		walk_enabled = true
 	remaining -= delta
-	if turn_time > 0:
-		if not crossing_now.is_empty():
-			turn_time = 0
-		elif not walk(true) and not walk(false):
-			# Nobody stepped off. Count the turn towards the normal green.
+	if turn_time > 0 and not turns_blocked():
+		# Count the turn towards normal green once WALK and the crossing
+		# are clear. Don't cut off a driver waiting for the last walker.
+		if remaining > turn_time or (not occupied and not _approaching(cars)):
 			remaining = maxf(0, remaining - turn_time)
-			turn_time = 0
+		turn_time = 0
 	if remaining <= 0:
 		if not extended and phase in [BROADWAY_GO, SIDE_GO] and _needs_extension(cars):
-			remaining += 3.0
+			remaining += DISCHARGE_TIME
 			extended = true
 			return
 		if phase in [CLEAR, ALL_RED] and (occupied or not crossing_now.is_empty()):
 			remaining = 0
 			return
+		turn_time = 0
 		phase = (phase + 1) % SECONDS.size()
 		remaining += SECONDS[phase]
 		if phase in [BROADWAY_GO, SIDE_GO]:
@@ -79,6 +80,14 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		var parallel := walk_enabled and road == int(phase >= SIDE_GO)
 		var blink := parallel and fmod(remaining, 1.0) < 0.45
 		hardware.display(road + 2, 4 if walk(road == 0) else -1 if blink else 3)
+
+
+func _approaching(cars: Array) -> bool:
+	for car in cars:
+		if car.junction == junction and aspect(car.on_broadway) == GREEN \
+				and car.yield_at - car.distance < 12:
+			return true
+	return false
 
 
 func _needs_extension(cars: Array) -> bool:
