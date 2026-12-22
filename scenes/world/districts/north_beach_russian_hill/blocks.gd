@@ -41,10 +41,12 @@ func reserved(p: Vector2) -> bool:
 		or p.distance_to(COIT) < 23)
 
 
-func build(records: Array[Dictionary]) -> Array:
+## Distant shells keep each building's place, height and paint but skip bays and street fronts.
+func build(records: Array[Dictionary], distant := false) -> Array:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	frontages = []
+	var built := false
 	for record in records:
 		var ring: PackedVector2Array = record.rings[0].duplicate()
 		if ring.size() < 4:
@@ -89,12 +91,20 @@ func build(records: Array[Dictionary]) -> Array:
 			ring.reverse()
 		var paint := Color(PAINTS[(seed_value / 7) % PAINTS.size()]).srgb_to_linear()
 		mesh.set_color(paint)
+		if distant:
+			# Reach the coarse ridge, which sits below the surveyed ground.
+			_extrude(mesh, ring, grades.y + 0.12, grades.x - 8.0, floors * 3.4, style, false)
+			built = true
+			continue
 		_extrude(mesh, ring, grades.y + 0.12, grades.x - 1.0, floors * 3.4, style)
 		var lot := Faces.Lot.new(ring, bounds, grades.y + 0.12 + floors * 3.4, paint, seed_value)
 		if style != Style.SHOPHOUSE:
 			lot.shell_upper = grades.y + 0.12 + 3.4
 		frontages.append(lot)
-	return mesh.commit_to_arrays() if not frontages.is_empty() else []
+		built = true
+	if distant and built:
+		mesh.index()
+	return mesh.commit_to_arrays() if built else []
 
 
 func _wall_grades(ring: PackedVector2Array, center: float) -> Vector2:
@@ -143,14 +153,14 @@ func add_collision(body: StaticBody3D, faces: PackedVector3Array) -> void:
 	body.add_child(collider)
 
 
-func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, bottom: float, height: float, style: Style) -> void:
+func _extrude(mesh: SurfaceTool, ring: PackedVector2Array, base: float, bottom: float, height: float, style: Style, bays := true) -> void:
 	for i in ring.size():
 		var a := ring[i - 1]
 		var b := ring[i]
 		var length := a.distance_to(b)
 		if length < 0.01:
 			continue
-		if style in [Style.CLAPBOARD, Style.ITALIANATE] and length > 5.8 and length < 19 and _faces_road(a, b):
+		if bays and style in [Style.CLAPBOARD, Style.ITALIANATE] and length > 5.8 and length < 19 and _faces_road(a, b):
 			_wall(mesh, a, b, base, bottom, 3.4, style)
 			var count := 2 if length > 10 else 1
 			for bay in count:

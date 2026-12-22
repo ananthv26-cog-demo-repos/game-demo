@@ -45,9 +45,44 @@ func _run() -> void:
 		for i in 5:
 			await process_frame
 		_check(not is_instance_valid(district), "release in SoMa")
+		await _test_horizon()
 	world.free()
 	print("North Beach: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
+
+
+## QA drove east through here and saw the hill, then its buildings, appear at once.
+func _test_horizon() -> void:
+	const NEAR := Vector2i(-10, -4)
+	var horizon := world.horizon
+	while not horizon.is_built():
+		await process_frame
+	_check(horizon.has_node("Ridge"), "hill on the horizon with the district unloaded")
+	_check(horizon.is_shown(NEAR), "released blocks hand back to the skyline")
+	var blocks := Blocks.new(Streets.new(world.data))
+	var records := world.data.footprints_in_cell(NEAR)
+	var near := _bounds(blocks.build(records))
+	var far := _bounds(blocks.build(records, true))
+	_check(is_equal_approx(near.end.y, far.end.y), "roofline keeps its height when blocks stream in")
+	var surface: PackedVector3Array = horizon.get_node("Ridge").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var exposed := 0
+	for vertex in surface:
+		exposed += int(vertex.y > world.ground_height(Vector2(vertex.x, vertex.z)))
+	_check(exposed == 0, "ridge stays under the streamed terrain")
+	world.focus = Streets.TOP
+	for i in 600:
+		await process_frame
+		if not horizon.is_shown(NEAR):
+			break
+	_check(not horizon.is_shown(NEAR), "streamed blocks replace their skyline")
+
+
+func _bounds(arrays: Array) -> AABB:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bounds := AABB(vertices[0], Vector3.ZERO)
+	for vertex in vertices:
+		bounds = bounds.expand(vertex)
+	return bounds
 
 
 func _test_foundation() -> void:
