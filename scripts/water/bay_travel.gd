@@ -149,6 +149,9 @@ func _clear(feet: Vector3) -> bool:
 
 
 func _leave(feet: Vector3) -> void:
+	if feet.y < active.global_position.y and is_instance_valid(previous_camera) \
+			and previous_camera.has_method("follow_from_launch"):
+		previous_camera.follow_from_launch($Chase, active.global_rotation.y)
 	active.speed = 0
 	active.helm = 0
 	active = null

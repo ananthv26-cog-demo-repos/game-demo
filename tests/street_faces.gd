@@ -18,6 +18,10 @@ func _initialize() -> void:
 		_check_faces(north.frontages, true)
 		_check_shop_layer(north.frontages)
 		_check_tile(north, block)
+	_check_businesses(north, Vector2i(-10, -2))
+	_check_businesses(north, Vector2i(-5, -2))
+	_check_dense_block()
+	_check_seam()
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
 	_check_faces(mission.frontages, false)
@@ -62,8 +66,8 @@ func _check_tile(north: North, block: Array) -> void:
 	world.free()
 
 
-func _bake(lots: Array, north: bool) -> Array:
-	var faces := Faces.new()
+func _bake(lots: Array, north: bool, center := Vector2.INF) -> Array:
+	var faces := Faces.new(center)
 	for lot in lots:
 		faces.add_lot(data, lot, north)
 	return faces.bake()
@@ -80,6 +84,71 @@ func _check_shop_layer(lots: Array) -> void:
 		kinds[roundi(c.a * 255)] = true
 	_check(kinds.has(Faces.GLASS_DOOR), "shop doors below modeled upper stories")
 	_check(not kinds.has(Faces.BAY) and not kinds.has(Faces.FLAT), "no overlapping upper facades")
+
+
+func _check_dense_block() -> void:
+	var faces := Faces.new()
+	# All names occupied: the preferred shop is next door, another is 13 m away.
+	for i in 16:
+		faces._origin = Vector3(0, 0, 6.0 + 7.0 * i / 15.0)
+		faces._business(2.0, i, true)
+	faces._origin = Vector3.ZERO
+	_check(faces._business(2.0, 0, true) == 15, "reuse the most distant name on a full block")
+
+
+func _check_seam() -> void:
+	var west := Faces.new(Vector2(-128, 128))
+	var east := Faces.new(Vector2(128, 128))
+	west._origin = Vector3(-3, 0, 128)
+	east._origin = Vector3(3, 0, 128)
+	for i in 8:
+		_check(west._business(6, 8, true) != east._business(6, 8, true), "separate names across tiles")
+
+
+func _check_businesses(north: North, cell: Vector2i) -> void:
+	north.build(data.footprints_in_cell(cell))
+	var arrays := _bake(north.frontages, true, (Vector2(cell) + Vector2.ONE * 0.5) * City.CELL)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var rooms: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]
+	var names := {}
+	var last_room := -1
+	var barber := false
+	var pole := false
+	var pair := {}
+	var jamb := false
+	for i in range(0, vertices.size(), 4):
+		var kind := roundi(colors[i].a * 255)
+		var slot := rooms[4 * i + 3] - 1
+		var center := (vertices[i] + vertices[i + 2]) * 0.5
+		var p := Vector2(center.x, center.z)
+		if kind == Faces.PLASTER and p.distance_to(Vector2(-1092.67, -387.58)) < 0.04:
+			jamb = true
+		if kind in [Faces.WOOD, Faces.GLASS_DOOR, Faces.DISPLAY]:
+			_check(slot >= 0 and slot < 16, "commercial room behind ground-floor glass")
+			if kind == Faces.DISPLAY and p.distance_to(Vector2(-2404.53, -343.43)) < 0.5:
+				barber = slot == Faces.BARBER
+			last_room = slot
+			continue
+		_check(slot == -1, "room metadata confined to glazing")
+		if kind == Faces.POLE and p.distance_to(Vector2(-2404.53, -343.43)) < 2.0:
+			pole = true
+		if kind < Faces.LETTERS:
+			continue
+		var sign := kind - Faces.LETTERS
+		_check(sign == last_room, "fascia matches its glass")
+		if p.distance_to(Vector2(-1092.36, -387.58)) < 1.5:
+			pair[sign] = true
+		if not names.has(sign):
+			names[sign] = []
+		for other: Vector2 in names[sign]:
+			_check(p.distance_to(other) > 10.0, "no adjacent duplicate fascias")
+		names[sign].append(p)
+	if cell.x == -10:
+		_check(barber and pole, "Polk and Green barber station and pole")
+	else:
+		_check(pair.size() == 2, "two distinct names on Columbus and Broadway")
+		_check(jamb, "no squeezed shell window between the Columbus shops")
 
 
 func _check_faces(lots: Array, north: bool) -> void:
@@ -104,6 +173,12 @@ func _check_faces(lots: Array, north: bool) -> void:
 			_check((kind < Faces.LETTERS + 16) == north, "local signs only")
 			signs += 1
 	_check(signs > 3, "varied businesses")
+	if not north:
+		var rooms: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]
+		for i in range(3, rooms.size(), 4):
+			if rooms[i] != 0:
+				_check(false, "Mission retains its own interiors")
+				break
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	for i in range(0, vertices.size(), 4):

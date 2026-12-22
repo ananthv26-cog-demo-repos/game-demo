@@ -34,8 +34,49 @@ first matching polygon wins. These are gameplay regions, not official boundaries
 Roots preload within 640 m and release beyond 900 m. Keep roots light; put
 expensive detail in distance-managed children. Save persistent state outside
 the district; subscribe to `district_loaded(id, node)` and `district_unloading(id, node)`.
-Avoid duplicating shared terrain. Detailed curbs, façades, roads, bridge decks,
-interiors and stalls belong to district scenes, not the base mask.
+Avoid duplicating shared terrain or painting over the streamed street markings.
+Façades, bridge decks, interiors and stalls belong to district scenes.
+
+### Street profiles
+
+After a DataSF city bake, run `uv run tools/bake_markings.py <cache-dir>` with the
+same survey vintage. Use a fresh directory to fetch current DataSF inputs.
+The OSM build keeps its own coverage mask. The shared ground shader paints
+straight blocks and reviewed surface corridors, not extra meshes or colliders.
+Short blocks, unreviewed curves, Market and The Embarcadero retain the mask.
+The corridor groups in `bake_markings.py` pair surveyed carriageways by CNN
+so a tunnel or ramp sharing a junction cannot become a second paint pass.
+Missing members or incompatible geometry leave the group masked.
+Keep the endpoint pairs in `street_stream.gd`'s `SHAPED_BLOCKS` in sync
+with those groups: traffic must clear the crosswalk along the shared block
+axis, not just along the last segment of a splayed carriageway.
+
+Each 256 m tile stores a 64 × 64 grid of 1-based block indices. A square
+holds four indices inline or a negative texel offset and count into a packed
+list after the profiles. Each profile uses two RGBA float texels:
+start XZ and unit direction; length,
+half-width (negative for one-way), start/end crossing (0 none, 1 parallel,
+2 continental, −1 preserve the base mask). Mask-only profiles prevent
+side-street curbs from extending across excluded roads.
+For shaped blocks the end crossing stores `4 * knot_texel + style`.
+The extra texels before the overflow list hold longitudinal station, lateral
+centre offset and added half-width in metres, with the count in the first
+texel's alpha. The second alpha stores the maximum lateral survey offset
+so the old asphalt mask cannot bleed through behind a flared curb.
+Interpolate from zero offset and widening at 6.5 m to the
+survey stations and back to zero 6.5 m before the far junction. Use the
+same chord frame on every tile, including for stripe spacing.
+Only confirmed continental intersections get zebra paint.
+Other junctions use parallel lines as a gameplay convention, not a signage survey.
+
+The curb is a flush material transition on the Jolt triangles. Mid-block
+perpendicular curb spans on Columbus (CNN 4300000), Mission (9115000) and 16th
+(725000) measure 18.28, 16.00 and 15.24 m. The simulation compresses those
+multi-lane roads to one through lane each way: centres at ±1.85 m, parking
+stripe at 3.36 m, parked cars near 4.45 m, arterial curb at 6.05 m. Local
+parking streets use 5.85 m (Mason 8830000 measures 11.78 m across).
+Divided blocks keep the outer parking strips and add a through lane on
+each side, with any remaining space striped as a median.
 
 ```gdscript
 var world = get_tree().get_first_node_in_group(&"sf_world")
@@ -63,8 +104,10 @@ update them; the atlas POI follows the same Saturday [08:00,12:00) rule.
 
 For clock-driven lighting, give SFWorld siblings named `Environment` (a
 `WorldEnvironment` using `sf_cyberpunk_environment.tres`) and `Sun` (a
-`DirectionalLight3D`). The sky, reflections and fog fade from rainy dusk to
-night at 18:00–20:00 and back at 05:00–07:00 without changing exposure.
+`DirectionalLight3D`). The sky, reflections, sun and fog ease from night to
+dawn at 05:00–07:00, then to full daylight by 09:00. The sun drops west from
+16:30 to golden hour at 18:00. The warm horizon fades into blue hour by
+19:30 and night by 20:00 without changing exposure or wetting the roads.
 Applying an explicit environment preset overrides the clock for that sky;
 district fixtures still follow city time.
 

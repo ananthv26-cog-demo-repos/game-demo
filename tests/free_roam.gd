@@ -22,8 +22,26 @@ func _run() -> void:
 		push_error("No player in the default scene")
 		quit(1)
 		return
-	while not player.controls_enabled:
-		await process_frame
+	var districts := game.world.get_node("Districts") as Node
+	districts.process_mode = Node.PROCESS_MODE_DISABLED
+	await _ticks(12)
+	_tap("toggle_minimap")
+	_check(not paused and not player.controls_enabled and game.get_node("Arrival").visible,
+			"no map or control before the plaza streams")
+	districts.process_mode = Node.PROCESS_MODE_INHERIT
+	for tick in 1800:
+		if player.controls_enabled:
+			break
+		await physics_frame
+	if not _check(player.controls_enabled, "spawn becomes controllable"):
+		quit(1)
+		return
+	var plaza := districts.get_node("golden_gate_marina/Presidio")
+	var hit := KinematicCollision3D.new()
+	_check(player.test_move(player.global_transform, Vector3.DOWN * 0.25, hit)
+			and hit.get_collider() == plaza, "plaza floor at control handoff")
+	for door in ["Bar", "Shop", "Office"]:
+		_check(plaza.get_node(door).is_in_group(&"enterable_interior"), door + " available at spawn")
 	await _ticks(90)
 	_check(player.is_on_floor() and player.camera.current and game.get_node("StreetDirector").mission == null,
 			"on foot without a mission")
@@ -39,6 +57,11 @@ func _run() -> void:
 		await _drive()
 	if not failed:
 		await _bay()
+	if not failed:
+		_check_lighting()
+		_check_parking("Marina", Vector2(-4488.77, -1180.31), Vector2(-4342.2, -1204.78))
+		_check_parking("UnionStreet", Vector2(-1275.72, -653.72), Vector2(-1365.14, -638.78))
+		_check_parking("Mission", Vector2(-2088.45, 3271.94), Vector2(-2173.89, 3278.97))
 	paused = false
 	game.queue_free()
 	await process_frame
@@ -47,6 +70,51 @@ func _run() -> void:
 		DirAccess.remove_absolute(economy.save_path)
 	print("Free roam: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _check_parking(id: String, start: Vector2, end: Vector2) -> void:
+	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
+	var stream: Traffic = game.get_node("SFWorld/StreetTraffic")
+	var car := game.get_node(id) as RigidBody3D
+	var spot := Vector2(car.position.x, car.position.z)
+	var direction := start.direction_to(end)
+	var along := direction.dot(spot - start)
+	# Allow a half-car beyond the 16 m red curbs at both ends.
+	_check(along >= 19 and start.distance_to(end) - along >= 19, id + " outside red curbs")
+	_check(direction.dot(-Vector2(car.basis.z.x, car.basis.z.z)) > 0.999, id + " faces traffic flow")
+	for lane: PackedVector2Array in stream.exits[start]:
+		if lane[-1] != end:
+			continue
+		var driver := Traffic.Driver.new()
+		stream._route(driver, lane, 0)
+		var clearance := direction.cross(spot - driver.path.get_closest_point(spot))
+		driver.free()
+		# Both coupes need 2.1 m combined half-width, plus a passing gap.
+		_check(clearance > 2.6 and clearance < 3.0, id + " beside the right lane")
+		return
+	_check(false, id + " traffic lane present")
+
+
+func _check_lighting() -> void:
+	var clock := game.get_node("SFWorld/Clock")
+	var sun := game.get_node("Sun") as DirectionalLight3D
+	var lighting := game.get_node("Environment") as WorldEnvironment
+	var env := lighting.environment
+	clock.set_time(4, 18 * 60)
+	var dusk := sun.light_energy
+	clock.set_time(4, 19 * 60)
+	var twilight := sun.light_energy
+	clock.set_time(4, 22 * 60)
+	var night := sun.light_energy
+	_check(dusk > twilight and twilight > night, "city clock dims the sun after plaza loading")
+	clock.set_time(5, 9 * 60)
+	_check(sun.light_energy > night and lighting.environment == env, "daylight returns in place")
+	var lab := root.get_node("TuningLab")
+	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism"}}), "select golden preset")
+	var golden := sun.light_energy
+	clock.set_time(5, 22 * 60)
+	_check(lighting.environment != env and golden > night and is_equal_approx(sun.light_energy, golden),
+			"explicit lookdev preset stays in control")
 
 
 func _bar() -> void:
@@ -173,7 +241,8 @@ func _walk(to: Vector2, tolerance := 0.32) -> void:
 	Input.action_press("move_forward")
 	var max_step := 0.0
 	var previous := player.global_position
-	for i in 1500:
+	var travel_ticks := ceili((delta.length() / 1.5 + 2.0) * Engine.physics_ticks_per_second)
+	for i in travel_ticks:
 		delta = to - Vector2(player.position.x, player.position.z)
 		if delta.length() <= tolerance:
 			break

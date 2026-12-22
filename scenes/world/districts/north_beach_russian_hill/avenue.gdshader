@@ -14,6 +14,9 @@ float stripe(float distance, float width) {
 }
 
 void vertex() {
+	if (brick) {
+		VERTEX.y += UV2.x;
+	}
 	height = VERTEX.y;
 }
 

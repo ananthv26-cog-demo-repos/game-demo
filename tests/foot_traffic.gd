@@ -42,7 +42,12 @@ func _run() -> void:
 	_check(traffic.get_child_count() <= traffic.LIMIT, "bounded population")
 	_check(crossing != null, "Polk crossing")
 	if crossing:
+		# Only the scripted vehicle should control when this lane is clear.
+		var street := city.get_node("StreetTraffic")
+		var mode := street.process_mode
+		street.process_mode = Node.PROCESS_MODE_DISABLED
 		await _crossing(city, traffic, crossing)
+		street.process_mode = mode
 	city.focus = HYDE
 	await _ticks(90)
 	_check(not is_instance_valid(crossing), "old district actors released")
@@ -50,7 +55,20 @@ func _run() -> void:
 	var portal := Node3D.new()
 	portal.add_to_group(&"enterable_interior")
 	portal.position = Vector3(HYDE.x, city.ground_height(HYDE), HYDE.y)
+	var walker: Walker = traffic.get_child(0)
+	var sidewalk := StaticBody3D.new()
+	var surface := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3, 0.2, 3)
+	surface.shape = box
+	sidewalk.add_child(surface)
+	sidewalk.position = walker.position + Vector3.UP * 0.45
+	traffic._refresh = 1.0
+	city.add_child(sidewalk)
 	city.add_child(portal)
+	await physics_frame
+	_check(walker.position.y >= sidewalk.position.y + 0.09, "walkers clear new pavement on the first tick")
+	sidewalk.free()
 	await _ticks(145)
 	var pair := traffic.get_children().filter(func(p): return p.portal != null)
 	_check(pair.size() == 2, "late portal receives a pair")
