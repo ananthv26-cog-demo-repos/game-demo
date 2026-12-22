@@ -20,6 +20,11 @@ not surveyed pedestrian rights of way or signal timings.
   [lidar reference](https://usgs-lidar-public.s3.amazonaws.com/CA_SanFrancisco_1_B23/ept.json)
   for the Ferry clock.
 
+`city/parking.sfdata` and the parking lanes in `city/cover.png` use the above
+street centerlines and SFMTA's [On-Street Parking Census](https://data.sf.gov/d/9ivs-nf5y)
+([ODC PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)). Counts from
+2008–2014 inform game density; positions and occupancy are synthetic.
+
 `city/sidewalks.sfdata` is a local placement layer derived from the same
 DataSF streets and footprints, not a survey of individual objects.
 Regenerate with `uv run tools/bake_sidewalks.py` after updating the city bake.

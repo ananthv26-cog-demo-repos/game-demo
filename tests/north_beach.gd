@@ -73,6 +73,7 @@ func _test_foundation() -> void:
 
 func _test_street(district: Node3D) -> void:
 	var path := Streets.new(world.data).crooked()
+	_test_terraces(district.get_node("_lombard"), path)
 	var length := path.get_baked_length()
 	_check(length > 166 and length < 230, "surveyed switchbacks, not the straight 147 m chord")
 	var tram := district.get_node("_hyde").find_children("*", "AnimatableBody3D", true, false)
@@ -108,6 +109,23 @@ func _test_hyde_junction(space: PhysicsDirectSpaceState3D) -> void:
 			var hit := space.intersect_ray(ray)
 			peak = maxf(peak, absf(hit.position.y - ground.y) if hit else INF)
 		_check(peak < 0.01, "Hyde follows terrain at %.2f m, max deviation %.3f m" % [offset, peak])
+	# Eastbound tires cross both the mouth and the inside edge of the first bend.
+	for track in range(-9, 7):
+		var north := track * 0.1
+		var last := 0.0
+		var step := 0.0
+		for i in range(250, 526):
+			var p := Streets.TOP + Streets.EAST * (i * 0.02) + Streets.HYDE * north
+			var ground := Vector3(p.x, world.ground_height(p), p.y)
+			var ray := PhysicsRayQueryParameters3D.create(ground + Vector3.UP, ground - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				step = INF
+				break
+			if i > 250:
+				step = maxf(step, absf(hit.position.y - last))
+			last = hit.position.y
+		_check(step < 0.01, "Lombard eastbound at %.2f m north, max step %.3f m" % [north, step])
 
 
 func _test_court(district: Node3D) -> void:
@@ -257,6 +275,30 @@ func _walk(walker: CharacterBody3D, direction: Vector3) -> void:
 		await physics_frame
 		walker.velocity = direction * 3.0 + Vector3.UP * (walker.velocity.y - 9.81 / 60)
 		walker.move_and_slide()
+
+
+func _test_terraces(zone: Node3D, path: Curve2D) -> void:
+	var rooms := zone.find_children("Rooms", "MeshInstance3D", true, false)
+	_check(rooms.size() == 2, "both Leavenworth corner homes have rooms")
+	for room: MeshInstance3D in rooms:
+		var downhill := Vector3(Streets.EAST.x, 0, Streets.EAST.y)
+		_check(room.global_basis.z.dot(downhill) > 0.99 and room.material_override is ShaderMaterial,
+			"corner windows face downhill")
+	var crowns := zone.find_children("Hydrangea*", "MultiMeshInstance3D", false, false)
+	var border := zone.find_children("Sage*", "MultiMeshInstance3D", false, false)
+	_check(not crowns.is_empty() and not border.is_empty(), "hydrangeas and low edging streamed")
+	var triangles := 0
+	var clear := true
+	for patch: MultiMeshInstance3D in crowns + border:
+		var batch := patch.multimesh
+		triangles += batch.mesh.get_faces().size() / 3 * batch.instance_count
+		for i in batch.instance_count:
+			var origin := batch.get_instance_transform(i).origin
+			var p := Vector2(origin.x, origin.z)
+			if path.get_closest_point(p).distance_to(p) < 3.71:
+				clear = false
+	_check(clear, "plant roots stay outside the switchbacks")
+	_check(triangles > 0 and triangles < 400000, "garden geometry budget: %d triangles" % triangles)
 
 
 func _test_elevations(district: Node3D) -> void:
