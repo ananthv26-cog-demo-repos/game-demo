@@ -26,7 +26,7 @@ static func material() -> ShaderMaterial:
 
 func build(data: CityData, lots: Array) -> void:
 	for lot in lots:
-		var outline: PackedVector2Array = lot.rings[0]
+		var outline := _street_level(lot.id, lot.rings[0])
 		if lot.id in SITES or data.district_at(outline[0]).get("id") != "soma_mission":
 			continue
 		var plan := PackedVector2Array()
@@ -55,6 +55,19 @@ func build(data: CityData, lots: Array) -> void:
 		extrude(plan, base - 1.5, top, color)
 		if vertices.size() > start:
 			frontages.append(Faces.Lot.new(plan, bounds, top, color, key))
+
+
+static func _street_level(id: String, outline: PackedVector2Array) -> PackedVector2Array:
+	# Four survey outlines project into both lanes of the Chispa approach.
+	# Cut out the marked 4 m half-road plus 2.25 m of pavement on each side.
+	if id not in ["201006.0001867", "201006.0018715", "201006.0147335", "201006.0145029"]:
+		return outline
+	const START := Vector2(-2243.64, 2411.68)
+	const END := Vector2(-2302.13, 2470.63)
+	var side := START.direction_to(END).orthogonal() * 6.25
+	var street := PackedVector2Array([START + side, END + side, END - side, START - side])
+	var parts := Geometry2D.clip_polygons(outline, street)
+	return parts[0] if parts.size() == 1 else outline
 
 
 func shell(mat: Material) -> StaticBody3D:
