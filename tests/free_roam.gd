@@ -22,8 +22,26 @@ func _run() -> void:
 		push_error("No player in the default scene")
 		quit(1)
 		return
-	while not player.controls_enabled:
-		await process_frame
+	var districts := game.world.get_node("Districts") as Node
+	districts.process_mode = Node.PROCESS_MODE_DISABLED
+	await _ticks(12)
+	_tap("toggle_minimap")
+	_check(not paused and not player.controls_enabled and game.get_node("Arrival").visible,
+			"no map or control before the plaza streams")
+	districts.process_mode = Node.PROCESS_MODE_INHERIT
+	for tick in 1800:
+		if player.controls_enabled:
+			break
+		await physics_frame
+	if not _check(player.controls_enabled, "spawn becomes controllable"):
+		quit(1)
+		return
+	var plaza := districts.get_node("golden_gate_marina/Presidio")
+	var hit := KinematicCollision3D.new()
+	_check(player.test_move(player.global_transform, Vector3.DOWN * 0.25, hit)
+			and hit.get_collider() == plaza, "plaza floor at control handoff")
+	for door in ["Bar", "Shop", "Office"]:
+		_check(plaza.get_node(door).is_in_group(&"enterable_interior"), door + " available at spawn")
 	await _ticks(90)
 	_check(player.is_on_floor() and player.camera.current and game.get_node("StreetDirector").mission == null,
 			"on foot without a mission")
