@@ -100,7 +100,8 @@ func _fillmore() -> void:
 	root.add_child(player)
 	player.camera.yaw = atan2(east.x, east.y)
 	Input.action_press("move_forward")
-	for i in 300:
+	# At 1.65 m/s the 12 m sidewalk walk takes just over seven seconds.
+	for i in 9 * Engine.physics_ticks_per_second:
 		await physics_frame
 	Input.action_release("move_forward")
 	var reached := Vector2(player.position.x, player.position.z)
