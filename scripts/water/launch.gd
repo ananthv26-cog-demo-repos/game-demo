@@ -69,6 +69,10 @@ func _process(delta: float) -> void:
 	wake.emitting = speed > 2.0
 
 
+func release_for_travel(feet: Vector3) -> void:
+	get_parent()._leave(feet)
+
+
 func pilot(delta: float) -> void:
 	var thrust := Input.get_axis("vehicle_brake", "vehicle_accelerate")
 	var top := BOOST if Input.is_action_pressed("vehicle_boost") else 16.0

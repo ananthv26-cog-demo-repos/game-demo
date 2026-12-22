@@ -4,8 +4,8 @@ const EV := preload("res://scenes/vehicles/hover_car.tscn")
 const SPAWN_SECTION := "res://scenes/world/districts/golden_gate_marina/presidio.tscn"
 # X, Z and heading in radians. Keep both door landings clear of street furniture.
 const PARKING := {
-	"WestBeach": Vector3(-6555, -1301, PI / 2),
-	"PresidioDrive": Vector3(-6521, -1237, 0.22),
+	"WestBeach": Vector3(-6555, -1301, -PI / 2),
+	"PresidioDrive": Vector3(-6505.2, -1285, 0),
 	"Marina": Vector3(-4463.78, -1176.34, -1.405),
 	"UnionStreet": Vector3(-1337.82, -647.90, 1.73634),
 	"Market": Vector3(-64, 73, -2.35),
@@ -32,6 +32,11 @@ func _ready() -> void:
 		Vector3(-6562, 1, -1300), Vector3(-6530, 1, -1300),
 		Vector3(-6528, 1, -1324), Vector3(-6570, 1, -1324),
 	]), 0, 2)
+	var drivers := world.get_node_or_null("StreetTraffic")
+	if drivers:
+		# Start traffic after the district's static collision is in place.
+		drivers.set_physics_process(false)
+		preload("res://scenes/world/crissy_drive.gd").install(world)
 	for id in PARKING:
 		var spot: Vector3 = PARKING[id]
 		var car := EV.instantiate() as RigidBody3D
@@ -39,6 +44,8 @@ func _ready() -> void:
 		car.position = Vector3(spot.x, world.ground_height(Vector2(spot.x, spot.y)) + 0.03, spot.y)
 		car.rotation.y = spot.z
 		add_child(car)
+		if id == "WestBeach":
+			car.add_child(preload("res://scenes/vehicles/motorist.gd").new(true, 0))
 		car.reset_physics_interpolation()
 		cars.append(car)
 	# Keep the section cached before the first draw. The coast streamer still owns its instance.
@@ -55,6 +62,8 @@ func _ready() -> void:
 				get_tree().reload_current_scene.call_deferred()
 				return
 	$SFWorld/DistrictMap/Atlas.set_process_input(true)
+	if drivers:
+		drivers.set_physics_process(true)
 	player.set_controls_enabled(true)
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

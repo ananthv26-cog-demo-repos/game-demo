@@ -161,8 +161,10 @@ func _blocks_road(ring: PackedVector2Array) -> bool:
 
 
 func _reserved(bounds: Rect2) -> bool:
-	# Leave the hand-built ridge, Marina flats and berths to their own scenes.
+	# Leave the Palace halls and rotunda, ridge, flats and berths to their own scenes.
 	var point := bounds.get_center()
+	if Rect2(-4830, -1050, 150, 280).has_point(point):
+		return true
 	var margin := bounds.size.length() * 0.5
 	var ridge := (point - City.BAY_WALK).rotated(Marina.GRID)
 	if Rect2(-87, -88, 144, 135).grow(margin).has_point(ridge):

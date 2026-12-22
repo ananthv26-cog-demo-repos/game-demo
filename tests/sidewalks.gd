@@ -70,5 +70,7 @@ func _run() -> void:
 					first = positions
 				else:
 					_check(positions == first, "same layout after return")
+	while not world._loading.is_empty():
+		await process_frame
 	world.free()
 	quit(int(failed))

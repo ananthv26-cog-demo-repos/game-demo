@@ -2,6 +2,7 @@ extends Camera3D
 
 const VIEWS := [Vector3(0, 2.36, 6.5), Vector3(0, 1.35, -1.25), Vector3(-4.6, 0.52, 1.75)]
 var view := 0
+var roof_height := 0.0
 var _heading: Basis
 @onready var car := get_parent() as RigidBody3D
 
@@ -19,6 +20,8 @@ func _physics_process(delta: float) -> void:
 		view = (view + 1) % VIEWS.size()
 	var back := Input.is_action_pressed("camera_look_back")
 	var offset: Vector3 = Vector3(0, 1.85, -6.6) if back else VIEWS[view]
+	if roof_height > 0.0 and (view != 2 or back):
+		offset.y = maxf(offset.y, roof_height + (0.2 if view == 1 and not back else 1.0))
 	var direction := -car.global_basis.z
 	var level := Basis.looking_at(direction, Vector3.UP) if absf(direction.y) < 0.98 else _heading
 	_heading = _heading.slerp(level, 1.0 - exp(-delta * 8.0)).orthonormalized()

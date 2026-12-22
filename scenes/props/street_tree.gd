@@ -1,26 +1,20 @@
 extends RefCounted
 
 const NURSERY := preload("res://assets/models/props/street_tree.glb")
-const LEAVES := preload("res://shaders/street_leaves.gdshader")
-const LEAF_SURFACE := 1
+const TreeMaterials := preload("tree_materials.gd")
+const LEAF_SURFACE := TreeMaterials.LEAF_SURFACE
 
 var _trees: Dictionary[StringName, Mesh] = {}
 var _shadow_proxies: Dictionary[StringName, ArrayMesh] = {}
-var _foliage := ShaderMaterial.new()
+var _materials: TreeMaterials
 
 
 func _init() -> void:
 	var nursery := NURSERY.instantiate()
 	for tree: MeshInstance3D in nursery.get_children():
 		_trees[tree.name] = tree.mesh
-		_shadow_proxies[tree.name] = _build_shadow_proxy(tree.mesh)
 	nursery.free()
-	var leaves := _trees.values()[0].surface_get_material(LEAF_SURFACE) as StandardMaterial3D
-	_foliage.shader = LEAVES
-	_foliage.set_shader_parameter("leaf_map", leaves.albedo_texture)
-	_foliage.set_shader_parameter("normal_map", leaves.normal_texture)
-	_foliage.set_shader_parameter("arm_map", leaves.roughness_texture)
-	_foliage.set_shader_parameter("metallic_factor", leaves.metallic)
+	_materials = TreeMaterials.new(_trees[&"Spreading"])
 
 
 func _build_shadow_proxy(source: Mesh) -> ArrayMesh:
@@ -57,18 +51,19 @@ func _build_shadow_proxy(source: Mesh) -> ArrayMesh:
 func create(profile: StringName, distant_shadow_proxy := false) -> MeshInstance3D:
 	var tree := MeshInstance3D.new()
 	tree.mesh = _trees[profile]
-	tree.set_surface_override_material(LEAF_SURFACE, _foliage)
-	tree.extra_cull_margin = 0.1
+	_materials.apply(tree)
 	if distant_shadow_proxy:
 		tree.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var near_shadow := MeshInstance3D.new()
 		near_shadow.mesh = _trees[profile]
-		near_shadow.set_surface_override_material(LEAF_SURFACE, _foliage)
+		_materials.apply(near_shadow)
 		near_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		near_shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		near_shadow.visibility_range_end = 55.0
 		tree.add_child(near_shadow)
 		var far_shadow := MeshInstance3D.new()
+		if not _shadow_proxies.has(profile):
+			_shadow_proxies[profile] = _build_shadow_proxy(tree.mesh)
 		far_shadow.mesh = _shadow_proxies[profile]
 		far_shadow.custom_aabb = _trees[profile].get_aabb()
 		far_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

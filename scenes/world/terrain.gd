@@ -39,6 +39,7 @@ class TileGeometry extends RefCounted:
 
 
 class Tile extends StaticBody3D:
+	static var _turf := PackedByteArray()
 	var rows := 0
 	var geometry: TileGeometry
 	var surface: MeshInstance3D
@@ -47,6 +48,22 @@ class Tile extends StaticBody3D:
 		position = Vector3(cell.x * CELL, 0, cell.y * CELL)
 		collision_layer = 1
 		collision_mask = 0
+
+	func is_turf(point: Vector3) -> bool:
+		var pos := Vector2(point.x, point.z)
+		if not CityData.FRAME.has_point(pos) or pos.length_squared() < 350 * 350:
+			return false
+		for overlay in get_tree().get_nodes_in_group(&"terrain_cover"):
+			var cover: StringName = overlay.ground_cover_at(point)
+			if cover != &"":
+				return cover == &"grass"
+		if _turf.is_empty():
+			var file := FileAccess.open("res://assets/city/turf.sfdata", FileAccess.READ)
+			var size := file.get_32()
+			_turf = file.get_buffer(file.get_32()).decompress(size, FileAccess.COMPRESSION_DEFLATE)
+		var patch := Vector2i((pos - CityData.FRAME.position) / STEP)
+		var index := patch.x + patch.y * (CityData.SIDE - 1)
+		return (_turf[index >> 3] & (128 >> (index % 8))) != 0
 
 	func complete() -> bool:
 		return rows == SIDE - 1
@@ -67,6 +84,9 @@ var _job_geometry: TileGeometry
 
 
 func _ready() -> void:
+	if material is ShaderMaterial:
+		material.set_shader_parameter("market_axis", CityData.MARKET_SIXTH.normalized())
+		material.set_shader_parameter("market_junctions", CityData.market_junctions())
 	while _markings.get_position() < _markings.get_length():
 		var key := Vector2i(_markings.get_32(), _markings.get_32())
 		_offsets[key] = _markings.get_position()

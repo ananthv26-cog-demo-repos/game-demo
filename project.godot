@@ -70,6 +70,10 @@ enter_exit_vehicle={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":70)]
 }
+vehicle_flip={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
 vehicle_accelerate={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":87), Object(InputEventKey,"physical_keycode":4194320)]
@@ -150,3 +154,22 @@ pause={
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/use_taa=true
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+grass_steps={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+grass_axes={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+grass_tracks={
+"type": "sampler2D",
+"value": ""
+}
+grass_region={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

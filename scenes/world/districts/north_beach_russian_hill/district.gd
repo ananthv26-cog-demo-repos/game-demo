@@ -3,6 +3,7 @@ extends Node3D
 const World := preload("res://scenes/world/sf_world.gd")
 const Streets := preload("streets.gd")
 const Blocks := preload("blocks.gd")
+const Garden := preload("lombard_garden.gd")
 const Frontages := preload("frontages.gd")
 const Fitout := preload("res://scenes/interiors/fitout.gd")
 const CableCar := preload("cable_car.gd")
@@ -24,7 +25,6 @@ const SQUARE_SCENES := [
 	"res://assets/models/props/curbside_bike_dock.glb",
 ]
 const LEAF_TINTS := [Color("b1ebbb"), Color("cddd81"), Color("fcfcba"), Color("6baf76")]
-const FLOWER_TINTS := [Color("ac9aff"), Color("ff94c2"), Color("7db1ff"), Color("faf2ed")]
 const CELL := 256
 const YAW := 0.164
 const VENUE_COLORS := ["7fffea", "ff6184", "618eff"]
@@ -36,7 +36,6 @@ var frontages := Frontages.new()
 var _homes: Frontages
 var trees: StreetTrees
 var _shrub_leaves_mat: StandardMaterial3D
-var _shrub_petals_mat: StandardMaterial3D
 var tiles: Dictionary[Vector2i, Node3D] = {}
 var zones := {}
 var _zone_jobs := {}
@@ -80,12 +79,11 @@ func _init_shrub_materials() -> void:
 	var mat := sample.surface_get_material(StreetTrees.LEAF_SURFACE) as StandardMaterial3D
 	if mat:
 		var leaves := mat.duplicate() as StandardMaterial3D
+		# Each shrub quad needs one leaf, not all four atlas rows.
+		leaves.uv1_scale = Vector3(1.0, 0.25, 1.0)
 		leaves.vertex_color_use_as_albedo = true
 		leaves.emission_enabled = false
 		_shrub_leaves_mat = leaves
-	var kit := Fitout.new(self)
-	_shrub_petals_mat = kit._finish_material("concrete")
-	kit.finish()
 
 
 func is_streaming_idle() -> bool:
@@ -93,6 +91,7 @@ func is_streaming_idle() -> bool:
 
 
 func _process(_delta: float) -> void:
+	streets.set_wetness(World.Presets.road_wetness(get_world_3d().environment))
 	var installed_zone := false
 	if not _homes and world.focus.distance_to(TOP + EAST * 74) < 310.0:
 		_homes = frontages.fork()
@@ -328,55 +327,7 @@ func _bake_lombard(out: Dictionary) -> void:
 	out["brick_road"] = streets.road_arrays(path, true)
 	out["approach_road"] = streets.road_arrays(streets.line(Vector2(-2339.02, -792.79), TOP))
 	out["flower_beds"] = streets.flower_beds_arrays(path)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2084
-	var leaf_positions: Array[Vector2] = []
-	var leaf_palettes: Array[int] = []
-	var has_flower: Array[bool] = []
-	for side: int in [-1, 1]:
-		for i in 840:
-			var p := TOP + EAST * rng.randf_range(10, 136) + NORTH * side * rng.randf_range(0, 11.8)
-			if path.get_closest_point(p).distance_to(p) < 3.72:
-				continue
-			leaf_positions.append(p)
-			has_flower.append(i % 4 == 0)
-			leaf_palettes.append((i / 4) % 4)
-	var leaf_count := leaf_positions.size() * 42
-	var flower_shrubs := 0
-	for hf in has_flower:
-		if hf:
-			flower_shrubs += 1
-	var flower_count := flower_shrubs * 7 * 5
-	var leaves_buf := PackedFloat32Array()
-	leaves_buf.resize(leaf_count * 16)
-	var flowers_buf := PackedFloat32Array()
-	flowers_buf.resize(flower_count * 16)
-	var li := 0
-	var fi := 0
-	var leaf_scale := Basis.from_scale(Vector3(0.5, 0.27, 1.0))
-	var petal_scale := Basis.from_scale(Vector3(0.17, 0.11, 0.16))
-	for idx in leaf_positions.size():
-		var bush := streets.at(leaf_positions[idx], rng.randf_range(0.13, 0.38))
-		var with_flower := has_flower[idx]
-		var fcol: Color = FLOWER_TINTS[leaf_palettes[idx]]
-		for leaf in 42:
-			var angle := rng.randf() * TAU
-			var tilt := Vector3(rng.randf_range(-1.2, 1.2), angle, rng.randf_range(-1.3, 1.3))
-			var offset := Vector3(0, rng.randf_range(-0.05, 0.5), rng.randf_range(0.09, 0.65)).rotated(Vector3.UP, angle)
-			var rot := Basis.from_euler(tilt)
-			var pos := bush + offset
-			_write_mm(leaves_buf, li, Transform3D(rot * leaf_scale, pos), LEAF_TINTS[leaf % 4])
-			li += 16
-			if with_flower and leaf % 6 == 0:
-				var pbasis := rot * petal_scale
-				for petal in 5:
-					var petal_pos := Vector3(0.115, 0.42, 0).rotated(Vector3.UP, petal * 2.4)
-					_write_mm(flowers_buf, fi, Transform3D(pbasis, pos + petal_pos), fcol)
-					fi += 16
-	out["leaves_buf"] = leaves_buf
-	out["leaves_count"] = leaf_count
-	out["flowers_buf"] = flowers_buf
-	out["flowers_count"] = flower_count
+	out["garden"] = Garden.new().bake(streets, path)
 	var homes := []
 	for side: int in [-1, 1]:
 		for i in 14:
@@ -398,12 +349,12 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 			_later(parent, p, _lombard_lamp.bind(parent, p - EAST * 6, 3.6, "ffca84"))
 		var corner := TOP + EAST * 9 + NORTH * side * 10
 		_later(parent, corner, _tree.bind(parent, corner, side, 2.42, 0 if side < 0 else 1))
+	_later(parent, TOP + EAST * 74, _lombard_garden.bind(parent, data))
 	_later(parent, TOP, frontages.begin_house_batch.bind(parent))
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
-			_later(parent, p, frontages.house.bind(
-				parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true))
+			_later(parent, p, _lombard_house.bind(parent, p, side, i, data))
 			var tree := p - NORTH * side * 3.2
 			if i % 3 == 1:
 				_later(parent, tree, _tree.bind(parent, tree, i, 1.65, i + (0 if side < 0 else 2)))
@@ -411,12 +362,18 @@ func _install_lombard(parent: Node3D, data: Dictionary) -> void:
 				_later(parent, tree, _lombard_lamp.bind(parent, tree, 3.7, "ffce8f"))
 	# Queued with the district so a batch that was begun always ends.
 	_later(self, TOP, frontages.end_house_batch)
-	var middle := TOP + EAST * 74
-	_later(parent, middle, _install_mm.bind(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat))
-	var sphere := SphereMesh.new()
-	sphere.radial_segments = 7
-	sphere.rings = 3
-	_later(parent, middle, _install_mm.bind(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat, false))
+
+
+func _lombard_garden(parent: Node3D, data: Dictionary) -> void:
+	data["border"] = Garden.install(parent, data["garden"])
+
+
+func _lombard_house(parent: Node3D, p: Vector2, side: int, i: int, data: Dictionary) -> void:
+	var house := frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true)
+	if i == 13:
+		frontages.corner(house, side, data["border"])
+	elif (i * 3 + side) % 4 == 1:
+		frontages.clerestory(house, side)
 
 
 func _lombard_lamp(parent: Node3D, p: Vector2, height: float, color: String) -> void:
