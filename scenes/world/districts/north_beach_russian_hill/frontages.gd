@@ -88,14 +88,26 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	if _house_batch:
 		var xform := model.transform
 		var facade_xform := xform * facade.transform
+		var local_windows: ArrayMesh = null
 		for s in facade.mesh.get_surface_count():
 			var mat := facade.get_active_material(s)
+			if mat is ShaderMaterial:
+				if local_windows == null:
+					local_windows = ArrayMesh.new()
+				local_windows.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, facade.mesh.surface_get_arrays(s))
+				local_windows.surface_set_material(local_windows.get_surface_count() - 1, mat)
+				continue
 			if not _facade_batch_groups.has(mat):
 				var st := SurfaceTool.new()
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
 				_facade_batch_groups[mat] = st
 			_facade_batch_groups[mat].append_from(facade.mesh, s, facade_xform)
 		facade.visible = false
+		if local_windows != null:
+			var win_inst := MeshInstance3D.new()
+			win_inst.transform = facade.transform
+			win_inst.mesh = local_windows
+			model.add_child(win_inst)
 		var cellar := Fitout.new(model)
 		if home:
 			_stoop(cellar, style)
