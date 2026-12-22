@@ -93,6 +93,7 @@ func _process(_delta: float) -> void:
 			_square_requested = true
 			for path in SQUARE_SCENES:
 				ResourceLoader.load_threaded_request(path, "PackedScene")
+	_stream(TOP + EAST * 108 - NORTH * 56, _fog_court)
 	_stream(SQUARE, _square)
 	_stream(Blocks.COIT, _pioneer)
 	installed_zone = _stream_async(TOP, "_hyde", _bake_hyde, _install_hyde, 555.0, installed_zone)
@@ -230,6 +231,12 @@ func _light(parent: Node3D, pos: Vector3, color: String, radius := 8.0) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 83
 	parent.add_child(lamp)
+
+
+func _fog_court(parent: Node3D) -> void:
+	parent.position = Vector3(TOP.x, 0, TOP.y)
+	parent.rotation.y = EAST.angle() * -1
+	preload("fog_court.gd").new().build(parent, frontages)
 
 
 func _write_mm(buf: PackedFloat32Array, idx: int, t: Transform3D, c: Color) -> void:
