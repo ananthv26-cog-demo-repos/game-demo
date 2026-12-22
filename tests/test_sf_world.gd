@@ -385,22 +385,65 @@ func _test_lighting(lighting: WorldEnvironment, sun: DirectionalLight3D) -> void
 		return
 	var exposure := env.tonemap_exposure
 	var dusk := sun.light_energy
+	var dusk_fog := env.volumetric_fog_density
+	var fog_light := sun.light_volumetric_fog_energy
 	_check(is_zero_approx(sky.get_shader_parameter("night")), "starts at dusk")
 	world.clock.set_time(4, 19 * 60)
 	var halfway := sun.light_energy
 	_check(is_equal_approx(sky.get_shader_parameter("night"), 0.5), "halfway to night")
+	_check(is_zero_approx(sun.light_volumetric_fog_energy), "no moving shadow in fog during moon handoff")
 	world.clock.set_time(4, 22 * 60)
 	_check(is_equal_approx(sky.get_shader_parameter("night"), 1.0), "night sky at 22:00")
 	_check(dusk > halfway and halfway > sun.light_energy, "gradual moonlight")
+	_check(fog_light > 0.0 and is_equal_approx(sun.light_volumetric_fog_energy, fog_light),
+		"moonlight reaches the fog again after sunset")
 	_check(lighting.environment == env and env.tonemap_exposure == exposure, "fixed exposure, no resource churn")
 	world.clock.set_time(4, 1440)
 	_check(is_equal_approx(world.clock.night_fraction(), 1.0), "no midnight flash")
 	world.clock.set_time(5, 7 * 60)
+	var dawn := sun.light_energy
 	_check(is_zero_approx(sky.get_shader_parameter("night")), "morning restores sky")
-	World.Presets.apply(lighting, &"sf_golden_optimism", sun)
+	world.clock.set_time(5, 8 * 60)
+	var morning := sun.light_energy
+	for minute in [9 * 60, 12 * 60, 16 * 60 + 20]:
+		world.clock.set_time(5, minute)
+		_check(sun.light_energy > morning and morning > dawn, "daylight after dawn at minute %d" % minute)
+		_check(env.volumetric_fog_density < dusk_fog, "daytime fog lifts at minute %d" % minute)
+		_check(sky.get_shader_parameter("daylight") == 1.0, "day sky at minute %d" % minute)
+	var afternoon := sun.light_energy
+	var day_pitch := sun.rotation.x
+	world.clock.set_time(5, 17 * 60 + 15)
+	_check(afternoon > sun.light_energy and sun.light_energy > dusk, "gradual sunset before 18:00")
+	_check(day_pitch < sun.rotation.x and sky.get_shader_parameter("sunset") > 0.0, "sun drops as sky warms")
+	world.clock.set_time(5, 18 * 60)
+	_check(is_equal_approx(sun.light_energy, dusk) and is_equal_approx(env.volumetric_fog_density, dusk_fog),
+		"returns to the same sunset")
+	world.clock.set_time(5, 18 * 60 + 9)
+	_check(sun.rotation.x > -0.2 and sun.rotation.x < 0.0 and sun.light_color.r > sun.light_color.b
+		and sky.get_shader_parameter("sunset") > 0.9, "low warm sun and sky persist past 18:00")
+	_check(env.get_meta(World.Presets.ROAD_WETNESS) == 0.0, "sunset alone is dry")
+	world.clock.set_time(5, 19 * 60 + 30)
+	_check(is_zero_approx(sky.get_shader_parameter("sunset")) and sun.light_color.b > sun.light_color.r,
+		"blue hour follows sunset")
+	_check(lighting.environment == env and env.sky.sky_material == sky and env.tonemap_exposure == exposure,
+		"day cycle keeps sky and exposure")
+
+	current_scene = lighting
+	var lab := root.get_node("TuningLab")
+	for preset in [&"sf_coastal_fog", &"sf_midnight_neon", &"sf_dusk_rain"]:
+		_check(lab.apply_tuning({"environment": {"preset": String(preset)}}), "select " + preset)
+		world.clock.set_time(5, 9 * 60)
+		_check(lighting.environment.get_meta(World.Presets.ROAD_WETNESS) == float(preset == &"sf_dusk_rain"),
+			"only explicit rain wets the road: " + preset)
+		_check(is_equal_approx(sun.light_energy, World.Presets.SUNLIGHT[preset][1])
+			and is_equal_approx(lighting.environment.volumetric_fog_density,
+				World.Presets.PRESETS[preset].volumetric_fog_density), "clock respects " + preset)
+	_check(lab.apply_tuning({"environment": {"preset": "sf_golden_optimism", "fog_density": 0.0012}}),
+		"select golden sky with custom fog")
 	world.clock.set_time(5, 22 * 60)
-	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk,
-		"explicit preset takes priority over clock")
+	_check(lighting.environment.sky.sky_material is ProceduralSkyMaterial and sun.light_energy > dusk
+		and is_equal_approx(lighting.environment.volumetric_fog_density, 0.0012), "explicit golden override at night")
+	current_scene = null
 
 
 func _test_clock() -> void:
