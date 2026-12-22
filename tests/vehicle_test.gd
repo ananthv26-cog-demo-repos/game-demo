@@ -933,7 +933,7 @@ func _doors() -> void:
 	var bench := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 9.2)), Vector3(7, 0.5, 0.2))
 	var rail := _road(Transform3D(Basis.IDENTITY, Vector3(0, 0.25, 14.4)), Vector3(7, 0.5, 0.1))
 	await physics_frame
-	var landing: Vector3 = car._exit_point()
+	var landing: Vector3 = car._emergency_landing()
 	_check(not landing.is_finite() or (landing.z > 9.2 and landing.z < 14.4),
 		"Emergency exit must not cross a low barrier")
 	Input.action_press("vehicle_brake")
@@ -945,8 +945,11 @@ func _doors() -> void:
 	Input.action_release("vehicle_brake")
 	bench.free()
 	rail.free()
+	var latches := []
+	car.door_used.connect(func(side, _entering): latches.append(side))
 	await _press_f()
 	_check(not car.driver and absf(player.position.z - 12) > 2.5, "Exit at a free end with both doors blocked")
+	_check(latches.is_empty(), "Climbing past the bumper does not use a door latch")
 	other_wall.free()
 	wall.free()
 	car.free()

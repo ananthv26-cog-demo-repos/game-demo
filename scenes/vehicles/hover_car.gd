@@ -52,11 +52,7 @@ func _physics_process(_delta: float) -> void:
 			brake = true
 			if linear_velocity.length() < 0.75:
 				_getting_out = false
-				var landing := _exit_point()
-				_blocked = not landing.is_finite()
-				if not _blocked:
-					door_used.emit(signf(to_local(landing).x), false)
-					_release(landing, true)
+				_try_exit()
 	else:
 		var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 		prompt.visible = can_enter(player)
@@ -171,12 +167,21 @@ static func _standing_space(player: CharacterBody3D) -> PhysicsShapeQueryParamet
 	return query
 
 
-func _exit_point() -> Vector3:
+func _try_exit() -> void:
 	if global_basis.y.y > 0.7:
 		for side in [-1.0, 1.0]:
 			var landing := _landing(side, driver)
 			if landing.is_finite():
-				return landing
+				door_used.emit(side, false)
+				_release(landing, true)
+				return
+	var fallback := _emergency_landing()
+	_blocked = not fallback.is_finite()
+	if not _blocked:
+		_release(fallback, true)
+
+
+func _emergency_landing() -> Vector3:
 	# Rolled doors can point into the ground. Search around the chassis in world space.
 	var space := get_world_3d().direct_space_state
 	var center: Vector3 = $Body.global_position
