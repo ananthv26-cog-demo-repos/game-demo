@@ -120,7 +120,8 @@ func _clear(space: PhysicsDirectSpaceState3D, origin: Vector3, step: Vector3,
 			probe, probe + Vector3.DOWN * 0.65, 1))
 	if floor_hit.is_empty() or floor_hit.normal.y < 0.85:
 		return false
-	if (floor_hit.position - origin).dot(floor_hit.normal) < -0.09:
+	var change: Vector3 = floor_hit.position - origin
+	if change.y < -0.09 and change.dot(floor_hit.normal) < -0.09:
 		return false
 	sweep.motion = step
 	return space.cast_motion(sweep)[0] >= 1.0
