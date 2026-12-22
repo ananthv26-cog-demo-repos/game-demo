@@ -40,6 +40,7 @@ func _run() -> void:
 	await _doors()
 	await _impact_recovery()
 	await _road_weather()
+	await _arrow_controls()
 	var dry: Dictionary = await _measure(false)
 	var wet: Dictionary = await _measure(true)
 	_check(dry.stop > 8 and wet.stop > dry.stop * 1.25 and wet.stop < 32, "Wet braking distance")
@@ -440,6 +441,86 @@ class Pilot extends CharacterBody3D:
 		controls_enabled = value
 
 
+func _arrow(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _arrow_controls() -> void:
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	for pedal in [KEY_UP, KEY_DOWN]:
+		for turn in [KEY_LEFT, KEY_RIGHT]:
+			var car = CAR.instantiate()
+			car.owned = true
+			car.position = Vector3(0, 0, 60)
+			root.add_child(car)
+			car._enter(pilot)
+			_arrow(pedal, true)
+			_arrow(turn, true)
+			for tick in 60:
+				await physics_frame
+			var forward: Vector3 = -car.basis.z
+			print("Arrow drive: reverse=", pedal == KEY_DOWN, " left=", turn == KEY_LEFT,
+				" nose x=", forward.x, " z=", car.position.z)
+			_check((60 - car.position.z) * (1 if pedal == KEY_UP else -1) > 1.5,
+				"Arrow drives in the requested direction")
+			_check(forward.x * (-1 if turn == KEY_LEFT else 1) > 0.15,
+				"Arrow turns the nose the same way in forward and reverse")
+			if pedal == KEY_DOWN:
+				# A moving obstacle can push the EV forward against held reverse.
+				car.linear_velocity = forward * 8
+				for tick in 3:
+					await physics_frame
+				_check(car.steer == (1 if turn == KEY_LEFT else -1),
+					"Forward push restores forward steering despite held Down")
+				car.linear_velocity = -forward * 5
+				for tick in 3:
+					await physics_frame
+			_arrow(pedal, false)
+			for tick in 15:
+				await physics_frame
+			_check(car.angular_velocity.y * (1 if turn == KEY_LEFT else -1) > 0.1,
+				"Steering stays consistent when the driver lifts off")
+			_arrow(turn, false)
+			car.free()
+			await physics_frame
+
+	var barrier := _road(Transform3D(Basis.IDENTITY, Vector3(0, 1, 30)), Vector3(6, 2, 0.5))
+	for wet in [false, true]:
+		for pedal in [KEY_DOWN, KEY_UP]:
+			var car = CAR.instantiate()
+			car.owned = true
+			car.position = Vector3(0, 0, 34)
+			car.rotation.y = 0.0 if pedal == KEY_DOWN else PI
+			root.add_child(car)
+			car.wetness = float(wet)
+			car._enter(pilot)
+			car.linear_velocity = Vector3.FORWARD * 9
+			_arrow(pedal, true)
+			var hit := -1
+			var clear := -1
+			var impact_z := 0.0
+			for tick in 90:
+				await physics_frame
+				if hit < 0 and car.get_contact_count() > 0:
+					hit = tick
+					impact_z = car.position.z
+				if hit >= 0 and car.position.z > impact_z + 1 and car.linear_velocity.z > 2:
+					clear = tick - hit
+					break
+			print("Wall impact: front=", pedal == KEY_DOWN, " wet=", wet, " ticks to clear 1 m=", clear)
+			_check(hit > 0 and clear > 0 and clear <= 45 and not car.brake,
+				"Held arrow drives away from the wall without a second press")
+			_arrow(pedal, false)
+			car.free()
+			await physics_frame
+	barrier.free()
+	pilot.free()
+
+
 func _impact_recovery() -> void:
 	var barrier := _road(Transform3D(Basis.IDENTITY, Vector3(0, 1, 0)), Vector3(6, 2, 0.5))
 	barrier.physics_material_override = PhysicsMaterial.new()
@@ -457,6 +538,8 @@ func _impact_recovery() -> void:
 	barrier.free()
 	for tick in 90:
 		await physics_frame
+	var impact := car.get_node_or_null("VehicleAudio/Impact") as AudioStreamPlayer3D
+	_check(impact != null and impact.position.z < 0, "crush heard ahead at barrier")
 	_check(not car.brake and car.linear_velocity.z < -5.0, "Held throttle resumes after rebound")
 
 	Input.action_release("vehicle_accelerate")
@@ -495,6 +578,11 @@ func _lombard_curbs() -> void:
 	root.add_child(terrain)
 	terrain.stream(streets.data, Streets.TOP)
 	var path := streets.crooked()
+	for distance in range(8, 21):
+		var lane := Streets.TOP - Streets.HYDE * distance - Streets.EAST * 2.75
+		var west := streets.data.height_at(lane - Streets.EAST * 0.9)
+		var east := streets.data.height_at(lane + Streets.EAST * 0.9)
+		_check(absf(east - west) < 1.8 * 0.03, "Keep Hyde's west lane below 3% cross slope")
 	# Guard against making curb tests pass by cutting across the gardens.
 	var bends := [Vector2(-2172.14, -830.33), Vector2(-2156.17, -818.52),
 		Vector2(-2143.64, -834.51), Vector2(-2128.34, -823.57),
@@ -621,7 +709,7 @@ func _replay_lombard_reverse(path: Curve2D) -> void:
 	var car = CAR.instantiate()
 	car.owned = true
 	root.add_child(car)
-	car._enter(pilot)
+	car.freeze = false
 	car.transform = _pose(start)
 	car.linear_velocity = _vec(start.lv)
 	car.angular_velocity = _vec(start.av)
@@ -629,14 +717,21 @@ func _replay_lombard_reverse(path: Curve2D) -> void:
 	car.wetness = start.wetness
 	var ticks := 0
 	var peak := 0.0
+	# Reconstruct the original wheel and brake commands. Replaying the old
+	# keys through nose-relative steering would miss the captured curb entirely.
+	var stopping := false
 	for run in capture.inputs_w_s_ticks:
-		_drive_inputs(run[0], run[1])
+		if car.throttle != run[0]:
+			stopping = -car.basis.z.dot(car.linear_velocity) * run[0] < -0.6
+		car.throttle = run[0]
+		car.steer = -run[1]
 		for tick in int(run[2]):
+			car.brake = stopping or (run[0] == 0 and absf(car.basis.z.dot(car.linear_velocity)) < 0.65)
 			await physics_frame
 			ticks += 1
 			var p := Vector2(car.position.x, car.position.z)
 			peak = maxf(peak, p.distance_to(path.get_closest_point(p)))
-	_drive_inputs(0, 0)
+	car._enter(pilot)
 	await physics_frame
 	_check(ticks == 2317 and peak < 2.1, "Stay on deck through the captured reverse at (-2178, -821)")
 	var from: Vector3 = car.position
@@ -781,7 +876,7 @@ func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float,
 	_check(contained and car.linear_velocity.length() < 0.1, "Curb holds the EV at %s" % bend)
 	var stopped: Vector3 = car.position
 	Input.action_press("vehicle_brake")
-	Input.action_press("vehicle_steer_right")
+	Input.action_press("vehicle_steer_left")
 	var escaped := -1
 	for tick in 180:
 		await physics_frame
@@ -791,7 +886,7 @@ func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float,
 			escaped = tick + 1
 			break
 	Input.action_release("vehicle_brake")
-	Input.action_release("vehicle_steer_right")
+	Input.action_release("vehicle_steer_left")
 	print("Lombard ", bend, " wet=", wet, " impact m/s=", speed, " stop=", stopped,
 		" ticks to rest=", elapsed, " reverse ticks=", escaped)
 	_check(escaped > 0 and elapsed + escaped <= 180, "Back clear within three seconds of impact at %s" % bend)
@@ -856,6 +951,8 @@ func _doors() -> void:
 	_check(car.driver == player and not player.controls_enabled and not player.visible
 		and player.collision_layer == 0 and player.get_meta("active_vehicle", null) == car, "Enter EV")
 	_check(root.get_camera_3d() == car.get_node("Chase"), "Driving camera")
+	var latch := car.get_node("VehicleAudio/Latch") as AudioStreamPlayer3D
+	_check(latch.position.x < 0, "entry latch on driver approach side")
 	_check_driver(car, rig)
 	_check(wanted.level == 2 and wanted.suspect() == car and witness.notices == 1,
 		"Witnessed theft starts pursuit of the car")
@@ -864,6 +961,7 @@ func _doors() -> void:
 	_check(player.position.x > 1 and player.controls_enabled and player.visible
 		and player.collision_layer == 2 and not player.has_meta("active_vehicle")
 		and root.get_camera_3d() == eye, "Exit on free side and restore player")
+	_check(latch.position.x > 0, "exit latch on unobstructed side")
 	_check(rig.set_outfit("climbing-suit"), "Change before re-entry")
 	await _press_f()
 	_check_driver(car, rig)
