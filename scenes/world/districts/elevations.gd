@@ -70,6 +70,7 @@ func above_shop(facade: MeshInstance3D, finishes: Dictionary, index: int) -> voi
 		_parts[slot] = _blank()
 		_materials[slot] = finishes[slot]
 	facade.mesh = _assemble(style, 2)
+	_kits.erase(facade.mesh) # Rebuilt on every visit, so never read again.
 	if style == Style.ORIEL:
 		var points := PackedVector3Array()
 		for y in [_spring, _roof]:

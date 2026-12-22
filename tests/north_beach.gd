@@ -178,6 +178,7 @@ func _test_square(district: Node3D) -> void:
 		_check(door.get_node("Inside").overlaps_body(walker), "inside " + id)
 		await _walk(walker, door.global_basis.z)
 		_check(door.to_local(walker.global_position).z > 5.5, "back to street " + id)
+	var kits: int = district.frontages.elevations._kits.size()
 	world.focus = Streets.TOP
 	for i in 4:
 		await process_frame
@@ -192,6 +193,8 @@ func _test_square(district: Node3D) -> void:
 	var bartender := bar.get_node_or_null("Room/Sal")
 	_check(bartender != null and bartender.memory.get(walker.get_instance_id()) == "met",
 		"returning visitors remembered after a trip to Lombard")
+	_check(district.frontages.elevations._kits.size() == kits,
+		"plaza reloads keep no facade meshes behind")
 	walker.free()
 
 
