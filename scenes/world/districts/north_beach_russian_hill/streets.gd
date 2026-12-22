@@ -146,11 +146,14 @@ func _curb_arrays(edges: Array[PackedVector3Array], step: float) -> Array:
 	var last := edges[0].size() - 1
 	var inset := floori(10.0 / step)
 	for side in 2:
+		# Keep the left flare open at Hyde, but protect the right rear wheel
+		# all the way through the first turn when backing out of the next one.
+		var first := inset if side == 0 else 0
 		var previous := PackedVector3Array()
-		for i in range(inset, last - inset + 1):
+		for i in range(first, last - inset + 1):
 			var edge := edges[side][i]
 			var across := edge - edges[1 - side][i]
-			var run := (mini(i, last - i) - inset) * step
+			var run := mini(i - first, last - inset - i) * step
 			var taper := smoothstep(0, 3, run)
 			var outer := Vector3(across.x, 0, across.z).normalized() * 0.2 * taper
 			var top := edge + Vector3.UP * 0.36 * taper

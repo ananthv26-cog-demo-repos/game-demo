@@ -256,22 +256,22 @@ func _lombard_curbs() -> void:
 	for wet in [true, false]:
 		await _clip_curb(streets, path, Vector2(-2171, -827), 9.0, 24, wet)
 		await _clip_curb(streets, path, Vector2(-2112, -835), 13.5, 16, wet)
+		await _back_into_first_turn(streets, path, wet)
 	terrain.free()
 
 
-func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float, angle: float, wet: bool) -> void:
-	var s := path.get_closest_offset(bend) - approach
+func _launch_on_brick(streets: Streets, path: Curve2D, s: float, angle: float,
+		speed: float, wet: bool, pilot: Pilot) -> RigidBody3D:
 	var tangent := path.sample_baked(s - 2).direction_to(path.sample_baked(s + 2))
 	var heading := tangent.rotated(deg_to_rad(angle))
 	var at: Vector3 = streets.at(path.sample_baked(s))
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3, at - Vector3.UP, 1)
 	var deck := root.world_3d.direct_space_state.intersect_ray(ray)
-	_check(not deck.is_empty(), "Brick deck above %s" % bend)
+	_check(not deck.is_empty(), "Brick deck at %.2f m" % s)
 	if deck.is_empty():
-		return
+		return null
 	var forward := Vector3(heading.x, 0, heading.y)
 	forward.y = -deck.normal.dot(forward) / deck.normal.y
-	var pilot := Pilot.new()
 	root.add_child(pilot)
 	var car = CAR.instantiate()
 	car.owned = true
@@ -281,8 +281,55 @@ func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float,
 	car.contact_monitor = true
 	root.add_child(car)
 	car._enter(pilot)
-	car.linear_velocity = forward.normalized() * 4.9
+	car.linear_velocity = forward.normalized() * speed
 	car.wetness = float(wet)
+	return car
+
+
+func _back_into_first_turn(streets: Streets, path: Curve2D, wet: bool) -> void:
+	# Reversing uphill can put the right rear over the old curb taper.
+	var pilot := Pilot.new()
+	var s := path.get_closest_offset(Vector2(-2171, -827)) - 9.0
+	var car := _launch_on_brick(streets, path, s, -19, -2.5, wet, pilot)
+	if not car:
+		pilot.free()
+		return
+	var turn := path.get_closest_offset(Vector2(-2178, -821))
+	Input.action_press("vehicle_brake")
+	for tick in 120:
+		await physics_frame
+		if path.get_closest_offset(Vector2(car.position.x, car.position.z)) <= turn:
+			break
+	Input.action_release("vehicle_brake")
+	# W brakes while rolling backwards; release and press again to drive.
+	Input.action_press("vehicle_accelerate")
+	for tick in 45:
+		await physics_frame
+	Input.action_release("vehicle_accelerate")
+	await physics_frame
+	var stopped := car.position
+	var p := Vector2(stopped.x, stopped.z)
+	_check(p.distance_to(Vector2(-2178, -821)) < 2 and p.distance_to(path.get_closest_point(p)) < 2.1,
+		"Rear stays on the deck when backing through the first turn")
+	Input.action_press("vehicle_accelerate")
+	for tick in 180:
+		await physics_frame
+		if stopped.distance_to(car.position) > 3:
+			break
+	Input.action_release("vehicle_accelerate")
+	_check(stopped.distance_to(car.position) > 3 and -car.linear_velocity.dot(car.basis.z) > 1,
+		"Drive forward after reversing onto the first curb")
+	car.free()
+	pilot.free()
+
+
+func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float, angle: float, wet: bool) -> void:
+	var pilot := Pilot.new()
+	var s := path.get_closest_offset(bend) - approach
+	var car := _launch_on_brick(streets, path, s, angle, 4.9, wet, pilot)
+	if not car:
+		pilot.free()
+		return
 	Input.action_press("vehicle_steer_right")
 	var impact := -1
 	var speed := 0.0
