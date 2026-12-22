@@ -110,9 +110,15 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"melee_attack") and _on_foot():
-		if _player.get("sidearm") and _player.sidearm.aiming:
+	if event.is_action_pressed(&"melee_attack") and is_instance_valid(_player):
+		# The follow camera distinguishes a tap from an orbit drag on release.
+		if event is InputEventMouseButton and _player.get("camera") != null:
 			return
+		_request_attack()
+
+
+func _request_attack() -> void:
+	if _on_foot() and not (_player.get("sidearm") and _player.sidearm.aiming):
 		_requested = true
 		get_viewport().set_input_as_handled()
 
@@ -129,6 +135,8 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group(&"player") as CharacterBody3D
 		if not _player:
 			return
+		if _player.get("camera") != null:
+			_player.camera.tapped.connect(_request_attack)
 		_spawn = _player.global_transform
 		_respawn_time = 0.0
 		_set_health(MAX_HEALTH)
