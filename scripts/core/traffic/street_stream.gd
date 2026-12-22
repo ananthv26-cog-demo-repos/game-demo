@@ -55,6 +55,8 @@ func _admit_queues(delta: float) -> void:
 			car.waited += delta
 		if gap >= BRAKING_DISTANCE or reservations.has(car.junction) or not _eligible(car):
 			continue
+		if signals.has(car.junction) and signals[car.junction].leading_turn and not car.turning:
+			continue
 		var first: Driver = leaders.get(car.junction)
 		if not first or car.waited > first.waited or (car.waited == first.waited
 				and gap < first.yield_at - first.distance):

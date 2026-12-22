@@ -31,6 +31,7 @@ func _run() -> void:
 		await _test_walker(lights)
 		for cycle in 2:
 			await _queue(stream, lights, cycle)
+	_test_turn_priority(stream.signals[Lights.COLUMBUS])
 	foot.free()
 	stream.free()
 	city.free()
@@ -96,6 +97,30 @@ func _test_walker(lights: Lights) -> void:
 	lights.advance(0.02, true, [])
 	_check(lights.phase == Lights.ALL_RED, "a late turn holds WALK")
 	lights.advance(0.02, false, [])
+
+
+func _test_turn_priority(lights: Lights) -> void:
+	var driver := Driver.new()
+	driver.junction = lights.junction
+	driver.turning = true
+	driver.on_broadway = true
+	lights.phase = Lights.ALL_RED
+	lights.remaining = 0.01
+	lights.deferred[0] = true
+	lights.advance(0.02, false, [driver])
+	_check(lights.leading_turn and not lights.walk(true), "queued turn goes first on repeat call")
+	lights.advance(5, true, [driver])
+	_check(not lights.walk(true), "no departure during protected turn")
+	lights.advance(0.02, false, [])
+	_check(lights.walk(true) and lights.remaining > 15.9, "full WALK after protected turn")
+	lights.advance(4, false, [])
+	_check(not lights.walk(true) and lights.remaining < 7, "unused WALK returns time")
+	driver.waited = 10
+	lights.advance(lights.remaining, false, [driver])
+	_check(lights.aspect(true) == Lights.GREEN and not lights.walk(true), "extend for held queue")
+	lights.advance(3, false, [driver])
+	_check(lights.aspect(true) == Lights.AMBER, "only one extension")
+	driver.free()
 
 
 func _queue(stream: Stream, lights: Lights, cycle: int) -> void:

@@ -15,6 +15,9 @@ var phase := ALL_RED
 var remaining := 1.0
 var walk_enabled := false
 var deferred := [false, false]
+var leading_turn := false
+var turn_time := 0.0
+var extended := false
 var crossing_now: Array[Node] = []
 var hardware := preload("res://scenes/props/signal_hardware.gd").new()
 
@@ -38,25 +41,56 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		var person := crossing_now[i]
 		if not is_instance_valid(person) or not person.is_crossing():
 			crossing_now.remove_at(i)
+	# If a second consecutive queue needs a turn, give its leader the
+	# junction first, then start a full parallel WALK instead of skipping it.
+	if leading_turn:
+		if occupied:
+			turn_time += delta
+			return
+		leading_turn = false
+		walk_enabled = true
 	remaining -= delta
+	if turn_time > 0:
+		if not crossing_now.is_empty():
+			turn_time = 0
+		elif not walk(true) and not walk(false):
+			# Nobody stepped off. Count the turn towards the normal green.
+			remaining = maxf(0, remaining - turn_time)
+			turn_time = 0
 	if remaining <= 0:
+		if not extended and phase in [BROADWAY_GO, SIDE_GO] and _needs_extension(cars):
+			remaining += 3.0
+			extended = true
+			return
 		if phase in [CLEAR, ALL_RED] and (occupied or not crossing_now.is_empty()):
 			remaining = 0
 			return
 		phase = (phase + 1) % SECONDS.size()
 		remaining += SECONDS[phase]
 		if phase in [BROADWAY_GO, SIDE_GO]:
+			extended = false
 			var road := int(phase == SIDE_GO)
-			# Serve a queued turn before inviting parallel pedestrians. Never
-			# defer a pedestrian phase twice for a continuous stream of turns.
-			walk_enabled = deferred[road] or not _turn_waiting(cars)
-			deferred[road] = not walk_enabled
+			walk_enabled = not _turn_waiting(cars)
+			leading_turn = not walk_enabled and deferred[road]
+			deferred[road] = not walk_enabled and not leading_turn
 	hardware.display(0, aspect(true))
 	hardware.display(1, aspect(false))
 	for road in 2:
 		var parallel := walk_enabled and road == int(phase >= SIDE_GO)
 		var blink := parallel and fmod(remaining, 1.0) < 0.45
 		hardware.display(road + 2, 4 if walk(road == 0) else -1 if blink else 3)
+
+
+func _needs_extension(cars: Array) -> bool:
+	# A car held by one of Columbus's short blocks for more than six
+	# seconds cannot afford to miss this green and wait another 24 s.
+	if junction != COLUMBUS:
+		return false
+	for car in cars:
+		if car.junction == junction and aspect(car.on_broadway) == GREEN \
+				and car.waited > 6 and car.yield_at - car.distance >= -0.01:
+			return true
+	return false
 
 
 func _turn_waiting(cars: Array) -> bool:
