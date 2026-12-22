@@ -15,7 +15,12 @@ const SECTORS := 32
 const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
 const SHADOW_RANGE_SQ := 60.0 * 60.0
 const DETAIL_RANGE_SQ := 72.0 * 72.0
+<<<<<<< HEAD
 static var tread_cache: Dictionary[int, Array] = {}
+||||||| parent of df57fcf (Smooth distant traffic visual handoffs)
+=======
+const HANDOFF_SECONDS := 0.2
+>>>>>>> df57fcf (Smooth distant traffic visual handoffs)
 
 var junction: Vector2
 var departure := Vector2.INF
@@ -55,6 +60,7 @@ var _pending_step := 0.0
 var _visual_from: Transform3D
 var _visual_left := 0.0
 var _visual_duration := 0.0
+var _handoff: Tween
 
 
 func setup(kind: int, paint: Color) -> void:
@@ -179,7 +185,13 @@ func step(world: World, delta: float, target: float, coarse: bool, phase: int) -
 	_pending_step += delta
 	if coarse and phase != get_instance_id() % 3:
 		return
+	var settle := not coarse and (is_processing() or _pending_step > delta)
+	var previous := transform if settle else Transform3D.IDENTITY
+	var old_model := model.transform
 	if coarse:
+		if _handoff:
+			_handoff.kill()
+			_handoff = null
 		_visual_from = transform * model.transform * _model_local.affine_inverse()
 	advance(world, _pending_step, target)
 	_model_local = model.transform
@@ -188,9 +200,13 @@ func step(world: World, delta: float, target: float, coarse: bool, phase: int) -
 		_visual_left = _visual_duration
 		model.transform = transform.affine_inverse() * _visual_from * _model_local
 		set_process(true)
-	elif is_processing():
-		model.transform = _model_local
+	elif settle:
+		# Keep any catch-up from skipped ticks in the visual offset, not the first frame.
+		var next := previous.interpolate_with(transform, delta / _pending_step)
+		model.transform = transform.affine_inverse() * next * old_model
 		set_process(false)
+		_handoff = create_tween()
+		_handoff.tween_property(model, "transform", _model_local, HANDOFF_SECONDS)
 	_pending_step = 0.0
 
 
