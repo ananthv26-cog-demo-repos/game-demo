@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|spool]]
+## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|spool|florece] [day]]
 const SITES := preload("res://scenes/world/districts/soma_mission/soma_mission.gd").SITES
 var failures := 0
 var walker := Walker.new()
@@ -66,12 +66,28 @@ func interact() -> void:
 	await frames(2)
 
 
+func parking_bodies() -> Array[RID]:
+	var bodies: Array[RID] = []
+	for tile: StaticBody3D in world.get_node("CurbParking").get_children():
+		bodies.append(tile.get_rid())
+	return bodies
+
+
 func check_crossing(space: PhysicsDirectSpaceState3D) -> void:
 	var junction := Transform3D(Basis(Vector3.UP,0.082),Vector3(-2173.89,7.8,3278.97))
+	# The old 3.6 m probes sit beyond the parking stripe. Keep checking for
+	# station fixtures there, and test the full through lanes including cars.
+	var lanes := PhysicsShapeQueryParameters3D.new()
+	lanes.collision_mask = 1
+	var box := BoxShape3D.new()
+	box.size = Vector3(6.5,0.1,72)
+	lanes.shape = box
+	lanes.transform = junction
+	check(space.intersect_shape(lanes,1).is_empty(),"Clear Mission travel lanes")
 	for side in [-1,1]:
 		var lane := PhysicsRayQueryParameters3D.create(junction*Vector3(side*3.6,0,36),
-			junction*Vector3(side*3.6,0,-36),1)
-		check(space.intersect_ray(lane).is_empty(),"Clear Mission lane")
+			junction*Vector3(side*3.6,0,-36),1,parking_bodies())
+		check(space.intersect_ray(lane).is_empty(),"Clear Mission curb of fixtures")
 		var crosswalk := PhysicsRayQueryParameters3D.create(junction*Vector3(-13,0,side*10),
 			junction*Vector3(13,0,side*10),1)
 		check(space.intersect_ray(crosswalk).is_empty(),"Clear 16th St crossing")
@@ -156,8 +172,9 @@ func check_aurora(site: Node3D) -> void:
 	query.collision_mask = 1
 	var box := BoxShape3D.new()
 	query.shape = box
-	# Sweep the walking strip and the parking envelope at the street grade.
-	for z in [3.8,7.5]:
+	# Only the parking envelope may contain cars, never the walk or travel lane.
+	for z in [3.8,7.5,10.1]:
+		query.exclude = parking_bodies() if z == 7.5 else []
 		box.size = Vector3(2,1.94,1.55 if z < 5 else 2.18)
 		for x in range(10,46,2):
 			var at: Vector3 = row.ground(x+1,z)+Vector3.UP*1.1
@@ -254,6 +271,60 @@ func test_repair_counter(site: Node3D) -> void:
 	check(not luz.is_physics_processing() and luz.position.is_equal_approx(luz.DOCK),"Luz returns to charger")
 	tech._say(tech.State.FLEE,"Watch out!",1.5)
 	check(tech.voice.stream == null,"An unvoiced reaction cuts off the conversation")
+
+
+func test_florece(site: Node3D) -> void:
+	var mural := site.get_node("Florece")
+	var first: Vector3 = mural.to_global(Vector3(-10,0,1))
+	var pin: Vector2 = preload("res://scenes/world/activities/florece.tres").get_meta("position")
+	check(pin.distance_to(Vector2(first.x,first.z)) < 0.1,"Atlas puts you at DO")
+	walker.position = first
+	walker.velocity = Vector3.ZERO
+	await frames(24)
+	walker.set_meta("active_vehicle",walker)
+	await interact()
+	walker.remove_meta("active_vehicle")
+	check(mural.lit.is_empty(),"Vehicle cannot play mural")
+	for i in [0,0,2,1]:
+		walker.position = mural.keys[i].to_global(Vector3(0,-1.05,1.15))
+		await frames(22)
+		check(mural.keys[i].hint.visible,"Focus at flower %d" % i)
+		await interact()
+		check(mural.lit.count(i) == 1,"Unique flower %d" % i)
+	check(mural.lit == [0,2,1],"Accept a chord in any order")
+	await frames(300)
+	check(mural.bird.position.y > 7 and mural.bird.scale.x > 2,"Chord launches rooftop projection")
+	var stop := site.get_node("Aire")
+	stop.phase = 8.0
+	walker.position = site.to_global(Vector3(18.15,0.15,-12.95))
+	await frames(24)
+	check(stop.can_interact(walker) and mural.keys[1].hint.visible,"Closer MI wins even during boarding")
+	walker.position = site.to_global(Vector3(20.3,0.15,-11))
+	await frames(24)
+	stop.phase = 4.0
+	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.35))
+	await frames(12)
+	await interact()
+	check(not stop.can_interact(walker) and nearby.memory.has(walker.get_instance_id()),"Talk while waiting for the shuttle")
+	await frames(132)
+	var rue := site.get_node("Rue")
+	rue.position = site.ground(20.45,-12.2)
+	await frames(12)
+	check(nearby.can_talk(walker),"Pedestrian in range during boarding")
+	check(stop.boarding() and stop.prompt_label.visible,"Arrival and boarding prompt agree")
+	await interact()
+	await frames(60)
+	var district := world.get_node("Districts/soma_mission")
+	var park := district.get_node_or_null("Dolores/Aire")
+	check(park != null and park.global_position.distance_to(walker.global_position) < 2.35 and walker.is_on_floor(),"Land at Dolores bench")
+	check(district.has_node("Dolores/Rue"),"Rue catches the same shuttle")
+	if park == null:
+		return
+	await frames(320)
+	await interact()
+	await frames(60)
+	var restored := district.get_node_or_null("Sixteenth/Florece")
+	check(restored != null and restored.lit == [0,2,1] and walker.is_on_floor(),"Return to lit mural after streaming")
 
 
 func walk_to(site: Node3D, target: Vector3) -> void:
@@ -377,12 +448,17 @@ func run() -> void:
 			walker.rotation.y = site.rotation.y
 		if "shops" in OS.get_cmdline_user_args():
 			walker.position = site.to_global(Vector3(14.1,0.3,3.7))
+		if "florece" in OS.get_cmdline_user_args():
+			walker.position = site.to_global(Vector3(18.5,0.3,-4.5))
+			walker.rotation.y += PI/2
 		var env := WorldEnvironment.new()
 		env.environment = preload("res://scenes/world/sf_cyberpunk_environment.tres")
 		var sun := DirectionalLight3D.new()
 		root.add_child(env)
 		root.add_child(sun)
-		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_midnight_neon",sun)
+		var day := "day" in OS.get_cmdline_user_args()
+		world.clock.set_time(4,980 if day else 1330)
+		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_golden_optimism" if day else &"sf_midnight_neon",sun)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	await frames(30)
@@ -469,6 +545,7 @@ func run() -> void:
 	for id in ["BartNE","BartSW"]:
 		await check_station(site.get_parent().get_node(id))
 	check_fronts(site)
+	await test_florece(site)
 	walker.position = Vector3(SITES.Spool[0].x,4,SITES.Spool[0].y)
 	await frames(20)
 	check(not world.find_child("MissionFronts", true, false), "16th Street unloads on leaving Mission")

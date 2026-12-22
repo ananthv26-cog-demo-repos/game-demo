@@ -7,6 +7,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if not root.use_taa:
+		push_error("Motion history regression requires TAA")
+		quit(1)
+		return
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 7.2
@@ -54,6 +58,32 @@ func _run() -> void:
 		push_error("Expected less trailing behind the moving panel with TAA still enabled")
 		quit(1)
 		return
+
+	# A fingertip-sized strip accelerates by one pixel between frames. Its
+	# trailing texel and the newly exposed background share a history sample.
+	var unit := camera.size / root.size.y
+	world.environment.background_color = Color.BLACK
+	material.albedo_color = Color.WHITE
+	panel.scale.x = 12 * unit
+	var left := -180
+	var finger := 0.0
+	var echo := 0.0
+	for frame in 48:
+		left += 7 + frame % 2
+		panel.position.x = (left + 6) * unit
+		await RenderingServer.frame_post_draw
+		if frame >= 32:
+			var image := root.get_texture().get_image()
+			var edge := image.get_size() / 2 + Vector2i(left, 0)
+			finger += image.get_pixel(edge.x, edge.y).r
+			echo += image.get_pixel(edge.x - 1, edge.y).r
+	print("Accelerating strip: inside %.3f, outside %.3f" % [finger / 16, echo / 16])
+	if finger / 16 < 0.9 or echo / 16 > 0.6:
+		push_error("Fast edge darkened or left an afterimage")
+		quit(1)
+		return
+	panel.scale.x = 1.0
+	world.environment.background_color = Color.WHITE
 
 	# Track a red foreground object while a high-variance gray surface moves behind it.
 	var ground := MeshInstance3D.new()

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CAR := preload("res://scenes/vehicles/hover_car.tscn")
+const Streets := preload("res://scenes/world/districts/north_beach_russian_hill/streets.gd")
 const HILL := Basis(Vector3.RIGHT, -atan(0.115))
 var failed := false
 var trace: FileAccess
@@ -45,6 +46,7 @@ func _run() -> void:
 	_check(dry.turn > wet.turn * 1.08 and wet.turn > 1, "Wet cornering grip")
 	print("Jolt hill suite: dry ", dry, " wet ", wet)
 	await _survey_contact()
+	await _lombard_curbs()
 	if trace:
 		trace.close()
 	# Fixed simulation time can outrun the real-time audio thread's last mix.
@@ -118,6 +120,16 @@ func _visuals() -> void:
 		first.setup(kind, Color.RED)
 		second.setup(kind, Color.BLUE)
 		var parts := first.visuals
+		if kind == 1:
+			var shell: MeshInstance3D = parts.wheels[0].get_parent().get_node("Coachwork")
+			var lacquer := 0
+			for i in shell.mesh.get_surface_count():
+				var finish := shell.get_active_material(i) as StandardMaterial3D
+				if finish and finish.roughness_texture == preload("res://assets/textures/metal/finishes.png"):
+					lacquer += 1
+					_check(finish.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN,
+						"tinted panels use the lacquer channel")
+			_check(lacquer == 2, "lacquer only on the two painted surfaces")
 		_check(parts.wheels[0].get_parent().has_node("Autopilot"), "Driverless traffic has a roof sensor")
 		var hill := Transform3D(HILL, Vector3.FORWARD)
 		parts.travel(Transform3D.IDENTITY, hill)
@@ -473,6 +485,316 @@ func _impact_recovery() -> void:
 		await physics_frame
 	_check(not car.brake and car.linear_velocity.z < -2, "Replay releases and reapplies W after braking")
 	Input.action_release("vehicle_accelerate")
+	car.free()
+	pilot.free()
+
+
+func _lombard_curbs() -> void:
+	var streets := Streets.new(Streets.CityData.new())
+	var terrain := preload("res://scenes/world/terrain.gd").new()
+	root.add_child(terrain)
+	terrain.stream(streets.data, Streets.TOP)
+	var path := streets.crooked()
+	# Guard against making curb tests pass by cutting across the gardens.
+	var bends := [Vector2(-2172.14, -830.33), Vector2(-2156.17, -818.52),
+		Vector2(-2143.64, -834.51), Vector2(-2128.34, -823.57),
+		Vector2(-2114.35, -839.43), Vector2(-2099.24, -828.12),
+		Vector2(-2084.89, -844.66), Vector2(-2071.07, -833.11)]
+	_check(path.sample_baked(0).is_equal_approx(Streets.TOP)
+			and path.sample_baked(path.get_baked_length()).is_equal_approx(Streets.BASE)
+			and absf(path.get_baked_length() - 200.84) < 0.1, "Preserve the surveyed Lombard route")
+	for bend in bends:
+		_check(path.get_closest_point(bend).distance_to(bend) < 0.1, "Keep Lombard bend at %s" % bend)
+	streets.road(terrain, path, true)
+	await physics_frame
+	await physics_frame
+	# Turn in early on the two lines that high-centered on the brick edge.
+	for wet in [true, false]:
+		await _clip_curb(streets, path, Vector2(-2171, -827), 9.0, 24, wet)
+		await _clip_curb(streets, path, Vector2(-2112, -835), 13.5, 16, wet)
+		await _back_into_first_turn(streets, path, wet)
+	await _replay_lombard_reverse(path)
+	await _coast_into_curb(path)
+	await _lombard_descent(streets, path)
+	terrain.free()
+
+
+# Start at the reported brake release (tick 1429), not before it. Heading
+# was not logged; 48.25 degrees from +X reproduces the old stop within 2 cm.
+func _coast_into_curb(path: Curve2D) -> void:
+	var release := Vector3(-2134.533, 69.669, -828.029)
+	var ray := PhysicsRayQueryParameters3D.create(release + Vector3.UP, release - Vector3.UP, 1)
+	var deck := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(not deck.is_empty(), "Brick deck at brake release")
+	if deck.is_empty():
+		return
+	var pilot := Pilot.new()
+	var heading := Vector2.RIGHT.rotated(deg_to_rad(48.25))
+	var car := _spawn_on_deck(release, deck.normal, heading, 3.21 / 3.6, true, pilot)
+	for tick in 900:
+		await physics_frame
+		if tick == 2:
+			_check(Array(car.loads).min() > 0, "All tires loaded after brake release")
+	var stop := car.position
+	var p := Vector2(stop.x, stop.z)
+	_check(car.linear_velocity.length() < 0.1 and Array(car.loads).min() > 0
+			and p.distance_to(path.get_closest_point(p)) < 2.1 and car.get_contact_count() > 0,
+		"Unsteered coast stops against the curb with four loaded tires")
+	_drive_inputs(-1, 0)
+	var ticks := 0
+	while ticks < 180 and stop.distance_to(car.position) <= 3:
+		await physics_frame
+		ticks += 1
+	_drive_inputs(0, 0)
+	print("Lombard estimated brake release: stop=", stop, " reverse ticks=", ticks)
+	_check(stop.distance_to(car.position) > 3 and car.linear_velocity.dot(car.basis.z) > 1
+			and car.get_contact_count() == 0, "Straight reverse clears the coast stop in three seconds")
+	car.free()
+	pilot.free()
+
+
+# QA's low-speed digital driver, looking 4.5 m ahead. No recovery manoeuvres.
+func _lombard_descent(streets: Streets, path: Curve2D) -> void:
+	var pilot := Pilot.new()
+	var car := _launch_on_brick(streets, path, 1.5, 0, 0, true, pilot)
+	if not car:
+		pilot.free()
+		return
+	for tick in 60:
+		await physics_frame
+	var length := path.get_baked_length()
+	var progress := 0.0
+	var slow := 0
+	var contact := false
+	for tick in 3600:
+		await physics_frame
+		progress = path.get_closest_offset(Vector2(car.position.x, car.position.z))
+		if progress > length - 0.5:
+			break
+		for body in car.get_colliding_bodies():
+			contact = contact or body.get_parent().name == "RetainingCurbs"
+		var speed := -car.basis.z.dot(car.linear_velocity)
+		slow = slow + 1 if tick >= 60 and absf(speed) < 0.3 else 0
+		if slow >= 120:
+			break
+		var target := path.sample_baked(minf(length, progress + 4.5))
+		var local := car.to_local(Vector3(target.x, car.position.y, target.y))
+		var angle := atan(2 * 3.02 * sin(atan2(local.x, -local.z)) / 4.5)
+		var error: float = angle + car.steering_angle
+		_drive_inputs(1 if speed < 3.3 else (-1 if speed > 4.0 else 0),
+			1 if error > 0.04 else (-1 if error < -0.04 else 0))
+	_drive_inputs(0, 0)
+	print("Lombard wet 3.5 m/s descent: progress=", progress, " curb contact=", contact)
+	_check(progress > length - 0.5 and not contact,
+		"Wet 3.5 m/s descent without stops or curb contact (%.1f / %.1f m)" % [progress, length])
+	car.free()
+	pilot.free()
+
+
+func _vec(values: Array) -> Vector3:
+	return Vector3(values[0], values[1], values[2])
+
+
+func _pose(state: Dictionary) -> Transform3D:
+	return Transform3D(Basis(_vec(state.bx), _vec(state.by), _vec(state.bz)), _vec(state.origin))
+
+
+func _drive_inputs(throttle: int, steering: int) -> void:
+	for action in [["vehicle_accelerate", throttle > 0], ["vehicle_brake", throttle < 0],
+			["vehicle_steer_left", steering < 0], ["vehicle_steer_right", steering > 0]]:
+		if action[1]:
+			Input.action_press(action[0])
+		else:
+			Input.action_release(action[0])
+
+
+# Wet free-roam capture at 60 Hz: clip the upper bend, reverse with changing
+# steering, then repeatedly try to escape. The old taper left one loaded tire.
+func _replay_lombard_reverse(path: Curve2D) -> void:
+	var capture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/lombard_reverse.json"))
+	if not capture is Dictionary or not capture.has_all(["start", "inputs_w_s_ticks", "nose_on_curb"]):
+		_check(false, "Load the Lombard reverse capture")
+		return
+	var start: Dictionary = capture.start
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	root.add_child(car)
+	car._enter(pilot)
+	car.transform = _pose(start)
+	car.linear_velocity = _vec(start.lv)
+	car.angular_velocity = _vec(start.av)
+	car.steering_angle = start.steering_angle
+	car.wetness = start.wetness
+	var ticks := 0
+	var peak := 0.0
+	for run in capture.inputs_w_s_ticks:
+		_drive_inputs(run[0], run[1])
+		for tick in int(run[2]):
+			await physics_frame
+			ticks += 1
+			var p := Vector2(car.position.x, car.position.z)
+			peak = maxf(peak, p.distance_to(path.get_closest_point(p)))
+	_drive_inputs(0, 0)
+	await physics_frame
+	_check(ticks == 2317 and peak < 2.1, "Stay on deck through the captured reverse at (-2178, -821)")
+	var from: Vector3 = car.position
+	_drive_inputs(1, 0)
+	for tick in 180:
+		await physics_frame
+		if from.distance_to(car.position) > 3:
+			break
+	_drive_inputs(0, 0)
+	print("Lombard reverse replay: ticks=", ticks, " peak offset=", peak, " drive m=", from.distance_to(car.position))
+	_check(from.distance_to(car.position) > 3 and -car.linear_velocity.dot(car.basis.z) > 1,
+		"Normal throttle drives away after the captured reverse")
+	car.free()
+	pilot.free()
+	for wet in [true, false]:
+		await _reverse_off_shoulder(path, _pose(capture.nose_on_curb), wet)
+
+
+# Saved at rest after backing out of the upper clip with S+D for another
+# second, then S for 2.5 seconds and driving onto the opposite curb.
+func _reverse_off_shoulder(path: Curve2D, pose: Transform3D, wet: bool) -> void:
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	car.transform = pose
+	root.add_child(car)
+	car._enter(pilot)
+	car.wetness = float(wet)
+	for tick in 20:
+		await physics_frame
+	_check(car.loads[0] > 0 and car.loads[1] > 0, "Both front tires supported at (-2180, -826)")
+	var start: Vector3 = car.position
+	_drive_inputs(-1, 0)
+	for tick in 180:
+		await physics_frame
+		if start.distance_to(car.position) > 3:
+			break
+	_drive_inputs(0, 0)
+	var p := Vector2(car.position.x, car.position.z)
+	_check(start.distance_to(car.position) > 3 and car.linear_velocity.dot(car.basis.z) > 1
+			and p.distance_to(path.get_closest_point(p)) < 1.2,
+		"Straight reverse clears the first shoulder within three seconds, wet=%s" % wet)
+	car.free()
+	pilot.free()
+
+
+func _launch_on_brick(streets: Streets, path: Curve2D, s: float, angle: float,
+		speed: float, wet: bool, pilot: Pilot) -> RigidBody3D:
+	var tangent := path.sample_baked(maxf(s - 2, 0)).direction_to(path.sample_baked(s + 2))
+	var heading := tangent.rotated(deg_to_rad(angle))
+	var at: Vector3 = streets.at(path.sample_baked(s))
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3, at - Vector3.UP, 1)
+	var deck := root.world_3d.direct_space_state.intersect_ray(ray)
+	_check(not deck.is_empty(), "Brick deck at %.2f m" % s)
+	if deck.is_empty():
+		return null
+	return _spawn_on_deck(deck.position + Vector3.UP * 0.025, deck.normal, heading, speed, wet, pilot)
+
+
+func _spawn_on_deck(origin: Vector3, normal: Vector3, heading: Vector2, speed: float,
+		wet: bool, pilot: Pilot) -> RigidBody3D:
+	var forward := Vector3(heading.x, 0, heading.y)
+	forward.y = -normal.dot(forward) / normal.y
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	car.position = origin
+	car.basis = Basis.looking_at(forward, normal)
+	car.max_contacts_reported = 8
+	car.contact_monitor = true
+	root.add_child(car)
+	car._enter(pilot)
+	car.linear_velocity = forward.normalized() * speed
+	car.wetness = float(wet)
+	return car
+
+
+func _back_into_first_turn(streets: Streets, path: Curve2D, wet: bool) -> void:
+	# Reversing uphill can put the right rear over the old curb taper.
+	var pilot := Pilot.new()
+	var s := path.get_closest_offset(Vector2(-2171, -827)) - 9.0
+	var car := _launch_on_brick(streets, path, s, -19, -2.5, wet, pilot)
+	if not car:
+		pilot.free()
+		return
+	var turn := path.get_closest_offset(Vector2(-2178, -821))
+	Input.action_press("vehicle_brake")
+	for tick in 120:
+		await physics_frame
+		if path.get_closest_offset(Vector2(car.position.x, car.position.z)) <= turn:
+			break
+	Input.action_release("vehicle_brake")
+	# W brakes while rolling backwards; release and press again to drive.
+	Input.action_press("vehicle_accelerate")
+	for tick in 45:
+		await physics_frame
+	Input.action_release("vehicle_accelerate")
+	await physics_frame
+	var stopped := car.position
+	var p := Vector2(stopped.x, stopped.z)
+	_check(p.distance_to(Vector2(-2178, -821)) < 2 and p.distance_to(path.get_closest_point(p)) < 2.1,
+		"Rear stays on the deck when backing through the first turn")
+	Input.action_press("vehicle_accelerate")
+	for tick in 180:
+		await physics_frame
+		if stopped.distance_to(car.position) > 3:
+			break
+	Input.action_release("vehicle_accelerate")
+	_check(stopped.distance_to(car.position) > 3 and -car.linear_velocity.dot(car.basis.z) > 1,
+		"Drive forward after reversing onto the first curb")
+	car.free()
+	pilot.free()
+
+
+func _clip_curb(streets: Streets, path: Curve2D, bend: Vector2, approach: float, angle: float, wet: bool) -> void:
+	var pilot := Pilot.new()
+	var s := path.get_closest_offset(bend) - approach
+	var car := _launch_on_brick(streets, path, s, angle, 4.9, wet, pilot)
+	if not car:
+		pilot.free()
+		return
+	Input.action_press("vehicle_steer_right")
+	var impact := -1
+	var speed := 0.0
+	var contained := true
+	var elapsed := 0
+	for tick in 180:
+		var before: float = car.linear_velocity.length()
+		await physics_frame
+		var p := Vector2(car.position.x, car.position.z)
+		contained = contained and p.distance_to(path.get_closest_point(p)) < 2.1
+		if impact < 0 and car.get_contact_count() > 0:
+			impact = tick
+			speed = before
+		elapsed = tick - impact
+		if tick == 90:
+			Input.action_release("vehicle_steer_right")
+		if tick > 90 and car.linear_velocity.length() < 0.05:
+			break
+	_check(impact > 0 and absf(speed - 5.0) < 0.5, "Curb strike near 5 m/s at %s" % bend)
+	_check(contained and car.linear_velocity.length() < 0.1, "Curb holds the EV at %s" % bend)
+	var stopped: Vector3 = car.position
+	Input.action_press("vehicle_brake")
+	Input.action_press("vehicle_steer_right")
+	var escaped := -1
+	for tick in 180:
+		await physics_frame
+		var p := Vector2(car.position.x, car.position.z)
+		if car.get_contact_count() == 0 and car.position.distance_to(stopped) > 3.0 \
+				and car.linear_velocity.dot(car.basis.z) > 1.0 and p.distance_to(path.get_closest_point(p)) < 1.2:
+			escaped = tick + 1
+			break
+	Input.action_release("vehicle_brake")
+	Input.action_release("vehicle_steer_right")
+	print("Lombard ", bend, " wet=", wet, " impact m/s=", speed, " stop=", stopped,
+		" ticks to rest=", elapsed, " reverse ticks=", escaped)
+	_check(escaped > 0 and elapsed + escaped <= 180, "Back clear within three seconds of impact at %s" % bend)
 	car.free()
 	pilot.free()
 

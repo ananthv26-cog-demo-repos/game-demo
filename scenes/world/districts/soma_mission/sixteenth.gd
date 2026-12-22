@@ -54,7 +54,6 @@ func _ready() -> void:
 		trim.part(STEEL,Vector3(x,1.98,0.05),Vector3(0.16,4.2,0.19),INK)
 	trim.part(STEEL,Vector3(-6,3.91,0.16),Vector3(46,0.22,0.68),INK)
 	trim.part(LIGHT,Vector3(-6,3.8,0.44),Vector3(46,0.036,0.06),"ffae67")
-	poster("mural",Vector3(17.02,3.96,-14.5),23.6,7.85,0.23,Vector3(0,PI/2,0))
 	poster("mural",Vector3(-12.72,2.1,0.02),6.4,2.86,0.21)
 	trim.part(STEEL,Vector3(-12.72,0.66,0.06),Vector3(6.4,0.07,0.12),INK)
 	for i in 32:
@@ -83,11 +82,12 @@ func _ready() -> void:
 	prop("smart_fire_hydrant",ground(15,4.7),0.56)
 	prop("coastal_wayfinder_lamp",ground(19,-16),1.76)
 	prop("bay_transit_bench",ground(19,-11),1.15,PI/2)
+	add_child(preload("aire.gd").new())
 	trim.part(STEEL,ground(18,3)+Vector3.UP*1.8,Vector3(0.1,3.8,0.1),INK,"round")
 	poster("mission",ground(18,3)+Vector3(0,3.2,0.1),2,0.65,0.25)
+	add_child(preload("florece.gd").new())
 	person(["Alba","courier","restless",4,Dialogue.ALBA],Vector3(4,0,2),Vector3(8,0,0))
 	person(["Dev","unhoused","steady",2,Dialogue.DEV],ground(19,-7))
-	person(["Rue","unhoused","restless",1,Dialogue.RUE],ground(19,-22),Vector3(0,0,4))
 	trim.finish()
 
 
@@ -291,12 +291,6 @@ func _process(delta: float) -> void:
 			visual.contacts.hide()
 		else:
 			visual.update_contacts()
-
-
-func _on_foot(body: Node3D) -> bool:
-	return body is CharacterBody3D and body.is_in_group("player") and body.is_visible_in_tree() \
-		and body.get("controls_enabled") != false and not body.has_meta("active_vehicle") \
-		and (body.collision_layer & 2) != 0 and (body.collision_layer & 4) == 0 and not city.is_map_open()
 
 
 func _ride(body: Node3D, stop: Vector3) -> void:

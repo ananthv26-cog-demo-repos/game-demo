@@ -52,6 +52,8 @@ func set_outfit(id: String) -> bool:
 		move_child(next, 0)
 		skeleton = next.find_children("*", "Skeleton3D")[0]
 		_body = skeleton.find_children("*", "MeshInstance3D")[0]
+		var fabric := _body.get_active_material(0) as StandardMaterial3D
+		fabric.metallic_specular = 0.35 if grip_suit else 0.24
 		_relax = _body.find_blend_shape_by_name("Relax")
 		_cycle = WalkCycle.new(skeleton)
 		_stepping = false
