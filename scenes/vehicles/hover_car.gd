@@ -1,5 +1,7 @@
 extends "res://scenes/vehicles/ev_dynamics.gd"
 
+signal door_used(side: float, entering: bool)
+
 const PlayerRig := preload("res://scenes/player/rig.gd")
 
 @export var owned := false
@@ -53,6 +55,7 @@ func _physics_process(_delta: float) -> void:
 				var landing := _exit_point()
 				_blocked = not landing.is_finite()
 				if not _blocked:
+					door_used.emit(signf(to_local(landing).x), false)
 					_release(landing, true)
 	else:
 		var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
@@ -114,8 +117,26 @@ func can_enter(player: CharacterBody3D) -> bool:
 	var at := to_local(player.global_position)
 	if absf(at.x) < 1.0 or Vector3(absf(at.x), at.y, at.z).distance_to(Vector3(1.08, 0, 0)) > 1.28:
 		return false
+	if freeze and _embedded_in_traffic():
+		return false
 	var side := signf(at.x)
 	return _landing(side, player).is_finite() and _clear(player.global_position, side, player)
+
+
+func _embedded_in_traffic() -> bool:
+	# Deep overlap can push the chassis down through the road when Jolt wakes it.
+	# Allow resting bumper contact, but not a vehicle parked inside another one.
+	const CONTACT_SLOP := 0.05
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = $Body.shape
+	query.transform = $Body.global_transform
+	query.collision_mask = 4 | 8
+	query.exclude = [get_rid()]
+	var points := get_world_3d().direct_space_state.collide_shape(query)
+	for i in range(0, points.size(), 2):
+		if points[i].distance_to(points[i + 1]) > CONTACT_SLOP:
+			return true
+	return false
 
 
 func _clear(feet: Vector3, side: float, player: CharacterBody3D) -> bool:
@@ -184,6 +205,7 @@ func _exit_point() -> Vector3:
 
 func _enter(player: CharacterBody3D) -> void:
 	prompt.hide()
+	door_used.emit(signf(to_local(player.global_position).x), true)
 	driver = player
 	_return_camera = get_viewport().get_camera_3d()
 	driver.set_meta("active_vehicle", self)

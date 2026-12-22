@@ -1,5 +1,9 @@
 # Lookdev asset credits
 
+`textures/metal/finishes.png` is an original seamless Blender data bake
+(`tools/bake_finishes.py`): powder-coat roughness, automotive lacquer
+roughness and broad wear in the red, green and blue channels respectively.
+
 The following [Poly Haven](https://polyhaven.com/) assets are licensed under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
@@ -42,6 +46,13 @@ No additional font files are shipped.
 meshes with vertex-colored markings. The feather, normal and ARM maps under
 `textures/plumage/` are procedural. `audio/flush.ogg` and `audio/gull.ogg`
 are original synthesized wingbeats and calls.
+
+## Crissy Field
+
+`models/props/crissy.glb` and `models/props/torpedo_wharf.glb` are original
+Blender geometry with the wood, concrete and Presidio maps credited here.
+`textures/presidio/ear.png` uses rasterized DejaVu Sans Bold;
+`audio/tide_ear.ogg` is an original synthesized soundscape.
 
 ## Street audio
 
@@ -117,6 +128,14 @@ The Embarcadero patrol loop is sketched from the City and County of San
 Francisco’s [DataSF street centerlines](https://data.sf.gov/d/3psu-pn9h)
 (segments 12553102, 12553103 and 12553201; [public domain dedication](https://opendatacommons.org/licenses/pddl/1-0/)).
 The rotor, traction and dispatch loops are original synthesized audio.
+
+## Curb parking
+
+`models/vehicles/curb_{sedan,suv,van}.glb` are original text-generated assets
+from the paid [Meshy API](https://docs.meshy.ai/en/api/text-to-3d) (Meshy 7.5,
+Meshy 7 textures, [customer-owned](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially)).
+Reoriented, scaled and repacked with embedded 2K albedo and 1K normal and
+metallic-roughness maps. See [city data](credits/sf_world.md) for placement.
 
 ## Residents
 

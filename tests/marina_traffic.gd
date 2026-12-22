@@ -6,6 +6,7 @@ const FORK := Vector2(-3991.8, -1261.91)
 const WEST := Vector2(-4186.2, -1228.47)
 const EAST := Vector2(-3768.6, -1299.26)
 const DIAGONAL := Vector2(-3831.67, -1160.97)
+const CHISPA := Vector2(-2086.86, 2390.57)
 
 var failed := false
 
@@ -27,16 +28,8 @@ func _run() -> void:
 
 	# Hold the lead driver for a pedestrian just beyond the turn. The
 	# diagonal approach must wait outside the exit even after handoff.
-	var pedestrian := CharacterBody3D.new()
-	pedestrian.collision_layer = 2
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.28
-	shape.shape = capsule
-	pedestrian.add_child(shape)
 	var crossing := Vector2(-3975, -1258.2)
-	pedestrian.position = Vector3(crossing.x, city.ground_height(crossing) + 1, crossing.y)
-	root.add_child(pedestrian)
+	var pedestrian := _pedestrian(city, crossing)
 	var separated := true
 	var held := false
 	for tick in 1800:
@@ -56,9 +49,59 @@ func _run() -> void:
 	_check(not stream.reservations.has(FORK), "junction released")
 	await _test_player_approach(stream)
 	stream.free()
+	await _test_chispa(city)
 	city.free()
-	print("Marina traffic: ", "failed" if failed else "passed")
+	print("Marina and Chispa traffic: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _pedestrian(city: Traffic.World, crossing: Vector2) -> CharacterBody3D:
+	var pedestrian := CharacterBody3D.new()
+	pedestrian.collision_layer = 2
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.28
+	shape.shape = capsule
+	pedestrian.add_child(shape)
+	pedestrian.position = Vector3(crossing.x, city.ground_height(crossing) + 1, crossing.y)
+	root.add_child(pedestrian)
+	return pedestrian
+
+
+func _test_chispa(city: Traffic.World) -> void:
+	city.focus = CHISPA
+	var stream := Traffic.new(city)
+	stream.last_focus = CHISPA
+	stream.refresh = INF
+	root.add_child(stream)
+	var west := Vector2(-2179.5, 2297.98)
+	var north := Vector2(-2144.44, 2158.63)
+	var east := Vector2(-2035.37, 2343.54)
+	var lead := _driver(stream, Vector2(-2062.85, 2482.65), west, 7, CHISPA)
+	var waiting := _driver(stream, north, east, 34, CHISPA)
+	var follower := _driver(stream, north, east, 43, CHISPA)
+	var exit := CHISPA.direction_to(Vector2(-2107.85, 2372.23))
+	var crossing := CHISPA + exit * 14 - exit.orthogonal() * Traffic.LANE_OFFSET
+	var pedestrian := _pedestrian(city, crossing)
+	var separated := true
+	var drained := false
+	for tick in 1800:
+		await physics_frame
+		for car in stream.cars:
+			if car.test_move(car.global_transform, Vector3.ZERO, null, 0.01, true):
+				separated = false
+		if tick == 480:
+			_check(lead.junction == west and lead.speed == 0 and lead.xz().distance_to(crossing) < 5
+					and stream.reservations.get(CHISPA) == lead and waiting.speed == 0
+					and follower.speed == 0, "Chispa exit and queue wait for the pedestrian")
+			pedestrian.free()
+		if waiting.junction == east and follower.junction == east:
+			drained = true
+			break
+	_check(separated, "no contact on the curved fork")
+	_check(drained and lead.xz().distance_to(CHISPA) > 40 and not stream.reservations.has(CHISPA),
+			"both approaches and follower drain after the pedestrian clears Chispa")
+	stream.free()
 
 
 func _test_player_approach(stream: Traffic) -> void:
@@ -89,13 +132,13 @@ func _test_player_approach(stream: Traffic) -> void:
 	player.free()
 
 
-func _driver(stream: Traffic, from: Vector2, to: Vector2, gap: float) -> Driver:
+func _driver(stream: Traffic, from: Vector2, to: Vector2, gap: float, junction := FORK) -> Driver:
 	var car := Driver.new()
-	var routes := stream.exits[FORK]
-	stream.exits[FORK] = routes.filter(func(link): return link[-1] == to)
-	var lanes := stream.exits[from].filter(func(link): return link[-1] == FORK)
+	var routes := stream.exits[junction]
+	stream.exits[junction] = routes.filter(func(link): return link[-1] == to)
+	var lanes := stream.exits[from].filter(func(link): return link[-1] == junction)
 	stream._route(car, lanes.front(), 0)
-	stream.exits[FORK] = routes
+	stream.exits[junction] = routes
 	car.distance = car.stop_line - gap
 	car.cruise = 10
 	car.setup(1, Color.WHITE)

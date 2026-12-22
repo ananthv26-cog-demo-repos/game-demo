@@ -4,6 +4,8 @@ uniform sampler2D diffuse : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D bump : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm;
 uniform sampler2D steel;
+uniform sampler2D finish : filter_linear_mipmap_anisotropic;
+uniform float wetness;
 uniform bool brick;
 varying float height;
 uniform bool cable;
@@ -14,6 +16,9 @@ float stripe(float distance, float width) {
 }
 
 void vertex() {
+	if (brick) {
+		VERTEX.y += UV2.x;
+	}
 	height = VERTEX.y;
 }
 
@@ -39,12 +44,23 @@ void fragment() {
 		float studs = stripe(x - 2.83, 0.042) * stripe(fract(UV.y * 0.5) - 0.5, 0.082);
 		EMISSION = studs * vec3(0.58, 1.6, 2.2);
 	}
-	base *= 1.0 - rub * 0.16;
+	// Worn tracks stay matte in dry weather. Rain collects in low spots
+	// and along the curb, not on Lombard's vertical brick returns.
+	float deck = brick ? 1.0 - step(3.001, x) : 1.0;
+	float low = texture(finish, UV / vec2(5.3, 8.7)).b;
+	float gutter = smoothstep(edge - 0.2, brick ? 3.0 : 5.65, x);
+	float rain = wetness * deck;
+	float film = rain * smoothstep(0.47, 0.95, low + 0.26 * gutter - 0.15 * rub);
+	base *= 1.0 - rub * 0.16 - rain * 0.19 - film * 0.17;
 	base = mix(base, mix(vec3(0.76), vec3(0.93, 0.54, 0.045), median), paint * 0.75);
 	ALBEDO = mix(base * (1.0 - 0.94 * slot), vec3(0.38), rail);
 	NORMAL_MAP = texture(bump, p).rgb;
-	NORMAL_MAP_DEPTH = (brick ? 0.92 : 0.55) * (1.0 - rail);
+	NORMAL_MAP_DEPTH = (brick ? 0.92 : 0.55) * (1.0 - rail) * (1.0 - film * 0.55);
 	AO = properties.r;
-	ROUGHNESS = mix(clamp(properties.g * (0.54 - rub * 0.15), 0.13, 0.75), 0.15, rail);
+	float aggregate = clamp(properties.g - 0.075 * rub, 0.51, 1.0);
+	float road = mix(aggregate * (1.0 - 0.26 * rain), 0.23, film);
+	road = mix(road, 0.52 + 0.16 * properties.g, paint);
+	ROUGHNESS = mix(road, 0.21 + 0.13 * low, rail);
+	SPECULAR = mix(0.34, 0.5, rail);
 	METALLIC = mix(properties.b, texture(steel, p).r, rail);
 }

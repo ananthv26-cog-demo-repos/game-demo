@@ -28,6 +28,7 @@ var _melee := preload("res://scripts/animation/melee_pose.gd").new()
 var _talk := 0.0
 var holding_leash := false
 var _outfit: String
+var _footfalls := preload("res://scripts/audio/footfalls.gd").new()
 var contacts := preload("res://scripts/animation/shoe_contacts.gd").new()
 var _bind := {}
 
@@ -38,6 +39,8 @@ func dress(scene: PackedScene) -> void:
 	_model.rotation.y = PI
 	_rig = _model.get_node("Armature/Skeleton3D")
 	var mesh: MeshInstance3D = _rig.get_node("Mesh_0")
+	var fabric := mesh.get_active_material(0) as StandardMaterial3D
+	fabric.metallic_specular = 0.24
 	height = mesh.get_aabb().size.y
 	back_depth = -mesh.get_aabb().position.z
 	_outfit = scene.resource_path.get_file().get_basename()
@@ -121,6 +124,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 				if _left_lead:
 					_player.seek(_player.current_animation_length * 0.5)
 				_left_lead = not _left_lead
+	var previous := _player.current_animation_position if gait != &"" else 0.0
 	if _blend > 0:
 		_rig.reset_bone_poses()
 	if gait == &"":
@@ -143,6 +147,10 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		_turn("LeftForeArm", Vector3(0, -0.84, 0))
 	_melee.apply(_rig, delta, _strike, guarding)
 	update_contacts(gait == &"" and _blend == 0.0 and _lift == 0.0)
+	if gait != &"" and contacts.visible:
+		var length := _player.current_animation_length
+		_footfalls.advance(get_parent(), contacts, delta, speed, previous / length,
+			_player.current_animation_position / length, 0.25 if gait == &"Walking" else 0.31)
 
 
 func update_contacts(standing := false) -> void:

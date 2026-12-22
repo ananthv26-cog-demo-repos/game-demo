@@ -10,12 +10,19 @@ uniform sampler2D asphalt_arm;
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D concrete_normal : hint_normal;
 uniform sampler2D concrete_arm;
+uniform sampler2D meadow : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D meadow_n : hint_normal, filter_linear_mipmap_anisotropic;
+uniform sampler2D meadow_arm : filter_linear_mipmap;
 uniform sampler2D streets : filter_nearest, repeat_disable;
+uniform vec2 market_axis;
+uniform vec3 market_junctions;
 varying vec2 xz;
 varying vec2 square;
+varying float height;
 
 void vertex() {
 	xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	height = VERTEX.y;
 	square = VERTEX.xz / 4.0;
 }
 
@@ -126,8 +133,7 @@ void fragment() {
 	vec2 tile = (xz + 0.85 * warp) / 4.0;
 	vec3 base = texture(concrete, tile).rgb;
 	float waterfront = 1.0 - smoothstep(240.0, 460.0, length(xz));
-	vec3 tint = mix(vec3(0.23, 0.55, 0.22), vec3(0.83, 0.79, 0.76), max(mask.g, waterfront));
-	tint *= 1.0 - mask.b * 0.24;
+	vec3 tint = vec3(0.83, 0.79, 0.76) * (1.0 - mask.b * 0.24);
 
 	float cover_edge;
 	Street s = street_at(xz, cover_edge);
@@ -219,6 +225,38 @@ void fragment() {
 		rough = mix(rough, max(rough, 0.524 + 0.18 * arm.g), crossing);
 		rough = mix(rough, 0.52 + 0.16 * arm.g, paint);
 	}
+	// The two Market carriageways use the road mask, not a single winning street profile.
+	float along = dot(xz, market_axis);
+	if (along > market_junctions.x - 15.0 && along < market_junctions.z) {
+		float across = dot(xz, vec2(market_axis.y, -market_axis.x));
+		vec3 offsets = abs(market_junctions - vec3(along));
+		float nearest = min(offsets.x, min(offsets.y, offsets.z));
+		float bars = stripe(abs(nearest - 12.5) - 1.5, 0.11, aa);
+		float paint = bars * stripe(across, 11.6, aa) * road * smoothstep(0.28, 0.79, arm.r);
+		albedo = mix(albedo, vec3(0.74, 0.73, 0.66), paint);
+		rough = mix(rough, 0.52 + 0.16 * arm.g, paint);
+	}
+	// Keep surveyed pavement, building footprints and the ferry apron clear.
+	float built = max(max(mask.g, mask.b), waterfront);
+	float turf = (1.0 - smoothstep(0.07, 0.86, built + (warp.y - 0.5) * 0.18))
+			* (1.0 - max(road, detail));
+	vec2 uv = (xz + 0.68 * warp) / 5.0;
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
+	if (turf > 0.0) {
+		// Dry swaths cross tile boundaries independently of the five-metre blade repeat.
+		float dry = smoothstep(0.25, 0.76, 0.57 * noise2(xz * 0.034) + 0.29 * warp.x + 0.14 * low);
+		vec3 rye = textureGrad(meadow, uv, dx, dy).rgb;
+		rye *= mix(vec3(0.35, 0.65, 0.47), vec3(0.96, 0.82, 0.55), dry);
+		float bank = 1.0 - smoothstep(-1.5, -0.15, height + 0.48 * warp.y);
+		rye = mix(rye, rye.rrr * vec3(0.68, 0.51, 0.37), bank);
+		vec3 soil = textureGrad(meadow_arm, uv, dx, dy).rgb;
+		albedo = mix(albedo, rye * (1.0 - wetness * 0.11), turf);
+		normal_map = mix(normal_map, textureGrad(meadow_n, uv, dx, dy).rgb, turf);
+		rough = mix(rough, soil.g, turf);
+		arm = mix(arm, soil, turf);
+	}
+	SPECULAR = mix(0.5, 0.18, turf);
 	ALBEDO = albedo;
 	NORMAL_MAP = normal_map;
 	AO = arm.r;

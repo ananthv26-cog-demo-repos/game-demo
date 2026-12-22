@@ -22,14 +22,15 @@ void fragment() {
 	float seam = 1. - smoothstep(.003, .012 + length(fwidth(st)) * .25, gap);
 	float stain = 1. - smoothstep(.0, .16 + .23 * wear, gap);
 	// Salt and sand settle at the joints. The sloped apron stays damp.
-	float damp = smoothstep(4.6, 10., -p.z + 2. * wear);
-	float spray = smoothstep(.22, .44, wear * .67 + texture(stone, st * .61).r * .33);
-	damp = max(damp, spray * .74);
+	float spray = texture(stone, st * .61).r;
+	float damp = smoothstep(5.7, 11., -p.z + wear * 4. + spray);
+	float grit = smoothstep(.12, .35, spray) * (.12 + .61 * stain) * (1. - seam);
 	vec3 dry = base * mix(vec3(.72, .66, .58), vec3(1.05, 1.03, .98), variation);
-	ALBEDO = dry * (1. - .27 * stain - .53 * seam) * (1. - damp * .47);
+	ALBEDO = mix(dry, vec3(.32, .23, .14), grit) * (1. - .27 * stain - .53 * seam) * (1. - damp * .38);
 	NORMAL_MAP = texture(relief, uv).rgb;
-	NORMAL_MAP_DEPTH = .52;
+	NORMAL_MAP_DEPTH = .7;
 	AO = orm.r * (1. - .5 * seam);
-	ROUGHNESS = mix(orm.g, .18 + .15 * wear, damp * (1. - seam));
+	ROUGHNESS = mix(max(.74, orm.g), .33 + .26 * wear, damp * (1. - seam));
+	SPECULAR = mix(.25, .45, damp);
 	METALLIC = orm.b;
 }

@@ -42,7 +42,9 @@ func _run() -> void:
 		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
 		var head := skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
 		_check((skeleton.global_basis * (nose - head)).dot(-player.global_basis.z) > 0, "rig faces forward")
+	_check(player._footfalls._voices.is_empty(), "idle and outfit changes stay silent")
 	await _check_walk(player)
+	_check(player._footfalls._voices.size() == 2, "walking reuses two spatial foot sources")
 	_check(camera.current and camera.global_position.z > player.position.z + 3, "Phantom follow")
 	var opponent := CharacterBody3D.new()
 	bay.add_child(opponent)
