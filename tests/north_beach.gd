@@ -273,6 +273,26 @@ func _test_elevations(district: Node3D) -> void:
 		_check(slots.get("Room") is ShaderMaterial and not slots.has("Shop"), "residential glass above a stoop")
 		shapes[facade.mesh.get_faces().size()] = true
 	_check(shapes.size() >= 6, "Lombard varies upper-floor geometry, not just paint")
+	var expected := 0
+	var houses := AABB()
+	var merged := 0
+	var facades := AABB()
+	var baked_facades: Array = district.frontages._facade_meshes.values()
+	for child in district.get_node("_lombard").get_children():
+		if child is MeshInstance3D and child.mesh in baked_facades:
+			merged += child.mesh.surface_get_array_len(0)
+			var box: AABB = child.global_transform * child.mesh.get_aabb()
+			facades = box if facades.size == Vector3.ZERO else facades.merge(box)
+		elif child.scene_file_path.get_file() in ["painted_bays.glb", "terrace_cafe.glb"]:
+			var facade := child.get_child(0) as MeshInstance3D
+			_check(not facade.visible, "batched Lombard facades are hidden on the house")
+			for s in facade.mesh.get_surface_count():
+				if not facade.get_active_material(s) is ShaderMaterial:
+					expected += facade.mesh.surface_get_array_len(s)
+			var box: AABB = facade.global_transform * facade.mesh.get_aabb()
+			houses = box if houses.size == Vector3.ZERO else houses.merge(box)
+	_check(expected > 0 and merged == expected, "Lombard's merged facades keep every painted vertex")
+	_check(facades.get_center().distance_to(houses.get_center()) < 1.0, "Lombard's merged facades sit on the houses")
 	var blocks := Blocks.new(Streets.new(world.data))
 	var records := world.data.footprints_in_cell(Vector2i((Streets.TOP / 256).floor()))
 	var tile := blocks.build(records)

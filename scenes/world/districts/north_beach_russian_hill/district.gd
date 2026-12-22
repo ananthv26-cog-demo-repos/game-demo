@@ -377,9 +377,12 @@ func _bake_lombard(out: Dictionary) -> void:
 	out["leaves_count"] = leaf_count
 	out["flowers_buf"] = flowers_buf
 	out["flowers_count"] = flower_count
+	var homes := []
 	for side: int in [-1, 1]:
 		for i in 14:
-			_homes.bake_home(i * 3 + side)
+			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
+			homes.append([streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side])
+	_homes.bake_facades(homes)
 
 
 func _install_lombard(parent: Node3D, data: Dictionary) -> void:

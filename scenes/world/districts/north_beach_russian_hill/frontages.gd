@@ -6,7 +6,14 @@ const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
 var shells := {}
+const WINDOWS := ["Room", "Shop", "Pane"]
+const SHARED_FINISH := {"Trim": "Stone", "Patina": "Steel", "Roof": "Steel", "Awning": "Enamel"}
 var kits: Array[Mesh] = [] # Bays, cafe.
+var kit_xforms: Array[Transform3D] = []
+## "style/finish" -> one surface merging the batched homes' painted facades.
+var facades := {}
+var _facade_meshes := {}
+var _window_meshes := {}
 var _house_batch: Fitout = null
 var _facade_batch_parent: Node3D = null
 var _facade_batch_groups := {}
@@ -19,6 +26,7 @@ func fork() -> RefCounted:
 	for scene: PackedScene in [BAYS, CAFE]:
 		var model := scene.instantiate()
 		var kit: Mesh = model.get_child(0).mesh
+		other.kit_xforms.append(model.get_child(0).transform)
 		model.free()
 		elevations.surfaces(kit)
 		other.kits.append(kit)
@@ -28,12 +36,69 @@ func fork() -> RefCounted:
 
 func adopt(other: RefCounted) -> void:
 	shells.merge(other.shells)
+	facades.merge(other.facades)
 	elevations.adopt(other.elevations)
 
 
 ## Builds the mesh `house` looks up for a home. Call on a fork.
 func bake_home(index: int) -> void:
 	_residential_shell(kits[1] if index % 4 == 0 else elevations.hill(kits[0], index))
+
+
+## Merges what `house` would batch for these homes ([position, yaw, index]). Call on a fork.
+func bake_facades(homes: Array) -> void:
+	var parts := {}
+	for home: Array in homes:
+		var index: int = home[2]
+		var style := posmod(index, Blocks.PAINTS.size())
+		var cafe := index % 4 == 0
+		var shell := _residential_shell(kits[1] if cafe else elevations.hill(kits[0], index))
+		var basis := Basis(Vector3.UP, home[1]) * Basis.from_scale(Vector3(1, 0.9 + 0.035 * style, 1))
+		var xform := Transform3D(basis, home[0]) * kit_xforms[1 if cafe else 0]
+		for surface: Array in elevations.surfaces(shell):
+			var slot: String = surface[0].resource_name
+			if slot in WINDOWS:
+				continue
+			var key := "%d/%s" % [style, SHARED_FINISH.get(slot, slot)]
+			if not parts.has(key):
+				parts[key] = []
+			parts[key].append([surface[1], xform])
+	for key: String in parts:
+		facades[key] = _merge(parts[key])
+
+
+static func _merge(parts: Array) -> Array:
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var first: Array = parts[0][0]
+	for c in Mesh.ARRAY_MAX:
+		if first[c] != null:
+			out[c] = first[c].slice(0, 0)
+	for part: Array in parts:
+		var arrays: Array = part[0]
+		var xform: Transform3D = part[1]
+		var base: int = out[Mesh.ARRAY_VERTEX].size()
+		for c in Mesh.ARRAY_MAX:
+			if out[c] == null:
+				continue
+			match c:
+				Mesh.ARRAY_VERTEX:
+					out[c].append_array(xform * (arrays[c] as PackedVector3Array))
+				Mesh.ARRAY_NORMAL:
+					var normals := Transform3D(xform.basis.inverse().transposed(), Vector3.ZERO)
+					for n: Vector3 in normals * (arrays[c] as PackedVector3Array):
+						out[c].append(n.normalized())
+				Mesh.ARRAY_TANGENT:
+					var t: PackedFloat32Array = arrays[c]
+					for i in range(0, t.size(), 4):
+						var d := (xform.basis * Vector3(t[i], t[i + 1], t[i + 2])).normalized()
+						out[c].append_array([d.x, d.y, d.z, t[i + 3]])
+				Mesh.ARRAY_INDEX:
+					for i: int in arrays[c]:
+						out[c].append(base + i)
+				_:
+					out[c].append_array(arrays[c])
+	return out
 
 
 func begin_house_batch(parent: Node3D) -> void:
@@ -51,6 +116,17 @@ func end_house_batch() -> void:
 	if _house_batch:
 		_house_batch.finish()
 		_house_batch = null
+	if _facade_batch_parent and not facades.is_empty():
+		for key: String in facades:
+			if not _facade_meshes.has(key):
+				var mesh := ArrayMesh.new()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, facades[key])
+				mesh.surface_set_material(0, finishes[int(key.get_slice("/", 0))][key.get_slice("/", 1)])
+				_facade_meshes[key] = mesh
+			var baked := MeshInstance3D.new()
+			baked.mesh = _facade_meshes[key]
+			_facade_batch_parent.add_child(baked)
+		_facade_batch_parent = null
 	if _facade_batch_parent:
 		for mat: Material in _facade_batch_groups:
 			var st: SurfaceTool = _facade_batch_groups[mat]
@@ -117,14 +193,20 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 	if _house_batch:
 		var xform := model.transform
 		var facade_xform := xform * facade.transform
-		var local_windows: ArrayMesh = null
+		var window_key := "%d/%d" % [facade.mesh.get_instance_id(), style]
+		var local_windows: ArrayMesh = _window_meshes.get(window_key)
+		var baked := home and not facades.is_empty()
 		for s in facade.mesh.get_surface_count():
 			var mat := facade.get_active_material(s)
 			if mat is ShaderMaterial:
+				if _window_meshes.has(window_key):
+					continue
 				if local_windows == null:
 					local_windows = ArrayMesh.new()
-				local_windows.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, facade.mesh.surface_get_arrays(s))
+				local_windows.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, elevations.surfaces(facade.mesh)[s][1])
 				local_windows.surface_set_material(local_windows.get_surface_count() - 1, mat)
+				continue
+			if baked:
 				continue
 			if not _facade_batch_groups.has(mat):
 				var st := SurfaceTool.new()
@@ -132,6 +214,7 @@ func house(parent: Node3D, pos: Vector3, yaw: float, index: int, home := false) 
 				_facade_batch_groups[mat] = st
 			_facade_batch_groups[mat].append_from(facade.mesh, s, facade_xform)
 		facade.visible = false
+		_window_meshes[window_key] = local_windows
 		if local_windows != null:
 			var win_inst := MeshInstance3D.new()
 			win_inst.transform = facade.transform
@@ -234,6 +317,7 @@ func _residential_shell(source: Mesh) -> ArrayMesh:
 	if shells.has(source):
 		return shells[source]
 	var shell := ArrayMesh.new()
+	var kit := []
 	for surface: Array in elevations.surfaces(source):
 		var mat: Material = surface[0]
 		var arrays: Array = surface[1].duplicate()
@@ -248,10 +332,42 @@ func _residential_shell(source: Mesh) -> ArrayMesh:
 				keep.append_array(indices.slice(i, i + 3))
 		if not keep.is_empty():
 			arrays[Mesh.ARRAY_INDEX] = keep
+			arrays = _compact(arrays)
 			shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			shell.surface_set_material(shell.get_surface_count() - 1, mat)
+			kit.append([mat, arrays])
+	elevations._kits[shell] = kit # Read back by `house`, never from the GPU.
 	shells[source] = shell
 	return shell
+
+
+## Drops the vertices no triangle uses, as the GPU copy does.
+static func _compact(arrays: Array) -> Array:
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var remap := {}
+	var order := PackedInt32Array()
+	var out_index := PackedInt32Array()
+	out_index.resize(index.size())
+	for i in index.size():
+		var v := index[i]
+		if not remap.has(v):
+			remap[v] = order.size()
+			order.append(v)
+		out_index[i] = remap[v]
+	var count: int = arrays[Mesh.ARRAY_VERTEX].size()
+	var out := arrays.duplicate()
+	for c in Mesh.ARRAY_MAX:
+		if c == Mesh.ARRAY_INDEX or arrays[c] == null:
+			continue
+		var src = arrays[c]
+		var stride: int = src.size() / count
+		var dst = src.slice(0, 0)
+		for v in order:
+			for k in stride:
+				dst.append(src[v * stride + k])
+		out[c] = dst
+	out[Mesh.ARRAY_INDEX] = out_index
+	return out
 
 
 func _stoop(kit: Fitout, style: int) -> void:
