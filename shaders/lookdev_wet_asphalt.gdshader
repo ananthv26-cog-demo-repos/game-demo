@@ -29,14 +29,6 @@ vec2 wave_slope(vec2 p, float time) {
 	return offset * (amplitude / max(0.001, r));
 }
 
-float noise2(vec2 point) {
-	vec2 cell = floor(point);
-	vec2 f = fract(point);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(cell), hash2(cell + vec2(1, 0)), f.x),
-		mix(hash2(cell + vec2(0, 1)), hash2(cell + vec2(1, 1)), f.x), f.y);
-}
-
 // Small moving crests break up the long, stationary reflections between grates.
 float curb_current(vec2 p, float time) {
 	float along = p.y + time * 1.46;

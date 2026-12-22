@@ -43,6 +43,13 @@ func _ready() -> void:
 	add_child(helicopter)
 	if not data.osm:
 		add_child(load("res://scripts/core/traffic/street_stream.gd").new(self))
+	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "forward_plus":
+		# Keep the resolve with the city across camera swaps, independent of lighting presets.
+		var motion := WorldEnvironment.new()
+		motion.name = "MotionHistory"
+		motion.compositor = Compositor.new()
+		motion.compositor.compositor_effects = [preload("motion_history.gd").new()]
+		add_child(motion)
 	# Free roam supplies its own crowd. Standalone worlds also need one across district changes.
 	var crowd := preload("res://scripts/npc/crowd.gd")
 	for node in get_tree().root.find_children("*", "Node3D", true, false):

@@ -59,7 +59,15 @@ DejaVu Sans Mono and Liberation Serif Bold. Neither font file is bundled.
 by Eric Chadwick (model and textures), © 2024 Darmstadt Graphics Group GmbH,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reoriented and
 batched the mesh, replaced the original branded plate and tire graphics,
-reworked materials and lighting, and added a rear light bar.
+reworked materials and lighting, and added a rear light bar. Further Blender
+edits split the wheels and calipers, straightened the front hubs, reshaped
+the canopy and rear quarters, and added original aero trim, vents, handles,
+lettering and registration plates.
+The civilian electric hatchback was also reworked in Blender with independent
+round wheels, reshaped roof and shoulders, sill trim, rails, plates and light
+guides. Both cars use heated rear glass, original embedded plate atlases
+and procedural trim maps. The traffic-only `models/vehicles/autopilot.glb`
+is an original Blender roof sensor with a rasterized DejaVu Sans Bold display.
 
 These [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Poly Haven
 models use adapted geometry and repacked PBR textures. The window atlases
@@ -74,6 +82,14 @@ are perspective crops of 2K panoramas under the same license.
 | `models/props/street_tree.glb` | [Tree Small 02](https://polyhaven.com/a/tree_small_02) bark and leaf PBR maps on four original street-tree profiles and four sign-clearance variants |
 | `textures/interiors/shops.jpg` | [Warm Bar](https://polyhaven.com/a/warm_bar), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe), [Decor Shop](https://polyhaven.com/a/decor_shop), [Warm Restaurant Night](https://polyhaven.com/a/warm_restaurant_night) |
 | `textures/interiors/rooms.jpg` | [Wooden Lounge](https://polyhaven.com/a/wooden_lounge), [Hotel Room](https://polyhaven.com/a/hotel_room), [Gear Store](https://polyhaven.com/a/gear_store), [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) |
+
+## Streamed street markings
+
+Derived from City and County of San Francisco [street centerlines](https://data.sf.gov/d/3psu-pn9h),
+[On-Street Parking Census](https://data.sf.gov/d/9ivs-nf5y) and
+[Continental Crosswalks](https://data.sf.gov/d/g9zy-srvv), with
+[Curbs and Islands](https://data.sf.gov/d/emxt-b6yg) as scale reference
+([Open Data Commons PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)).
 
 ## Street patrol
 

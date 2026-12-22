@@ -84,6 +84,7 @@ func _start(forward: Vector2) -> void:
 		_center = FERRY + Vector2(156, -76)
 		_course = Vector2(0.6, 0.8) if _course.y >= 0.0 else Vector2(-0.6, -0.8)
 		_altitude = _clearance()
+	_avoid_towers()
 	_altitude += _rng.randf_range(0.0, 12.0)
 	_elapsed = 0.0
 	show()
@@ -93,6 +94,42 @@ func _start(forward: Vector2) -> void:
 
 func _track(distance: float) -> Vector2:
 	return _center + _course * distance + _course.orthogonal() * (_bend * distance * distance)
+
+
+func _avoid_towers() -> void:
+	# In course space z is distance along the pass and x is lateral drift.
+	var side := _course.orthogonal()
+	var axes := Basis(Vector3(side.x, 0, side.y), Vector3.UP, Vector3(_course.x, 0, _course.y))
+	var frame := Transform3D(axes, Vector3(_center.x, 0, _center.y))
+	var to_course: Transform3D = (_world.global_transform * frame).affine_inverse()
+	var blocked: Array[Vector2] = []
+	var ceiling := -INF
+	var towers := _world.get_node("Supertalls") as Node3D
+	for mesh: MeshInstance3D in towers.find_children("*", "MeshInstance3D", true, false):
+		# Include visual trim and spires, the 11 m swept aircraft and 5 m stand-off.
+		var box := (to_course * mesh.global_transform * mesh.get_aabb()).grow(16.0)
+		var lo := maxf(box.position.z, -HALF_RUN)
+		var hi := minf(box.end.z, HALF_RUN)
+		if lo > hi:
+			continue
+		# Bound the parabola over the whole tower depth, including its vertex.
+		var nearest := clampf(0.0, lo, hi)
+		var a := _bend * nearest * nearest
+		var b := _bend * maxf(lo * lo, hi * hi)
+		var interval := Vector2(box.position.x - maxf(a, b), box.end.x - minf(a, b))
+		blocked.append(interval)
+		if interval.x <= 0 and interval.y >= 0:
+			ceiling = maxf(ceiling, box.end.y)
+	if ceiling <= _altitude:
+		return
+	# Try the nearest parallel lanes before resorting to a high overflight.
+	for offset in range(12, 121, 12):
+		for lane in [-offset, offset]:
+			if not blocked.any(func(span: Vector2) -> bool: return lane >= span.x and lane <= span.y):
+				_center += side * lane
+				_altitude = _clearance()
+				return
+	_altitude = ceiling
 
 
 func _clearance() -> float:
