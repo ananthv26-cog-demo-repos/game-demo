@@ -67,6 +67,7 @@ static func material() -> ShaderMaterial:
 	mat.set_shader_parameter("brick_arm", preload("res://assets/textures/factory_brick/arm.jpg"))
 	mat.set_shader_parameter("steel", preload("res://assets/textures/metal/metal.jpg"))
 	mat.set_shader_parameter("businesses", preload("res://assets/textures/interiors/neighborhood.jpg"))
+	mat.set_shader_parameter("specialists", preload("res://assets/textures/interiors/soma_shops.webp"))
 	mat.set_shader_parameter("shop_walls", preload("res://assets/textures/interiors/shop_walls.jpg"))
 	mat.set_shader_parameter("chair", preload("res://assets/textures/interiors/barber_chair.png"))
 	mat.set_shader_parameter("signs", preload("res://assets/textures/signs/fascias.png"))
@@ -159,11 +160,12 @@ func _business(w: float, preferred: int, has_sign: bool) -> int:
 
 
 # CUSTOM0: panel origin in the room, room width and one-based fascia row.
-# A zero row keeps the original upper-floor and Mission materials.
+# A zero row keeps the generic interior on unsigned panels.
 func _panel(x: float, y: float, w: float, h: float, z: float, kind: int, tint: Color,
 		slot: int, left: float, width: float) -> void:
 	if slot >= 0:
-		_mesh.set_custom(0, Color((x - left) / 10.0, (y + 2.0) / 5.0, width / 10.0, (slot + 1) / 255.0))
+		var scale := 12.0 if slot >= 16 else 10.0
+		_mesh.set_custom(0, Color((x - left) / scale, (y + 2.0) / 5.0, width / scale, (slot + 1) / 255.0))
 	_front(x, y, w, h, z, kind, tint)
 	_mesh.set_custom(0, Color.TRANSPARENT)
 
@@ -174,7 +176,7 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool, shell_uppe
 	var foot := -0.32 - slope
 	var sill := 0.53 + slope
 	var has_sign := w > 1.95 and key % 3 != 0
-	var slot := _business(w, key % 16, has_sign) if north else -1
+	var slot := _business(w, key % 16, has_sign) if north else (16 + key % 16 if has_sign else -1)
 	var backing := maxf(3.42, shell_upper) if is_finite(shell_upper) else 3.42
 	_front(0, foot, w, backing - foot, 0.03, PLASTER, accent)
 	if w >= 1.15 and (key + edge) % 5 == 0:
@@ -182,12 +184,12 @@ func _facet(w: float, slope: float, key: int, edge: int, north: bool, shell_uppe
 		_panel(x, foot, 1.06, 2.67 - foot, 0.05, WOOD, accent, slot, 0, w)
 		_box(x + 0.87, 0.94, 0.045, 0.31, 0.11, METAL, IVORY)
 	else:
-		var display := DISPLAY if north else DISPLAY + (key + edge) % (8 if has_sign else 16)
+		var display := DISPLAY if slot >= 0 else DISPLAY + (key + edge) % 16
 		_panel(0.08, sill, w - 0.16, 2.67 - sill, 0.05, display, accent, slot, 0, w)
 		_box(0, sill - 0.1, w, 0.1, 0.16, METAL, IVORY)
 	_box(0, 2.67, w, 0.68, 0.12, METAL, accent)
 	if has_sign:
-		_front(0.07, 2.78, w - 0.14, 0.46, 0.13, LETTERS + (slot if north else key % 16 + 16), accent)
+		_front(0.07, 2.78, w - 0.14, 0.46, 0.13, LETTERS + slot, accent)
 		if slot == BARBER:
 			_barber_pole(0.08)
 	_box(0, 3.35, w, 0.14, 0.27, METAL, IVORY)
@@ -214,7 +216,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 	var x := reveal + 1.08 if left_door else reveal
 	var span := w - 2 * reveal - 1.08
 	var head := 2.68 + slope * 0.35
-	var slot := _business(w, key % 16, shop) if north else -1
+	var slot := _business(w, key % 16, shop) if north else (16 + key % 16 if shop else -1)
 	_panel(door, foot, 1.08, head - foot, 0.045, GLASS_DOOR if shop else WOOD, accent, slot, reveal, w - 2 * reveal)
 	_box(door + (0.86 if left_door else 0.18), 0.91, 0.04, 0.34, 0.105, METAL, IVORY)
 	_box(x if left_door else door - 0.09, foot, 0.09, head - foot, 0.13, METAL, accent)
@@ -229,7 +231,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 		var sill := (0.39 if shop or north else 0.91) + slope * 0.6
 		_front(x, foot, span, sill - foot, 0.08, PLASTER, accent)
 		_box(x, sill - 0.09, span, 0.09, 0.165, METAL, IVORY if north else INK)
-		var display := DISPLAY if north else DISPLAY + (key / 5) % 8 + (0 if shop else 8)
+		var display := DISPLAY if slot >= 0 else DISPLAY + (key / 5) % 8 + 8
 		_panel(x, sill, span, head - sill, 0.055, display, accent, slot, reveal, w - 2 * reveal)
 	_box(reveal, head, w - 2 * reveal, upper - head, 0.16, METAL, accent)
 	if dock >= 0:
@@ -241,7 +243,7 @@ func _unit(w: float, h: float, slope: float, tint: Color, key: int, north: bool,
 		_front(left, head - 0.07, plate, 0.58, 0.26, NEON + dock, accent)
 	if shop:
 		var sign_width := minf(w - reveal * 2.0 - 0.14, 5.7)
-		_front((w - sign_width) * 0.5, head + 0.07, sign_width, upper - head - 0.14, 0.175, LETTERS + (slot if north else key % 16 + 16), accent)
+		_front((w - sign_width) * 0.5, head + 0.07, sign_width, upper - head - 0.14, 0.175, LETTERS + slot, accent)
 		if slot == BARBER:
 			_barber_pole(reveal * 0.5 if left_door else w - reveal * 0.5)
 	if style == 1 or style == 3:

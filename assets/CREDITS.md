@@ -27,6 +27,9 @@ The asphalt and concrete ARM maps store metallic in their blue channel.
 Original generated artwork in `textures/interiors/`: `neighborhood.jpg` follows
 the first 16 fascia rows in reading order. `shop_walls.jpg` supplies the
 returns (barber, brick, books, paneling); `barber_chair.png` is a keyed cutout.
+`soma_shops.webp` combines original specialist shop displays and foreground
+cutouts with the neighborhood gallery, the Night Swim print and the CC0
+Factory Brick and Wood Table 001 textures credited here.
 
 The first 16 rows of `textures/signs/fascias.png` are original shop graphics.
 Lettering was rasterized using Roboto (below) and the following

@@ -10,6 +10,7 @@ uniform sampler2D brick_normal : hint_normal;
 uniform sampler2D brick_arm;
 uniform sampler2D steel;
 uniform sampler2D businesses : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D specialists : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D shop_walls : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D chair : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D signs : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
@@ -21,9 +22,19 @@ varying flat vec4 room;
 
 void vertex() {
 	kind = int(round(COLOR.a * 255.0));
-	room = CUSTOM0 * vec4(10., 5., 10., 255.) - vec4(0., 2., 0., 1.);
+	float span = CUSTOM0.w * 255.0 > 16.5 ? 12.0 : 10.0;
+	room = CUSTOM0 * vec4(span, 5., span, 255.) - vec4(0., 2., 0., 1.);
 	phase = fract(dot(VERTEX.xz - TANGENT.xz * UV.x, vec2(0.172,0.317)));
 }
+
+// SoMa fascia order. Rows 0–15 reuse matching neighborhood trades;
+// 16–23 are paired back walls and foreground cutouts in the specialty atlas.
+const int SOMA_ROOMS[16] = {
+	2, 16, 3, 13,     // Cumbre Sur, Discoteca, Flor de Sal, Mercado
+	4, 17, 18, 8,     // Pan Dulce, Lab 415, Cine Azul, La Cosecha
+	19, 20, 21, 0,    // Taller Rayo, Óptica, Cycle Works, Café Paloma
+	10, 22, 15, 23    // Mesa Roja, Llaves, Casa de Arte, Mission Sound
+};
 
 // Trace from the glass to the first wall, floor or ceiling. The aperture
 // spans the whole tenancy, including a door on either end of the display.
@@ -31,7 +42,10 @@ vec3 shop_room(vec2 uv, vec2 ray) {
 	vec2 size = vec2(room.z, 2.98);
 	vec2 entry = clamp(uv + room.xy, vec2(0.001), size - 0.001);
 	vec2 travel = abs(step(vec2(0.),ray)*size - entry) / max(abs(ray),vec2(0.0001));
-	float slot = round(room.w);
+	int sign_id = int(round(room.w));
+	float slot = float(sign_id < 16 ? sign_id : SOMA_ROOMS[sign_id - 16]);
+	bool custom = slot >= 16.;
+	vec2 origin = vec2(mod(slot,4.),floor(mod(slot,16.)/4.));
 	bool barber = slot == 12.;
 	float depth = barber ? 2.35 : 1.65;
 	float z = min(depth,min(travel.x,travel.y));
@@ -39,11 +53,14 @@ vec3 shop_room(vec2 uv, vec2 ray) {
 	bool floor_hit = z < depth && travel.y <= travel.x && ray.y < 0.;
 	vec3 inside;
 	if (z == depth) {
-		vec2 tile = vec2(mod(slot,4.),floor(slot/4.));
 		vec2 picture = vec2(hit.x/size.x,1.-hit.y/size.y);
-		// Crop the photographed returns and floor; these are separate planes.
-		picture = mix(vec2(0.105,0.04),vec2(0.895,0.895),picture);
-		inside = texture(businesses,(tile+picture)/4.).rgb;
+		if (custom) {
+			inside = texture(specialists,(origin+0.015+picture*0.97)/4.).rgb;
+		} else {
+			// Crop the photographed returns and floor; these are separate planes.
+			picture = mix(vec2(0.105,0.04),vec2(0.895,0.895),picture);
+			inside = texture(businesses,(origin+picture)/4.).rgb;
+		}
 	} else if (travel.x < travel.y) {
 		vec2 wall = vec2(1.);
 		if (barber) { wall = vec2(0.); }
@@ -56,6 +73,13 @@ vec3 shop_room(vec2 uv, vec2 ray) {
 		vec2 plane = vec2(hit.x,z);
 		inside = texture(paint,plane*0.4).rgb * (floor_hit ? vec3(0.26,0.17,0.11) : vec3(0.43,0.36,0.25));
 		inside *= mix(0.45,1.,smoothstep(0.,depth,z));
+	}
+	if (custom || sign_id == 28) {
+		// Mesa Roja shares the pendant and bottle display with Discoteca.
+		vec2 front = (entry + ray*0.52)/size;
+		vec2 tile = (custom ? origin : vec2(0.)) + vec2(0.,2.);
+		vec4 goods = texture(specialists,(tile+0.015+vec2(front.x,1.-front.y)*0.97)/4.);
+		inside = mix(inside,goods.rgb,goods.a*step(0.52,z));
 	}
 	if (barber) {
 		// Two staggered hydraulic chairs in front of the mirror stations.

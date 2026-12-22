@@ -12,7 +12,7 @@ var failed := false
 
 func _initialize() -> void:
 	var north := North.new(Streets.new(data))
-	for texture in ["businesses", "shop_walls", "chair", "window_layers", "window_returns"]:
+	for texture in ["businesses", "specialists", "shop_walls", "chair", "window_layers", "window_returns"]:
 		_check(north.finish.get_shader_parameter(texture) is Texture2D, "street glazing binds " + texture)
 	for texture in ["window_layers", "window_returns"]:
 		_check(north.material.get_shader_parameter(texture) == north.finish.get_shader_parameter(texture),
@@ -31,6 +31,7 @@ func _initialize() -> void:
 	var mission := South.new()
 	mission.build(data, data.footprints_in_cell(Vector2i(-9, 12)))
 	_check_faces(mission.frontages, false)
+	_check_soma_shops()
 	_check_freight()
 	var reserved := South.new()
 	var sites := 0
@@ -43,6 +44,39 @@ func _initialize() -> void:
 	_check(north.reserved(North.SQUARE - Streets.HYDE * 16), "Union Street reservation")
 	print("Street faces: ", "failed" if failed else "passed")
 	quit(int(failed))
+
+
+func _check_soma_shops() -> void:
+	var faces := Faces.new()
+	faces._right = Vector3.RIGHT
+	faces._out = Vector3.BACK
+	# Exercise all 16 fascia rows on both standard and narrow SoMa bays.
+	for i in 16:
+		var key := i
+		while key % 7 >= 4 or key % 3 == 0:
+			key += 16
+		faces._unit(12.4, 8, 0, Color.WHITE, key, false, 3.5)
+		faces._facet(3, 0, key, 0, false, 3.5)
+	var arrays := faces.bake()
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var rooms: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]
+	var signs := 0
+	var panels := 0
+	for i in range(0, colors.size(), 4):
+		var kind := roundi(colors[i].a * 255)
+		var slot := rooms[4 * i + 3] - 1
+		var expected := 16 + signs / 2
+		if kind in [Faces.GLASS_DOOR, Faces.WOOD, Faces.DISPLAY]:
+			_check(slot == expected, "SoMa door and display use business %d" % expected)
+			panels += 1
+		else:
+			_check(slot == -1, "no room outside the glass")
+		if kind >= Faces.LETTERS:
+			_check(kind == Faces.LETTERS + expected, "matching SoMa fascia")
+			_check(panels == (2 if signs % 2 == 0 else 1), "continuous room on all signed panels")
+			signs += 1
+			panels = 0
+	_check(signs == 32, "all SoMa trades including Mesa Roja and Mission Sound")
 
 
 func _check_freight() -> void:
@@ -225,10 +259,10 @@ func _check_faces(lots: Array, north: bool) -> void:
 	_check(signs > 3, "varied businesses")
 	if not north:
 		var rooms: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]
-		for i in range(3, rooms.size(), 4):
-			if rooms[i] != 0:
-				_check(false, "Mission retains its own interiors")
-				break
+		for i in range(0, rooms.size(), 16):
+			var row := rooms[i + 3]
+			if row != 0:
+				_check(row > 16 and row <= 32, "Mission uses only its own fascia rows")
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	for i in range(0, vertices.size(), 4):
