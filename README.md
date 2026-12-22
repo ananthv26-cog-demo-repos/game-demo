@@ -13,6 +13,8 @@ Purchases and cash persist. Residents remember encounters for this session.
 upper-right search timer and break drone sightlines to avoid a fine.
 **M** opens the city map and pauses play. **V** changes the camera,
 **B** looks back, **Esc** releases the mouse and click recaptures it.
+Hold the **left mouse button** and drag to look around. Moving the pointer
+alone leaves the view steady unless you're aiming with the right button.
 
 Cross the plaza toward the bay. Use **F** at a parked EV's side door.
 Drive with **WASD**, hold **S** to stop (**Space** handbrakes) and press **F** on clear ground
