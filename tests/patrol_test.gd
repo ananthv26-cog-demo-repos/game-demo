@@ -1,4 +1,4 @@
-extends Node
+extends Node3D
 
 const Demo := preload("res://scripts/core/missions/patrol_demo.tscn")
 const Director := preload("res://scripts/core/traffic/street_director.gd")

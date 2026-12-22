@@ -16,6 +16,9 @@ var trauma := 0.0
 var _time := 0.0
 var _last_angle := Vector3.INF
 var _offset := Vector3(0, 1.35, 0)
+var _fight_time := 0.0
+var _fight_angle := 0.0
+var _orbit_bias := 0.0
 
 
 func _ready() -> void:
@@ -23,12 +26,13 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not current or not get_parent().controls_enabled:
+	if not current or not get_parent().controls_enabled or $Sidearm.aiming:
 		return
 	if event.is_action_pressed("camera_toggle_mode"):
 		var modes := MODES.keys()
 		apply_camera_tuning({"preset": modes[(modes.find(mode) + 1) % modes.size()]})
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_cancel_orbit()
 		yaw = wrapf(yaw - event.screen_relative.x * 0.003, -PI, PI)
 		pitch = clampf(pitch - event.screen_relative.y * 0.16, -68, 22)
 
@@ -54,22 +58,55 @@ func apply_camera_tuning(changes: Dictionary) -> void:
 		trauma = 1.0
 
 
+func follow_from_launch(chase: Camera3D, heading: float) -> void:
+	# Showing the rider starts Phantom's tween from this pose. Stay parallel to the hull.
+	global_transform = chase.global_transform
+	phantom.set_third_person_rotation(chase.global_rotation)
+	yaw = heading
+	fov = chase.fov
+
+
 func impact(speed: float) -> void:
 	trauma = maxf(trauma, clampf(speed / 10, 0, 1))
 
 
+func frame_opponent(opponent: CharacterBody3D, _health: int) -> void:
+	var direction: Vector3 = opponent.global_position - get_parent().global_position
+	var bearing := angle_difference(yaw - _orbit_bias, atan2(-direction.x, -direction.z))
+	if absf(bearing) < 0.95 and _fight_time <= 0:
+		_fight_angle = bearing - (0.95 if bearing > -0.1 else -0.95)
+	_fight_time = 1.1 if absf(bearing) < 0.95 else 0.0
+
+
+func _cancel_orbit() -> void:
+	_fight_time = 0.0
+	_orbit_bias = 0.0
+
+
 func clear_effects() -> void:
 	blur.hide()
+	_cancel_orbit()
 	trauma = 0.0
 	_last_angle = Vector3.INF
 
 
 func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
+	if $Sidearm.aiming:
+		clear_effects()
+		set_process(true)
+		return
 	if not current:
 		clear_effects()
 		return
 	var blend := 1.0 - exp(-8 * delta)
 	var sprint := smoothstep(4.0, 7.5, speed)
+	# Walk in the displayed direction without snapping back to the pre-fight heading.
+	_fight_time = maxf(0, _fight_time - delta)
+	if speed > 0.01 or swimming:
+		_cancel_orbit()
+	var previous_bias := _orbit_bias
+	_orbit_bias = lerpf(_orbit_bias, _fight_angle if _fight_time > 0 else 0.0, blend)
+	yaw = wrapf(yaw + (_orbit_bias - previous_bias), -PI, PI)
 	var angle := yaw + (PI if Input.is_action_pressed("camera_look_back") else 0.0)
 	var shoulder := 0.48 if mode == "shoulder" else 0.0
 	var height := 1.64 if swimming else (0.97 if crouch else 1.35)
@@ -83,6 +120,13 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 		height = 2.25
 	elif get_parent().is_climbing():
 		height = 1.78
+	# Keep the spring arm on the same side during a swim handoff. A look-back
+	# flip would send the tween through the swimmer instead of around them.
+	if $PhantomCameraHost.get_trigger_pcam_tween() and get_parent().is_swimming():
+		if absf(angle_difference(phantom.get_third_person_rotation().y, angle)) > PI / 2:
+			angle = wrapf(angle + PI, -PI, PI)
+			if not Input.is_action_pressed("camera_look_back"):
+				yaw = angle
 	_offset = _offset.lerp(Vector3(shoulder, height, 0).rotated(Vector3.UP, angle), blend)
 	phantom.follow_offset = _offset
 	phantom.spring_length = lerpf(phantom.spring_length, length + sprint * 0.55, blend)
@@ -97,6 +141,10 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Aim follows mouse input on every draw, after Phantom writes the follow pose.
+	if $Sidearm.aiming:
+		global_transform = $Sidearm.sight()
+		return
 	# Sample once after the last physics tick. Repeated draws keep the same blur.
 	set_process(false)
 	if not current or not get_parent().controls_enabled:

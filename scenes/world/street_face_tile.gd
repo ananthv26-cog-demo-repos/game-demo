@@ -49,7 +49,7 @@ func _process(_delta: float) -> void:
 
 
 func _bake(data: City) -> void:
-	var faces := Faces.new()
+	var faces := Faces.new(_center)
 	for lot in _lots:
 		faces.add_lot(data, lot, _north)
 	_arrays = faces.bake()
