@@ -6,6 +6,7 @@ const INK := Color("#061222")
 const ICE := Color("#9ef5ff")
 const MISSION := Color("#ffae63")
 const PIN := Color("#bda7ff")
+const CAR := Color("#7affcc")
 
 var origin := Vector2.ZERO
 var meters := 160.0
@@ -13,6 +14,7 @@ var heading := 0.0
 var view_angle := 0.0
 var goal := Vector2.INF
 var waypoint := Vector2.INF
+var car := Vector2.INF
 
 var _world: Node
 var _area := Rect2()
@@ -100,10 +102,27 @@ func _draw() -> void:
 	draw_colored_polygon([Vector2.ZERO, Vector2(-48, -70), Vector2(48, -70)], Color(ICE, 0.14))
 	_marker(goal, MISSION)
 	_marker(waypoint, PIN)
+	if car.is_finite():
+		var offset := marker_offset(project(car))
+		draw_set_transform(CENTER + offset)
+		draw_circle(Vector2.ZERO, 14, INK, true, -1, true)
+		draw_car(self, Vector2.ZERO)
 	draw_set_transform(CENTER, heading)
 	var arrow := PackedVector2Array([Vector2(0, -14), Vector2(10, 10), Vector2(0, 6), Vector2(-10, 10), Vector2(0, -14)])
 	draw_polyline(arrow, INK, 5, true)
 	draw_colored_polygon(arrow.slice(0, 4), Color.WHITE)
+
+
+static func draw_car(canvas: Control, at: Vector2) -> void:
+	for side in [-1, 1]:
+		canvas.draw_rect(Rect2(at + Vector2(side * 7 - 2, 4), Vector2(4, 4)), CAR)
+	canvas.draw_rect(Rect2(at + Vector2(-10, -1), Vector2(20, 6)), CAR)
+	var roof := PackedVector2Array()
+	for p in [Vector2(-8, 0), Vector2(-5, -6), Vector2(5, -6), Vector2(8, 0)]:
+		roof.append(at + p)
+	canvas.draw_polyline(roof, CAR, 2, true)
+	for side in [-1, 1]:
+		canvas.draw_circle(at + Vector2(side * 6, 2), 1.5, INK)
 
 
 func _draw_bezel() -> void:

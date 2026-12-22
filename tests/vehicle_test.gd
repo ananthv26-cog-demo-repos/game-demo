@@ -37,6 +37,7 @@ func _run() -> void:
 	_rounded_lane()
 	await _doors()
 	await _curb_theft()
+	await _traffic_theft()
 	await _impact_recovery()
 	await _road_weather()
 	var dry: Dictionary = await _measure(false)
@@ -439,6 +440,55 @@ class Block extends Node3D:
 	var focus := Vector2(-2387, -200)
 
 
+func _traffic_theft() -> void:
+	var block := Block.new()
+	root.add_child(block)
+	var parking := preload("res://scenes/world/curb_parking.gd").new()
+	parking.name = "CurbParking"
+	block.add_child(parking)
+	parking.set_process(false)
+	var cars := preload("res://scenes/vehicles/street_cars.gd").new()
+	block.add_child(cars)
+	var traffic := cars.Traffic.new(null)
+	block.add_child(traffic)
+	traffic.set_physics_process(false)
+	var wanted := preload("res://scripts/core/wanted/wanted.gd").new()
+	block.add_child(wanted)
+	var player := Pilot.new()
+	player.add_to_group("player")
+	player.add_child(Camera3D.new())
+	block.add_child(player)
+	for kind in [0, 1]:
+		var motor := cars.Driver.new()
+		motor.setup(kind, Color.RED)
+		motor.position = Vector3(15 * kind, 0.035, 35)
+		motor.speed = 6.0
+		traffic.add_child(motor)
+		traffic.cars.append(motor)
+		traffic.reservations[motor.junction] = motor
+		player.position = motor.position + Vector3.LEFT * 1.8
+		var coach := motor.coach
+		for i in 4:
+			await physics_frame
+		_check(not cars._preview and cars.marker != motor.position, "Do not direct player into moving traffic")
+		motor.speed = 0
+		for i in 4:
+			await physics_frame
+		var car := cars._preview
+		_check(car and car.prompt.visible and "Occupied" in car.prompt.text
+			and cars.marker == motor.position and motor.held_at_door, "Stopped driver and door locator")
+		await _press_f()
+		_check(car and car.driver == player and car.is_ancestor_of(coach)
+			and traffic.cars.is_empty() and traffic.reservations.is_empty(), "Handoff preserves model and releases lane")
+		var victim := get_first_node_in_group("npc") as CharacterBody3D
+		_check(victim and victim.state == victim.State.FLEE and wanted.level == 2, "Displaced driver flees and reports theft")
+		if victim:
+			victim.free()
+		await _press_f()
+		wanted.level = 0
+	block.free()
+
+
 func _curb_theft() -> void:
 	var block := Block.new()
 	if block.data.osm:
@@ -503,7 +553,7 @@ func _curb_theft() -> void:
 		_check(false, "Street car prompt at clear door")
 		block.free()
 		return
-	_check(car.prompt.text == "F   Steal sedan" and row.spaces.size() == count, "Preview keeps parked car")
+	_check(car.prompt.text.begins_with("F   Steal sedan") and row.spaces.size() == count, "Preview keeps parked car")
 	var local := preload("res://scripts/npc/resident.gd").new()
 	local.configure(preload("res://scripts/npc/crowd.gd").STREET[0])
 	local.position = spot.pose * Vector3(-4, 0.08, 0)
@@ -566,10 +616,11 @@ func _curb_theft() -> void:
 	player.position = models[3].pose * Vector3(-1.75, 0.05, 0)
 	for i in 3:
 		await physics_frame
+	var occupied_van := cars._preview.has_node("Motorist")
 	await _press_f()
 	var van := player.get_meta("active_vehicle", null) as RigidBody3D
-	_check(van and van.vehicle_label == "van" and wanted.level == 0,
-		"Unseen van theft does not summon police")
+	_check(van and van.vehicle_label == "van" and wanted.level == (2 if occupied_van else 0),
+		"Only occupied vans report theft without bystanders")
 	await _press_f()
 	var hatch := parking.closest(Vector3(-2397.793, 42.09, -227.286))
 	if not hatch or hatch.model != 0:

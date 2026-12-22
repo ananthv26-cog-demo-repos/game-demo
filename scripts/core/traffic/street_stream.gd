@@ -74,7 +74,7 @@ func _physics_process(delta: float) -> void:
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
 			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
-		car.advance(world, delta, target)
+		car.advance(world, delta, 0.0 if car.held_at_door else target)
 		if car.distance >= car.path.get_baked_length():
 			_release(car)
 			_route(car, car.next_lane, car.distance - car.path.get_baked_length())
@@ -94,6 +94,13 @@ func _yield_to_tram(car: Driver) -> bool:
 func _release(car: Driver) -> void:
 	if reservations.get(car.junction) == car:
 		reservations.erase(car.junction)
+
+
+func surrender(car: Driver) -> void:
+	_release(car)
+	cars.erase(car)
+	remove_child(car)
+	car.queue_free()
 
 
 func _stream(focus: Vector2) -> void:

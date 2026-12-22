@@ -15,6 +15,7 @@ var level := 0
 var status := ""
 var objective := ""
 var cargo_hint := ""
+var car_marker := Vector3.INF
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -33,6 +34,9 @@ func _process(delta: float) -> void:
 	cargo_hint = player.cargo.hint if "cargo" in player and not riding else ""
 	mph = roundi(vehicle.linear_velocity.length() * 2.236936) if riding and vehicle is RigidBody3D else -1
 	map.track(world, vehicle if riding else player, riding, delta)
+	var cars := world.get_node_or_null("StreetCars") if world and not riding else null
+	car_marker = cars.marker if cars else Vector3.INF
+	map.car = Vector2(car_marker.x, car_marker.z)
 	district = world.district_name_at(map.origin) if world else ""
 	var combat := get_tree().get_first_node_in_group(&"melee_combat")
 	health = clampi(combat.player_health, 0, 100) if combat else -1
@@ -57,7 +61,29 @@ func _distance(point: Vector2) -> String:
 	return "%.1f km" % (distance / 1000.0) if distance >= 1000.0 else "%d m" % roundi(distance)
 
 
+func _draw_locator() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or not car_marker.is_finite() or map.origin.distance_to(map.car) < 2.5:
+		return
+	var target := car_marker + Vector3.UP * 2.2
+	var local := camera.to_local(target)
+	var edge := Rect2(Vector2(90, 125), size - Vector2(180, 275))
+	var point := camera.unproject_position(target) if local.z < -0.1 else Vector2.INF
+	var arrow := Vector2.DOWN
+	if not edge.has_point(point):
+		var side := 1 if local.x >= 0 else -1
+		point = Vector2(edge.end.x if side > 0 else edge.position.x, size.y * 0.48)
+		arrow = Vector2.RIGHT * side
+	draw_rect(Rect2(point - Vector2(53, 19), Vector2(106, 38)), DARK)
+	Minimap.draw_car(self, point - Vector2(33, 0))
+	_text(point + Vector2(-13, 7), _distance(map.car), 20, WHITE, 66)
+	var tip := point + arrow * (32 if arrow.y else 66)
+	var wing := arrow.orthogonal() * 7
+	draw_colored_polygon([tip, tip - arrow * 10 + wing, tip - arrow * 10 - wing], Minimap.CAR)
+
+
 func _draw() -> void:
+	_draw_locator()
 	if not cargo_hint.is_empty():
 		var font := get_theme_font("font", "LocationTitle")
 		var width := font.get_string_size(cargo_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x

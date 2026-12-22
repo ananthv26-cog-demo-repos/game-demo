@@ -243,6 +243,12 @@ func _flee() -> void:
 	_say(State.FLEE, "Watch out!", _rng.randf_range(1.3, 2.4))
 
 
+func lost_car(actor: Node3D, car: Vector3, asleep: bool) -> void:
+	memory[actor.get_instance_id()] = "theft"
+	_source = car
+	_say(State.FLEE, "What?! My car!" if asleep else "Hey! Get out of my car!", 2.4)
+
+
 func shot_reaction(zone: StringName, side: float) -> void:
 	if zone == &"leg":
 		_limp = 5.0

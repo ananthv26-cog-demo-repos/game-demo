@@ -39,6 +39,8 @@ func _ready() -> void:
 		car.position = Vector3(spot.x, world.ground_height(Vector2(spot.x, spot.y)) + 0.03, spot.y)
 		car.rotation.y = spot.z
 		add_child(car)
+		if id == "WestBeach":
+			car.add_child(preload("res://scenes/vehicles/motorist.gd").new(true, 0))
 		car.reset_physics_interpolation()
 		cars.append(car)
 	# Keep the section cached before the first draw. The coast streamer still owns its instance.

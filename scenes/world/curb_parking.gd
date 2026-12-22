@@ -92,11 +92,15 @@ func _ready() -> void:
 
 
 func closest(feet: Vector3) -> Space:
+	var spaces := nearby(feet, 3.0)
+	return spaces.front() if not spaces.is_empty() else null
+
+
+func nearby(feet: Vector3, radius: float) -> Array[Space]:
 	var p := Vector2(feet.x, feet.z)
-	var low := Vector2i(((p - Vector2.ONE * 3) / CELL).floor())
-	var high := Vector2i(((p + Vector2.ONE * 3) / CELL).floor())
-	var nearest: Space
-	var distance := 9.0
+	var low := Vector2i(((p - Vector2.ONE * radius) / CELL).floor())
+	var high := Vector2i(((p + Vector2.ONE * radius) / CELL).floor())
+	var result: Array[Space] = []
 	for x in range(low.x, high.x + 1):
 		for z in range(low.y, high.y + 1):
 			var tile := _active.get(Vector2i(x, z)) as StaticBody3D
@@ -104,11 +108,11 @@ func closest(feet: Vector3) -> Space:
 				continue
 			for row: Row in tile.get_children():
 				for space in row.spaces:
-					var d := feet.distance_squared_to(space.pose.origin)
-					if d < distance:
-						distance = d
-						nearest = space
-	return nearest
+					if feet.distance_squared_to(space.pose.origin) < radius * radius:
+						result.append(space)
+	result.sort_custom(func(a: Space, b: Space):
+		return feet.distance_squared_to(a.pose.origin) < feet.distance_squared_to(b.pose.origin))
+	return result
 
 
 func take(space: Space) -> void:

@@ -24,12 +24,14 @@ var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var model_id: int
+var finish: Color
+var coach: Node3D
+var held_at_door := false
 
 
-func setup(kind: int, paint: Color) -> void:
-	var tram := kind == 2
+static func build_model(kind: int, paint: Color) -> Node3D:
 	var model: Node3D = MODELS[kind].instantiate()
-	add_child(model)
 	if kind == 1:
 		model.scale = Vector3(0.9, 1.05, 1)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -51,9 +53,18 @@ func setup(kind: int, paint: Color) -> void:
 				var tinted := base.duplicate() as StandardMaterial3D
 				tinted.albedo_color = paint
 				mesh.set_surface_override_material(index, tinted)
+	return model
+
+
+func setup(kind: int, paint: Color) -> void:
+	model_id = kind
+	finish = paint
+	var tram := kind == 2
+	coach = build_model(kind, paint)
+	add_child(coach)
 	if not tram:
-		model.position.y = -0.04 # Seat the tires below the path's 35 mm clearance.
-		visuals = Visuals.new(model, true)
+		coach.position.y = -0.04 # Seat the tires below the path's 35 mm clearance.
+		visuals = Visuals.new(coach, true)
 		var patch := Visuals.shadow(Vector3(0.84, 1, 0.86) if kind == 0 else Vector3(1, 1, 0.93))
 		patch.position.y = -0.03
 		patch.distance_fade_enabled = true
