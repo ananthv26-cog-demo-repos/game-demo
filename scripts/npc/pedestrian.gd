@@ -1,6 +1,8 @@
 extends "res://scripts/npc/resident.gd"
 
+const Lights := preload("res://scripts/core/traffic/broadway_signal.gd")
 var path: PackedVector2Array
+var lights: Lights
 var waypoint := 1
 var direction := 1
 var pace := 1.3
@@ -47,6 +49,11 @@ func _animate(delta: float, speed: float) -> void:
 	_distance = 0.0
 
 
+func is_crossing() -> bool:
+	return not _waiting and path.size() == 4 and ((waypoint == 2 and direction == 1)
+			or (waypoint == 1 and direction == -1))
+
+
 func _routine(delta: float) -> Vector3:
 	_pause -= delta
 	if _pause > 0:
@@ -58,10 +65,13 @@ func _routine(delta: float) -> Vector3:
 	var here := Vector2(global_position.x, global_position.z)
 	var gap := path[waypoint] - here
 	if _waiting:
-		if not _safe_to_cross():
+		var parallel := absf(path[1].direction_to(path[2]).x) > 0.9
+		if (lights and not lights.walk(parallel)) or not _safe_to_cross():
 			_pause = 0.32
 			return Vector3.ZERO
 		_waiting = false
+		if lights:
+			lights.crossing_now.append(self)
 	if gap.length() < 0.15:
 		if waypoint == 0 or waypoint == path.size() - 1:
 			direction = -direction
@@ -108,7 +118,7 @@ func _safe_to_cross() -> bool:
 			if car.get("speed") != null:
 				velocity_3d = -car.global_basis.z * car.get("speed")
 		if velocity_3d.length_squared() < 0.01:
-			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, path[1], path[2])) < 2.4:
+			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, path[1], path[2])) < 3.0:
 				return false
 			continue
 		var future := pos + Vector2(velocity_3d.x, velocity_3d.z) * 3.0

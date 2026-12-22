@@ -11,6 +11,7 @@ var controls_enabled := true
 var _swimming := false
 var _crouched := false
 var _jump_window := 0.0
+var _punch_step := 0.0
 var _coyote := 0.0
 var _grip := preload("res://scenes/player/wall_grip.gd").new()
 var _melee := preload("res://scripts/animation/melee_pose.gd").new()
@@ -52,12 +53,17 @@ func can_melee() -> bool:
 	return not is_climbing() and not is_instance_valid(cargo.ride)
 
 
+func begin_melee_step(duration: float) -> void:
+	_punch_step = duration
+
+
 func punch() -> void:
 	rig.punch_time = 0.35
 	_melee.punch()
 
 
 func _lower_guard() -> void:
+	_punch_step = 0.0
 	rig.punch_time = 0
 	_melee.reset()
 
@@ -137,7 +143,13 @@ func _physics_process(delta: float) -> void:
 		_grip.release()
 		velocity = Vector3.ZERO
 	var fast := Input.is_action_pressed("sprint")
-	if input.length_squared() > 0.01:
+	# The assisted step supplies movement and facing until the fist lands.
+	if _punch_step > 0.0 and not (_swimming or sidearm.aiming):
+		_punch_step -= delta
+		direction = Vector3.ZERO
+		velocity.x = 0.0
+		velocity.z = 0.0
+	elif input.length_squared() > 0.01:
 		var heading := lerp_angle(rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-16 * delta))
 		# Limit the heel's sideways sweep without delaying the movement input.
 		if is_on_floor() and not (fast or _crouched or _swimming):
