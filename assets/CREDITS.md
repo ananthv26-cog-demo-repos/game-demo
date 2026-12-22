@@ -28,6 +28,14 @@ Original generated artwork in `textures/interiors/`: `neighborhood.jpg` follows
 the first 16 fascia rows in reading order. `shop_walls.jpg` supplies the
 returns (barber, brick, books, paneling); `barber_chair.png` is a keyed cutout.
 
+The first 16 rows of `textures/signs/fascias.png` are original shop graphics.
+Lettering was rasterized using Roboto (below) and the following
+[Google Fonts](https://github.com/google/fonts/tree/main/ofl) families under
+the [SIL Open Font License 1.1](https://openfontlicense.org/): Abril Fatface,
+Alfa Slab One, Bebas Neue, Black Ops One, Bungee, Courgette, DM Serif Display,
+Fugaz One, Italianno, Limelight, Lobster, Monoton, Pacifico and Yesteryear.
+No additional font files are shipped.
+
 ## City birds
 
 `models/characters/rock_pigeon.glb` and `western_gull.glb` are original lofted
