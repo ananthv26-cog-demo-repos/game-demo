@@ -15,6 +15,7 @@ const SECTORS := 32
 const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
 static var tread_cache: Dictionary[int, Array] = {}
 
+var incoming_lane: PackedVector2Array
 var junction: Vector2
 var departure := Vector2.INF
 var clear_at := 0.0
