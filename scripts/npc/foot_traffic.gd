@@ -132,7 +132,8 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 		var along := a.direction_to(b)
 		var rail := along.orthogonal()
 		var grade := Vector2(start.y, end.y)
-		_block(focus, a - rail * 0.34, b - rail * 0.34, 22, false, grade)
+		# Leave a clear center lane for the player between the two walking directions.
+		_block(focus, a, b, 22, false, grade, 0.9)
 		# After dark, friends stop at the outer railing, clear of both walking lanes.
 		if not night:
 			continue
@@ -149,7 +150,7 @@ func _elevated_walk(focus: Vector2, walk: Path3D, night: bool) -> void:
 
 
 func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
-		grade := Vector2.INF) -> void:
+		grade := Vector2.INF, lane_offset := 0.36) -> void:
 	if spacing == 0:
 		var leg := (b - a).orthogonal().normalized() * -9
 		var path := PackedVector2Array([a + leg, a, b, b + leg])
@@ -158,7 +159,7 @@ func _block(focus: Vector2, a: Vector2, b: Vector2, spacing: int, wide: bool,
 		_offer(focus, hash(a), path, path[0].lerp(path[1], (hash(b) % 90) / 100.0))
 		return
 	var count := maxi(1, roundi(a.distance_to(b) / spacing))
-	var side := a.direction_to(b).orthogonal() * 0.36
+	var side := a.direction_to(b).orthogonal() * lane_offset
 	for i in count:
 		var id := hash([a, i])
 		var forwards := (i + hash(a)) % 2 == 0
