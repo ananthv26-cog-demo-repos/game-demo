@@ -132,10 +132,19 @@ func _check_doorway(preset: String) -> void:
 	var player := preload("res://scenes/player/player.tscn").instantiate()
 	player.position = Vector3(0, 0.02, -1.05)
 	bar.add_child(player)
+	if preset == "follow":
+		var drone := preload("res://scripts/core/traffic/cargo_drone.gd").new(
+			Vector3.ZERO, 0.0, Vector3.UP * 10, Vector3.ONE * 10)
+		bar.add_child(drone)
+		drone.set_physics_process(false)
+		drone.position = Vector3(0, 2, 5)
 	root.add_child(bar)
 	var camera := player.get_node("Camera") as Camera3D
 	camera.apply_camera_tuning({"preset": preset})
 	await _frames(70)
+	if preset == "follow":
+		_check(player.cargo.approaching and is_equal_approx(camera.phantom.spring_length, camera.distance),
+			"passing cargo does not widen the view in the doorway")
 	var closest := INF
 	var largest_step := 0.0
 	var positions: Array[Vector3] = []

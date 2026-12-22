@@ -158,7 +158,7 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 	if is_instance_valid(cargo.ride):
 		length = maxf(length, 5.8)
 		height = 1.75
-	elif cargo.approaching:
+	elif cargo.approaching and not _near_interior():
 		length = maxf(length, 6.6)
 		height = lerpf(height, 2.25, smoothstep(2.35, 6.6, _clearance))
 	elif get_parent().is_climbing():
@@ -187,6 +187,15 @@ func track(delta: float, speed: float, swimming: bool, crouch: bool) -> void:
 		phantom.spring_length = lerpf(phantom.spring_length, length, blend)
 	phantom.set_third_person_rotation(orbit)
 	set_process(true)
+
+
+func _near_interior() -> bool:
+	# Don't pull the lens outside to show a passing drone while crossing a threshold.
+	for portal in get_tree().get_nodes_in_group(&"enterable_interior"):
+		for area in [portal.get_node_or_null("Door"), portal.get_node_or_null("Inside")]:
+			if area is Area3D and area.overlaps_body(get_parent()):
+				return true
+	return false
 
 
 func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
