@@ -22,7 +22,7 @@ const POSTERS := [
 	["MissionMain", Vector2(-37, 292), -44.8, "orbital", "kindred"],
 	["MissionThird", Vector2(-714, 970), -44.8, "auditowl", "second_self"],
 	["MissionSeventh", Vector2(-1437, 1703), -44.8, "meatspace", "volt"],
-	["SixteenthMission", Vector2(-2156, 3263), -85.3, "heartware", "lucidcast"],
+	["SixteenthMission", Vector2(-2142, 3256), -85.3, "heartware", "lucidcast"],
 	["SixteenthBryant", Vector2(-1322, 3224), -85.3, "parcel", "sol"],
 ]
 const BULLETINS := [

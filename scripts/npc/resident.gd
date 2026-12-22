@@ -300,6 +300,7 @@ func on_defeated() -> void:
 	if voice:
 		voice.stop()
 		panel.hide()
+	_visual.contacts.hide()
 	_visual.relax()
 	_caption.hide()
 	collision_layer = 0
