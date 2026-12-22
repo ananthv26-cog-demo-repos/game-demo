@@ -2,6 +2,7 @@ extends SceneTree
 
 const Crowd := preload("res://scripts/npc/crowd.gd")
 const Local := preload("res://scripts/npc/resident.gd")
+const Walker := preload("res://scripts/npc/pedestrian.gd")
 const Director := preload("res://scripts/core/traffic/street_director.gd")
 var failed := 0
 
@@ -16,6 +17,7 @@ func _run() -> void:
 	_check_cast(world)
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+	await _check_reversal(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -109,6 +111,37 @@ func _run() -> void:
 	world.free()
 	print("Resident suite: %d failures." % failed)
 	quit(int(failed > 0))
+
+
+func _check_reversal(world: Node3D) -> void:
+	var walker := Walker.new()
+	walker.configure(Crowd.STREET[3])
+	walker._visual.floor_normal = Vector3(0.025, 1, 0.15).normalized()
+	walker.path = PackedVector2Array([Vector2.ZERO, Vector2(0, 1.5)])
+	walker.pose_interval = 0.11
+	world.add_child(walker)
+	walker._pause = 0
+	for frame in 16:
+		await physics_frame
+	_check(walker.position.z < 0.01, "turns before walking away")
+	var peak := 0.0
+	var approach := INF
+	for frame in 130:
+		await physics_frame
+		peak = maxf(peak, walker.velocity.z)
+		if walker.position.z > 1.3 and walker.velocity.z > 0:
+			approach = minf(approach, walker.velocity.z)
+	_check(peak > 1.2 and approach < 0.65, "accelerates and brakes at the sidewalk endpoint")
+	_check(walker.direction == -1 and walker.position.z > 1.3, "reaches the endpoint and pauses")
+	_check(walker._visual.floor_normal == Vector3.UP, "settles exactly on flat pavement after a hill")
+	var pavement := _box(world, walker.position + Vector3.UP * 0.45, Vector3(4, 0.2, 4))
+	await physics_frame
+	walker.check_pavement()
+	for i in 12:
+		await physics_frame
+	_check(absf(walker.position.y - 0.55) < 0.02, "stands on late-streamed sidewalk")
+	pavement.free()
+	walker.free()
 
 
 func _check_waterfront_yield(world: Node3D) -> void:
@@ -205,6 +238,10 @@ func _check_cast(world: Node3D) -> void:
 		_check_hands(rig, body.mesh, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
+		_check_stride(visual, label, 1.05, 0.0)
+		_check_stride(visual, label, 1.65, 0.18)
+		_check_stride(visual, label, 1.38, -0.18)
+		visual.floor_normal = Vector3.UP
 		for speed in [1.05, 3.8]:
 			visual.animate(0.2, speed, false, false)
 			var step := rig.get_bone_global_pose(foot).origin
@@ -221,6 +258,36 @@ func _check_cast(world: Node3D) -> void:
 		_check((model.basis * (strike - guard)).z < -0.1, label + "forward punch")
 		person.free()
 	_check(meshes.size() == 9 and textures.size() == 9, "unique meshes and textures for all residents")
+
+
+func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:
+	var foot := visual._rig.find_bone("mixamorig_LeftFoot")
+	visual.floor_normal = Vector3(0, 1, grade).normalized()
+	var plant := Vector3.INF
+	var drift := 0.0
+	var contacts := 0
+	var cycles := 0.0
+	var previous := 0.0
+	for frame in 120:
+		visual.animate(1.0 / 60, speed, false, false)
+		var phase := visual._player.current_animation_position / visual._player.current_animation_length
+		if frame > 0:
+			cycles += fposmod(phase - previous, 1.0)
+		previous = phase
+		# Left ankle in world space during the flat-foot portion of this clip.
+		if frame < 12 or phase < 0.34 or phase > 0.61:
+			plant = Vector3.INF
+			continue
+		var distance := speed * frame / 60
+		var at := visual._rig.get_bone_global_pose(foot).origin + Vector3(0, distance * grade, distance)
+		if not plant.is_finite():
+			plant = at
+		drift = maxf(drift, at.distance_to(plant))
+		contacts += 1
+	_check(contacts > 12 and drift < 0.035, label + "planted ankle on grade %s: %s m" % [grade, drift])
+	var cadence := cycles * 120 * 60 / 119
+	_check(cadence > 95 and cadence < 140, label + "walking cadence: %s steps/min" % cadence)
+	visual.animate(0.2, 0, false, false)
 
 
 func _separate_feet(mesh: Mesh) -> bool:
