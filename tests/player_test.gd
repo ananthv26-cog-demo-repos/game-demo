@@ -163,6 +163,14 @@ func _check_doorway(preset: String) -> void:
 			_check(player.position.x > 1.9, "Reached Breakwater planter beside doorway")
 	_check(lost == 0 and closest > 1.0, "%s framing: %d lost, %.2f m from head" % [preset, lost, closest])
 	_check(largest_step < 0.5, "%s doorway camera step %.2f m" % [preset, largest_step])
+	if preset == "follow":
+		player.position = Vector3(4.5, 0.02, -8.32)
+		Input.action_press("camera_look_back")
+		await _frames(70)
+		Input.action_release("camera_look_back")
+		_check(camera.is_position_in_frustum(player.position + Vector3.UP * 1.68)
+			and camera.is_position_in_frustum(player.position + Vector3.UP * 1.15),
+			"look back in a corner keeps the player in frame")
 	bar.free()
 
 

@@ -217,8 +217,15 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector3:
 		return orbit
 	# Slide along the wall rather than looking straight down. Keep the chosen
 	# side until the obstacle clears, even when the player reverses direction.
-	if _wall_side == 0.0:
+	if _wall_side == 0.0 or absf(angle_difference(phantom.get_third_person_rotation().y, orbit.y)) > PI / 2:
 		_wall_side = -1.0 if get_parent().velocity.dot(heading.x) >= 0 else 1.0
+		_probe.shape = phantom.shape
+		_probe.motion = heading.x * _wall_side * 0.95
+		var available := space.cast_motion(_probe)[0]
+		if available < 1.0:
+			_probe.motion = -_probe.motion
+			if space.cast_motion(_probe)[0] > available:
+				_wall_side = -_wall_side
 	var side := _wall_side * 0.95 * close
 	var ahead := 0.56 * close
 	var back := _clearance * cos(orbit.x) + ahead
