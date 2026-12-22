@@ -3,12 +3,8 @@ extends Node3D
 const CityClock := preload("res://scenes/world/city_clock.gd")
 const COUPE := preload("res://assets/models/vehicles/apex_ev.glb")
 const SCALE := Vector3(0.91, 1.08, 1.08)
-const FOOTPRINT := Vector3(3.3, 0.24, 5.6)
-const WHEEL_PARTS := ["Rim1", "Rim2", "Disc", "Brake", "Tireside", "Tiretread"]
-static var body_mesh: ArrayMesh
-static var wheels: Array[ArrayMesh] = []
-static var brake_index: int
-static var contact_mask: ImageTexture
+const COLUMN := Vector3(0, 0.39, 1)
+const Visuals := preload("res://scenes/vehicles/car_visuals.gd")
 
 @onready var car := get_parent() as RigidBody3D
 @onready var clock := get_tree().get_first_node_in_group(&"city_clock") as CityClock
@@ -18,70 +14,31 @@ static var contact_mask: ImageTexture
 @onready var _day_falloff: float = $Left.spot_attenuation
 var _night := -1.0
 var _environment: Environment
-var hubs: Array[MeshInstance3D] = []
+var visuals: Visuals
 var spray: Array[CPUParticles3D] = []
-var brake_light: StandardMaterial3D
-var patch := Decal.new()
-
-
-# The source batches the wheels by material, not by axle. Split once, keeping
-# the original normals, tangents, UVs and materials for every car.
-static func _split_model() -> void:
-	var model := COUPE.instantiate()
-	var mesh: Mesh = model.find_children("*", "MeshInstance3D", true, false)[0].mesh
-	body_mesh = ArrayMesh.new()
-	for i in 4:
-		wheels.append(ArrayMesh.new())
-	for surface in mesh.get_surface_count():
-		var mat := mesh.surface_get_material(surface)
-		var arrays := mesh.surface_get_arrays(surface)
-		if mat.resource_name not in WHEEL_PARTS:
-			if mat.resource_name == "Brakelight":
-				brake_index = body_mesh.get_surface_count()
-			_append(body_mesh, arrays, mat)
-			continue
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var indices := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
-		for index in arrays[Mesh.ARRAY_INDEX]:
-			var v := vertices[index]
-			indices[int(v.x > 0) + 2 * int(v.z > 0)].append(index)
-		for i in 4:
-			arrays[Mesh.ARRAY_INDEX] = indices[i]
-			_append(wheels[i], arrays, mat)
-	model.free()
-
-
-static func _append(mesh: ArrayMesh, arrays: Array, mat: Material) -> void:
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+var patch: Decal
+var steering_wheel: MeshInstance3D
 
 
 func _ready() -> void:
 	if clock:
 		clock.minute_changed.connect(_update_headlights.unbind(2))
 		_update_headlights()
-	if not body_mesh:
-		_split_model()
-	var shell := MeshInstance3D.new()
-	shell.mesh = body_mesh
-	shell.scale = SCALE
-	brake_light = body_mesh.surface_get_material(brake_index).duplicate()
-	shell.set_surface_override_material(brake_index, brake_light)
-	add_child(shell)
+	var model := COUPE.instantiate() as Node3D
+	model.scale = SCALE
+	# Rotate in car space so the nonuniform body scale doesn't distort the rim.
+	steering_wheel = model.get_node("SteeringWheel")
+	steering_wheel.owner = null
+	model.remove_child(steering_wheel)
+	steering_wheel.position *= SCALE
+	add_child(steering_wheel)
+	add_child(model)
+	visuals = Visuals.new(model)
 	for i in 4:
-		var wheel := MeshInstance3D.new()
-		wheel.mesh = wheels[i]
-		add_child(wheel)
-		hubs.append(wheel)
 		spray.append(_sprayer())
-	# Project onto the asphalt so TAA uses the road's velocity, not a moving quad's.
-	if not contact_mask:
-		contact_mask = _contact_mask()
-	patch.size = FOOTPRINT
-	patch.texture_albedo = contact_mask
-	patch.normal_fade = 0.6
+	patch = Visuals.shadow()
 	add_child(patch)
-	_process(0)
+	_physics_process(0)
 
 
 func _update_headlights() -> void:
@@ -99,20 +56,6 @@ func _update_headlights() -> void:
 		lamp.spot_range = lerpf(_day_range, 40.0, night)
 		lamp.rotation.x = lerpf(_day_pitch, -0.235, night)
 		lamp.light_volumetric_fog_energy = _day_fog * pow(0.08, night)
-
-
-func _contact_mask() -> ImageTexture:
-	var image := Image.create(64, 128, false, Image.FORMAT_RGBA8)
-	for row in image.get_height():
-		var z := ((row + 0.5) / image.get_height() - 0.5) * FOOTPRINT.z
-		var axle: float = car.FRONT if z < 0 else car.REAR
-		for col in image.get_width():
-			var x := absf((col + 0.5) / image.get_width() - 0.5) * FOOTPRINT.x
-			var tread := Vector2(x - car.TRACK, z - axle) / Vector2(0.31, 0.43)
-			var chassis := (1.0 - smoothstep(0.64, 1.52, x)) * (1.0 - smoothstep(1.39, 2.68, absf(z)))
-			var alpha := lerpf(0.97, 0.74 * chassis, smoothstep(0.36, 1.0, tread.length()))
-			image.set_pixel(col, row, Color(0, 0, 0, alpha))
-	return ImageTexture.create_from_image(image)
 
 
 func _sprayer() -> CPUParticles3D:
@@ -155,28 +98,22 @@ func _sprayer() -> CPUParticles3D:
 	return mist
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	# A preview or tuning preset can replace the sky while the clock is stopped.
 	if get_world_3d().environment != _environment:
 		_update_headlights()
+	steering_wheel.basis = Basis(COLUMN.normalized(), car.steering_angle) * Basis.from_scale(SCALE)
 	var t: PackedFloat32Array = car.travel
 	var speed := car.linear_velocity.length()
 	var trail := signf(car.global_basis.z.dot(-car.linear_velocity))
 	for i in 4:
-		var center: Vector3 = car.REST[i] + Vector3.UP * car.RADIUS
-		# Undo the 30-degree steering pose baked into the front pair.
-		var align := Basis(Vector3.UP, PI / 6 if i < 2 else 0.0)
-		var roll := Basis(Vector3.RIGHT, car.spin[i])
-		var yaw := Basis(Vector3.UP, car.steering_angle if i < 2 else 0.0)
-		var basis_wheel := yaw * roll * align.scaled(SCALE)
 		var sink := clampf(car.loads[i] * 0.000003, 0, 0.021)
-		hubs[i].transform = Transform3D(basis_wheel, center + Vector3.UP * (t[i] - sink)
-			- basis_wheel * (center / SCALE))
+		visuals.pose(i, car.steering_angle, car.spin[i], (car.RADIUS + t[i] - sink) / SCALE.y)
 		var mist := spray[i]
 		mist.position = car.REST[i] + Vector3(0, t[i] + 0.035, trail * 0.14)
 		mist.emitting = car.water[i] > 0 and car.loads[i] > 100 and speed > 2.5
 		if mist.emitting:
-			mist.direction = Vector3(signf(center.x) * 0.88, 0.46, trail * 0.32)
+			mist.direction = Vector3(signf(car.REST[i].x) * 0.88, 0.46, trail * 0.32)
 			mist.initial_velocity_max = minf(speed * 0.3 + car.slip * 0.2, 4.4) * (0.5 + 0.5 * car.water[i])
 			mist.initial_velocity_min = mist.initial_velocity_max * 0.2
 			mist.scale_amount_max = 0.38 + car.water[i]
@@ -185,5 +122,5 @@ func _process(_delta: float) -> void:
 	patch.rotation.x = atan((t[0] + t[1] - t[2] - t[3]) / 6.048)
 	patch.rotation.z = atan((t[1] + t[3] - t[0] - t[2]) / 3.56)
 	var braking: bool = car.brake or car.handbrake
-	brake_light.emission_energy_multiplier = 10.0 if braking else 3.4
-	$Tail.light_energy = 4.3 if braking else 1.6
+	visuals.brake(braking)
+	$Tail.light_energy = 1.65 if braking else 0.32
