@@ -10,17 +10,15 @@ static var _hardware: ArrayMesh
 static func body() -> ArrayMesh:
 	if _body:
 		return _body
-	# Keep imported LODs. Never recolor or remove wheels on the shared EV mesh.
+	# Keep the imported shell LODs without the road wheels or calipers.
 	var source := Rig.COUPE.instantiate()
-	var part: MeshInstance3D = source.find_children("*", "MeshInstance3D", true, false)[0]
+	var part: MeshInstance3D = source.get_node("Coachwork")
 	_body = part.mesh.duplicate()
 	_body.shadow_mesh = null
 	source.free()
-	for i in range(_body.get_surface_count() - 1, -1, -1):
+	for i in _body.get_surface_count():
 		var mat := _body.surface_get_material(i) as StandardMaterial3D
-		if mat.resource_name in Rig.WHEEL_PARTS:
-			_body.surface_remove(i)
-		elif mat.resource_name == "California Copper":
+		if mat.resource_name == "California Copper":
 			var paint := ShaderMaterial.new()
 			paint.shader = preload("res://shaders/air_livery.gdshader")
 			paint.set_shader_parameter("paint", mat.albedo_texture)
