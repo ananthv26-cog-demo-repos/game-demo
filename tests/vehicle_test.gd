@@ -576,6 +576,11 @@ func _lombard_curbs() -> void:
 	root.add_child(terrain)
 	terrain.stream(streets.data, Streets.TOP)
 	var path := streets.crooked()
+	for distance in range(8, 21):
+		var lane := Streets.TOP - Streets.HYDE * distance - Streets.EAST * 2.75
+		var west := streets.data.height_at(lane - Streets.EAST * 0.9)
+		var east := streets.data.height_at(lane + Streets.EAST * 0.9)
+		_check(absf(east - west) < 1.8 * 0.03, "Keep Hyde's west lane below 3% cross slope")
 	# Guard against making curb tests pass by cutting across the gardens.
 	var bends := [Vector2(-2172.14, -830.33), Vector2(-2156.17, -818.52),
 		Vector2(-2143.64, -834.51), Vector2(-2128.34, -823.57),
