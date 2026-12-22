@@ -128,7 +128,16 @@ func road_install(parent: Node3D, arrays: Array, brick := false, cable := false)
 	road_mesh.material_override = _road_material(brick, cable)
 	parent.add_child(road_mesh)
 	if brick:
-		road_mesh.create_trimesh_collision()
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var faces := PackedVector3Array()
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			faces.append(points[index])
+		var collider := CollisionShape3D.new()
+		collider.shape = ConcavePolygonShape3D.new()
+		collider.shape.set_faces(faces)
+		var body := StaticBody3D.new()
+		body.add_child(collider)
+		road_mesh.add_child(body)
 
 
 func road(parent: Node3D, curve: Curve2D, brick := false, cable := false) -> void:

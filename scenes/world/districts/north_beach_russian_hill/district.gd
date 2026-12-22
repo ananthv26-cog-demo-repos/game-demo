@@ -32,6 +32,7 @@ var world: World
 var streets: Streets
 var blocks: Blocks
 var frontages := Frontages.new()
+var _homes: Frontages
 var trees: StreetTrees
 var _shrub_leaves_mat: StandardMaterial3D
 var _shrub_petals_mat: StandardMaterial3D
@@ -59,7 +60,8 @@ func _ready() -> void:
 		return
 	streets = Streets.new(world.data)
 	blocks = Blocks.new(streets)
-	trees = StreetTrees.new()
+	if not trees:
+		trees = StreetTrees.new()
 	_crooked = streets.crooked()
 	_init_shrub_materials()
 	streets.ridgeline(self, world.get_node("Terrain").material)
@@ -88,6 +90,8 @@ func is_streaming_idle() -> bool:
 
 func _process(_delta: float) -> void:
 	var installed_zone := false
+	if not _homes and world.focus.distance_to(TOP + EAST * 74) < 310.0:
+		_homes = frontages.fork()
 	installed_zone = _stream_async(TOP + EAST * 74, "_lombard", _bake_lombard, _install_lombard, 310.0, installed_zone)
 	# Prefetch the nine resident models and square assets on approach, not for every hill crossing.
 	if world.focus.distance_to(SQUARE) < 620:
@@ -360,35 +364,45 @@ func _bake_lombard(out: Dictionary) -> void:
 	out["leaves_count"] = leaf_count
 	out["flowers_buf"] = flowers_buf
 	out["flowers_count"] = flower_count
+	for side: int in [-1, 1]:
+		for i in 14:
+			_homes.bake_home(i * 3 + side)
 
 
 func _install_lombard(parent: Node3D, data: Dictionary) -> void:
+	frontages.adopt(_homes)
 	streets.road_install(parent, data["brick_road"], true)
 	streets.road_install(parent, data["approach_road"])
-	frontages.signpost(parent, streets.at(TOP - EAST * 6.4 + NORTH * 6.4), YAW)
+	streets.planting_install(parent, data["flower_beds"])
+	_later(parent, TOP, frontages.signpost.bind(parent, streets.at(TOP - EAST * 6.4 + NORTH * 6.4), YAW))
 	for side: int in [-1, 1]:
 		for i in 7:
 			var p := TOP - EAST * (14 + i * 14) + NORTH * side * 7.4
-			_tree(parent, p, i * 1.4, 2.55 - i * 0.13, i * 2 + (0 if side < 0 else 1))
-			_model(parent, LAMP, p - EAST * 6, YAW)
-			_light(parent, streets.at(p - EAST * 6, 3.6), "ffca84")
-		_tree(parent, TOP + EAST * 9 + NORTH * side * 10, side, 2.42, 0 if side < 0 else 1)
-	streets.planting_install(parent, data["flower_beds"])
+			_later(parent, p, _tree.bind(parent, p, i * 1.4, 2.55 - i * 0.13, i * 2 + (0 if side < 0 else 1)))
+			_later(parent, p, _lombard_lamp.bind(parent, p - EAST * 6, 3.6, "ffca84"))
+		var corner := TOP + EAST * 9 + NORTH * side * 10
+		_later(parent, corner, _tree.bind(parent, corner, side, 2.42, 0 if side < 0 else 1))
 	for side: int in [-1, 1]:
 		for i in 14:
 			var p := TOP + EAST * (15 + i * 9) + NORTH * side * 15.4
-			frontages.house(parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true)
+			_later(parent, p, frontages.house.bind(
+				parent, streets.at(p, 0.48), YAW + (PI if side < 0 else 0), i * 3 + side, true))
 			var tree := p - NORTH * side * 3.2
 			if i % 3 == 1:
-				_tree(parent, tree, i, 1.65, i + (0 if side < 0 else 2))
+				_later(parent, tree, _tree.bind(parent, tree, i, 1.65, i + (0 if side < 0 else 2)))
 			elif i % 4 == 0:
-				_model(parent, LAMP, tree, YAW)
-				_light(parent, streets.at(tree, 3.7), "ffce8f")
-	_install_mm(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat)
+				_later(parent, tree, _lombard_lamp.bind(parent, tree, 3.7, "ffce8f"))
+	var middle := TOP + EAST * 74
+	_later(parent, middle, _install_mm.bind(parent, QuadMesh.new(), data["leaves_buf"], data["leaves_count"], _shrub_leaves_mat))
 	var sphere := SphereMesh.new()
 	sphere.radial_segments = 7
 	sphere.rings = 3
-	_install_mm(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat)
+	_later(parent, middle, _install_mm.bind(parent, sphere, data["flowers_buf"], data["flowers_count"], _shrub_petals_mat))
+
+
+func _lombard_lamp(parent: Node3D, p: Vector2, height: float, color: String) -> void:
+	_model(parent, LAMP, p, YAW)
+	_light(parent, streets.at(p, height), color)
 
 
 func _bake_hyde(out: Dictionary) -> void:

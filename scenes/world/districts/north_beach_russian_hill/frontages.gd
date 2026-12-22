@@ -6,7 +6,31 @@ const BAYS := preload("res://assets/models/landmarks/painted_bays.glb")
 const CAFE := preload("res://assets/models/landmarks/terrace_cafe.glb")
 var finishes := {}
 var shells := {}
+var kits: Array[Mesh] = [] # Bays, cafe.
 var elevations := preload("../elevations.gd").new()
+
+
+## A builder for one worker at a time. It shares no mutable state with this one.
+func fork() -> RefCounted:
+	var other: RefCounted = get_script().new()
+	for scene: PackedScene in [BAYS, CAFE]:
+		var model := scene.instantiate()
+		var kit: Mesh = model.get_child(0).mesh
+		model.free()
+		elevations.surfaces(kit)
+		other.kits.append(kit)
+	other.elevations.adopt(elevations)
+	return other
+
+
+func adopt(other: RefCounted) -> void:
+	shells.merge(other.shells)
+	elevations.adopt(other.elevations)
+
+
+## Builds the mesh `house` looks up for a home. Call on a fork.
+func bake_home(index: int) -> void:
+	_residential_shell(kits[1] if index % 4 == 0 else elevations.hill(kits[0], index))
 
 
 func _window(index: int, shop: bool) -> ShaderMaterial:
@@ -141,9 +165,9 @@ func _residential_shell(source: Mesh) -> ArrayMesh:
 	if shells.has(source):
 		return shells[source]
 	var shell := ArrayMesh.new()
-	for surface in source.get_surface_count():
-		var mat := source.surface_get_material(surface)
-		var arrays := source.surface_get_arrays(surface)
+	for surface: Array in elevations.surfaces(source):
+		var mat: Material = surface[0]
+		var arrays: Array = surface[1].duplicate()
 		var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var keep := PackedInt32Array()

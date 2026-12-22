@@ -3,25 +3,35 @@ extends Node3D
 
 const CONTENT := "res://scenes/world/districts/north_beach_russian_hill/district.gd"
 
+var _content: Node3D
+
 
 func _ready() -> void:
 	ResourceLoader.load_threaded_request(CONTENT, "GDScript")
 
 
 func _process(_delta: float) -> void:
+	if _content:
+		set_process(false)
+		add_child(_content)
+		return
 	if ResourceLoader.load_threaded_get_status(CONTENT) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		return
-	set_process(false)
 	var script := ResourceLoader.load_threaded_get(CONTENT) as GDScript
 	if script and script.can_instantiate():
-		var content := script.new() as Node3D
-		content.name = "Neighborhood"
-		add_child(content)
+		_content = script.new() as Node3D
+		_content.name = "Neighborhood"
+		# The canopy shader compiles here. Leave the rest of the district to the next frame.
+		_content.trees = script.StreetTrees.new()
 	else:
+		set_process(false)
 		push_error("Unable to load North Beach")
 
 
 func _exit_tree() -> void:
 	# Balance requests even if fast travel unloads this district during decode.
-	if is_processing():
+	if _content:
+		if is_processing():
+			_content.free()
+	elif is_processing():
 		ResourceLoader.load_threaded_get(CONTENT)
