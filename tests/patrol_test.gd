@@ -111,7 +111,10 @@ func run(check: Callable) -> bool:
 	add_child(world)
 	await get_tree().process_frame
 	check.call(world.wanted.patrols.size() == 2 and is_equal_approx(world.mission.drop.y, 0.55), "world uses terrain")
-	world.wanted.report_crime(&"killing", remote, true)
+	var broadway := Vector3(-4321.45, 0.5, 168.29)
+	world.wanted.report_crime(&"killing", broadway, true)
 	check.call(world.wanted.level == 3 and world.wanted.patrols.front() == world.backup, "remote killing dispatches backup")
+	check.call(world.backup.global_position.is_equal_approx(broadway + Vector3.UP * 30),
+		"active dispatch still reaches Broadway inside the quiet zone")
 	world.free()
 	return true
