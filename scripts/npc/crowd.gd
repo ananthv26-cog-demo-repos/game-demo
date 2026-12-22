@@ -39,6 +39,7 @@ const BAR := {
 var _focused: Node3D
 var _scan := 0.0
 var _regulars := {}
+var _social := preload("res://scripts/npc/small_talk.gd").new()
 
 
 func _ready() -> void:
@@ -117,8 +118,11 @@ func _physics_process(delta: float) -> void:
 	_scan -= delta
 	if _scan > 0:
 		return
+	var elapsed := 0.12 - _scan
 	_scan = 0.12
-	_focus(_nearest(_player()))
+	var player := _player()
+	_focus(_nearest(player))
+	_social.update(player, _focused, elapsed)
 
 
 func _focus(next: Node3D) -> void:
@@ -175,5 +179,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var target := _nearest(player)
 		_focus(target)
 		if target:
+			_social.interrupt()
 			target.interact(player)
 			get_viewport().set_input_as_handled()
