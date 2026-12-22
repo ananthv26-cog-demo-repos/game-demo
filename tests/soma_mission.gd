@@ -1,5 +1,5 @@
 extends SceneTree
-## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|spool|florece] [day]]
+## godot --fixed-fps 60 --script res://tests/soma_mission.gd [-- walk [shops|spool|tidal|florece] [day]]
 const SITES := preload("res://scenes/world/districts/soma_mission/soma_mission.gd").SITES
 var failures := 0
 var walker := Walker.new()
@@ -299,10 +299,11 @@ func test_florece(site: Node3D) -> void:
 	walker.position = site.to_global(Vector3(18.15,0.15,-12.95))
 	await frames(24)
 	check(stop.can_interact(walker) and mural.keys[1].hint.visible,"Closer MI wins even during boarding")
-	walker.position = site.to_global(Vector3(20.3,0.15,-11))
+	# Use the inside of the bench so passing foot traffic cannot get closer than Bo.
+	walker.position = site.to_global(Vector3(17.7,0.15,-11))
 	await frames(24)
 	stop.phase = 4.0
-	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(20.3,-10.35))
+	var nearby: Node3D = site.person(["Bo","neighbor","steady",1,"Hi","Hey"],site.ground(17.7,-10.35))
 	await frames(12)
 	await interact()
 	check(not stop.can_interact(walker) and nearby.memory.has(walker.get_instance_id()),"Talk while waiting for the shuttle")
@@ -363,6 +364,58 @@ func test_spool(site: Node3D) -> void:
 		await walk_to(site,point)
 
 
+func test_neighbors(campus: Node3D) -> void:
+	var neighbors := campus.get_node("Shortwave")
+	var space := campus.get_world_3d().direct_space_state
+	for z in [-23.5,-113.0]:
+		var query := PhysicsRayQueryParameters3D.create(campus.to_global(Vector3(-22,1,z)),
+			campus.to_global(Vector3(-16,1,z)),1)
+		var hit := space.intersect_ray(query)
+		check(not hit.is_empty(),"Solid display at "+str(z))
+		if hit:
+			var front := -18.1 if z > -30 else -18.73
+			check(absf(campus.to_local(hit.position).x-front)<0.1,"Glass stops the player, not the canopy")
+	for local: Node3D in [neighbors.paloma,neighbors.cal]:
+		var gear := local.find_children("*","BoneAttachment3D",true,false)
+		check(gear.size()==1 and gear[0].bone_idx>=0,"Radio gear follows "+str(local.name))
+	var visitor := Node3D.new()
+	root.add_child(visitor)
+	for resident in [neighbors.paloma,neighbors.bee,neighbors.cal]:
+		check(resident.role == "unhoused" and resident.is_on_floor(),"Grounded: "+str(resident.name))
+		visitor.position = resident.global_position - campus.global_basis.x * 1.2
+		check(not resident.interact(visitor).is_empty(),"Meet "+str(resident.name))
+	check(not neighbors.is_processing(),"No music until Paloma gets the frequency")
+	await frames(25)
+	for speaker: Node3D in [neighbors.paloma,neighbors.cal]:
+		var rig := speaker.find_child("Skeleton3D",true,false) as Skeleton3D
+		var mesh := rig.get_node("Mesh_0") as MeshInstance3D
+		var side := "Left" if speaker == neighbors.paloma else "Right"
+		var wrist := rig.get_bone_global_pose(rig.find_bone("mixamorig_"+side+"Hand"))
+		var elbow := rig.get_bone_global_pose(rig.find_bone("mixamorig_"+side+"ForeArm"))
+		check(wrist.origin.z > elbow.origin.z + 0.15,"Gesture forward: "+str(speaker.name))
+		var curl := mesh.find_blend_shape_by_name(side+"Curl")
+		check(curl >= 0 and mesh.get_blend_shape_value(curl) > 0.4,"Curved fingers: "+str(speaker.name))
+	visitor.position = neighbors.paloma.global_position - campus.global_basis.x * 1.2
+	check("88.3" in neighbors.paloma.interact(visitor) and neighbors.is_processing(),"Pass Cal's frequency to Paloma")
+	world.clock.set_time(4,720)
+	await frames(900)
+	check(neighbors.paloma.position.z > -18 and neighbors.bee.position.z < -15,"Meet at the shelter")
+	check(neighbors.paloma.global_basis.z.dot(neighbors.bee.global_basis.z) < -0.9,"Turn to face each other")
+	world.clock.set_time(4,1080)
+	await frames(960)
+	check(neighbors.cal.position.z > -102 and neighbors.paloma.position.z < -24,"Evening bench and radio stops")
+	world.focus = SITES.Sixteenth[0]
+	await frames(15)
+	check(not is_instance_valid(neighbors),"Release SoMa neighbors")
+	world.focus = SITES.Tidal[0]
+	await frames(30)
+	neighbors = world.get_node("Districts/soma_mission/Tidal/Shortwave")
+	check(neighbors.is_processing(),"Radio remembers the station")
+	visitor.position = neighbors.cal.global_position - neighbors.site.global_basis.x * 1.2
+	check("side B" in neighbors.cal.interact(visitor),"Cal remembers the favor")
+	visitor.free()
+
+
 func test_approach(cell: Vector2i, start: Vector2, end: Vector2, stations: Array) -> void:
 	const Blocks := preload("res://scenes/world/districts/soma_mission/blocks.gd")
 	const Traffic := preload("res://scripts/core/traffic/street_stream.gd")
@@ -419,36 +472,45 @@ func test_approach(cell: Vector2i, start: Vector2, end: Vector2, stations: Array
 
 
 func run() -> void:
-	if not world.data.osm and "walk" not in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if not world.data.osm and "walk" not in args:
 		await test_approach(Vector2i(-10,10), Vector2(-2345.77,2740.09), Vector2(-2361.5,2548.9),
 			[65,70,87,109,120,127,165])
 		await test_approach(Vector2i(-8,9), Vector2(-1964.37,2455.8), Vector2(-1936.51,2415.92),
 			[10,20,25,30,35,40])
-	var spool := "walk" in OS.get_cmdline_user_args() and "spool" in OS.get_cmdline_user_args()
-	world.focus = SITES.Spool[0] if spool else SITES.Sixteenth[0]
+	var start := "Sixteenth"
+	if "walk" in args:
+		if "tidal" in args:
+			start = "Tidal"
+		elif "spool" in args:
+			start = "Spool"
+	world.focus = SITES[start][0]
 	root.add_child(world)
 	world.clock.seconds_per_second = 0
 	world.clock.set_time(4,1330)
-	var path := "Districts/soma_mission/" + ("Spool" if spool else "Sixteenth")
+	var path := "Districts/soma_mission/" + start
 	for i in 900:
 		if world.has_node(path):
 			break
 		await process_frame
 	if not world.has_node(path):
-		push_error("Mission failed to stream")
+		push_error(start+" failed to stream")
 		quit(1)
 		return
 	var site := world.get_node(path) as Node3D
 	walker.position = site.to_global(Vector3(0,0.3,3))
 	walker.rotation.y = site.rotation.y
 	root.add_child(walker)
-	if "walk" in OS.get_cmdline_user_args():
-		if spool:
+	if "walk" in args:
+		if start == "Tidal":
+			walker.position = site.to_global(Vector3(-22.3,0.3,-23.7))
+			walker.rotation.y -= PI/4
+		elif start == "Spool":
 			walker.position = site.to_global(Vector3(0,0.3,9))
 			walker.rotation.y = site.rotation.y
-		if "shops" in OS.get_cmdline_user_args():
+		elif "shops" in args:
 			walker.position = site.to_global(Vector3(14.1,0.3,3.7))
-		if "florece" in OS.get_cmdline_user_args():
+		elif "florece" in args:
 			walker.position = site.to_global(Vector3(18.5,0.3,-4.5))
 			walker.rotation.y += PI/2
 		var env := WorldEnvironment.new()
@@ -456,7 +518,7 @@ func run() -> void:
 		var sun := DirectionalLight3D.new()
 		root.add_child(env)
 		root.add_child(sun)
-		var day := "day" in OS.get_cmdline_user_args()
+		var day := "day" in args
 		world.clock.set_time(4,980 if day else 1330)
 		preload("res://scripts/core/environment_presets.gd").apply(env,&"sf_golden_optimism" if day else &"sf_midnight_neon",sun)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -566,6 +628,8 @@ func run() -> void:
 	check(space.intersect_ray(query).is_empty(),"Clear standing space under transit canopy")
 	query.from = campus.to_global(shelter+Vector3(0,6,0))
 	check(not space.intersect_ray(query).is_empty(),"Transit canopy blocks overhead")
+	await test_neighbors(campus)
+	campus = world.get_node("Districts/soma_mission/Tidal")
 	world.clock.set_time(4,720)
 	check(not campus.is_physics_processing(),"Daytime crossing safe")
 	world.free()

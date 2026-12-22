@@ -16,7 +16,6 @@ const STRIP_RANGE := World.CityData.ASPHALT_HALF_WIDTH + 2.5
 static var tread_cache: Dictionary[int, Array] = {}
 
 var incoming_lane: PackedVector2Array
-var waited := 0.0
 var junction: Vector2
 var departure := Vector2.INF
 var clear_at := 0.0
@@ -35,6 +34,9 @@ var visuals: Visuals
 var sound: AudioStreamPlayer3D
 var direction := 1.0
 var dwell := 0.0
+var approach: Vector2
+var waited := 0.0
+var on_broadway: bool
 var model: Node3D
 var axles: Vector3
 var tread: Array[PackedVector3Array]

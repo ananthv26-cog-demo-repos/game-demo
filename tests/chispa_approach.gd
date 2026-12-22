@@ -4,6 +4,8 @@ extends SceneTree
 
 const Pilot := preload("res://tools/traffic_pilot.gd")
 const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+const Stream := preload("res://scripts/core/traffic/street_stream.gd")
+const Walker := preload("res://scripts/npc/pedestrian.gd")
 const JUNCTION := Vector2(-2246.34, 655.62)
 const BEFORE := Vector2(-2254.97, 603.97)
 const AFTER := Vector2(-2237.52, 708.42)
@@ -11,7 +13,17 @@ const WEST := Vector2(-2390.75, 679.75)
 const STOP := Vector2(-2250.65, 637.26)
 const CHISPA := preload("res://scenes/world/activities/chispa.tres")
 const TRAFFIC_SEED := 2143
+const DRIVE_TICKS := 1500
+# Allow at most one 16.72 m crossing at the slowest walking pace (1.12 m/s).
+const MAX_YIELD_TICKS := 15 * 60
+const MAX_STOP_TICKS := 30 * 60
 var failed := false
+
+
+class Crossing:
+	var curb: Vector2
+	var remaining: float
+	var held := 0
 
 
 func _initialize() -> void:
@@ -98,7 +110,19 @@ func _drive(car, traffic, foot, start: Vector2, south: Vector2, impact: bool) ->
 	var lead: Driver
 	var fastest := 0.0
 	var max_step := 0.0
-	for tick in 1500:
+	var control := "--elapsed-control" in OS.get_cmdline_user_args()
+	var crossings: Dictionary[Walker, Crossing] = {}
+	var yield_ticks := 0
+	var moving := 0
+	var stopped := 0
+	var longest := 0
+	var lead_stopped := 0
+	var longest_lead := 0
+	for tick in DRIVE_TICKS + MAX_YIELD_TICKS:
+		if tick >= DRIVE_TICKS + (0 if control else mini(yield_ticks, MAX_YIELD_TICKS)):
+			break
+		if tick == DRIVE_TICKS:
+			print("Elapsed control: not clear at tick ", tick, "; verified yield ticks=", yield_ticks)
 		var pos := Vector2(car.position.x, car.position.z)
 		var speed: float = -car.basis.z.dot(car.linear_velocity)
 		max_step = maxf(max_step, car.position.distance_to(previous))
@@ -113,6 +137,13 @@ func _drive(car, traffic, foot, start: Vector2, south: Vector2, impact: bool) ->
 					print("QUEUE tick=", tick, " id=", lead.get_instance_id(), " at=", lead.xz(),
 							" reservation=", traffic.reservations.get(JUNCTION), " pedestrians=", foot.get_child_count())
 					break
+		var still: bool = car.linear_velocity.length() < 0.1
+		stopped = stopped + 1 if still else 0
+		lead_stopped = lead_stopped + 1 if lead and lead.speed < 0.1 else 0
+		longest = maxi(longest, stopped)
+		longest_lead = maxi(longest_lead, lead_stopped)
+		_check(maxi(longest, longest_lead) <= MAX_STOP_TICKS, "continuous stop exceeded 30 s")
+		yield_ticks += _completed_yields(traffic, foot, crossings, still, tick)
 		for body in car.get_colliding_bodies():
 			if not hit or body != lead:
 				print("CONTACT tick=", tick, " EV=", pos, " body=", body.get_path(),
@@ -144,13 +175,50 @@ func _drive(car, traffic, foot, start: Vector2, south: Vector2, impact: bool) ->
 					tick, pos, speed, pilot.clearance, pedal, car.brake, car.get_contact_count()])
 		if (pos - JUNCTION).dot(south) > 24:
 			print("CLEAR tick=", tick, " EV=", pos, " speed=", speed, " queued ticks=", queued,
-					" max step=", max_step, " pedestrians=", foot.get_child_count(), " cars=", traffic.cars.size())
+					" max step=", max_step, " pedestrians=", foot.get_child_count(), " cars=", traffic.cars.size(),
+					" moving=", moving, " yielding=", yield_ticks, " other stopped=", tick - moving - yield_ticks,
+					" longest EV stop=", longest, " longest lead stop=", longest_lead)
 			_check(speed > 3 and absf(offset) < 0.75 and max_step < 0.4, "continuous southbound recovery")
 			_check(fastest > 14 and queued > 60 and resumed and hit == impact, "approach and wait for real traffic")
 			_check(lead and lead.xz().y > pos.y and foot.get_child_count() > 0, "follow through populated crossing")
 			return
+		moving += int(not still)
 		await physics_frame
 	_check(false, "did not clear the junction")
+
+
+func _completed_yields(traffic: Stream, foot: Node, crossings: Dictionary[Walker, Crossing],
+		still: bool, tick: int) -> int:
+	var holder: Driver = traffic.reservations.get(JUNCTION)
+	var held := still and holder != null and holder.speed < 0.1 \
+			and not holder.test_move(holder.global_transform, -holder.basis.z * 1.15)
+	var completed := 0
+	for person: Walker in foot.get_children():
+		var here := Vector2(person.position.x, person.position.z)
+		var crossing: Crossing = crossings.get(person)
+		if not crossing:
+			if not person.is_crossing() or here.distance_to(JUNCTION) > 20:
+				continue
+			if here.distance_to(person.path[person.waypoint - person.direction]) > 0.2:
+				continue
+			crossing = Crossing.new()
+			crossing.curb = person.path[person.waypoint]
+			crossing.remaining = here.distance_to(crossing.curb)
+			crossings[person] = crossing
+		for i in person.get_slide_collision_count():
+			_check(not (person.get_slide_collision(i).get_collider() is Driver), "walker hit traffic")
+		var gap := here.distance_to(crossing.curb)
+		if not person.is_crossing():
+			if gap < 0.15 and person.collision_layer != 0:
+				print("Crossing cleared tick=", tick, " gap=", gap, " held=", crossing.held)
+				completed += crossing.held
+			crossings.erase(person)
+		elif gap < crossing.remaining:
+			crossing.remaining = gap
+			if held and person.collision_layer != 0 and traffic._crossing_speed(holder, [person]) < 0.1:
+				crossing.held += 1
+				held = false
+	return completed
 
 
 func _action(key: StringName, strength: float) -> void:
