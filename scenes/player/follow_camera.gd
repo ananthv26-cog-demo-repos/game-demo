@@ -201,7 +201,7 @@ func _frame_near_walls(delta: float, orbit: Vector3, length: float) -> Vector2:
 		target = minf(target, length * edge + _buffer.radius - phantom.shape.radius - phantom.margin)
 	_clearance = minf(limit, move_toward(_clearance, target, delta * (12.0 if target < _clearance else 4.5)))
 	# Trade horizontal distance for height without changing the player's heading.
-	var close := 1.0 - smoothstep(0.7, 3.2, _clearance)
+	var close := 1.0 - smoothstep(0.7, minf(length, 3.2), _clearance)
 	if close <= 0:
 		return Vector2(orbit.x, _clearance)
 	phantom.follow_offset = _offset.lerp(Vector3.UP * (_offset.y - 0.18), close)

@@ -30,6 +30,10 @@ func _run() -> void:
 	_check(player.rig.skeleton != null and player.rig.skeleton.get_bone_count() >= 28
 		and player.rig.get_child(0).scene_file_path.ends_with("protagonist_casual.glb"), "streetwear rig")
 	_check(player.is_on_floor() and not player.is_swimming(), "dry start")
+	camera.apply_camera_tuning({"preset": "shoulder", "pitch": 12.0})
+	await _frames(20)
+	_check(absf(camera.global_rotation_degrees.x - 12.0) < 0.1, "unobstructed shoulder view looks up")
+	camera.apply_camera_tuning({"preset": "follow"})
 	var skeleton: Skeleton3D = player.rig.skeleton
 	if skeleton:
 		var nose := skeleton.get_bone_global_pose(skeleton.find_bone("headfront")).origin
