@@ -146,16 +146,21 @@ func _curb_arrays(edges: Array[PackedVector3Array], step: float) -> Array:
 	var last := edges[0].size() - 1
 	var inset := floori(10.0 / step)
 	for side in 2:
-		# Keep the left flare open at Hyde, but protect the right rear wheel
-		# all the way through the first turn when backing out of the next one.
-		var first := inset if side == 0 else 0
+		# End the left taper before the downhill straight. A car backing
+		# around the first bend can otherwise ride up it nose first.
+		var first := floori(8.5 / step) if side == 0 else 0
 		var previous := PackedVector3Array()
 		for i in range(first, last - inset + 1):
 			var edge := edges[side][i]
 			var across := edge - edges[1 - side][i]
 			var run := mini(i - first, last - inset - i) * step
 			var taper := smoothstep(0, 3, run)
-			var outer := Vector3(across.x, 0, across.z).normalized() * 0.2 * taper
+			# A broad cap on the uphill side supports both front tires if
+			# the nose is already over the edge, without lowering the face.
+			var width := 0.2
+			if side == 0:
+				width = lerpf(1.4, width, smoothstep(16, 24, i * step))
+			var outer := Vector3(across.x, 0, across.z).normalized() * width * taper
 			var top := edge + Vector3.UP * 0.36 * taper
 			var row := PackedVector3Array([edge, top, top + outer, edge + outer - Vector3.UP * 1.4])
 			if side == 0:

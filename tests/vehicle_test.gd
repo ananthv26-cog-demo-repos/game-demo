@@ -265,6 +265,10 @@ func _vec(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])
 
 
+func _pose(state: Dictionary) -> Transform3D:
+	return Transform3D(Basis(_vec(state.bx), _vec(state.by), _vec(state.bz)), _vec(state.origin))
+
+
 func _drive_inputs(throttle: int, steering: int) -> void:
 	for action in [["vehicle_accelerate", throttle > 0], ["vehicle_brake", throttle < 0],
 			["vehicle_steer_left", steering < 0], ["vehicle_steer_right", steering > 0]]:
@@ -278,7 +282,7 @@ func _drive_inputs(throttle: int, steering: int) -> void:
 # steering, then repeatedly try to escape. The old taper left one loaded tire.
 func _replay_lombard_reverse(path: Curve2D) -> void:
 	var capture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/lombard_reverse.json"))
-	if not capture is Dictionary or not capture.has_all(["start", "inputs_w_s_ticks"]):
+	if not capture is Dictionary or not capture.has_all(["start", "inputs_w_s_ticks", "nose_on_curb"]):
 		_check(false, "Load the Lombard reverse capture")
 		return
 	var start: Dictionary = capture.start
@@ -288,7 +292,7 @@ func _replay_lombard_reverse(path: Curve2D) -> void:
 	car.owned = true
 	root.add_child(car)
 	car._enter(pilot)
-	car.transform = Transform3D(Basis(_vec(start.bx), _vec(start.by), _vec(start.bz)), _vec(start.origin))
+	car.transform = _pose(start)
 	car.linear_velocity = _vec(start.lv)
 	car.angular_velocity = _vec(start.av)
 	car.steering_angle = start.steering_angle
@@ -315,6 +319,37 @@ func _replay_lombard_reverse(path: Curve2D) -> void:
 	print("Lombard reverse replay: ticks=", ticks, " peak offset=", peak, " drive m=", from.distance_to(car.position))
 	_check(from.distance_to(car.position) > 3 and -car.linear_velocity.dot(car.basis.z) > 1,
 		"Normal throttle drives away after the captured reverse")
+	car.free()
+	pilot.free()
+	for wet in [true, false]:
+		await _reverse_off_shoulder(path, _pose(capture.nose_on_curb), wet)
+
+
+# Saved at rest after backing out of the upper clip with S+D for another
+# second, then S for 2.5 seconds and driving onto the opposite curb.
+func _reverse_off_shoulder(path: Curve2D, pose: Transform3D, wet: bool) -> void:
+	var pilot := Pilot.new()
+	root.add_child(pilot)
+	var car = CAR.instantiate()
+	car.owned = true
+	car.transform = pose
+	root.add_child(car)
+	car._enter(pilot)
+	car.wetness = float(wet)
+	for tick in 20:
+		await physics_frame
+	_check(car.loads[0] > 0 and car.loads[1] > 0, "Both front tires supported at (-2180, -826)")
+	var start: Vector3 = car.position
+	_drive_inputs(-1, 0)
+	for tick in 180:
+		await physics_frame
+		if start.distance_to(car.position) > 3:
+			break
+	_drive_inputs(0, 0)
+	var p := Vector2(car.position.x, car.position.z)
+	_check(start.distance_to(car.position) > 3 and car.linear_velocity.dot(car.basis.z) > 1
+			and p.distance_to(path.get_closest_point(p)) < 1.2,
+		"Straight reverse clears the first shoulder within three seconds, wet=%s" % wet)
 	car.free()
 	pilot.free()
 
