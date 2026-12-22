@@ -68,7 +68,8 @@ func _routine(delta: float) -> Vector3:
 			_heading = atan2(-crossing.x, -crossing.y) + 0.8 * direction
 		waypoint += direction
 		return Vector3.ZERO
-	return _approach(Vector3(gap.x, 0, gap.y), pace)
+	# Stay in the marked crossing even when someone is coming the other way.
+	return _approach(Vector3(gap.x, 0, gap.y), pace, path.size() == 2)
 
 
 func _blocked() -> void:

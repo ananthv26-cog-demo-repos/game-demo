@@ -28,6 +28,7 @@ var _focus := false
 var _returning := false
 var _pause := 0.0
 var _walk_speed := 0.0
+var _passing := preload("res://scripts/npc/passing.gd").new()
 var _until := 0.0
 var _source: Vector3
 var _shove := Vector3.ZERO
@@ -388,6 +389,7 @@ func _physics_process(delta: float) -> void:
 	if not normal.is_equal_approx(up):
 		up = normal.lerp(up, minf(delta * 14.0, 1.0)).normalized()
 	_visual.floor_normal = up
+	_visual.passing_glance = _passing.glance if state == State.ROUTINE else 0.0
 	_animate(delta, Vector2(travel.x, travel.z).length())
 
 
@@ -418,9 +420,12 @@ func _routine(delta: float) -> Vector3:
 	return _approach(offset, 1.65 if temperament == "restless" else 1.05)
 
 
-func _approach(offset: Vector3, pace: float) -> Vector3:
+func _approach(offset: Vector3, pace: float, allow_passing := true) -> Vector3:
 	var braking_speed := sqrt(2.0 * 4.0 * maxf(0.0, offset.length() - 0.14))
-	return offset.normalized() * minf(pace, braking_speed)
+	var speed := minf(pace, braking_speed)
+	if not allow_passing:
+		return offset.normalized() * speed
+	return _passing.steer(self, offset, speed) * speed
 
 
 func _face(offset: Vector3) -> void:

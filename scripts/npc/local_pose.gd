@@ -12,6 +12,7 @@ const Stride := preload("res://scripts/npc/resident_stride.gd")
 var height: float
 var floor_normal := Vector3.UP
 var turn_angle := 0.0
+var passing_glance := 0.0
 var _pivot := 0.0
 var _lift := 0.0
 var _left_lead := false
@@ -51,7 +52,7 @@ func dress(scene: PackedScene) -> void:
 func _ready() -> void:
 	add_child(contacts)
 	animate(0, 0, false, false)
-	_stride = Stride.new(_rig)
+	_stride = Stride.new(_rig, get_parent().name.hash())
 	_left_lead = get_parent().name.hash() % 2 == 0
 
 
@@ -128,7 +129,7 @@ func animate(delta: float, speed: float, talking: bool, guarding: bool) -> void:
 		if turn_angle > 0.001 or _lift > 0:
 			_pivot_step(delta)
 	elif gait == &"Walking":
-		_stride.advance(_player, delta, speed, floor_normal)
+		_stride.advance(_player, delta, speed, floor_normal, passing_glance)
 	else:
 		_player.advance(delta * speed / (height * 2.6))
 	turn_angle = 0.0

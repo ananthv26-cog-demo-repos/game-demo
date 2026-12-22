@@ -19,6 +19,7 @@ func _run() -> void:
 	_check_player_faces()
 	_box(world, Vector3(0, -0.5, 0), Vector3(80, 1, 80))
 	await _check_reversal(world)
+	await _check_passing(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
 	var crowd := Crowd.new()
@@ -157,6 +158,57 @@ func _check_reversal(world: Node3D) -> void:
 	walker.free()
 
 
+func _check_passing(world: Node3D) -> void:
+	var walkers: Array[Walker] = []
+	for i in 2:
+		var walker := Walker.new()
+		walker.configure([Crowd.STREET[3], Crowd.BAR.Patron1][i])
+		var x := -2.5 if i == 0 else 2.5
+		walker.position.x = x
+		walker.rotation.y = signf(x) * PI / 2
+		walker.path = PackedVector2Array([Vector2(x, 0), Vector2(-2 * x, 0)])
+		world.add_child(walker)
+		walker._pause = 0
+		walkers.append(walker)
+	var gap := INF
+	var stopped := false
+	for tick in 220:
+		await physics_frame
+		gap = minf(gap, walkers[0].position.distance_to(walkers[1].position))
+		if tick > 25:
+			stopped = stopped or walkers[0].velocity.x < 0.8 or walkers[1].velocity.x > -0.8
+	_check(not stopped and gap > 0.72, "walkers give each other room without stopping")
+	_check(walkers[0].position.x > 1.5 and walkers[1].position.x < -1.5, "both continue past each other")
+	for walker in walkers:
+		walker.free()
+
+	var player := CharacterBody3D.new()
+	player.collision_layer = 2
+	player.add_to_group(&"player")
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.position.y = 1
+	player.add_child(shape)
+	world.add_child(player)
+	var wall := _box(world, Vector3(0, 1, 0.65), Vector3(10, 2, 0.3))
+	var local := Local.new()
+	local.configure(Crowd.STREET[0])
+	local.position.x = -3
+	local.rotation.y = -PI / 2
+	world.add_child(local)
+	local.destination = Vector3(3, 0, 0)
+	local._pause = 0
+	var passed := false
+	for tick in 310:
+		await physics_frame
+		if absf(local.position.x) < 0.1 and local.position.z < -0.8:
+			passed = true
+	_check(passed and local.position.x > 1.5, "passes a stationary player on the open side")
+	local.free()
+	wall.free()
+	player.free()
+
+
 func _check_waterfront_yield(world: Node3D) -> void:
 	var director := Director.new()
 	world.add_child(director)
@@ -251,6 +303,7 @@ func _check_cast(world: Node3D) -> void:
 		_check_hands(rig, body.mesh, label)
 		var foot := rig.find_bone("mixamorig_LeftFoot")
 		var rest := rig.get_bone_global_rest(foot).origin
+		_check_swing(visual, label)
 		_check_stride(visual, label, 1.05, 0.0)
 		_check_stride(visual, label, 1.65, 0.18)
 		_check_stride(visual, label, 1.38, -0.18)
@@ -323,6 +376,33 @@ func _check_contacts(world: Node3D) -> void:
 	person.free()
 	ramp.free()
 	camera.free()
+
+
+func _check_swing(visual: Local.Pose, label: String) -> void:
+	var rig := visual._rig
+	var foot := rig.find_bone("mixamorig_LeftFoot")
+	var toe := rig.find_bone("mixamorig_LeftToe_End")
+	var hip := rig.find_bone("mixamorig_Hips")
+	var rest := rig.get_bone_global_rest(foot)
+	var tip := rig.get_bone_global_rest(toe)
+	var sole := rest.basis.inverse() * (Vector3.DOWN * rest.origin.y)
+	var toe_pad := tip.basis.inverse() * (Vector3.DOWN * tip.origin.y)
+	var peak := 0.0
+	var low := INF
+	var high := -INF
+	for frame in 100:
+		visual.animate(1.0 / 60, 1.36, false, false)
+		if frame < 15:
+			continue
+		var heel := rig.get_bone_global_pose(foot) * sole
+		var forefoot := rig.get_bone_global_pose(toe) * toe_pad
+		var pelvis := rig.get_bone_global_pose(hip).origin
+		peak = maxf(peak, minf(heel.y, forefoot.y))
+		low = minf(low, pelvis.y)
+		high = maxf(high, pelvis.y)
+	_check(peak > 0.025 and peak < 0.09, label + "swings clear without marching")
+	_check(high - low > 0.025 and high - low < 0.06, label + "gentle rise over planted foot")
+	visual.animate(0.2, 0, false, false)
 
 
 func _check_stride(visual: Local.Pose, label: String, speed: float, grade: float) -> void:
