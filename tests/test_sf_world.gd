@@ -1397,10 +1397,13 @@ func _test_downtown_clearance() -> bool:
 
 func _stream_lots(district: Node, cells: Array[Vector2i]) -> void:
 	var deadline := Time.get_ticks_msec() + 10000
+	var blocks = district.blocks
 	for cell in cells:
-		while not district.blocks.tiles.has(cell) and Time.get_ticks_msec() < deadline:
+		# A tile is registered before all of its collider strips are in the tree.
+		var solid := func(): return blocks.tiles.has(cell) and not (blocks._tile and blocks._working == cell)
+		while not solid.call() and Time.get_ticks_msec() < deadline:
 			await process_frame
-		_check(district.blocks.tiles.has(cell), "streamed Downtown lots at %s" % cell)
+		_check(solid.call(), "streamed Downtown lots at %s" % cell)
 	await physics_frame
 	await physics_frame
 

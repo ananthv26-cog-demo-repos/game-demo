@@ -24,11 +24,44 @@ const SIDEWALK := 2.25
 # Shift it 15 m along the street normal into the open plaza instead of clipping it away.
 const PLAZA_OFFSETS := {"201006.0160392": Vector2(-2.415, -14.804)}
 
+## Most collider triangles registered per frame. Jolt indexes each strip as it enters the tree.
+const STRIP := 400
+
+
+class Tile extends StaticBody3D:
+	var arrays := []
+	var strips: Array[PackedVector3Array] = []
+
+	func _init() -> void:
+		collision_mask = 0
+
+	func publish(material: Material) -> void:
+		if arrays:
+			var view := MeshInstance3D.new()
+			view.mesh = ArrayMesh.new()
+			view.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			view.material_override = material
+			arrays = []
+			add_child(view)
+			return
+		var collision := CollisionShape3D.new()
+		collision.shape = ConcavePolygonShape3D.new()
+		collision.shape.backface_collision = true
+		collision.shape.set_faces(strips.pop_back())
+		add_child(collision)
+
+	func complete() -> bool:
+		return arrays.is_empty() and strips.is_empty()
+
+
 var data: City
 var facade := ShaderMaterial.new()
 var tiles := {}
 var pending: Array[Vector2i] = []
 var center := Vector2i.MAX
+var _job := -1
+var _working: Vector2i
+var _tile: Tile
 var setbacks: Dictionary[Rect2, PackedVector2Array] = {}
 
 
@@ -53,6 +86,7 @@ func time_changed(_day: int, minute: int) -> void:
 	facade.set_shader_parameter("darkness", smoothstep(300, 420, abs(minute - 720)))
 
 
+## Build each tile on a worker, then add its mesh and collider strips over several frames.
 func stream(parent: Node3D, focus: Vector2) -> void:
 	var cell := Vector2i((focus / City.CELL).floor())
 	if cell != center:
@@ -60,21 +94,60 @@ func stream(parent: Node3D, focus: Vector2) -> void:
 		pending.clear()
 		for key: Vector2i in tiles.keys():
 			if key.distance_to(cell) > 7.5:
-				tiles[key].queue_free()
+				if tiles[key]:
+					tiles[key].queue_free()
+				if _tile and key == _working:
+					_tile = null
 				tiles.erase(key)
 		for x in range(-6, 7):
 			for z in range(-6, 7):
 				var key := cell + Vector2i(x, z)
-				if not tiles.has(key) and key.distance_to(cell) < 6.5:
+				if not tiles.has(key) and key.distance_to(cell) < 6.5 and (_job == -1 or key != _working):
 					pending.append(key)
 		pending.sort_custom(func(a, b): return a.distance_to(cell) > b.distance_to(cell))
-	while not pending.is_empty():
-		var next := pending.pop_back() as Vector2i
-		var body := _tile(next)
-		parent.add_child(body)
-		tiles[next] = body
-		if body.get_child_count():
-			break
+	_advance(parent)
+	# After a teleport, finish one surrounding tile per frame so nearby blocks are solid.
+	var current := _working
+	while _tile and _working == current and (_near(current) or pending and _near(pending.back())):
+		_advance(parent, true)
+
+
+func finish() -> void:
+	if _job != -1:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		_tile.free()
+		_tile = null
+
+
+func _near(cell: Vector2i) -> bool:
+	return maxi(absi(cell.x - center.x), absi(cell.y - center.y)) <= 1
+
+
+func _advance(parent: Node3D, wait := false) -> void:
+	if _job != -1:
+		if not wait and not WorkerThreadPool.is_task_completed(_job):
+			return
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+		if _working.distance_to(center) > 7.5:
+			_tile.free()
+			_tile = null
+		else:
+			tiles[_working] = _tile
+			parent.add_child(_tile)
+	if _tile and not _tile.complete():
+		_tile.publish(facade)
+	if _tile and _tile.complete():
+		_tile = null
+	while not _tile and pending:
+		_working = pending.pop_back()
+		var record := data.footprint_record(_working)
+		if record:
+			_tile = Tile.new()
+			_job = WorkerThreadPool.add_task(_build.bind(_tile, record))
+		else:
+			tiles[_working] = null
 
 
 static func _bounds(ring: PackedVector2Array) -> Rect2:
@@ -99,13 +172,11 @@ func _at_grade(ring: PackedVector2Array, bounds: Rect2) -> Array[PackedVector2Ar
 	return parts
 
 
-func _tile(cell: Vector2i) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.collision_mask = 0
+func _build(tile: Tile, record: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count := 0
-	for lot in data.footprints_in_cell(cell):
+	for lot in City.parse_footprints(record):
 		if lot.id in SPECIAL:
 			continue
 		var ring: PackedVector2Array = lot.rings[0]
@@ -124,16 +195,12 @@ func _tile(cell: Vector2i) -> StaticBody3D:
 		for part in _at_grade(ring, bounds):
 			shell(st, part, data.height_at(at), h, tint, seed_id % 37)
 			count += 1
-	if count:
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = st.commit()
-		mesh.material_override = facade
-		var shape := CollisionShape3D.new()
-		shape.shape = mesh.mesh.create_trimesh_shape()
-		shape.shape.backface_collision = true
-		body.add_child(mesh)
-		body.add_child(shape)
-	return body
+	if not count:
+		return
+	tile.arrays = st.commit_to_arrays()
+	var faces: PackedVector3Array = tile.arrays[Mesh.ARRAY_VERTEX]
+	for start in range(0, faces.size(), STRIP * 3):
+		tile.strips.append(faces.slice(start, start + STRIP * 3))
 
 
 ## Unwrap per street elevation, preserving metre-scale mullions around diagonal lots.
