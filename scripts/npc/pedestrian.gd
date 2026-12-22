@@ -10,7 +10,15 @@ var pose_interval := 0.0
 var _elapsed := 0.0
 var _distance := 0.0
 var _waiting := false
-var _chat := false
+
+
+func social_anchor() -> Node3D:
+	return portal.get_ref() if portal else null
+
+
+func available_for_chat(player: Node3D) -> bool:
+	# Don't stop in the roadway for a greeting.
+	return (path.size() != 4 or _waiting or waypoint in [0, 3]) and super.available_for_chat(player)
 
 
 func check_pavement() -> void:
@@ -34,8 +42,7 @@ func _animate(delta: float, speed: float) -> void:
 	_distance += speed * delta
 	if state == State.ROUTINE and _elapsed < pose_interval:
 		return
-	var talking := state == State.TALK or (state == State.ROUTINE and _chat)
-	_visual.animate(_elapsed, _distance / _elapsed, talking, state == State.WARN)
+	_visual.animate(_elapsed, _distance / _elapsed, speaking(), state == State.WARN)
 	_elapsed = 0.0
 	_distance = 0.0
 
@@ -45,7 +52,6 @@ func _routine(delta: float) -> Vector3:
 	if _pause > 0:
 		return Vector3.ZERO
 	if portal:
-		_chat = not _chat
 		_pause = _rng.randf_range(1.6, 4.2)
 		_heading = _facing + _rng.randf_range(-0.35, 0.35)
 		return Vector3.ZERO
