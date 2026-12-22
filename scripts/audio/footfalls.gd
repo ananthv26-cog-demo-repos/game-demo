@@ -63,7 +63,9 @@ func _floor(body: CharacterBody3D, point: Vector3) -> Node:
 	return null
 
 
-func _surface(body: CharacterBody3D, point: Vector3) -> StringName:
+func _surface(body: CharacterBody3D, point: Vector3, depth := -INF) -> StringName:
+	if depth > 0.05:
+		return &"wade"
 	var ground := _floor(body, point)
 	if not ground:
 		return &"paving"
@@ -78,8 +80,8 @@ func _surface(body: CharacterBody3D, point: Vector3) -> StringName:
 	return &"paving"
 
 
-func jump(body: CharacterBody3D) -> void:
-	_sound(body, body.global_position, _surface(body, body.global_position), -11, 1.22)
+func jump(body: CharacterBody3D, depth: float) -> void:
+	_sound(body, body.global_position, _surface(body, body.global_position, depth), -11, 1.22)
 
 
 func plunge(body: CharacterBody3D, height: float) -> void:
@@ -96,7 +98,7 @@ func advance(body: CharacterBody3D, contacts: Contacts, delta: float, speed: flo
 	if not body.is_visible_in_tree() or not (swimming or body.is_on_floor()):
 		return
 	if fall > 4.0 and not swimming:
-		var surface := _surface(body, body.global_position) if depth <= 0.05 else &"wade"
+		var surface := _surface(body, body.global_position, depth)
 		_sound(body, body.global_position, surface, lerpf(-5, 0, smoothstep(4, 12, fall)), 0.76)
 		_cooldown = 0.14
 		return
@@ -112,6 +114,6 @@ func advance(body: CharacterBody3D, contacts: Contacts, delta: float, speed: flo
 		_sound(body, arm, &"stroke", -6.5, 0.9 + speed * 0.05)
 		return
 	var point: Vector3 = contacts.plant(left, body.global_position)
-	var kind := &"wade" if depth > 0.05 else _surface(body, point)
+	var kind := _surface(body, point, depth)
 	var run := smoothstep(1.8, 6.0, speed)
 	_sound(body, point, kind, -16.0 if quiet else -8.0 + run * 3.0, 1.0 + run * 0.08)

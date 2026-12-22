@@ -164,7 +164,7 @@ func _physics_process(delta: float) -> void:
 			_swimming = false
 			swimming_changed.emit(false)
 	elif _jump_window > 0 and _coyote > 0 and not _crouched:
-		_footfalls.jump(self)
+		_footfalls.jump(self, depth)
 		velocity.y = 6.8
 		_jump_window = 0.0
 		_coyote = 0.0
