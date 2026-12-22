@@ -70,6 +70,7 @@ func _bridge_walks(span: Node3D) -> void:
 			Vector3(25.85, 54.18, 1205.93), Vector3(30.66, 54.18, 1223.47),
 			Vector3(36.62, 54.17, 1240.94), Vector3(43.66, 54.15, 1258.18),
 			Vector3(52.96, 54.1, 1275.38), Vector3(88.94, 53.43, 1329.15),
+			Vector3(100.99, 52.85, 1347.05),
 			Vector3(128.14, 52.3, 1383.09), Vector3(155.2, 52.3, 1419.07),
 		]
 		points.append_array(approach)
