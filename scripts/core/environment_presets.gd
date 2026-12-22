@@ -1,6 +1,7 @@
 class_name EnvironmentPresets
 extends RefCounted
 
+const ROAD_WETNESS := &"_sf_road_wetness"
 const ORIGINAL_SKY := &"_sf_preset_original_sky"
 const NIGHT_SKY := preload("res://shaders/coastal_night.gdshader")
 const SUNLIGHT := {
@@ -60,6 +61,7 @@ static func apply(
 	if not is_instance_valid(world) or world.environment == null or not PRESETS.has(preset):
 		return false
 	var environment := world.environment.duplicate() as Environment
+	environment.set_meta(ROAD_WETNESS, 1.0 if preset == &"sf_dusk_rain" else 0.0)
 	for property in PRESETS[preset]:
 		environment.set(property, PRESETS[preset][property])
 	if environment.has_meta(ORIGINAL_SKY):

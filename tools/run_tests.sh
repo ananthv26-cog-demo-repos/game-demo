@@ -32,12 +32,27 @@ for suite in "${suites[@]}"; do
         echo "$suite: missing $script" >&2
         exit 1
     fi
-    args=(--headless --path .)
-    case "$(<"$suite")" in
-        default)  ;;
-        fixed-60) args+=(--fixed-fps 60) ;;
-        *) echo "$suite: expected default or fixed-60" >&2; exit 1 ;;
-    esac
-    echo "Running $script"
-    run_godot "${args[@]}" --script "res://$script"
+    if [[ ! -s "$suite" ]]; then
+        echo "$suite: empty registration" >&2
+        exit 1
+    fi
+    while IFS= read -r variant || [[ -n "$variant" ]]; do
+        read -r -a fields <<< "$variant"
+        args=(--headless --path .)
+        case "${fields[0]:-}" in
+            default)  ;;
+            fixed-60) args+=(--fixed-fps 60) ;;
+            *) echo "$suite: expected default or fixed-60" >&2; exit 1 ;;
+        esac
+        args+=(--script "res://$script")
+        if (( ${#fields[@]} > 1 )); then
+            if [[ ${fields[1]} != -- || ${#fields[@]} -lt 3 ]]; then
+                echo "$suite: use -- before script arguments" >&2
+                exit 1
+            fi
+            args+=("${fields[@]:1}")
+        fi
+        echo "Running $script ($variant)"
+        run_godot "${args[@]}" </dev/null
+    done < "$suite"
 done

@@ -1,0 +1,146 @@
+extends CompositorEffect
+## Limit stale TAA history on moving surfaces before Godot resolves the frame.
+## Current color and motion vectors remain untouched.
+
+const SOURCE := """
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rg16f, set = 0, binding = 0) uniform readonly image2D velocity;
+layout(rgba16f, set = 0, binding = 1) uniform image2D history;
+layout(rgba16f, set = 0, binding = 2) uniform readonly image2D color;
+layout(rg16f, set = 0, binding = 3) uniform readonly image2D previous;
+
+// Separate brightness from chroma: noisy shadows on pavement can span a
+// wide luminance range without making the old jacket color plausible.
+vec3 to_ycocg(vec3 c) {
+	return vec3(dot(c, vec3(0.25, 0.5, 0.25)), 0.5 * (c.r - c.b), dot(c, vec3(-0.25, 0.5, -0.25)));
+}
+
+vec3 to_rgb(vec3 c) {
+	return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(velocity);
+	if (any(greaterThanEqual(p, size))) return;
+	vec2 motion = imageLoad(velocity, p).xy * size;
+	vec2 prior = imageLoad(previous, p).xy * size;
+	float delta = length(prior - motion);
+	if (max(length(motion), delta) < 0.75) return;
+
+	// One writer per history texel. Motion points backwards: predict its
+	// current position and require the surface there to agree within a pixel.
+	ivec2 now = p - ivec2(round(motion));
+	if (any(lessThan(now, ivec2(1))) || any(greaterThanEqual(now, size - 1))) return;
+	if (length(imageLoad(velocity, now).xy * size - motion) > 1.0) return;
+
+	// A trailing edge and newly uncovered pixels can both reproject to p.
+	// Preserve the old foreground sample if it still borders the background.
+	ivec2 ahead = clamp(p - ivec2(round(prior)), ivec2(0), size - 1);
+	vec2 front = imageLoad(velocity, ahead).xy * size;
+	if (delta > 0.75 && length(front - prior) < 1.0) {
+		ivec2 edge = clamp(ahead + ivec2(round(normalize(prior - motion))), ivec2(0), size - 1);
+		if (length(imageLoad(velocity, edge).xy * size - front) > 0.75) return;
+	}
+
+	// Only gather samples moving with the center, not across the silhouette.
+	vec3 total = vec3(0.0);
+	vec3 square = vec3(0.0);
+	float count = 0.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 s = now + ivec2(x, y);
+			if (length(imageLoad(velocity, s).xy * size - motion) > 1.0) continue;
+			vec3 c = to_ycocg(imageLoad(color, s).rgb);
+			total += c;
+			square += c * c;
+			count += 1.0;
+		}
+	}
+	vec3 mean = total / count;
+	vec3 dev = sqrt(abs(square / count - mean * mean));
+
+	// Tighten to the local mean only at a motion boundary, not on camera
+	// acceleration alone. Elsewhere keep history inside the variance bounds.
+	float change = min(delta, length(front - motion));
+	float reject = smoothstep(0.75, 2.0, change);
+	vec3 margin = (1.0 - reject) * (0.003 + 0.02 * abs(mean) + 0.85 * dev);
+	vec4 old = imageLoad(history, p);
+	vec3 clipped = clamp(to_ycocg(old.rgb), mean - margin, mean + margin);
+	imageStore(history, p, vec4(max(to_rgb(clipped), vec3(0.0)), old.a));
+}
+"""
+
+var _rd: RenderingDevice
+var _shader: RID
+var _pipeline: RID
+
+
+func _init() -> void:
+	# Forward+ invokes this after motion vectors are ready, just before TAA.
+	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
+	access_resolved_color = true
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _shader.is_valid():
+		_rd.free_rid(_shader)
+
+
+func _compile() -> void:
+	_rd = RenderingServer.get_rendering_device()
+	var source := RDShaderSource.new()
+	source.source_compute = SOURCE
+	var spirv := _rd.shader_compile_spirv_from_source(source)
+	if not spirv.compile_error_compute.is_empty():
+		push_error(spirv.compile_error_compute)
+		return
+	_shader = _rd.shader_create_from_spirv(spirv)
+	_pipeline = _rd.compute_pipeline_create(_shader)
+
+
+func _image(binding: int, texture: RID) -> RDUniform:
+	var uniform := RDUniform.new()
+	uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	uniform.binding = binding
+	uniform.add_id(texture)
+	return uniform
+
+
+func _compatible(buffers: RenderSceneBuffersRD, texture: StringName, expected: int) -> bool:
+	if not buffers.has_texture(&"taa", texture):
+		return false
+	var size := buffers.get_internal_size()
+	var format := buffers.get_texture_format(&"taa", texture)
+	return (format.format == expected and format.usage_bits & RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
+			and format.width == size.x and format.height == size.y
+			and format.array_layers >= buffers.get_view_count())
+
+
+func _render_callback(_type: int, data: RenderData) -> void:
+	var buffers := data.get_render_scene_buffers() as RenderSceneBuffersRD
+	if not buffers or not buffers.get_use_taa():
+		return
+	# Renderer-private textures: fall back to stock TAA if their layout changes.
+	if not _compatible(buffers, &"history", RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT):
+		return
+	if not _compatible(buffers, &"prev_velocity", RenderingDevice.DATA_FORMAT_R16G16_SFLOAT):
+		return
+	var size := buffers.get_internal_size()
+	if not _rd:
+		_compile()
+	if not _pipeline.is_valid():
+		return
+	for view in buffers.get_view_count():
+		var history := buffers.get_texture_slice(&"taa", &"history", view, 0, 1, 1)
+		var previous := buffers.get_texture_slice(&"taa", &"prev_velocity", view, 0, 1, 1)
+		var uniforms := UniformSetCacheRD.get_cache(_shader, 0, [
+			_image(0, buffers.get_velocity_layer(view)), _image(1, history),
+			_image(2, buffers.get_color_layer(view)), _image(3, previous),
+		])
+		var list := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(list, _pipeline)
+		_rd.compute_list_bind_uniform_set(list, uniforms, 0)
+		_rd.compute_list_dispatch(list, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
+		_rd.compute_list_end()
