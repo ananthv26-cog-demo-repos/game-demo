@@ -249,7 +249,8 @@ func _check_curb(world: Node3D, player: CharacterBody3D) -> void:
 	for tick in 220:
 		await physics_frame
 		furthest = maxf(furthest, walker.position.z)
-	_check(walker.velocity.length() < 0.05 and walker.direction == 1 and walker.position.x < -0.75,
+	_check(walker.velocity.length() < 0.05 and walker.direction == 1 and walker.position.x < -0.75
+			and walker.position.x > -2.0,
 			"waits instead of stepping into traffic or turning back")
 	wall.free()
 	var inside := false
