@@ -7,6 +7,7 @@ const CELL := 256
 const CLOCK_TOWER := Vector2(101.145, -106.867)
 const FERRY_HALL := Vector2(115.313, -118.991)
 const MARKET := Vector2(46, -70)
+const BAY_WALK := Vector2(-4321.45, 168.29)
 const DISTRICTS := preload("res://scenes/world/districts.json")
 
 var districts: Array[Dictionary] = []
