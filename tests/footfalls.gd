@@ -63,6 +63,7 @@ func _run() -> void:
 	person._pause = 0
 	await _listen(person._visual._footfalls, 108)
 	_check(heard.size() >= 2 and last.global_position.x < -1, "passing resident to the left")
+	_check(last != null and last.volume_db < -14, "nearby walkers stay below the player's steps")
 	person.free()
 	heard.clear()
 	last = null

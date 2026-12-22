@@ -21,6 +21,7 @@ const STEPS := {
 
 var _voices: Array[AudioStreamPlayer3D] = []
 var _rng := RandomNumberGenerator.new()
+var _shoe_pitch := _rng.randf_range(0.91, 1.13)
 var _last := -1
 var _cooldown := 0.0
 
@@ -35,7 +36,7 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 		var voice := AudioStreamPlayer3D.new()
 		voice.top_level = true
 		voice.max_distance = reach
-		voice.unit_size = 6.0 if local else 3.8
+		voice.unit_size = 6.0 if local else 3.2
 		voice.panning_strength = 1.25
 		body.add_child(voice)
 		_voices.push_front(voice)
@@ -46,8 +47,10 @@ func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, 
 	_last = (_last + _rng.randi_range(1, bank.size() - 1)) % bank.size() if bank.size() > 1 else 0
 	source.stream = bank[_last]
 	source.global_position = point
-	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 3.5)
-	Cue.play(source, level, pitch * _rng.randf_range(0.92, 1.07))
+	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 8.0)
+	if not local:
+		pitch *= _shoe_pitch
+	Cue.play(source, level, pitch * _rng.randf_range(0.94, 1.06))
 
 
 func _floor(body: CharacterBody3D, point: Vector3) -> Node:
