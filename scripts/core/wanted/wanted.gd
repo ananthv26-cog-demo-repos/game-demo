@@ -5,7 +5,7 @@ signal busted(fine: int)
 signal dispatch_requested(at: Vector3)
 
 const Drone := preload("res://scripts/core/wanted/patrol_drone.gd")
-const HEAT := {&"theft": 1, &"vehicle_theft": 2, &"assault": 1, &"killing": 3}
+const HEAT := {&"theft": 1, &"vehicle_theft": 2, &"assault": 1, &"killing": 3, &"gunshot": 1}
 const LOCK_TIME := 4.0
 
 var patrols: Array[Drone] = []

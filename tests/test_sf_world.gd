@@ -32,6 +32,7 @@ func _run() -> void:
 	_test_data()
 	_test_clock()
 	_test_map()
+	_test_drone_patrols()
 	_test_air_patrol()
 	await _test_streaming()
 	if not world.data.osm:
@@ -172,6 +173,66 @@ func _test_approach(node: Vector2, other: Vector2, crossing: int) -> void:
 				matched = (int(style) == crossing and profile.g > 5.5 and profile.g < 6.4
 						and absf(absf(direction.cross(point - start)) - absf(offset)) < 0.05)
 			_check(matched, "two-way lane, parking and crossing profile at %s" % point)
+
+
+func _test_drone_patrols() -> void:
+	const AirUnit := preload("res://scripts/core/wanted/air_unit.gd")
+	var patrols := world.get_node("DronePatrols") as Node3D
+	var origin := world.focus
+	var previous: Node
+	# Step just the patrols so fast travel doesn't launch unrelated district loads.
+	for focus in [Vector2(-2170, 3260), Vector2.ZERO, Vector2(-6555, -1301), Vector2(-2194, -820)]:
+		world.focus = focus
+		patrols._physics_process(1.0 / 60)
+		_check(previous == null or previous.is_queued_for_deletion(), "retire distant patrols")
+		var count := patrols.get_child_count()
+		_check(count > 0 and count <= 5, "bounded patrols without a crime at %s" % focus)
+		if count == 0:
+			break
+		var unit := patrols.get_child(0) as AirUnit
+		previous = unit
+		_check(unit.motor.playing and unit.motor.stream.loop, "spatial motor follows patrol")
+		_check(unit.beam.shadow_enabled and unit.beam.light_volumetric_fog_energy > 0, "searchlight")
+		var from := unit.global_position
+		var aim := unit.beam.global_basis.z
+		for i in 60:
+			unit._physics_process(1.0 / 60)
+		_check(from.distance_to(unit.global_position) > 1.0, "patrol flies")
+		_check(aim.angle_to(unit.beam.global_basis.z) > 0.001, "searchlight sweeps")
+		var xz := Vector2(unit.position.x, unit.position.z)
+		_check(xz.distance_to(focus) < 85, "local street patrol")
+		_check(unit.position.y - world.ground_height(xz) > 8, "clear hills and overhead wires")
+		_check(unit.route.sample_baked(0).is_equal_approx(unit.route.sample_baked(unit.route.get_baked_length())),
+			"loop closes without teleporting")
+	# The alley below Lombard is a surveyed street but narrower than a patrol loop.
+	var buildings := 0
+	for cell in [Vector2i(-9, -4), Vector2i(-8, -4)]:
+		for lot in world.data.footprints_in_cell(cell):
+			if lot.id not in ["201006.0045687", "201006.0027966"]:
+				continue
+			buildings += 1
+			for drone: AirUnit in patrols.get_children():
+				_check(Geometry2D.intersect_polyline_with_polygon(
+					drone.route.get_baked_points(), lot.rings[0]).is_empty(), "avoid walls at " + lot.id)
+	if not world.data.osm:
+		_check(buildings == 2, "both DataSF alley footprints checked")
+	const BROADWAY := Vector2(-4321.45, 168.29)
+	world.focus = BROADWAY
+	patrols._physics_process(0.0)
+	_check(patrols.get_child_count() == 0, "no routine patrols in Pacific Heights")
+	# Both endpoints are outside, but the middle of the return lane would enter.
+	_check(not patrols._outside_quiet_zone(BROADWAY + Vector2(-80, 252), BROADWAY + Vector2(80, 252)),
+		"keep the full turn width clear of Broadway")
+	var loops := 0
+	for i in 8:
+		world.focus = BROADWAY + Vector2.from_angle(i * TAU / 8) * 260
+		patrols._physics_process(0.0)
+		for drone: AirUnit in patrols.get_children():
+			loops += 1
+			_check(drone.route.get_closest_point(BROADWAY).distance_to(BROADWAY) >= 250,
+				"no part of a baked patrol loop enters the enclave")
+	_check(loops > 0, "routine patrols continue outside Pacific Heights")
+	world.focus = origin
 
 
 func _test_skyline() -> void:
@@ -325,9 +386,12 @@ func _test_air_patrol() -> void:
 	unit._process(1.0 / unit.speed)
 	_check(unit.position.distance_to(origin) < 0.6 and unit.basis.is_finite(), "continuous lap wrap")
 	var coupe := Hull.Rig.COUPE.instantiate()
-	var source: MeshInstance3D = coupe.find_children("*", "MeshInstance3D", true, false)[0]
-	_check(source.mesh.get_surface_count() - Hull.body().get_surface_count()
-		== Hull.Rig.WHEEL_PARTS.size(), "only police hull loses wheel surfaces")
+	var source: MeshInstance3D = coupe.get_node("Coachwork")
+	_check(source.mesh != Hull.body() and source.mesh.get_surface_count() == Hull.body().get_surface_count(),
+		"police hull uses a separate copy of the complete shell")
+	for i in Hull.body().get_surface_count():
+		_check(Hull.body().surface_get_material(i).resource_name not in
+			["Rim1", "Rim2", "Disc", "Brake", "Tireside", "Tiretread"], "police hull excludes wheels")
 	coupe.free()
 	for id: String in Patrol.CIRCUITS:
 		var path := Patrol.circuit(Patrol.CIRCUITS[id])

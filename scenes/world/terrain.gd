@@ -1,6 +1,7 @@
 extends Node3D
 
 const CityData := preload("res://scenes/world/city_data.gd")
+const Presets := preload("res://scripts/core/environment_presets.gd")
 const STEP := CityData.STEP
 const CELL := CityData.CELL
 const SIDE := CELL / STEP + 1
@@ -12,6 +13,7 @@ const INDICES_PER_ROW := (SIDE - 1) * 6
 
 class Tile extends StaticBody3D:
 	var rows := 0
+	var surface: MeshInstance3D
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 
@@ -32,6 +34,7 @@ var _pending: Array[Vector2i] = []
 var _indices := PackedInt32Array()
 var _tangents := PackedFloat32Array()
 var _center := Vector2i.MAX
+var _wetness := 1.0
 var _markings := FileAccess.open("res://assets/city/markings.sfdata", FileAccess.READ)
 var _offsets: Dictionary[Vector2i, int] = {}
 
@@ -52,6 +55,13 @@ func _ready() -> void:
 
 
 func stream(data: CityData, focus: Vector2) -> void:
+	var environment := get_world_3d().environment
+	var wetness: float = environment.get_meta(Presets.ROAD_WETNESS, 1.0) if environment else 1.0
+	if wetness != _wetness:
+		_wetness = wetness
+		for tile in _tiles.values():
+			if tile.surface:
+				tile.surface.set_instance_shader_parameter(&"wetness", wetness)
 	var center := Vector2i((focus / CELL).floor())
 	if center != _center:
 		_center = center
@@ -147,7 +157,8 @@ func _finish_mesh(tile: Tile, ground: Material) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	tile.vertices = PackedVector3Array()
 	tile.normals = PackedVector3Array()
-	var surface := MeshInstance3D.new()
-	surface.mesh = mesh
-	surface.material_override = ground
-	tile.add_child(surface)
+	tile.surface = MeshInstance3D.new()
+	tile.surface.mesh = mesh
+	tile.surface.material_override = ground
+	tile.surface.set_instance_shader_parameter(&"wetness", _wetness)
+	tile.add_child(tile.surface)
