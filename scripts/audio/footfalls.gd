@@ -7,6 +7,8 @@ const Presets := preload("res://scripts/core/environment_presets.gd")
 const STEPS := {
 	&"paving": [preload("res://assets/audio/foley/paving0.wav"), preload("res://assets/audio/foley/paving1.wav"),
 		preload("res://assets/audio/foley/paving2.wav"), preload("res://assets/audio/foley/paving3.wav")],
+	&"sole": [preload("res://assets/audio/foley/sole0.wav"), preload("res://assets/audio/foley/sole1.wav"),
+		preload("res://assets/audio/foley/sole2.wav"), preload("res://assets/audio/foley/sole3.wav")],
 	&"grass": [preload("res://assets/audio/foley/grass0.wav"), preload("res://assets/audio/foley/grass1.wav"),
 		preload("res://assets/audio/foley/grass2.wav")],
 	&"wood": [preload("res://assets/audio/foley/wood0.wav"), preload("res://assets/audio/foley/wood1.wav"),
@@ -21,6 +23,7 @@ const STEPS := {
 
 var _voices: Array[AudioStreamPlayer3D] = []
 var _rng := RandomNumberGenerator.new()
+var _shoe_pitch := _rng.randf_range(0.91, 1.13)
 var _last := -1
 var _cooldown := 0.0
 
@@ -28,26 +31,28 @@ var _cooldown := 0.0
 func _sound(body: CharacterBody3D, point: Vector3, kind: StringName, db: float, pitch: float) -> void:
 	var camera := body.get_viewport().get_camera_3d()
 	var local := body.is_in_group(&"player")
-	var reach := 25.0 if local else 12.0
+	var reach := 25.0 if local else 8.0
 	if not camera or camera.global_position.distance_squared_to(point) >= reach * reach:
 		return
 	if _voices.size() < 2:
 		var voice := AudioStreamPlayer3D.new()
 		voice.top_level = true
 		voice.max_distance = reach
-		voice.unit_size = 6.0 if local else 3.8
+		voice.unit_size = 6.0 if local else 1.75
 		voice.panning_strength = 1.25
 		body.add_child(voice)
 		_voices.push_front(voice)
 	# Let the previous toe-off decay in place even as the actor runs past.
 	var source: AudioStreamPlayer3D = _voices.pop_front()
 	_voices.append(source)
-	var bank: Array = STEPS[kind]
+	var bank: Array = STEPS[&"sole" if not local and kind == &"paving" else kind]
 	_last = (_last + _rng.randi_range(1, bank.size() - 1)) % bank.size() if bank.size() > 1 else 0
 	source.stream = bank[_last]
 	source.global_position = point
-	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 3.5)
-	Cue.play(source, level, pitch * _rng.randf_range(0.92, 1.07))
+	var level := db + _rng.randf_range(-1.1, 1.1) - (0.0 if local else 14.5)
+	if not local:
+		pitch *= _shoe_pitch
+	Cue.play(source, level, pitch * _rng.randf_range(0.94, 1.06))
 
 
 func _floor(body: CharacterBody3D, point: Vector3) -> Node:
