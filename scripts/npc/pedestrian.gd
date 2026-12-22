@@ -124,7 +124,7 @@ func _follow_route(delta: float) -> void:
 	velocity = _routine(delta)
 	if not velocity.is_zero_approx():
 		var here := Vector2(global_position.x, global_position.z)
-		var next := here.move_toward(path[waypoint], pace * delta)
+		var next := here.move_toward(path[waypoint], velocity.length() * delta)
 		var target := Vector3(next.x, route_floor(next), next.y)
 		if test_move(global_transform, target - global_position) or _route_blocked(target):
 			_blocked()
