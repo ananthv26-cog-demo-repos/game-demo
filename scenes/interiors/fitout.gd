@@ -157,6 +157,7 @@ func enclosure(kind: String, loft := false, venue := "", passage := false) -> vo
 			materials[key] = _finish_material(key)
 	var width := 8.92 if loft else 10.0
 	var roof := 0.14 if loft else 0.4
+	solids.add_to_group(&"oak_floor")
 	solid(OAK, Vector3(0, -0.1, -4.5), Vector3(width, 0.2, 9), "b4b7b9")
 	solid(STONE, Vector3(0, 3.6 + roof / 2, -4.5), Vector3(width, roof, 9), "6e7883")
 	if passage:

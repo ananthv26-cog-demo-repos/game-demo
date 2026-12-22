@@ -12,6 +12,8 @@ var skeleton: Skeleton3D
 var _model: Node3D
 var _body: MeshInstance3D
 var _relax: int
+var cycle: float:
+	get: return _phase / TAU
 var _phase := 0.0
 var _walk := 0.0
 var _support := 1.0

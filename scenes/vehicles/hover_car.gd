@@ -1,5 +1,7 @@
 extends "res://scenes/vehicles/ev_dynamics.gd"
 
+signal door_used(side: float, entering: bool)
+
 const PlayerRig := preload("res://scenes/player/rig.gd")
 
 @export var owned := false
@@ -35,6 +37,7 @@ func _physics_process(_delta: float) -> void:
 			for side in [-1.0, 1.0]:
 				var landing := _landing(side, driver)
 				if landing.is_finite():
+					door_used.emit(side, false)
 					_release(landing)
 					break
 	else:
@@ -92,6 +95,7 @@ func _landing(side: float, player: CharacterBody3D) -> Vector3:
 
 func _enter(player: CharacterBody3D) -> void:
 	prompt.hide()
+	door_used.emit(signf(to_local(player.global_position).x), true)
 	driver = player
 	_return_camera = get_viewport().get_camera_3d()
 	driver.set_meta("active_vehicle", self)

@@ -175,6 +175,10 @@ def bake(cache, output, osm):
     print(len(roads), "street segments;", sum(map(len, blocks.values())), "footprints")
     urban = houses.filter(ImageFilter.GaussianBlur(15)).point(lambda n: min(255, n * 6))
     Image.merge("RGB", (mask, urban, houses)).save(output / "cover.png")
+    # CPU foot contacts: one bit per 4 m patch, no render-thread readback.
+    soft = np.asarray(mask.resize((SIZE // 4,) * 2)) < 72
+    soft &= np.asarray(urban.resize((SIZE // 4,) * 2)) < 128
+    (output / "turf.sfdata").write_bytes(pack(np.packbits(soft).tobytes()))
     render_chart(output, heights, street, houses)
 
 
