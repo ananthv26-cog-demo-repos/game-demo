@@ -5,17 +5,16 @@ const POLK := Vector2(-2379.98, -147.56)
 const COLUMBUS := Vector2(-1051.89, -368.83)
 enum { RED, AMBER, GREEN }
 enum { BROADWAY_GO, BROADWAY_WARN, CLEAR, SIDE_GO, SIDE_WARN, ALL_RED }
-# Parallel crossings: 4 s to step off, then 16 s to finish (16.72 m at
+# Parallel crossings: 4 s to step off, then 15 s to finish (16.72 m at
 # 1.12 m/s), including amber and all-red. Never release into a late walker.
 const WALK_TIME := 4.0
 const DISCHARGE_TIME := 4.0
-const SECONDS := [16, 3, 1, 16, 3, 1]
+const SECONDS := [15, 3, 1, 15, 3, 1]
 
 var junction: Vector2
 var phase := ALL_RED
 var remaining := 1.0
 var walk_enabled := false
-var deferred := [false, false]
 var leading_turn := false
 var turn_time := 0.0
 var extended := false
@@ -42,8 +41,7 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		var person := crossing_now[i]
 		if not is_instance_valid(person) or not person.is_crossing():
 			crossing_now.remove_at(i)
-	# If a second consecutive queue needs a turn, give its leader the
-	# junction first, then start a full parallel WALK instead of skipping it.
+	# Serve a waiting turn before WALK, never skip an entire pedestrian cycle.
 	if leading_turn:
 		if occupied:
 			turn_time += delta
@@ -51,11 +49,6 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		leading_turn = false
 		walk_enabled = true
 	remaining -= delta
-	if turn_time > 0 and not turns_blocked():
-		# A stopped arrival needs 3 s to reach the bar from 11.2 m at 2.6 m/s².
-		if remaining - turn_time >= 3.0 or (not occupied and not _approaching(cars)):
-			remaining = maxf(0, remaining - turn_time)
-		turn_time = 0
 	if remaining <= 0:
 		if not extended and phase in [BROADWAY_GO, SIDE_GO] and _needs_extension(cars):
 			remaining += DISCHARGE_TIME
@@ -69,10 +62,8 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		remaining += SECONDS[phase]
 		if phase in [BROADWAY_GO, SIDE_GO]:
 			extended = false
-			var road := int(phase == SIDE_GO)
 			walk_enabled = not _turn_waiting(cars)
-			leading_turn = not walk_enabled and deferred[road]
-			deferred[road] = not walk_enabled and not leading_turn
+			leading_turn = not walk_enabled
 	hardware.display(0, aspect(true))
 	hardware.display(1, aspect(false))
 	for road in 2:
@@ -81,22 +72,11 @@ func advance(delta: float, occupied: bool, cars: Array) -> void:
 		hardware.display(road + 2, 4 if walk(road == 0) else -1 if blink else 3)
 
 
-func _approaching(cars: Array) -> bool:
-	for car in cars:
-		if car.junction == junction and aspect(car.on_broadway) == GREEN \
-				and car.yield_at - car.distance < 12:
-			return true
-	return false
-
-
 func _needs_extension(cars: Array) -> bool:
-	# A car held by one of Columbus's short blocks for more than six
-	# seconds cannot afford to miss this green and wait another 24 s.
-	if junction != COLUMBUS:
-		return false
+	# Avoid forcing a queued car to wait another full red interval.
 	for car in cars:
 		if car.junction == junction and aspect(car.on_broadway) == GREEN \
-				and car.waited > 6 and car.yield_at - car.distance >= -0.01:
+				and car.waited > 4 and car.yield_at - car.distance >= -0.01:
 			return true
 	return false
 

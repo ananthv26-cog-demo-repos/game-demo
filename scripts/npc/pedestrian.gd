@@ -91,7 +91,7 @@ func _safe_to_cross() -> bool:
 			if car.get("speed") != null:
 				velocity_3d = -car.global_basis.z * car.get("speed")
 		if velocity_3d.length_squared() < 0.01:
-			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, path[1], path[2])) < 2.4:
+			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, path[1], path[2])) < 3.0:
 				return false
 			continue
 		var future := pos + Vector2(velocity_3d.x, velocity_3d.z) * 3.0

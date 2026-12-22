@@ -2,6 +2,7 @@ extends Node3D
 
 const World := preload("res://scenes/world/sf_world.gd")
 const Driver := preload("res://scripts/core/traffic/street_driver.gd")
+const Walker := preload("res://scripts/npc/pedestrian.gd")
 const Lights := preload("res://scripts/core/traffic/broadway_signal.gd")
 const LIMIT := 40
 const CELL := 128.0
@@ -128,6 +129,12 @@ func _physics_process(delta: float) -> void:
 				if other.junction == car.junction and other.stop_line - other.distance < first.stop_line - first.distance:
 					first = other
 			reservations[car.junction] = first
+	var crossings: Array[Walker] = []
+	var foot := world.get_node_or_null("FootTraffic")
+	if foot:
+		for person: Walker in foot.get_children():
+			if person.collision_layer != 0 and person.is_crossing():
+				crossings.append(person)
 	for car in cars:
 		var remaining := car.stop_line - car.distance
 		var to_stop := car.yield_at - car.distance
@@ -135,13 +142,36 @@ func _physics_process(delta: float) -> void:
 		if to_stop < BRAKING_DISTANCE and (reservations.get(car.junction) != car or _yield_to_tram(car)):
 			target = minf(target, sqrt(10.0 * maxf(0, to_stop)))
 		elif car.turning and remaining < 12:
-			target = minf(target, 4.0 + maxf(0, remaining) * 0.45)
+			var corner_speed := 4.7 if signals.has(car.junction) else 4.0
+			target = minf(target, corner_speed + maxf(0, remaining) * 0.45)
+		if to_stop < BRAKING_DISTANCE and not crossings.is_empty():
+			target = minf(target, _crossing_speed(car, crossings))
 		car.advance(world, delta, target)
 		if car.distance >= car.path.get_baked_length():
 			_release(car)
 			_route(car, car.next_lane, car.distance - car.path.get_baked_length())
 	if tram:
 		tram.shuttle(world, delta)
+
+
+# A bumper probe misses a walker approaching from the side while a queue
+# starts moving. Reserve the remaining crossing, not just the next footstep.
+func _crossing_speed(car: Driver, crossings: Array[Walker]) -> float:
+	var entry := car.path.sample_baked(maxf(0, car.stop_line - 1.5))
+	var end := car.path.get_point_position(car.path.point_count - 1)
+	var exit := end + car.junction.direction_to(end) * 1.5
+	var limit := INF
+	for person in crossings:
+		var here := Vector2(person.position.x, person.position.z)
+		if here.distance_squared_to(car.junction) > 20 * 20:
+			continue
+		var curb := person.path[person.waypoint]
+		if car.distance < car.stop_line - 1.5 and entry.distance_to(
+				Geometry2D.get_closest_point_to_segment(entry, here, curb)) < 2.5:
+			return sqrt(10.0 * maxf(0, car.yield_at - car.distance))
+		if exit.distance_to(Geometry2D.get_closest_point_to_segment(exit, here, curb)) < 2.5:
+			limit = sqrt(10.0 * maxf(0, car.path.get_baked_length() - CAR_RADIUS - car.distance))
+	return limit
 
 
 func _yield_to_tram(car: Driver) -> bool:
@@ -250,6 +280,13 @@ func _route(car: Driver, lane: PackedVector2Array, offset: float) -> void:
 		if candidate[-1] == lane[0]:
 			continue
 		var score := incoming.dot(candidate[0].direction_to(candidate[1])) + rng.randf_range(0, 1.55)
+		# Account for traffic already committed to the short block, before
+		# the queue reaches its only safe holding space.
+		if candidate[-1] == Lights.COLUMBUS or car.junction == Lights.COLUMBUS:
+			for other in cars:
+				if (candidate[-1] == Lights.COLUMBUS and other.next_lane == candidate) or (
+						other.approach == car.junction and other.junction == candidate[-1]):
+					score -= 1.4
 		if score > best:
 			car.next_lane = candidate
 			best = score

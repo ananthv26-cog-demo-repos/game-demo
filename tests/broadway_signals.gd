@@ -33,6 +33,7 @@ func _run() -> void:
 			await _queue(stream, lights, cycle)
 	_test_turn_priority(stream.signals[Lights.COLUMBUS])
 	_test_blocked_turn(stream)
+	_test_adjacent_crossing(stream)
 	foot.free()
 	stream.free()
 	city.free()
@@ -107,32 +108,49 @@ func _test_turn_priority(lights: Lights) -> void:
 	driver.on_broadway = true
 	lights.phase = Lights.ALL_RED
 	lights.remaining = 0.01
-	lights.deferred[0] = true
 	lights.advance(0.02, false, [driver])
-	_check(lights.leading_turn and not lights.walk(true), "queued turn goes first on repeat call")
+	_check(lights.leading_turn and not lights.walk(true), "first queued turn goes before WALK")
 	lights.advance(5, true, [driver])
 	_check(not lights.walk(true), "no departure during protected turn")
 	lights.advance(0.02, false, [])
-	_check(lights.walk(true) and lights.remaining > 15.9, "full WALK after protected turn")
+	_check(lights.walk(true) and lights.remaining > 14.9, "full WALK after protected turn")
 	lights.advance(4, false, [])
-	_check(not lights.walk(true) and lights.remaining < 7, "unused WALK returns time")
+	_check(not lights.walk(true) and lights.remaining + 4 >= 16.721 / 1.12,
+			"reserve full crossing time even after a long turn and with no tracked walkers")
 	driver.waited = 10
 	lights.advance(lights.remaining, false, [driver])
 	_check(lights.aspect(true) == Lights.GREEN and not lights.walk(true), "extend for held queue")
 	lights.advance(Lights.DISCHARGE_TIME, false, [driver])
 	_check(lights.aspect(true) == Lights.AMBER, "only one extension")
-	lights.phase = Lights.SIDE_GO
-	lights.turn_time = 6.5
-	lights.remaining = 3.5
-	lights.advance(0.02, false, [driver])
-	_check(lights.phase == Lights.SIDE_WARN and lights.remaining == 3, "empty road gives back unused green, not amber")
-	lights.phase = Lights.BROADWAY_GO
-	lights.turn_time = 6.5
-	lights.remaining = 6.6
-	driver.waited = 0
-	driver.yield_at = 10
-	lights.advance(0.02, false, [driver])
-	_check(lights.remaining >= 3, "turn approaching after WALK has time to reach the bar")
+	lights.advance(3, false, [])
+	lights.advance(1, false, [])
+	_check(lights.walk(false), "cross street still gets WALK after queue extension")
+	driver.free()
+
+
+func _test_adjacent_crossing(stream: Stream) -> void:
+	var driver := Driver.new()
+	var lane := PackedVector2Array([Vector2(-946.8, -386.4), Vector2(-1013.49, -375.25)])
+	stream._route(driver, lane, 0)
+	driver.distance = driver.yield_at
+	var person := Walker.new()
+	person.path = PackedVector2Array([Vector2.ZERO, Vector2(-1006.45, -384.69),
+			Vector2(-1003.76, -368.61), Vector2.ZERO])
+	person.position = Vector3(person.path[2].x, 0, person.path[2].y)
+	person.waypoint = 1
+	person.direction = -1
+	_check(stream._crossing_speed(driver, [person]) == 0, "restarting queue yields on the near stripe")
+	person.position = Vector3(person.path[1].x, 0, person.path[1].y)
+	_check(stream._crossing_speed(driver, [person]) > 0, "queue resumes once the lane is clear")
+	var exit := driver.path.get_point_position(driver.path.point_count - 1)
+	var forward := driver.junction.direction_to(exit)
+	var crossing := exit + forward * 1.5
+	for i in [1, 2]:
+		person.path[i] = crossing + forward.orthogonal() * (7 if i == 1 else -7)
+	person.position = Vector3(person.path[2].x, 0, person.path[2].y)
+	driver.distance = driver.path.get_baked_length() - Stream.CAR_RADIUS
+	_check(stream._crossing_speed(driver, [person]) == 0, "stop before the occupied exit stripe")
+	person.free()
 	driver.free()
 
 
