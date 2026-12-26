@@ -348,6 +348,29 @@ func _check_glide(world: Node3D) -> void:
 	_check(absf(starts[1].position.y - starts[0].position.y) < 0.02, "distant walkers stay on the ground")
 	for walker in starts:
 		walker.free()
+	# Vary the start so contact lands on each tick between solves.
+	var planter := _box(world, Vector3(1, 0.4, 5), Vector3(1, 0.8, 12))
+	var rows: Array[Walker] = []
+	for i in 6:
+		var walker := Walker.new()
+		walker.configure(Crowd.STREET[3])
+		walker.street = far
+		walker.position = Vector3(-1.5 - 0.022 * i, 0, 2.0 * i)
+		walker.rotation.y = -PI / 2
+		walker.path = PackedVector2Array([Vector2(-1.5, 2.0 * i), Vector2(30, 2.0 * i)])
+		world.add_child(walker)
+		walker._pause = 0
+		rows.append(walker)
+	var reach := -INF
+	for tick in 180:
+		await physics_frame
+		for walker in rows:
+			reach = maxf(reach, walker.position.x + 0.28)
+	_check(reach > 0.45, "distant walkers reach the planter")
+	_check(reach < 0.505, "distant walkers stay out of the planter (%.3f)" % reach)
+	for walker in rows:
+		walker.free()
+	planter.free()
 	far.free()
 
 

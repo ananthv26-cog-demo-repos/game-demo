@@ -60,6 +60,15 @@ func _physics_process(delta: float) -> void:
 	var elapsed := _held
 	_held = 0.0
 	super(elapsed)
+	if _next_solve > tick + 1 and not velocity.is_zero_approx() and _path_blocked(delta * (_next_solve - tick)):
+		_next_solve = tick + 1
+
+
+## Gliding skips collision, so the whole glide has to be clear first.
+func _path_blocked(seconds: float) -> bool:
+	var from := global_transform
+	from.origin.y += 0.05
+	return test_move(from, Vector3(velocity.x, 0, velocity.z).slide(get_floor_normal()) * seconds)
 
 
 ## Physics ticks between full steering and collision solves. The walker keeps its
