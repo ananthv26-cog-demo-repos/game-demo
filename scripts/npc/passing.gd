@@ -5,9 +5,11 @@ const SPACE := 0.90
 const LOOKAHEAD := 2.9
 const CROSSING_SECONDS := 0.8
 const WALK_ACCELERATION := 5.5
+const SCAN_TICKS := 6
 
 var _nearby := PhysicsShapeQueryParameters3D.new()
 var _next_scan := 0
+var _last_tick := 0
 var _desired := 0.0
 var _side := 0.0
 var _target := RID()
@@ -49,14 +51,17 @@ func steer(body: CharacterBody3D, offset: Vector3, speed: float) -> Vector3:
 	var right := forward.cross(Vector3.UP)
 	var tick := Engine.get_physics_frames()
 	if tick >= _next_scan:
-		if tick > _next_scan:
+		if tick > _next_scan + SCAN_TICKS:
 			_target = RID()
 			_side = 0.0
 			glance = 0.0
 		_waiting = false
 		_desired = _avoid(body, forward, right, offset.length(), speed)
-		_next_scan = tick + 6
-	var delta := body.get_physics_process_delta_time()
+		_next_scan = tick + SCAN_TICKS
+	# Distant walkers steer every few ticks. A longer gap is a pause, not a step.
+	var gap := tick - _last_tick
+	_last_tick = tick
+	var delta := body.get_physics_process_delta_time() * (gap if gap <= SCAN_TICKS else 1)
 	_side = move_toward(_side, _desired, maxf(1.8, absf(_desired) * 5.0) * delta)
 	glance = lerpf(glance, clampf(_side, -0.4, 0.4), 1.0 - exp(-7.0 * delta))
 	if _waiting:

@@ -9,8 +9,13 @@ var pace := 1.3
 var portal: WeakRef
 var model_index: int
 var pose_interval := 0.0
+## Owns the streaming focus. Without it, the walker solves every tick.
+var street: Node3D
 var _elapsed := 0.0
 var _distance := 0.0
+var _posed_frame := -1
+var _held := 0.0
+var _next_solve := 0
 var _waiting := false
 
 
@@ -39,11 +44,59 @@ func check_pavement() -> void:
 		velocity.y = 0.0
 
 
-func _animate(delta: float, speed: float) -> void:
+func _physics_process(delta: float) -> void:
+	_held += delta
+	var tick := Engine.get_physics_frames()
+	if tick < _next_solve and _can_glide():
+		# Follow the grade. The solved vertical speed can hold a one-tick floor snap.
+		var travel := Vector3(velocity.x, 0, velocity.z)
+		var up := get_floor_normal()
+		travel.y = -travel.dot(up) / up.y
+		if not travel.is_zero_approx():
+			global_position += travel * delta
+		_animate(delta, Vector2(travel.x, travel.z).length())
+		return
+	_next_solve = tick + _solve_interval()
+	var elapsed := _held
+	_held = 0.0
+	super(elapsed)
+
+
+## Physics ticks between full steering and collision solves. The walker keeps its
+## last solved velocity in between. Passing scans allow gaps of up to six ticks.
+func _solve_interval() -> int:
+	if not street:
+		return 1
+	var distance: float = street.focus.distance_to(Vector2(global_position.x, global_position.z))
+	return 1 if distance < 6 else 3 if distance < 14 else 6
+
+
+func _can_glide() -> bool:
+	return state == State.ROUTINE and is_on_floor() and not is_on_wall() \
+			and _shove.is_zero_approx() and _stagger <= 0 and _limp <= 0 \
+			and absf(angle_difference(global_rotation.y, _heading)) < 0.05
+
+
+func _behind_camera() -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return false
+	# Nearby walkers can still cast a shadow into view.
+	var away := global_position - camera.global_position
+	return away.length_squared() > 144 and away.dot(camera.global_basis.z) > 1
+
+
+func _animate(_delta: float, speed: float) -> void:
+	# A solve covers several ticks, but the glides between already posed theirs.
+	var delta := get_physics_process_delta_time()
 	_elapsed += delta
 	_distance += speed * delta
-	if state == State.ROUTINE and _elapsed < pose_interval:
+	# Catch-up ticks share one drawn frame, so only the first needs a pose.
+	var frame := Engine.get_process_frames()
+	if state == State.ROUTINE and (frame == _posed_frame or _elapsed < pose_interval
+			or (_elapsed < 0.11 and _behind_camera())):
 		return
+	_posed_frame = frame
 	_visual.animate(_elapsed, _distance / _elapsed, speaking(), state == State.WARN)
 	_elapsed = 0.0
 	_distance = 0.0

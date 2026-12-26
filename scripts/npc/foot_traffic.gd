@@ -230,6 +230,7 @@ func _spawn(slot: Dictionary) -> void:
 	var person := Walker.new()
 	person.path = slot.path
 	person.lights = slot.lights
+	person.street = world
 	person.portal = slot.portal
 	if not person.portal and person.path.size() == 2:
 		var center := (person.path[0] + person.path[1]) * 0.5
