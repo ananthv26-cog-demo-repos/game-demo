@@ -60,7 +60,7 @@ func _physics_process(delta: float) -> void:
 	var elapsed := _held
 	_held = 0.0
 	super(elapsed)
-	if _next_solve > tick + 1 and not velocity.is_zero_approx() and _path_blocked(delta * (_next_solve - tick)):
+	if _next_solve > tick + 1 and is_on_floor() and _path_blocked(delta * (_next_solve - tick)):
 		_next_solve = tick + 1
 
 
