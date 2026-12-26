@@ -4,6 +4,10 @@ const Crowd := preload("res://scripts/npc/crowd.gd")
 const Local := preload("res://scripts/npc/resident.gd")
 const Walker := preload("res://scripts/npc/pedestrian.gd")
 const Director := preload("res://scripts/core/traffic/street_director.gd")
+class Focus extends Node3D:
+	var focus := Vector2.ZERO
+
+
 var failed := 0
 
 
@@ -21,6 +25,7 @@ func _run() -> void:
 	await _check_reversal(world)
 	await _check_head_on(world, false)
 	await _check_head_on(world, true)
+	await _check_glide(world)
 	await _check_passing(world)
 	await _check_waterfront_yield(world)
 	await _check_dog_walk(world)
@@ -316,11 +321,65 @@ func _check_reversal(world: Node3D) -> void:
 	walker.free()
 
 
-func _check_head_on(world: Node3D, curb: bool) -> void:
+## Distant walkers solve collisions every few ticks and glide in between.
+func _check_glide(world: Node3D) -> void:
+	var far := Focus.new()
+	far.focus = Vector2(0, 60)
+	world.add_child(far)
+	await _check_head_on(world, false, far)
+	var starts: Array[Walker] = []
+	for street: Node3D in [null, far]:
+		var walker := Walker.new()
+		walker.configure(Crowd.STREET[3])
+		walker.street = street
+		walker.position = Vector3(-3, 0, 3.0 * starts.size())
+		walker.rotation.y = -PI / 2
+		walker.path = PackedVector2Array([Vector2(-3, walker.position.z), Vector2(30, walker.position.z)])
+		world.add_child(walker)
+		walker._pause = 0
+		starts.append(walker)
+	var solves := 0
+	for tick in 240:
+		var due := starts[1]._next_solve
+		await physics_frame
+		solves += int(starts[1]._next_solve != due)
+	_check(absf(starts[0].position.x - starts[1].position.x) < 0.15, "distant walkers keep pace")
+	_check(solves < 60, "distant walkers skip most collision solves")
+	_check(absf(starts[1].position.y - starts[0].position.y) < 0.02, "distant walkers stay on the ground")
+	for walker in starts:
+		walker.free()
+	# Vary the start so contact lands on each tick between solves.
+	var planter := _box(world, Vector3(1, 0.4, 5), Vector3(1, 0.8, 12))
+	var rows: Array[Walker] = []
+	for i in 6:
+		var walker := Walker.new()
+		walker.configure(Crowd.STREET[3])
+		walker.street = far
+		walker.position = Vector3(-1.5 - 0.022 * i, 0, 2.0 * i)
+		walker.rotation.y = -PI / 2
+		walker.path = PackedVector2Array([Vector2(-1.5, 2.0 * i), Vector2(30, 2.0 * i)])
+		world.add_child(walker)
+		walker._pause = 0
+		rows.append(walker)
+	var reach := -INF
+	for tick in 180:
+		await physics_frame
+		for walker in rows:
+			reach = maxf(reach, walker.position.x + 0.28)
+	_check(reach > 0.45, "distant walkers reach the planter")
+	_check(reach < 0.505, "distant walkers stay out of the planter (%.3f)" % reach)
+	for walker in rows:
+		walker.free()
+	planter.free()
+	far.free()
+
+
+func _check_head_on(world: Node3D, curb: bool, street: Node3D = null) -> void:
 	var walkers: Array[Walker] = []
 	for i in 2:
 		var walker := Walker.new()
 		walker.configure([Crowd.STREET[3], Crowd.BAR.Patron1][i])
+		walker.street = street
 		var x := -2.5 if i == 0 else 2.5
 		walker.position.x = x
 		walker.rotation.y = signf(x) * PI / 2
